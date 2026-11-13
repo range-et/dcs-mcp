@@ -80,18 +80,19 @@ version 3 or (at your option) any later version; see [LICENSE](LICENSE). Each so
 file carries `SPDX-License-Identifier: GPL-3.0-or-later`.
 
 The GPL covers only our own code. It grants no rights to DCS World, its modules, or
-TrackIR, and it does not answer whether this tool is permitted under their terms. These
-questions are **unresolved**:
+TrackIR.
 
-- Whether the DCS World EULA (including its Program Utilities / New Game Materials
-  terms) and module-specific terms permit this utility, generated binding profiles,
-  reading installed input definitions, Export.lua integration, and later automated
-  inputs, and on what conditions for public distribution. Written clarification from
-  Eagle Dynamics has not been obtained.
-- Whether sending screenshots to an AI provider is permitted.
-- DCS-BIOS is GPLv3: copying or adapting its code requires GPL compliance; an
-  independent client is a separate analysis.
-- The TrackIR SDK is proprietary and is not used. TrackIR's own software is left alone.
+**Working assumption, not legal clearance:** DCS provides Lua extensibility and export
+facilities, and we assume using those exposed interfaces from a user-installed,
+allowlisted Lua bridge is permitted. Python orchestrates requests through that bridge;
+it does not patch, inject into, reverse engineer, or scrape the DCS process. We do not
+bypass DRM, multiplayer/server export restrictions, or hidden-state restrictions, and we
+bundle no DCS, module, or TrackIR assets. Controller diagnostics (Windows APIs) and local
+binding configuration are separate adapters, not powers of `Export.lua`. Eagle Dynamics
+has not reviewed this project.
 
-No DCS, module, or TrackIR files are bundled. Test fixtures are synthetic. This is not
-legal advice.
+Still open: commercial or monetized redistribution and the EULA conditions that may
+attach to public releases, screenshot uploads to AI providers, later automated inputs,
+DCS-BIOS reuse, and the licence variant. See [docs/legal.md](docs/legal.md) and
+[issue #3](https://github.com/range-et/dcs-mcp/issues/3).
+This is not legal advice.
