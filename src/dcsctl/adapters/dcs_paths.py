@@ -13,12 +13,14 @@ from dcsctl.core.models import DcsUserDir
 
 def saved_games_dir() -> Path:
     """The current user's Saved Games known folder (it may have been relocated)."""
-    if sys.platform != "win32":
+    # Both branches sit under a platform check so mypy accepts either platform.
+    if sys.platform == "win32":
+        return _known_folder_saved_games()
+    else:
         raise UnsupportedPlatformError(
             f"Saved Games discovery requires Windows; this is {sys.platform}. "
             "Pass --saved-games to inspect a directory explicitly."
         )
-    return _known_folder_saved_games()
 
 
 def find_dcs_user_dirs(saved_games: Path) -> tuple[DcsUserDir, ...]:
