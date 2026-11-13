@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What dcsctl can do today, stated honestly.
+
+A capability marked ``not_implemented`` fails with a stable error instead of guessing.
+Phases refer to docs/ROADMAP.md.
+"""
+
+from enum import StrEnum
+
+from dcsctl.core.errors import NotImplementedCapabilityError, UnsupportedPlatformError
+from dcsctl.core.models import StrictModel
+
+ANY_PLATFORM = "any"
+
+
+class CapabilityStatus(StrEnum):
+    AVAILABLE = "available"
+    NOT_IMPLEMENTED = "not_implemented"
+
+
+class Capability(StrictModel):
+    id: str
+    status: CapabilityStatus
+    platforms: tuple[str, ...]
+    phase: int
+    summary: str
+
+
+_A = CapabilityStatus.AVAILABLE
+_N = CapabilityStatus.NOT_IMPLEMENTED
+
+CAPABILITIES: tuple[Capability, ...] = (
+    Capability(
+        id="axis.analyze",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=0,
+        summary="Diagnose range, rest noise, and center offset from a recorded axis file.",
+    ),
+    Capability(
+        id="dcs.locate",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=0,
+        summary="List DCS Saved Games folders, read-only. Auto-discovery needs Windows.",
+    ),
+    Capability(
+        id="devices.list",
+        status=_N,
+        platforms=("win32",),
+        phase=1,
+        summary="Enumerate game controllers through Windows input APIs.",
+    ),
+    Capability(
+        id="axis.sample",
+        status=_N,
+        platforms=("win32",),
+        phase=1,
+        summary="Record a bounded live axis sample from a connected controller.",
+    ),
+    Capability(
+        id="bindings.audit",
+        status=_N,
+        platforms=(ANY_PLATFORM,),
+        phase=1,
+        summary="Resolve effective bindings from defaults plus .diff.lua overrides.",
+    ),
+    Capability(
+        id="bindings.edit",
+        status=_N,
+        platforms=("win32",),
+        phase=2,
+        summary="Preview, apply, and restore binding changes with backups and recovery.",
+    ),
+    Capability(
+        id="telemetry.snapshot",
+        status=_N,
+        platforms=("win32",),
+        phase=3,
+        summary="Read ownship observations from the custom Lua export companion.",
+    ),
+    Capability(
+        id="cockpit.action",
+        status=_N,
+        platforms=("win32",),
+        phase=4,
+        summary="Run a bounded, allowlisted, aircraft-specific cockpit action.",
+    ),
+)
+
+_BY_ID = {c.id: c for c in CAPABILITIES}
+
+
+def require(capability_id: str, platform: str) -> Capability:
+    """Return the capability, or raise if this platform or build cannot provide it."""
+    capability = _BY_ID[capability_id]
+    if ANY_PLATFORM not in capability.platforms and platform not in capability.platforms:
+        raise UnsupportedPlatformError(
+            f"{capability_id} requires {', '.join(capability.platforms)}; this is {platform}."
+        )
+    if capability.status is CapabilityStatus.NOT_IMPLEMENTED:
+        raise NotImplementedCapabilityError(
+            f"{capability_id} is not implemented yet (roadmap phase {capability.phase})."
+        )
+    return capability

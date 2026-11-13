@@ -1,0 +1,97 @@
+[project]
+name = "dcsctl"
+version = "0.0.1"
+description = "Local, CLI-first controller-setup companion for DCS World (pre-alpha scaffold)."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.11,<3"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: Console",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Topic :: Games/Entertainment :: Simulation",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/range-et/dcs-mcp"
+
+[project.scripts]
+dcsctl = "dcsctl.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.100",
+  "mypy>=1.15",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "ruff>=0.11",
+  # mutmut 3 relies on fork(); run it on Linux (CI or a container), not native Windows.
+  "mutmut>=3.3; sys_platform != 'win32'",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PT", "S", "TID", "RUF", "N", "PL"]
+ignore = ["PLR2004"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+# The pure core must not reach platform APIs or adapters; see per-file-ignores.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"ctypes".msg = "Platform APIs belong in dcsctl.adapters."
+"winreg".msg = "Platform APIs belong in dcsctl.adapters."
+"subprocess".msg = "No subprocess use in the core; adapters must justify it."
+"dcsctl.adapters".msg = "dcsctl.core must not depend on adapters."
+"dcsctl.cli".msg = "Only the entry point imports the CLI."
+
+[tool.ruff.lint.per-file-ignores]
+"src/dcsctl/adapters/**" = ["TID251"]
+"src/dcsctl/cli.py" = ["TID251"]
+"src/dcsctl/__main__.py" = ["TID251"]
+"tests/**" = ["S101", "TID251", "PLR0913"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["dcsctl"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 90
+
+[tool.mutmut]
+# Deliberately small: deterministic, safety-relevant pure logic only.
+source_paths = ["src"]
+only_mutate = ["src/dcsctl/core/axis.py"]
+pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["-p", "no:cacheprovider"]

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "device": "Synthetic pedals",
+  "axis": "Rz",
+  "logical_min": 0,
+  "logical_max": 1023,
+  "self_centering": true,
+  "rest": [536, 540, 546, 541, 538],
+  "sweep": [540, 800, 1023, 700, 300, 30, 512]
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "device": "Synthetic stick",
+  "axis": "Y",
+  "logical_min": 0,
+  "logical_max": 65535,
+  "self_centering": true,
+  "rest": [32766, 32768, 32770, 32775, 32760, 32767],
+  "sweep": [32768, 50000, 65535, 40000, 16000, 0, 32768]
+}
