@@ -10,7 +10,7 @@ from pathlib import Path
 from pydantic import JsonValue, ValidationError
 
 from dcsctl import __version__
-from dcsctl.adapters import dcs_paths
+from dcsctl.adapters import dcs_paths, dcs_runtime
 from dcsctl.core import capabilities
 from dcsctl.core.axis import analyze_axis
 from dcsctl.core.errors import DcsctlError, InvalidInputError, IoError, NotFoundError
@@ -74,6 +74,19 @@ def _parser() -> argparse.ArgumentParser:
     locate = leaf(dcs, "locate", "dcs.locate", _dcs_locate, "list DCS Saved Games folders")
     locate.add_argument("--saved-games", type=Path, help="inspect this directory instead")
 
+    status = leaf(dcs, "status", "dcs.status", _dcs_status, "install, processes, session phase")
+    status.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
+    session = leaf(dcs, "session", "dcs.session", _dcs_session, "run one SP mission, then quit")
+    session.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
+    session.add_argument("--mission", type=Path, required=True, help="single-player .miz")
+    session.add_argument("--screenshots", type=Path, help="save phase screenshots here")
+    session.add_argument("--hold", type=float, default=20.0, help="seconds to stay in mission")
+
+    bridge = groups.add_parser("bridge", help="dcsctl Lua hook").add_subparsers(required=True)
+    for name, handler in (("install", _bridge_install), ("uninstall", _bridge_uninstall)):
+        sub = leaf(bridge, name, f"bridge.{name}", handler, f"{name} the hook (DCS closed)")
+        sub.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
+
     devices = groups.add_parser("devices", help="game controllers").add_subparsers(required=True)
     leaf(devices, "list", "devices.list", _not_available, "list controllers (not implemented)")
 
@@ -135,6 +148,70 @@ def _dcs_locate(args: argparse.Namespace) -> tuple[JsonValue, str]:
         lines.append(f"  {d.name}: Config/Input {'present' if d.has_input_config else 'absent'}")
         lines.append(f"    input profiles: {profiles}")
     return result, "\n".join(lines)
+
+
+def _dcs_dir(args: argparse.Namespace) -> Path:
+    given: Path | None = args.dcs_dir
+    return given if given is not None else dcs_paths.saved_games_dir() / "DCS"
+
+
+def _dcs_status(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    capabilities.require("dcs.session", sys.platform)
+    install = dcs_runtime.find_install()
+    procs = dcs_runtime.running_dcs()
+    dcs_dir = _dcs_dir(args)
+    log = dcs_runtime.log_state(dcs_dir)
+    bridge = dcs_runtime.bridge_status(dcs_dir)
+    result: JsonValue = {
+        "install": install.model_dump(mode="json"),
+        "processes": [p.model_dump(mode="json") for p in procs],
+        "log": log.model_dump(mode="json"),
+        "bridge": dict(bridge),
+    }
+    text = "\n".join(
+        [
+            f"DCS {install.version} at {install.path}",
+            f"running: {', '.join(str(p.pid) for p in procs) or 'no'}",
+            f"last log phase: {log.phase} (aircraft {log.player_aircraft})",
+            f"bridge: {bridge.get('phase', 'no status')} {bridge.get('last', '')}",
+        ]
+    )
+    return result, text
+
+
+def _dcs_session(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    capabilities.require("dcs.session", sys.platform)
+    events = dcs_runtime.run_session(
+        dcs_runtime.find_install(),
+        _dcs_dir(args),
+        args.mission,
+        args.screenshots,
+        dcs_runtime.SessionLimits(hold=args.hold),
+    )
+    return (
+        {"events": [e.model_dump(mode="json") for e in events]},
+        "\n".join(f"{e.t:7.1f}s {e.event}: {e.detail}" for e in events),
+    )
+
+
+def _bridge_change(args: argparse.Namespace, install: bool) -> tuple[JsonValue, str]:
+    capabilities.require("dcs.session", sys.platform)
+    if dcs_runtime.running_dcs():
+        raise InvalidInputError("Close DCS before changing hooks; DCS loads them only at start.")
+    dcs_dir = _dcs_dir(args)
+    if not dcs_dir.is_dir():
+        raise NotFoundError(f"Not a directory: {dcs_dir}")
+    change = dcs_runtime.install_bridge if install else dcs_runtime.uninstall_bridge
+    notes = change(dcs_dir)
+    return {"changes": list(notes)}, "\n".join(notes) or "nothing to change"
+
+
+def _bridge_install(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    return _bridge_change(args, install=True)
+
+
+def _bridge_uninstall(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    return _bridge_change(args, install=False)
 
 
 def _not_available(args: argparse.Namespace) -> tuple[JsonValue, str]:

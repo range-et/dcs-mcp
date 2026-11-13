@@ -45,6 +45,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         summary="List DCS Saved Games folders, read-only. Auto-discovery needs Windows.",
     ),
     Capability(
+        id="dcs.session",
+        status=_A,
+        platforms=("win32",),
+        phase=3,
+        summary="Exploration: start DCS straight into one SP mission, unpause, observe, quit.",
+    ),
+    Capability(
         id="devices.list",
         status=_N,
         platforms=("win32",),
