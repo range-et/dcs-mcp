@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.14"]
+    env:
+      HYPOTHESIS_PROFILE: ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest --cov --cov-report=term-missing
+
+  mutation:
+    # mutmut 3 needs fork(), so the mutation campaign runs on Linux only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run mutmut run --max-children 4
+      - name: Fail on any mutant that was not killed
+        # `mutmut results` lists only non-killed mutants (survived, timeout, not checked, ...).
+        run: |
+          uv run mutmut results | tee mutmut-results.txt
+          uv run mutmut results --all true | awk -F': ' '{print $2}' | sort | uniq -c
+          if grep -q ': ' mutmut-results.txt; then
+            echo "Non-killed mutants found; kill them or document them as equivalent." >&2
+            exit 1
+          fi
