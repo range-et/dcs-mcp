@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Bridge hook install/restore and launch arguments; no DCS process is started."""
 
+import json
 import re
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 
 from dcsctl.adapters import dcs_runtime
 from dcsctl.cli import main
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, NotFoundError
 
 HOOKS = Path("Scripts") / "Hooks"
 
@@ -77,3 +78,81 @@ def test_bridge_cli_refuses_while_dcs_runs(
     assert main(["bridge", "install", "--dcs-dir", str(tmp_path)]) == 3
     assert not (tmp_path / HOOKS).exists()
     capsys.readouterr()
+
+
+def test_describe_install_falls_back_to_bin_and_tolerates_a_bad_config(tmp_path: Path) -> None:
+    with pytest.raises(NotFoundError):
+        dcs_runtime.describe_install(tmp_path)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "DCS.exe").write_bytes(b"")
+    (tmp_path / "autoupdate.cfg").write_text("{not json", encoding="utf-8")
+    found = dcs_runtime.describe_install(tmp_path)
+    assert found.executable == str(tmp_path / "bin" / "DCS.exe")
+    assert (found.version, found.modules) == (None, ())
+
+
+def fake_install(tmp_path: Path) -> dcs_runtime.DcsInstall:
+    return dcs_runtime.DcsInstall(
+        path=str(tmp_path), executable="DCS.exe", version="2.9.30.28738", modules=("F-15C",)
+    )
+
+
+def test_dcs_status_reports_install_processes_log_and_bridge(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr(dcs_runtime, "find_install", lambda: fake_install(tmp_path))
+    monkeypatch.setattr(dcs_runtime, "running_dcs", lambda: ())
+    (tmp_path / "Logs").mkdir()
+    (tmp_path / "Logs" / "dcs.log").write_text(
+        "x INFO    APP (Main): MissionSpawn:spawnLocalPlayer 1,F-15C\n=== Log closed.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "dcsctl").mkdir()
+    (tmp_path / "dcsctl" / "status.txt").write_text("phase=menu\n", encoding="utf-8")
+    assert main(["dcs", "status", "--dcs-dir", str(tmp_path), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["install"]["version"] == "2.9.30.28738"
+    assert result["processes"] == []
+    assert (result["log"]["phase"], result["log"]["player_aircraft"]) == ("exited", "F-15C")
+    assert result["bridge"] == {"phase": "menu"}
+    assert main(["dcs", "status", "--dcs-dir", str(tmp_path / "missing")]) == 0
+    assert "last log phase: not_started" in capsys.readouterr().out
+
+
+def test_dcs_session_cli_passes_limits_and_prints_events(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dcs_runtime.SessionLimits] = []
+
+    def fake_run(
+        install: dcs_runtime.DcsInstall,
+        dcs_dir: Path,
+        mission: Path,
+        shots: Path | None,
+        limits: dcs_runtime.SessionLimits,
+    ) -> list[dcs_runtime.SessionEvent]:
+        seen.append(limits)
+        return [dcs_runtime.SessionEvent(t=1.5, event="exited", detail="log phase exited")]
+
+    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr(dcs_runtime, "find_install", lambda: fake_install(tmp_path))
+    monkeypatch.setattr(dcs_runtime, "run_session", fake_run)
+    argv = ["dcs", "session", "--dcs-dir", str(tmp_path), "--mission", "m.miz", "--hold", "7"]
+    assert main(argv) == 0
+    assert "1.5s exited: log phase exited" in capsys.readouterr().out
+    assert seen == [dcs_runtime.SessionLimits(hold=7.0)]
+
+
+def test_bridge_cli_round_trip_and_missing_dir(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr(dcs_runtime, "running_dcs", lambda: ())
+    assert main(["bridge", "install", "--dcs-dir", str(tmp_path)]) == 0
+    assert (tmp_path / HOOKS / dcs_runtime.HOOK_NAME).is_file()
+    assert main(["bridge", "uninstall", "--dcs-dir", str(tmp_path)]) == 0
+    assert not (tmp_path / HOOKS / dcs_runtime.HOOK_NAME).exists()
+    assert main(["bridge", "uninstall", "--dcs-dir", str(tmp_path)]) == 0
+    assert "nothing to change" in capsys.readouterr().out
+    assert main(["bridge", "install", "--dcs-dir", str(tmp_path / "missing")]) == 4
