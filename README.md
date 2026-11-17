@@ -7,16 +7,18 @@ for telemetry and supported cockpit actions, with supplementary Lua for specific
 An MCP adapter is optional and much later, despite the
 repository name.
 
-**Status: pre-alpha with an experimental lifecycle flow.** Recorded-axis analysis and
-read-only discovery work. The session prototype installs a separate GUI hook and reads
-an existing DCS-BIOS installation; one F-15C flow was exercised on DCS 2.9.30.28738 (see
-[the acceptance notes](docs/lifecycle-exploration.md)). Controller enumeration, binding
-edits, and a supported telemetry snapshot command are not implemented yet.
+**Status: pre-alpha, with partial hardware acceptance.** Controller enumeration, bounded
+axis sampling, installed DCS-BIOS definitions and telemetry snapshots, a small lighting
+action allowlist, and reversible scalar edits now work. Effective default-binding
+resolution and a complete controls audit remain open. See the
+[current acceptance evidence](docs/acceptance-2026-11-17.md) and
+[command guide](docs/commands.md) for exact limits.
 
 ## Scope
 
 - Owner's setup: monitor with TrackIR; flies F-15C (FC3), P-51D, and F-14 (pilot seat).
-  Controllers are still unknown. F-15C is the first validation target; each further
+  Connected hardware includes a RadioMaster TX16S, with Touch Portal also in use.
+  F-15C is the first validation target; each further
   aircraft needs its own verification.
 - Controller work uses a separate, safe local config adapter for DCS input files and
   Windows APIs for joystick diagnostics. Lua export is not a binding-configuration API.
@@ -45,7 +47,12 @@ uv run dcsctl dcs locate --json
 | `axis analyze FILE` | Diagnoses range coverage, rest noise, and center offset from a recorded `AxisRecording` JSON file, and suggests a deadzone. Thresholds are provisional; mapping the suggestion onto DCS Axis Tune is unverified. |
 | `dcs locate [--saved-games DIR]` | Lists `DCS` / `DCS.*` folders and their `Config/Input` profile names. Read-only; auto-discovery uses the Windows Saved Games known folder. |
 | `dcs status`, `dcs session`, `bridge install\|uninstall` | Experimental Windows lifecycle flow and GUI hook; see the lifecycle notes before use. |
-| `devices list`, `bindings audit` | Fail with `not_implemented` (or `unsupported_platform`) instead of guessing. |
+| `devices list`, `axis sample` | Windows WinMM enumeration and bounded sampling; identities are provisional across replug. |
+| `bios controls`, `telemetry snapshot` | Installed definitions, per-field freshness and unavailable states. |
+| `cockpit lights` | Explicit live opt-in; DCS-BIOS first, supplementary Lua for F-15C. |
+| `bindings inspect\|reference` | Saved overrides only; explicitly not effective defaults. |
+| `bindings preview\|apply\|restore\|recover` | Existing scalar edits, hashed plans, backups and crash recovery; DCS must be closed. |
+| `bindings audit` | Still `not_implemented`; unresolved defaults must not be presented as a complete audit. |
 
 With `--json`, stdout holds exactly one envelope:
 `{"schema_version": 1, "command", "ok", "result", "error": {"code", "message", "details"}}`.
@@ -77,9 +84,10 @@ uv run mutmut run && uv run mutmut results
 Pydantic validates boundaries; it does not replace tests. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.
 Mocked and synthetic tests never establish Windows, DCS, or hardware compatibility.
-The reader now bounds buffering, waits for synchronization, rejects malformed frames,
-and leaves unread fields unavailable. Installed field definitions and snapshot freshness
-and session tracking are still planned; the session demo retains exploration addresses.
+The reader bounds buffering, waits for synchronization, rejects malformed frames, and
+leaves unread fields unavailable. `telemetry snapshot` loads installed definitions and
+reports freshness and session changes. The older session demo retains exploration
+addresses; use the snapshot command for definition-based observations.
 
 ## Licence and legal questions
 

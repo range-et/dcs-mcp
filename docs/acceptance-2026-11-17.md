@@ -1,0 +1,55 @@
+# Local acceptance — 2026-11-17
+
+DCS World standalone 2.9.31.29434, installed DCS-BIOS reporting `0.8.2 `, Windows,
+RadioMaster TX16S connected, TrackIR 5 present, Touch Portal running. Tests used the
+installed Syria Free Flight single-player missions. No mission or proprietary binding
+assets are included in the repository. Raw events and game screenshots remain local
+under `.git/acceptance/` and are not part of a release.
+
+| Aircraft | Lifecycle and telemetry | Bounded lighting check |
+| --- | --- | --- |
+| F-15C | Launched, loaded, unpaused, TCP/UDP telemetry received, game screenshot, paused and gracefully exited. | Installed FC3 definitions have no inputs. One supplementary `Export.LoSetCommand(175)` nav-light toggle was confirmed by DCS-BIOS output changing 0→1. Restoration was requested but not confirmed in that run. |
+| P-51D-30-NA | Launched P-51D mission, unpaused, observed aircraft, game screenshot and graceful exit. | DCS-BIOS `COCKPIT_LIGHTS` 0→65535 confirmed, then 65535→0 restoration confirmed. |
+| F-14B pilot | Launched, unpaused, TCP and UDP telemetry, game screenshot, paused and gracefully exited. | `PLT_LIGHT_INTENT_CONSOLE` was already 8; no command sent. Subsequent fresh confirmation timed out. Action acceptance remains open. |
+
+F-14 telemetry reported altitude 45 ft; “unpaused” does not establish airborne flight.
+Paused snapshots returned no data with unobserved fields rather than invented zeros.
+All owned DCS runs exited; no DCS process was force-killed.
+
+## Findings incorporated
+
+- Windows text output translated request newlines into CRLF, which the strict hook
+  rejected. The sender now emits ASCII bytes with LF.
+- Installed DCS-BIOS sends multicast using the default OS route. Loopback-only
+  membership received no data; receiver membership now uses that default route.
+- A command confirmation must wait for the requested value, not merely the first old
+  value after connection. Reads remain bounded to 60 seconds and toggles are not retried.
+- Unchanged exports may be infrequent: the conservative one-second freshness limit
+  can refuse otherwise valid controls. The F-14 result demonstrates this limitation.
+
+## Gate status
+
+Gate A is open: effective defaults resolution and Controls-screen comparison remain.
+Gate B is open: no user binding edit/restart/physical-input acceptance was performed.
+Gate C has runtime evidence above, but installer restoration, complete failure cases
+and functional Touch Portal/TrackIR coexistence remain open. Gate D is limited to the
+lighting checks stated above; no general autopilot, flight or combat automation exists.
+
+## Repeatable acceptance protocol
+
+Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
+identity, tools/versions, display/DPI, session ID, mission, and test timestamps. Keep
+screenshots and raw logs local by default. For each test record expected result,
+observed result, pass/fail/unverified, recovery and remaining differences.
+
+1. Enumerate controllers; compare axis/button names with Windows and DCS. With the
+   owner operating hardware, collect rest and full-range sweeps, replug and repeat.
+2. Compare effective bindings and modifiers with DCS Controls. Include TrackIR and
+   Touch Portal hotkeys. An override-only listing cannot pass this step.
+3. Preview a small approved controls change, save byte hashes, apply while DCS is
+   closed, restart and test physically, close DCS, restore and compare original bytes.
+4. Launch one SP mission. Record briefing/unpaused/paused states, TCP/UDP snapshots,
+   screenshot and one non-momentary control with before/after/restoration evidence.
+5. Exercise Touch Portal and TrackIR during observation. Confirm no competing controls,
+   callbacks or stale/held inputs. Disconnect/reconnect only with owner participation.
+6. Exit gracefully. Record timeout/error cleanup separately from successful acceptance.

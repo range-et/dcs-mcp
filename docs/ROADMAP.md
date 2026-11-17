@@ -21,6 +21,26 @@ Start DCS-BIOS reader hardening now (#27), independently of controller discovery
 the supplementary Lua installer/protocol (#25/#26). Hardware setup remains a separate
 workstream. Gate C validates the providers actually used, not a mandatory custom bridge.
 
+## Issue index and implementation evidence
+
+Every roadmap work item has its own GitHub issue, coordinated by
+[tracker #1](https://github.com/range-et/dcs-mcp/issues/1). Issue numbers below link
+through that tracker; completed code is not equivalent to a passed hardware gate.
+
+| Workstream | Issues | Current evidence / remaining gate |
+| --- | --- | --- |
+| Foundations | #2–#10 | Scaffold CI, device inventory, parser spike, fault tests and acceptance protocol. Legal clearance, expanded mutation review and final backend decision remain. |
+| Read-only setup | #11–#17 | WinMM list/sample, safe literal parser and override reference. Stable identity, defaults resolution and full audit remain. |
+| Reversible setup | #18–#23 | Scalar plans, byte-preserving edits, backups, journal and crash recovery tested synthetically. Full assignment editing and physical acceptance remain. |
+| Runtime integration | #24–#29, #38 | Lua 5.1 harness, bounded protocol, installed BIOS definitions, freshness snapshots and live lifecycle checks. Reversible installer, richer capture metadata and remaining Gate C cases stay open. |
+| Aircraft actions | #30–#33 | F-15C light toggle and P-51D set/restore confirmed; F-14 action not confirmed. Aircraft controls setup is a separate unfinished gate. |
+| Release | #34–#37 | Wheel/sdist builds and clean-install CI added. Release review and compatibility acceptance remain; MCP is deferred. |
+| Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Owner confirms use; running process observed. Mapping/conflict and functional coexistence checks remain. |
+
+See [hardware inventory](hardware.md), [commands](commands.md), and
+[dated acceptance evidence](acceptance-2026-11-17.md). Touch Portal and TrackIR are
+required coexistence targets; detecting a process does not establish their functionality.
+
 ## 0. Scaffold and lifecycle exploration
 
 Packaging, `src` layout, `dcsctl` CLI with JSON envelope and exit codes, strict boundary

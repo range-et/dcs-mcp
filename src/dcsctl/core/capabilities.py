@@ -53,14 +53,14 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         id="devices.list",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=1,
-        summary="Enumerate game controllers through Windows input APIs.",
+        summary="Read WinMM controllers; slot identity and DCS GUID mapping are provisional.",
     ),
     Capability(
         id="axis.sample",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=1,
         summary="Record a bounded live axis sample from a connected controller.",
@@ -81,17 +81,17 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         id="telemetry.snapshot",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=3,
         summary="Read ownship observations from DCS-BIOS, with supplementary Lua for gaps.",
     ),
     Capability(
         id="cockpit.action",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=4,
-        summary="Run a bounded, allowlisted, aircraft-specific cockpit action.",
+        summary="Explicitly opted-in lighting only; no held inputs or automatic toggle retries.",
     ),
 )
 

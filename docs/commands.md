@@ -1,0 +1,49 @@
+# Pre-alpha command guide
+
+Use `uv run dcsctl --help` and each subcommand's `--help` for flags. Commands accept
+`--json` for the versioned output envelope. Windows and an existing user-installed
+DCS-BIOS are required for live operations; pure analysis/tests work on Linux.
+
+```text
+uv run dcsctl devices list --json
+uv run dcsctl bios controls --aircraft F-15C --filter LIGHT --json
+uv run dcsctl telemetry snapshot --aircraft F-15C --field ALT_MSL_FT --transport tcp --seconds 4 --json
+uv run dcsctl cockpit lights --aircraft F-15C --value 1 --allow-live --json
+```
+
+`axis sample` requires a device slot, axis, duration, phase and output path; recording
+alone is not calibration. WinMM exposes at most six axes and 32 buttons. An idle sample
+cannot establish full travel or the correct DCS axis mapping.
+
+`bios controls` reads installed JSON definitions and aliases without executing Lua.
+Snapshots use fresh per-call memory, per-byte receive times and explicit unsupported,
+unobserved, stale and session-mismatch states. UDP loss/reordering cannot be fully
+detected by native DCS-BIOS framing. A quiet stream cannot prove pause or disconnection.
+Session identity comes from the supplementary hook when present; BIOS alone does not
+supply an equivalent authenticated session identity.
+
+Lighting actions require matching fresh, unpaused single-player hook status, an
+allowlisted aircraft/control, and fresh BIOS observation. P-51D/F-14 use BIOS set-state;
+F-15C uses one reviewed supplementary toggle. Each observation wait is at most 60s.
+No automatic retries follow ambiguous results. `confirmed: false` is not success.
+
+`dcs session --mission FILE.miz` offers `--hold` (0–600s), `--mission-timeout` (0–1800s),
+`--exit-timeout` (0–300s), `--screenshots DIR` and `--no-unpause`. Timeouts other than
+hold must be positive. It refuses to launch over an existing DCS process. Cleanup uses
+the hook then WM_CLOSE on the owned PID, never force termination. Aircraft presets
+remain open. `bridge install` installs only our separate GUI hook with DCS closed;
+the current installer backs up foreign same-name hooks, but restoration is manual.
+Do not treat that prototype as the supported reversible installer tracked in #25.
+
+`bindings inspect` and `bindings reference` list saved overrides, explicitly excluding
+effective defaults. The parser accepts literal tables only; it refuses function calls,
+includes, expressions and unsupported syntax. DCS helper-based defaults are unresolved.
+
+`bindings preview FILE` consumes ChangePlan v1: files have `relative_path`
+(inside Config/Input), `sha256` of current bytes and `changes` containing a scalar
+`path` and replacement `value`. Only existing scalar nodes can be replaced. Unknown
+bytes and line endings are preserved. `apply` requires DCS closed, backs up first,
+checks hashes and writes a journal. `restore ID` restores a known backup;
+`recover` rolls back interrupted prepared/committing transactions. External changes
+or damaged backups block restoration rather than silently overwrite edits. This is
+not yet a complete binding assignment/add/remove editor.
