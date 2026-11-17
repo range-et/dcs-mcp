@@ -200,3 +200,48 @@ def test_arbitrary_streams_remain_bounded(data: bytes) -> None:
             assert len(frame) <= 64
             decode_writes(frame)
         assert decoder.buffered_bytes <= 68
+
+
+def test_memory_last_word_and_sparse_timestamps() -> None:
+    assert ExportMemory().last_frame_at is None
+    memory = ExportMemory()
+    memory.apply(encode([(65534, b"\xfe\xff")]), received_at=0)
+    assert memory.observed(65534, 2)
+    assert memory.u16(65534) == 65534
+    assert memory.u16(65534, mask=0) == 0
+    assert memory.oldest_update(65534, 2) == 0
+    assert memory.last_frame_at == 0
+    assert memory.observed(100, 1) is False
+    memory.apply(encode([(100, b"AB")]), received_at=2)
+    memory.apply(encode([(102, b"CD")]))
+    assert memory.oldest_update(100, 4) is None
+    assert memory.string((100, 4)) == "ABCD"
+
+
+@pytest.mark.parametrize("timestamp", [-1, float("nan"), float("inf")])
+def test_bad_timestamp_has_clear_error(timestamp: float) -> None:
+    with pytest.raises(InvalidInputError, match=r"^Invalid receive timestamp\.$"):
+        ExportMemory().apply(b"", received_at=timestamp)
+
+
+def test_non_ascii_strings_use_replacement_per_byte() -> None:
+    memory = ExportMemory()
+    memory.apply(encode([(100, b"\xc3\xa9\x00\x00")]))
+    assert memory.string((100, 4)) == "\ufffd\ufffd"
+
+
+def test_last_word_stream_and_immediate_bad_header_rejection() -> None:
+    decoder = StreamDecoder()
+    body = encode([(65534, b"AB")], False)
+    assert decoder.feed(FRAME_SYNC + body + FRAME_SYNC) == [body]
+    for expected in (1, 2):
+        assert decoder.feed(b"\x00\x00\x00\x00") == []
+        assert decoder.rejected_frames == expected
+        decoder.feed(FRAME_SYNC)
+
+
+def test_decode_rejects_truncation_with_location() -> None:
+    with pytest.raises(InvalidInputError, match=r"^Truncated write header at byte 0"):
+        decode_writes(b"\x00")
+    with pytest.raises(InvalidInputError, match=r"^Write at 0x0000 of 2 bytes overruns"):
+        decode_writes(b"\x00\x00\x02\x00")

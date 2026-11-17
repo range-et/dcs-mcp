@@ -70,6 +70,14 @@ No full-travel calibration, reconnect result, or tablet round trip is claimed.
 
 ### Procedure
 
+The subsequent journalled hook installer was exercised on the owner's profile with
+DCS closed: install, repeat install, uninstall/restore and reinstall. SHA-256 comparison
+confirmed all 250 unrelated files under Scripts unchanged. The pre-existing prototype
+hook was restored byte-for-byte by uninstall; managed installation uses packaged LF
+line endings. The current hook is installed with its predecessor backed up. This check
+did not launch DCS or retest external applications. Synthetic tests also cover upgrades,
+interrupted installs/restores, damaged backup/payload refusal and external edits.
+
 Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
 identity, tools/versions, display/DPI, session ID, mission, and test timestamps. Keep
 screenshots and raw logs local by default. For each test record expected result,

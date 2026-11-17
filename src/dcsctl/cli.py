@@ -59,7 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return ExitCode.OK
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declarations
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="print the stable JSON envelope")
 
@@ -94,7 +94,9 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
     session = leaf(dcs, "session", "dcs.session", _dcs_session, "run one SP mission, then quit")
     session.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
-    session.add_argument("--mission", type=Path, required=True, help="single-player .miz")
+    mission_choice = session.add_mutually_exclusive_group(required=True)
+    mission_choice.add_argument("--mission", type=Path, help="single-player .miz")
+    mission_choice.add_argument("--preset", choices=sorted(dcs_runtime.MISSION_PRESETS))
     session.add_argument("--screenshots", type=Path, help="save phase screenshots here")
     session.add_argument("--hold", type=float, default=20.0, help="seconds to stay in mission")
     session.add_argument("--mission-timeout", type=float, default=600.0)
@@ -338,10 +340,12 @@ def _dcs_status(args: argparse.Namespace) -> tuple[JsonValue, str]:
 
 def _dcs_session(args: argparse.Namespace) -> tuple[JsonValue, str]:
     capabilities.require("dcs.session", sys.platform)
+    install = dcs_runtime.find_install()
+    mission = dcs_runtime.preset_mission(install, args.preset) if args.preset else args.mission
     events = dcs_runtime.run_session(
-        dcs_runtime.find_install(),
+        install,
         _dcs_dir(args),
-        args.mission,
+        mission,
         args.screenshots,
         dcs_runtime.SessionLimits(
             hold=args.hold,

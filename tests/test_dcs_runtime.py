@@ -7,11 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from dcsctl.adapters import dcs_runtime
+from dcsctl.adapters import dcs_runtime, transactions
 from dcsctl.cli import main
 from dcsctl.core.errors import InvalidInputError, NotFoundError
 
 HOOKS = Path("Scripts") / "Hooks"
+
+
+@pytest.fixture(autouse=True)
+def closed_dcs(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(transactions, "running_dcs", lambda: ())
 
 
 def test_install_backs_up_a_foreign_hook_and_uninstall_restores_nothing_else(
@@ -25,14 +30,14 @@ def test_install_backs_up_a_foreign_hook_and_uninstall_restores_nothing_else(
     other.write_text("-- unrelated\n", encoding="utf-8")
 
     dcs_runtime.install_bridge(tmp_path)
-    backups = list((tmp_path / "dcsctl" / "backup").iterdir())
+    backups = list((tmp_path / "dcsctl/backups/hook-install").glob("[0-9a-f]*.bin"))
     assert [b.read_text(encoding="utf-8") for b in backups] == ["-- someone else's hook\n"]
     assert dcs_runtime.HOOK_MARKER in foreign.read_text(encoding="utf-8")
 
     (tmp_path / "dcsctl" / "request.txt").write_text("quit\n", encoding="utf-8")
     dcs_runtime.uninstall_bridge(tmp_path)
-    assert not foreign.exists()
-    assert not (tmp_path / "dcsctl" / "request.txt").exists()
+    assert foreign.read_text() == "-- someone else's hook\n"
+    assert (tmp_path / "dcsctl" / "request.txt").exists()  # runtime evidence retained
     assert other.read_text(encoding="utf-8") == "-- unrelated\n"
     assert backups[0].exists()  # the user's file stays available for restore
 
@@ -42,6 +47,29 @@ def test_uninstall_refuses_a_hook_it_did_not_install(tmp_path: Path) -> None:
     (tmp_path / HOOKS / dcs_runtime.HOOK_NAME).write_text("-- foreign\n", encoding="utf-8")
     with pytest.raises(InvalidInputError):
         dcs_runtime.uninstall_bridge(tmp_path)
+
+
+def test_mission_presets_require_installed_file(tmp_path: Path) -> None:
+    install = fake_install(tmp_path)
+    with pytest.raises(InvalidInputError, match="Unknown"):
+        dcs_runtime.preset_mission(install, "../unknown")
+    for name, relative in dcs_runtime.MISSION_PRESETS.items():
+        with pytest.raises(NotFoundError, match="not installed"):
+            dcs_runtime.preset_mission(install, name)
+        path = tmp_path / "Mods/aircraft" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"synthetic test only")
+        assert dcs_runtime.preset_mission(install, name) == path
+
+
+def test_events_record_utc_separately_from_elapsed_time() -> None:
+    from datetime import datetime  # noqa: PLC0415
+
+    event = dcs_runtime.SessionEvent(t=1.2, event="test")
+    offset = datetime.fromisoformat(event.utc).utcoffset()
+    assert offset is not None
+    assert offset.total_seconds() == 0
+    assert event.t == 1.2
 
 
 def test_hook_never_evaluates_request_text() -> None:
@@ -147,12 +175,12 @@ def test_dcs_session_cli_passes_limits_and_prints_events(
 def test_bridge_cli_round_trip_and_missing_dir(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("sys.platform", "win32")
+    monkeypatch.setattr("dcsctl.cli.capabilities.require", lambda *_: None)
     monkeypatch.setattr(dcs_runtime, "running_dcs", lambda: ())
     assert main(["bridge", "install", "--dcs-dir", str(tmp_path)]) == 0
     assert (tmp_path / HOOKS / dcs_runtime.HOOK_NAME).is_file()
     assert main(["bridge", "uninstall", "--dcs-dir", str(tmp_path)]) == 0
     assert not (tmp_path / HOOKS / dcs_runtime.HOOK_NAME).exists()
     assert main(["bridge", "uninstall", "--dcs-dir", str(tmp_path)]) == 0
-    assert "nothing to change" in capsys.readouterr().out
+    assert "removed the hook" in capsys.readouterr().out
     assert main(["bridge", "install", "--dcs-dir", str(tmp_path / "missing")]) == 4

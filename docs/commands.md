@@ -30,10 +30,20 @@ No automatic retries follow ambiguous results. `confirmed: false` is not success
 `dcs session --mission FILE.miz` offers `--hold` (0–600s), `--mission-timeout` (0–1800s),
 `--exit-timeout` (0–300s), `--screenshots DIR` and `--no-unpause`. Timeouts other than
 hold must be positive. It refuses to launch over an existing DCS process. Cleanup uses
-the hook then WM_CLOSE on the owned PID, never force termination. Aircraft presets
-remain open. `bridge install` installs only our separate GUI hook with DCS closed;
-the current installer backs up foreign same-name hooks, but restoration is manual.
-Do not treat that prototype as the supported reversible installer tracked in #25.
+the hook then WM_CLOSE on the owned PID, never force termination. Instead of `--mission`,
+use `--preset f15c-syria`, `p51d-caucasus`, or `f14b-syria` for those installed free-flight
+missions. Missing files fail explicitly; these names do not prove terrain entitlement.
+JSON events include UTC timestamps and separate elapsed seconds. `bridge install`
+installs only our separate GUI hook with DCS closed;
+installation is journalled under `dcsctl/backups/hook-install`, using the same OS lock
+and atomic-write primitives as input transactions. Uninstall restores the exact hook
+bytes present before the first managed install (or removes the file if none existed).
+Upgrades retain that original backup. Repeating install/uninstall is idempotent.
+An interrupted operation finishes its recorded intent when either command runs again.
+External edits, damaged backups/payloads, and linked paths are refused. Existing hooks
+from the old prototype are treated as predecessors, so uninstall restores them rather
+than guessing ownership from a comment marker. Runtime status/request evidence is retained;
+no Export.lua or DCS-BIOS file is changed.
 
 `bindings inspect` and `bindings reference` list saved overrides, explicitly excluding
 effective defaults. The parser accepts literal tables only; it refuses function calls,

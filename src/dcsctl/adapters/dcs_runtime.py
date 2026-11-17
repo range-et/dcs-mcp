@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
@@ -37,6 +38,20 @@ HOOK_NAME = "dcsctl-hook.lua"
 HOOK_MARKER = "-- dcsctl bridge hook"
 BIOS_GROUP, BIOS_PORT, BIOS_TCP_PORT = "239.255.50.10", 5010, 7778
 POWERSHELL = "powershell.exe"
+MISSION_PRESETS = {
+    "f15c-syria": "F-15C/Missions/QuickStart/F-15C - Syria - Free Flight.miz",
+    "p51d-caucasus": "P-51D/Missions/QuickStart/Caucasus P-51D Free Flight over Poti.miz",
+    "f14b-syria": "F14/Missions/QuickStart/F-14B_IA_Syria_Free Flight.miz",
+}
+
+
+def preset_mission(install: "DcsInstall", name: str) -> Path:
+    if name not in MISSION_PRESETS:
+        raise InvalidInputError("Unknown mission preset.")
+    path = Path(install.path) / "Mods" / "aircraft" / MISSION_PRESETS[name]
+    if not path.is_file():
+        raise NotFoundError("Preset mission is not installed; use an explicit --mission path.")
+    return path
 
 
 class DcsInstall(StrictModel):
@@ -172,33 +187,15 @@ def _hook_source() -> str:
 
 
 def install_bridge(dcs_dir: Path) -> list[str]:
-    """Copy the hook into ``Scripts/Hooks``; back up any foreign file of the same name first."""
-    hooks = dcs_dir / "Scripts" / "Hooks"
-    target = hooks / HOOK_NAME
-    notes: list[str] = []
-    hooks.mkdir(parents=True, exist_ok=True)
-    if target.exists() and HOOK_MARKER not in target.read_text(encoding="utf-8", errors="replace"):
-        backup = dcs_dir / "dcsctl" / "backup" / f"{HOOK_NAME}.{int(time.time())}.bak"
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(target, backup)
-        notes.append(f"backed up foreign {target} to {backup}")
-    target.write_text(_hook_source(), encoding="utf-8")
-    notes.append(f"installed {target}")
-    return notes
+    from dcsctl.adapters.hook_install import change  # noqa: PLC0415
+
+    return change(dcs_dir, _hook_source().encode("utf-8"))
 
 
 def uninstall_bridge(dcs_dir: Path) -> list[str]:
-    """Remove only our hook and its runtime files; leave everything else in place."""
-    target = dcs_dir / "Scripts" / "Hooks" / HOOK_NAME
-    notes: list[str] = []
-    if target.exists():
-        if HOOK_MARKER not in target.read_text(encoding="utf-8", errors="replace"):
-            raise InvalidInputError(f"{target} is not a dcsctl hook; leaving it alone.")
-        target.unlink()
-        notes.append(f"removed {target}")
-    for name in ("status.txt", "status.txt.tmp", "request.txt"):
-        (dcs_dir / "dcsctl" / name).unlink(missing_ok=True)
-    return notes
+    from dcsctl.adapters.hook_install import change  # noqa: PLC0415
+
+    return change(dcs_dir, None)
 
 
 def send_request(dcs_dir: Path, line: str) -> None:
@@ -323,6 +320,7 @@ class SessionEvent(StrictModel):
     t: float  # seconds since the session started
     event: str
     detail: str = ""
+    utc: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class SessionLimits(StrictModel):
