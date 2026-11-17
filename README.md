@@ -2,13 +2,16 @@
 
 A local, CLI-first companion for DCS World on Windows: a Python library plus the
 `dcsctl` command, with human-readable output and a stable JSON envelope. Controller
-setup comes first; a minimal custom Lua export companion for telemetry and bounded
-cockpit actions comes later. An MCP adapter is optional and much later, despite the
+setup and runtime integration are separate workstreams. DCS-BIOS is the primary backend
+for telemetry and supported cockpit actions, with supplementary Lua for specific gaps.
+An MCP adapter is optional and much later, despite the
 repository name.
 
-**Status: pre-alpha scaffold.** Nothing here reads DCS configuration contents, talks to
-controllers, installs export scripts, or writes game or controller settings. No
-compatibility with any DCS build, aircraft, or controller has been verified.
+**Status: pre-alpha with an experimental lifecycle flow.** Recorded-axis analysis and
+read-only discovery work. The session prototype installs a separate GUI hook and reads
+an existing DCS-BIOS installation; one F-15C flow was exercised on DCS 2.9.30.28738 (see
+[the acceptance notes](docs/lifecycle-exploration.md)). Controller enumeration, binding
+edits, and a supported telemetry snapshot command are not implemented yet.
 
 ## Scope
 
@@ -17,8 +20,9 @@ compatibility with any DCS build, aircraft, or controller has been verified.
   aircraft needs its own verification.
 - Controller work uses a separate, safe local config adapter for DCS input files and
   Windows APIs for joystick diagnostics. Lua export is not a binding-configuration API.
-- [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) is an optional GPL-compatible
-  reference, not a required runtime.
+- [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) is the primary runtime for
+  telemetry and supported cockpit commands. Independent controller and lifecycle
+  capabilities do not require it. Our supplementary Lua stays separate from its files.
 
 **Out of scope:** mission editing, game-binary patches, injection, memory scraping,
 internal game-code changes, the TrackIR SDK, arbitrary remote Lua execution, and
@@ -40,6 +44,7 @@ uv run dcsctl dcs locate --json
 | `capabilities` | Lists every capability as `available` or `not_implemented`. |
 | `axis analyze FILE` | Diagnoses range coverage, rest noise, and center offset from a recorded `AxisRecording` JSON file, and suggests a deadzone. Thresholds are provisional; mapping the suggestion onto DCS Axis Tune is unverified. |
 | `dcs locate [--saved-games DIR]` | Lists `DCS` / `DCS.*` folders and their `Config/Input` profile names. Read-only; auto-discovery uses the Windows Saved Games known folder. |
+| `dcs status`, `dcs session`, `bridge install\|uninstall` | Experimental Windows lifecycle flow and GUI hook; see the lifecycle notes before use. |
 | `devices list`, `bindings audit` | Fail with `not_implemented` (or `unsupported_platform`) instead of guessing. |
 
 With `--json`, stdout holds exactly one envelope:
@@ -72,6 +77,9 @@ uv run mutmut run && uv run mutmut results
 Pydantic validates boundaries; it does not replace tests. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.
 Mocked and synthetic tests never establish Windows, DCS, or hardware compatibility.
+The reader now bounds buffering, waits for synchronization, rejects malformed frames,
+and leaves unread fields unavailable. Installed field definitions and snapshot freshness
+and session tracking are still planned; the session demo retains exploration addresses.
 
 ## Licence and legal questions
 

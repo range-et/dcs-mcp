@@ -12,10 +12,12 @@ Lua bridge that the user installs is permitted.
 
 ## Integration boundary
 
-- **Lua bridge.** Our own GPLv3 Lua script, installed by the user, chained into their
-  `Export.lua` without replacing other integrations, and removable. It answers a
-  versioned, allowlisted set of requests. It does not run arbitrary or remote Lua.
-- **Python.** Builds and orchestrates requests through that bridge. It does not patch,
+- **Runtime integrations.** DCS-BIOS is the primary telemetry/command backend. Our own
+  GPLv3 supplementary Lua stays separate: a GUI hook for lifecycle/screenshots and,
+  only for identified export gaps, a removable script chained into `Export.lua` without
+  replacing integrations. Supplement requests are versioned and allowlisted; no arbitrary
+  or remote Lua is executed. DCS-BIOS is not bundled or modified by this decision.
+- **Python.** Orchestrates DCS-BIOS and supplementary Lua. It does not patch,
   inject into, reverse engineer, or read the memory of the DCS process.
 - **Restrictions stay in place.** No bypassing DRM, multiplayer or server export
   restrictions, or restrictions on hidden state. Data that DCS or a server withholds is

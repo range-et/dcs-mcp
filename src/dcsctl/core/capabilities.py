@@ -84,7 +84,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         status=_N,
         platforms=("win32",),
         phase=3,
-        summary="Read ownship observations from the custom Lua export companion.",
+        summary="Read ownship observations from DCS-BIOS, with supplementary Lua for gaps.",
     ),
     Capability(
         id="cockpit.action",

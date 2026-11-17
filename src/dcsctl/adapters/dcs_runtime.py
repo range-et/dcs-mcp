@@ -8,6 +8,7 @@ the memory of a DCS process, and nothing here touches a DCS process it did not s
 """
 
 import json
+import math
 import shutil
 import socket
 import struct
@@ -18,7 +19,7 @@ from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 
-from dcsctl.core.dcsbios import ACFT_NAME, ALT_MSL_FT, FRAME_SYNC, HDG_DEG, ExportMemory
+from dcsctl.core.dcsbios import ACFT_NAME, ALT_MSL_FT, HDG_DEG, ExportMemory, StreamDecoder
 from dcsctl.core.errors import InvalidInputError, IoError, NotFoundError, UnsupportedPlatformError
 from dcsctl.core.lifecycle import LogState, Phase, parse_bridge_status, parse_dcs_log
 from dcsctl.core.models import StrictModel
@@ -229,42 +230,42 @@ def game_screenshot(dcs_dir: Path, name: str, dest: Path, timeout: float = 20) -
     return Path(shutil.copy2(source, dest / f"{name}{source.suffix}"))
 
 
-def read_dcsbios(
-    seconds: float, transport: str = "udp"
-) -> tuple[ExportMemory, int]:  # pragma: no cover - live OS boundary
+def read_dcsbios(seconds: float, transport: str = "udp") -> tuple[ExportMemory, int]:
     """Read the DCS-BIOS export for a bounded time; returns memory and frames applied.
 
     ``udp`` joins the fork's default multicast group; ``tcp`` connects to its local
-    TCP server (BIOSConfig.lua defaults). Frames are delimited by the sync sequence.
+    TCP server (BIOSConfig.lua defaults). Only complete, validated frames are applied.
+    An empty read does not prove that DCS is paused; unread fields remain unavailable.
     """
+    if not math.isfinite(seconds) or not 0 < seconds <= 60:
+        raise InvalidInputError("DCS-BIOS read duration must be finite and in (0, 60] seconds.")
+    if transport not in ("tcp", "udp"):
+        raise InvalidInputError("DCS-BIOS transport must be tcp or udp.")
     memory = ExportMemory()
     frames = 0
-    buffer = b""
+    decoder = StreamDecoder()
+    deadline = time.monotonic() + seconds
     if transport == "tcp":
-        sock = socket.create_connection(("127.0.0.1", BIOS_TCP_PORT), timeout=5)
+        sock = socket.create_connection(("127.0.0.1", BIOS_TCP_PORT), timeout=min(5, seconds))
     else:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     try:
         if transport != "tcp":
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("", BIOS_PORT))
-            mreq = struct.pack("=4sl", socket.inet_aton(BIOS_GROUP), socket.INADDR_ANY)
+            mreq = struct.pack("=4s4s", socket.inet_aton(BIOS_GROUP), socket.inet_aton("127.0.0.1"))
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-        sock.settimeout(0.5)
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+        while (remaining := deadline - time.monotonic()) > 0:
+            sock.settimeout(min(0.5, remaining))
             try:
                 data = sock.recv(65535)
             except TimeoutError:
                 continue
-            buffer += data
-            *complete, buffer = buffer.split(FRAME_SYNC)
-            for frame in complete:
-                try:
-                    memory.apply(frame)
-                    frames += 1
-                except InvalidInputError:
-                    continue
+            if not data and transport == "tcp":
+                break  # EOF: do not spin until the deadline or publish a partial frame.
+            for frame in decoder.feed(data):
+                memory.apply(frame)
+                frames += 1
     finally:
         sock.close()
     return memory, frames

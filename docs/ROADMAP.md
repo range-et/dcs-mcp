@@ -4,12 +4,32 @@ Phases are capability gates: a phase is done when its exit evidence exists, not 
 code is written. Each phase keeps the earlier phases' tests passing. Compatibility is
 claimed only for the exact DCS build, aircraft, and controllers tested on real hardware.
 
-## 0. Scaffold (current)
+## Architecture decision (2026-11-17)
+
+DCS-Skunkworks DCS-BIOS is the primary runtime integration for telemetry and supported
+cockpit commands. Read capabilities and field definitions from the installed version;
+do not assume identical support across F-15C, P-51D, and F-14. Keep upstream files
+unchanged. Python owns orchestration, controller diagnostics, and binding-file edits.
+
+Supplementary Lua fills a documented gap only when DCS exposes the necessary API.
+Lifecycle, pause/unpause, exit, and game screenshots use our separate GUI hook.
+Missing export observations may need a separate export script: GUI hooks and the export
+environment are distinct. Preserve existing integrations and callback chaining. No
+arbitrary Lua execution and no bypass of unavailable data or server restrictions.
+
+Start DCS-BIOS reader hardening now (#27), independently of controller discovery and
+the supplementary Lua installer/protocol (#25/#26). Hardware setup remains a separate
+workstream. Gate C validates the providers actually used, not a mandatory custom bridge.
+
+## 0. Scaffold and lifecycle exploration
 
 Packaging, `src` layout, `dcsctl` CLI with JSON envelope and exit codes, strict boundary
 models, pure core vs adapters, honest `not_implemented` errors. Pure axis diagnostics
 from recorded files and read-only Saved Games discovery. pytest/coverage, Hypothesis,
 Ruff, mypy `--strict`, a small mutmut target, CI on Linux and Windows. GPLv3 notices.
+The experimental session command also launches an F-15C mission, uses the GUI hook for
+unpause/exit/screenshots, and reads an existing DCS-BIOS install. See
+[lifecycle exploration](lifecycle-exploration.md) for the exact live evidence.
 
 ## 1. Read-only audit
 
@@ -40,16 +60,25 @@ machine and devices, including defaults, overrides, and modifiers. No writes.
 **Exit evidence:** changes survive a DCS restart, live input behaves as intended, and
 restore returns the previous bytes.
 
-## 3. Custom Lua observations
+## 3. DCS-BIOS observations and supplementary Lua
 
-A minimal GPLv3 Lua export companion with a versioned, allowlisted, size-bounded protocol
-to the CLI. It chains existing `Export.lua` integrations instead of replacing them and
-supports clean uninstall. Ownship telemetry with timestamps, units, session identity,
-freshness, and explicit unsupported fields. DCS window screenshots with capture metadata.
-Multiplayer export restrictions are respected as capability limits.
+- #27: Harden the existing reader: bounded incremental framing, partial TCP reads,
+  malformed frames and resynchronization, EOF/timeouts, and unavailable unobserved fields.
+  Then load installed JSON definitions (addresses, masks, shifts, string lengths and
+  aircraft aliases), replacing the exploration's hard-coded addresses.
+- Add snapshots with source/version, units, receive times, session identity, and explicit
+  unsupported/unobserved/stale states. A quiet stream alone cannot distinguish pause,
+  disconnection, or restricted exports. Invalidate cached fields across session changes.
+  UDP loss/reordering is not fully detectable in the native protocol; document limits.
+- #24: Test our GUI hook with mocked DCS globals. #25/#26: install and define a bounded,
+  versioned, allowlisted protocol for supplementary Lua only for identified gaps.
+  Never modify DCS-BIOS's own files; chain an export supplement only if one is needed.
+- #28/#38: game-render screenshots and configurable lifecycle through the GUI hook.
+  Missing DCS-BIOS must not disable independent lifecycle or controller capabilities.
 
 **Exit evidence:** current versus stale observations are distinguishable; coexistence
-with installed export tools is tested in single-player.
+with installed export tools is tested in single-player, recording the DCS-BIOS version
+and per-aircraft capabilities. Lua tests are required for any supplementary Lua used.
 
 ## 4. Aircraft-specific bounded actions
 
@@ -58,11 +87,15 @@ aircraft such as P-51D and the F-14 pilot seat), each with capability detection,
 execution, explicit opt-in for live flight, stop/release behavior, and observable
 confirmation where available. No blind retries of toggles after ambiguous failures.
 Command IDs are not copied between aircraft.
+Route supported commands through DCS-BIOS first. Use supplementary Lua only for a
+reviewed, tested gap backed by an exposed DCS API; report everything else as unsupported.
 
 ## 5. Later
 
 Release hardening (clean install, upgrade/uninstall, dependency and licence review,
 compatibility matrix) and, only if a client needs it, a thin MCP adapter over the CLI.
+Document DCS-BIOS installation/version requirements and detect missing or incompatible
+installations. Do not silently install, upgrade, remove, or redistribute DCS-BIOS.
 
 ## Test requirements
 
