@@ -35,6 +35,17 @@ Gate C has runtime evidence above, but installer restoration, complete failure c
 and functional Touch Portal/TrackIR coexistence remain open. Gate D is limited to the
 lighting checks stated above; no general autopilot, flight or combat automation exists.
 
+## Automated validation
+
+At PR #40's implementation head `b84e681`, hosted
+[CI run 44027351815](https://github.com/range-et/dcs-mcp/actions/runs/44027351815)
+passed all six jobs: Windows/Linux on Python 3.12/3.14, Lua lint and the existing axis
+mutation campaign. The checks include strict typing, lint/format, branch coverage,
+wheel/sdist build and isolated wheel installation with its packaged Lua resource.
+Local Windows: 257 tests passed, 92.55% coverage. Local Linux: 256 passed, one
+Windows-only skip, 91.60% coverage. Expanded mutation testing of the new parser,
+transaction and action modules remains issue #7; the existing campaign only covers axes.
+
 ## Repeatable acceptance protocol
 
 Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
