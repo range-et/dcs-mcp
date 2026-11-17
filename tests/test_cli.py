@@ -34,6 +34,15 @@ def test_capabilities_are_reported_honestly(capsys: pytest.CaptureFixture[str]) 
     assert status["bindings.edit"] == "not_implemented"
 
 
+def test_native_export_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "device.html"
+    path.write_text("<tr><td>JOY_X</td><td>Roll</td><td>Axes</td><td>a2</td></tr>")
+    code, env = run_json(capsys, "bindings", "audit-export", str(path))
+    assert code == 0
+    assert env["result"]["assigned_combos"] == 1
+    assert env["result"]["conflicts"] == []
+
+
 def test_axis_analyze_clean_stick(capsys: pytest.CaptureFixture[str], fixtures: Path) -> None:
     code, env = run_json(capsys, "axis", "analyze", str(fixtures / "axis/stick_pitch.json"))
     assert code == 0

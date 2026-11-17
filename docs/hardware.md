@@ -15,7 +15,42 @@ The DCS joystick filename contains a GUID, but no verified mapping from that GUI
 the WinMM slot exists yet. VID/PID/name cannot distinguish two identical controllers.
 WinMM is a provisional diagnostic backend, not the final stable identity decision.
 
-Touch Portal and TrackIR were left installed and running. No Touch Portal profile,
-DCS-BIOS file, Export.lua, radio calibration, or user binding file was changed by the
-live runtime checks. Functional coexistence still needs the owner's button/input check.
-Monitor/DPI, Windows edition/build, and the owner's preferred control layout remain open.
+The original runtime checks did not change profiles. The subsequent controls repair
+below changed selected input/page files with backups. DCS-BIOS, Export.lua, radio
+firmware/calibration and TrackIR configuration remain untouched.
+
+## Controls repair, 2026-11-17
+
+The owner explicitly requested preservation of pitch JOY_Y, roll JOY_RX, rudder JOY_X,
+and throttle JOY_Z, and unattended testing. Existing inversion, curves and Mustang
+auxiliary axes were preserved. The owner subsequently disconnected the TX16S to sleep;
+full sweeps, physical button checks and reconnect acceptance are deferred.
+
+- DCS Make HTML showed four F-15C conflicts: buttons 1/2 also fired/released weapons,
+  button 3 also locked targets, and button 4 also changed weapons. Added explicit
+  removals of those defaults while retaining the owner's intended assignments.
+- Current Heatblur F-14 entry.lua registers the pilot input profile as `F-14`, while
+  the owner's file was in `F-14B`. The game's export showed only default axes.
+  Copied that profile to `F-14/joystick` after checking every command hash against the
+  native export. Existing F-14B and F-14BU files remain intact.
+- The installed Mustang joystick default also assigned weapon release to button 2.
+  Added its explicit removal, preserving the owner's button 8 assignment and axes.
+- Backups under Saved Games/DCS/dcsctl/backups: `tx16s-1794896161` and
+  `tx16s-p51-1794896435`. Manifests record before/after hashes. The new F-14 file has
+  no predecessor; rollback removes only that newly created file after checking its hash.
+
+Touch Portal 4.7 uses DCS-COINS plugin version 5. Fixed 135 malformed event references
+across F14 and the two FC3 pages; the installed plugin defines `kID` for these events,
+but the pages stored the identifier as `kPID`. Three F-14 dimmer buttons now choose
+0/8 from actual BIOS state and require the aircraft connection state, instead of
+maintaining unsynchronised local toggle variables. Desktop editor parsing was checked.
+Backup: `touchportal-1794895553` in the same backups directory. The page repair is
+idempotent and audited against installed plugin definitions; no third-party assets
+are included in this repository. Separate page-builder sources outside this repository
+have not been updated; redeploying those sources could undo the installed repairs.
+
+Touch Portal reports **Device Not Connected**. Its desktop preview is not proof of
+live tablet feedback. End-to-end tablet press/feedback and held-key release remain
+unverified. TrackIR's saved DCS profile uses F1 center, F9 pause and F7 precision;
+these overlap Touch Portal camera shortcuts and require a deliberate hotkey choice
+before claiming conflict-free coexistence. No TrackIR hotkeys were changed.

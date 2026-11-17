@@ -39,6 +39,16 @@ Do not treat that prototype as the supported reversible installer tracked in #25
 effective defaults. The parser accepts literal tables only; it refuses function calls,
 includes, expressions and unsupported syntax. DCS helper-based defaults are unresolved.
 
+`bindings audit-export FILE.html --json` checks exact combo conflicts in DCS's own
+Controls → Make HTML export. It reports the file SHA-256, assignment count and command
+hashes sharing a combo. Modifier chords are distinct from plain keys. Regenerate the
+export after changing bindings; this snapshot does not establish tuning, hardware
+identity, or physical operation, and does not replace the offline defaults resolver.
+
+Lighting confirmation keeps one BIOS subscription open before and after sending the
+command, allowing intermediate F-14 dimmer positions. A fresh value already matching
+the request succeeds without sending another command.
+
 `bindings preview FILE` consumes ChangePlan v1: files have `relative_path`
 (inside Config/Input), `sha256` of current bytes and `changes` containing a scalar
 `path` and replacement `value`. Only existing scalar nodes can be replaced. Unknown

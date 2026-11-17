@@ -48,6 +48,28 @@ transaction and action modules remains issue #7; the existing campaign only cove
 
 ## Repeatable acceptance protocol
 
+### Subsequent controls and lighting repair
+
+The production `set_light` implementation passed an F-14B single-player run with
+DCS-BIOS 0.8.2: 8→0 confirmed (18 frames), 0→8 confirmed (381 frames), then 8→8
+confirmed without sending a command (377 frames). The owned DCS process exited
+gracefully. A separate continuous-stream diagnostic observed the intermediate dimmer
+values and restoration. These supersede the earlier inconclusive F-14 lighting row.
+Waiting on the same subscription across the send avoids missing the change; opening
+a fresh subscription can still wait for an infrequent full-state refresh.
+
+Local validation after repairs: 277 tests passed, 92.98% branch coverage, strict
+mypy and Ruff passed. Synthetic tests cover intermediate dimmer values, no-op requests,
+stale/missing observations, session changes, no automatic retries, Touch Portal event
+repair/idempotence, and native input-export conflict detection.
+
+See [hardware.md](hardware.md) for backed-up local controls/page repairs. Native export
+identified real F-15C conflicts and the obsolete F-14 profile folder. Physical acceptance
+is still open: the owner requested unattended tests, then disconnected the TX16S.
+No full-travel calibration, reconnect result, or tablet round trip is claimed.
+
+### Procedure
+
 Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
 identity, tools/versions, display/DPI, session ID, mission, and test timestamps. Keep
 screenshots and raw logs local by default. For each test record expected result,

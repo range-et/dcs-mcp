@@ -7,7 +7,33 @@ from pydantic import JsonValue
 
 from dcsctl.adapters.transactions import _read, digest
 from dcsctl.core.errors import InvalidInputError, NotFoundError
+from dcsctl.core.input_export import assignments
 from dcsctl.core.lua_data import parse
+
+
+def audit_export(path: Path) -> dict[str, JsonValue]:
+    """Audit a native DCS snapshot, preserving source identity for review."""
+    with path.open("rb") as stream:
+        data = stream.read(4_000_001)
+    if len(data) > 4_000_000:
+        raise InvalidInputError("Input export exceeds 4 MB.")
+    try:
+        combos = assignments(data.decode("utf-8-sig"))
+    except UnicodeError as exc:
+        raise InvalidInputError("Input export is not UTF-8.") from exc
+    conflicts: list[JsonValue] = [
+        {"combo": key, "commands": list(commands)}
+        for key, commands in sorted(combos.items())
+        if len(commands) > 1
+    ]
+    return {
+        "path": str(path.resolve()),
+        "sha256": digest(data),
+        "assigned_combos": len(combos),
+        "conflicts": conflicts,
+        "limitation": "Point-in-time Make HTML export. Regenerate after configuration changes; "
+        "does not check tuning, device identity, or physical operation.",
+    }
 
 
 def inspect(dcs_dir: Path, aircraft: str) -> dict[str, JsonValue]:

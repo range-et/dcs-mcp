@@ -8,7 +8,8 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from dcsctl.adapters import bios
-from dcsctl.adapters.dcs_runtime import bridge_status, send_request
+from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios, send_request
+from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError
 
 LIGHTS = {
@@ -37,15 +38,6 @@ def live_session(dcs_dir: Path, aircraft: str) -> str:
     return state["session"]
 
 
-def _field(snapshot: dict[str, JsonValue], identifier: str) -> int | None:
-    fields = snapshot.get("fields")
-    if isinstance(fields, dict) and isinstance((entry := fields.get(identifier)), dict):
-        value = entry.get("value")
-        if entry.get("state") == "fresh" and isinstance(value, int) and not isinstance(value, bool):
-            return value
-    return None
-
-
 def set_light(dcs_dir: Path, aircraft: str, value: int, allow_live: bool) -> dict[str, JsonValue]:
     if not allow_live or aircraft not in LIGHTS:
         raise InvalidInputError(
@@ -63,39 +55,60 @@ def set_light(dcs_dir: Path, aircraft: str, value: int, allow_live: bool) -> dic
         i.interface == "set_state" and i.max_value == maximum for i in control.inputs
     ):
         raise InvalidInputError("Installed DCS-BIOS lighting input does not match the allowlist.")
-    before = bios.snapshot(
-        dcs_dir, aircraft, [identifier], seconds=60, transport="tcp", wait_for_fields=True
-    )
-    old = _field(before, identifier)
-    if before.get("state") == "session_mismatch" or old is None:
+    name_control = catalog.control("_ACFT_NAME")
+    if not control.outputs or name_control is None or not name_control.outputs:
+        raise InvalidInputError("Installed DCS-BIOS lacks aircraft/control observations.")
+    output, name_output = control.outputs[0], name_control.outputs[0]
+    old: int | None = None
+    observed: int | None = None
+    sent_at: float | None = None
+    confirmed = False
+
+    def observe(memory: ExportMemory) -> bool:
+        nonlocal old, observed, sent_at, confirmed
+        current = output.read(memory)
+        updated = memory.oldest_update(output.address, 2)
+        if (
+            name_output.read(memory) != aircraft
+            or type(current) is not int
+            or updated is None
+            or time.monotonic() - updated > 1
+        ):
+            return False
+        observed = current
+        if old is None:
+            if live_session(dcs_dir, aircraft) != session:
+                raise InvalidInputError("Session changed before action; no action sent.")
+            old = current
+            if old == value:
+                confirmed = True  # fresh state already satisfies the request
+                return True
+            # Keep this subscription open across the send. Opening a new connection
+            # afterwards can miss the delta and wait indefinitely for an autosync.
+            sent_at = time.monotonic()
+            if aircraft == "F-15C":
+                send_request(dcs_dir, "navlights")
+            else:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.sendto(f"{identifier} {value}\n".encode("ascii"), ("127.0.0.1", 7778))
+        elif sent_at is not None and updated > sent_at and current == value:
+            confirmed = True
+            return True
+        return False
+
+    _, frames = read_dcsbios(60, "tcp", observe)
+    if old is None:
         raise InvalidInputError("No fresh lighting observation; no action sent.")
-    if live_session(dcs_dir, aircraft) != session:
-        raise InvalidInputError("Session changed before action; no action sent.")
-    if old != value:
-        if aircraft == "F-15C":
-            send_request(dcs_dir, "navlights")  # one toggle only, based on fresh observation
-        else:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                sock.sendto(f"{identifier} {value}\n".encode("ascii"), ("127.0.0.1", 7778))
-    after = bios.snapshot(
-        dcs_dir,
-        aircraft,
-        [identifier],
-        seconds=60,
-        transport="tcp",
-        wait_for_fields=True,
-        expected_values={identifier: value},
-    )
-    observed = _field(after, identifier)
     same_session = live_session(dcs_dir, aircraft) == session
     return {
         "aircraft": aircraft,
         "action": "lights",
         "requested": value,
         "before": old,
-        "observed": observed,
-        "confirmed": same_session and observed == value,
-        "sent": old != value,
+        "observed": observed if confirmed and same_session else None,
+        "confirmed": same_session and confirmed,
+        "frames": frames,
+        "sent": sent_at is not None,
         "session": session,
         "provider": "supplementary-lua" if aircraft == "F-15C" else "dcs-bios",
         "retry": "none; ambiguous outcomes are never retried automatically",

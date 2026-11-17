@@ -122,6 +122,14 @@ def _parser() -> argparse.ArgumentParser:
         binding_commands, "audit", "bindings.audit", _not_available, "audit (not implemented)"
     )
     audit.add_argument("--aircraft", required=True, help="aircraft input profile, e.g. F-15C")
+    exported = leaf(
+        binding_commands,
+        "audit-export",
+        "bindings.audit-export",
+        _audit_export,
+        "check exact combo conflicts in a DCS Make HTML export",
+    )
+    exported.add_argument("file", type=Path)
     _binding_parsers(binding_commands, common)
 
     _bios_parsers(groups, common)
@@ -133,6 +141,11 @@ def _parser() -> argparse.ArgumentParser:
     light.add_argument("--value", type=int, required=True)
     light.add_argument("--allow-live", action="store_true")
     return parser
+
+
+def _audit_export(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    result = bindings.audit_export(args.file)
+    return result, str(result)
 
 
 def _cockpit_light(args: argparse.Namespace) -> tuple[JsonValue, str]:

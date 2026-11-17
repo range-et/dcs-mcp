@@ -73,6 +73,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         summary="Resolve effective bindings from defaults plus .diff.lua overrides.",
     ),
     Capability(
+        id="bindings.audit-export",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=1,
+        summary="Find exact-combo conflicts in a point-in-time DCS Make HTML export.",
+    ),
+    Capability(
         id="bindings.edit",
         status=_N,
         platforms=("win32",),

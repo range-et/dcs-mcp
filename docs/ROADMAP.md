@@ -30,12 +30,12 @@ through that tracker; completed code is not equivalent to a passed hardware gate
 | Workstream | Issues | Current evidence / remaining gate |
 | --- | --- | --- |
 | Foundations | #2–#10 | Scaffold CI, device inventory, parser spike, fault tests and acceptance protocol. Legal clearance, expanded mutation review and final backend decision remain. |
-| Read-only setup | #11–#17 | WinMM list/sample, safe literal parser and override reference. Stable identity, defaults resolution and full audit remain. |
+| Read-only setup | #11–#17 | WinMM list/sample, safe literal parser, override reference and native Make HTML conflict audit. Stable identity, offline defaults resolution and full audit remain. |
 | Reversible setup | #18–#23 | Scalar plans, byte-preserving edits, backups, journal and crash recovery tested synthetically. Full assignment editing and physical acceptance remain. |
 | Runtime integration | #24–#29, #38 | Lua 5.1 harness, bounded protocol, installed BIOS definitions, freshness snapshots and live lifecycle checks. Reversible installer, richer capture metadata and remaining Gate C cases stay open. |
-| Aircraft actions | #30–#33 | F-15C light toggle and P-51D set/restore confirmed; F-14 action not confirmed. Aircraft controls setup is a separate unfinished gate. |
+| Aircraft actions | #30–#33 | F-15C light toggle, P-51D set/restore and F-14 8→0→8/no-op confirmed. TX16S default conflicts repaired and F-14 profile migrated; physical acceptance remains open. |
 | Release | #34–#37 | Wheel/sdist builds and clean-install CI added. Release review and compatibility acceptance remain; MCP is deferred. |
-| Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Owner confirms use; running process observed. Mapping/conflict and functional coexistence checks remain. |
+| Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Installed schema audited, 135 event references repaired, F-14 dimmers use BIOS state. Tablet round trip, TrackIR hotkey resolution and physical coexistence remain. |
 
 See [hardware inventory](hardware.md), [commands](commands.md), and
 [dated acceptance evidence](acceptance-2026-11-17.md). Touch Portal and TrackIR are
