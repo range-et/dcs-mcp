@@ -7,6 +7,8 @@ an optional frame sync ``55 55 55 55`` followed by write records
 ``doc/json/MetadataStart.json`` and ``CommonData.json`` and may move between releases.
 """
 
+import math
+
 from dcsctl.core.errors import InvalidInputError
 
 FRAME_SYNC = b"\x55\x55\x55\x55"
@@ -46,11 +48,23 @@ class ExportMemory:
     def __init__(self) -> None:
         self._data = bytearray(MEMORY_SIZE)
         self._seen = bytearray(MEMORY_SIZE)
+        self._updated: list[float | None] = [None] * MEMORY_SIZE
+        self.last_frame_at: float | None = None
 
-    def apply(self, packet: bytes) -> None:
+    def apply(self, packet: bytes, received_at: float | None = None) -> None:
+        if received_at is not None and (not math.isfinite(received_at) or received_at < 0):
+            raise InvalidInputError("Invalid receive timestamp.")
         for address, data in decode_writes(packet):
             self._data[address : address + len(data)] = data
             self._seen[address : address + len(data)] = b"\x01" * len(data)
+            self._updated[address : address + len(data)] = [received_at] * len(data)
+        self.last_frame_at = received_at
+
+    def oldest_update(self, address: int, length: int) -> float | None:
+        if not self.observed(address, length):
+            return None
+        times = self._updated[address : address + length]
+        return None if any(t is None for t in times) else min(t for t in times if t is not None)
 
     def observed(self, address: int, length: int) -> bool:
         if address < 0 or length < 1 or address + length > MEMORY_SIZE:
@@ -65,7 +79,7 @@ class ExportMemory:
         required = min(len(raw) + 1, length)
         if not self.observed(address, required):
             return None
-        return raw.decode("ascii", errors="replace").strip()
+        return raw.decode("ascii", errors="replace")
 
     def u16(self, address: int, mask: int = 0xFFFF) -> int | None:
         if not 0 <= mask <= 0xFFFF:

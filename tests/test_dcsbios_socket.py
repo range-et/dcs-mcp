@@ -79,7 +79,7 @@ def test_tcp_eof_does_not_commit_incomplete_update(monkeypatch: pytest.MonkeyPat
     assert fake.closed
 
 
-def test_udp_reuses_loopback_multicast_and_empty_datagram_is_not_eof(
+def test_udp_reuses_default_multicast_route_and_empty_datagram_is_not_eof(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake = FakeSocket([b"", wire(), TimeoutError()])
@@ -93,7 +93,7 @@ def test_udp_reuses_loopback_multicast_and_empty_datagram_is_not_eof(
         (
             socket.IPPROTO_IP,
             socket.IP_ADD_MEMBERSHIP,
-            socket.inet_aton("239.255.50.10") + socket.inet_aton("127.0.0.1"),
+            socket.inet_aton("239.255.50.10") + b"\0" * 4,
         ),
     ]
     assert fake.timeouts == pytest.approx([0.5, 0.5, 0.2])

@@ -29,7 +29,7 @@ def test_install_backs_up_a_foreign_hook_and_uninstall_restores_nothing_else(
     assert [b.read_text(encoding="utf-8") for b in backups] == ["-- someone else's hook\n"]
     assert dcs_runtime.HOOK_MARKER in foreign.read_text(encoding="utf-8")
 
-    dcs_runtime.send_request(tmp_path, "quit")
+    (tmp_path / "dcsctl" / "request.txt").write_text("quit\n", encoding="utf-8")
     dcs_runtime.uninstall_bridge(tmp_path)
     assert not foreign.exists()
     assert not (tmp_path / "dcsctl" / "request.txt").exists()

@@ -31,6 +31,13 @@ class FakeDcs:
         (dcs_dir / "dcsctl").mkdir()
 
     def status(self, **fields: str) -> None:
+        fields = {
+            "protocol": "1",
+            "session": "fake-1",
+            "request_seq": "0",
+            "real_time": str(self.now),
+            **fields,
+        }
         text = "".join(f"{k}={v}\n" for k, v in fields.items())
         (self.dcs_dir / "dcsctl" / "status.txt").write_text(text, encoding="utf-8")
 
@@ -51,7 +58,7 @@ class FakeDcs:
         request = self.dcs_dir / "dcsctl" / "request.txt"
         if not request.exists():
             return
-        line = request.read_text(encoding="utf-8").strip()
+        line = request.read_text(encoding="utf-8").strip().split(" ", 4)[4]
         request.unlink()
         if line == "unpause":
             self.status(phase="simulation", paused="false", model_time="12.5", last="unpause")
@@ -131,6 +138,32 @@ def test_session_refuses_when_dcs_already_runs(fake: FakeDcs, tmp_path: Path) ->
         rt.run_session(install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits())
     assert fake.pids == [999]  # nothing launched, nothing closed
     assert fake.closed == []
+
+
+def test_session_can_leave_briefing_paused(fake: FakeDcs, tmp_path: Path) -> None:
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits(unpause=False)
+    )
+    assert "left paused" in events(result)
+    assert "flying" not in events(result)
+    assert events(result)[-1] == "exited"
+
+
+def test_missing_hook_status_still_closes_owned_window(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rt, "bridge_status", lambda _: {})
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits(unpause=False)
+    )
+    assert "quit unavailable" in events(result)
+    assert fake.closed == [4242]
+
+
+@pytest.mark.parametrize("value", [-1.0, float("inf"), float("nan"), 601.0])
+def test_session_rejects_unbounded_hold(value: float) -> None:
+    with pytest.raises(ValueError, match="hold"):
+        rt.SessionLimits(hold=value)
 
 
 def test_describe_install_reads_version_and_modules(tmp_path: Path) -> None:

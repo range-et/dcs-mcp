@@ -9,6 +9,7 @@ the memory of a DCS process, and nothing here touches a DCS process it did not s
 
 import json
 import math
+import re
 import shutil
 import socket
 import struct
@@ -19,8 +20,16 @@ from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 
+from pydantic import Field
+
 from dcsctl.core.dcsbios import ACFT_NAME, ALT_MSL_FT, HDG_DEG, ExportMemory, StreamDecoder
-from dcsctl.core.errors import InvalidInputError, IoError, NotFoundError, UnsupportedPlatformError
+from dcsctl.core.errors import (
+    DcsctlError,
+    InvalidInputError,
+    IoError,
+    NotFoundError,
+    UnsupportedPlatformError,
+)
 from dcsctl.core.lifecycle import LogState, Phase, parse_bridge_status, parse_dcs_log
 from dcsctl.core.models import StrictModel
 
@@ -81,16 +90,19 @@ def describe_install(root: Path) -> DcsInstall:
 def running_dcs() -> tuple[DcsProcess, ...]:  # pragma: no cover - live OS boundary
     """Every running ``DCS.exe`` with its command line (read-only, via CIM)."""
     script = (
-        "Get-CimInstance Win32_Process -Filter \"Name='DCS.exe'\" | "
+        "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter \"Name='DCS.exe'\" | "
         "Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"
     )
-    out = subprocess.run(  # noqa: S603 - fixed argument list, no user input
+    result = subprocess.run(  # noqa: S603 - fixed argument list, no user input
         [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", script],
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
-    ).stdout.strip()
+    )
+    if result.returncode:
+        raise IoError("Cannot establish whether DCS is running; configuration writes refused.")
+    out = result.stdout.strip()
     if not out:
         return ()
     rows = json.loads(out)
@@ -190,10 +202,26 @@ def uninstall_bridge(dcs_dir: Path) -> list[str]:
 
 
 def send_request(dcs_dir: Path, line: str) -> None:
+    if not re.fullmatch(r"(?:pause|unpause|quit|navlights|shot [A-Za-z0-9_-]{1,40})", line):
+        raise InvalidInputError("Unknown supplementary hook request.")
     folder = dcs_dir / "dcsctl"
-    folder.mkdir(exist_ok=True)
+    status = bridge_status(dcs_dir)
+    if status.get("protocol") != "1" or not re.fullmatch(
+        r"[A-Za-z0-9-]+", status.get("session", "")
+    ):
+        raise InvalidInputError("No compatible live hook; reinstall the hook with DCS closed.")
+    if time.time() - (folder / "status.txt").stat().st_mtime > 5:
+        raise InvalidInputError("Supplementary hook status is stale.")
+    try:
+        sequence = int(status["request_seq"]) + 1
+        issued = float(status["real_time"])
+    except (KeyError, ValueError) as exc:
+        raise InvalidInputError("Malformed hook status.") from exc
+    if not math.isfinite(issued) or issued < 0 or not 0 < sequence <= 2147483647:
+        raise InvalidInputError("Malformed hook sequence or clock.")
+    wire = f"1 {status['session']} {sequence} {issued:.3f} {line}\n"
     tmp = folder / "request.txt.tmp"
-    tmp.write_text(line + "\n", encoding="utf-8")
+    tmp.write_bytes(wire.encode("ascii"))  # protocol uses LF on Windows too
     tmp.replace(folder / "request.txt")
 
 
@@ -230,7 +258,11 @@ def game_screenshot(dcs_dir: Path, name: str, dest: Path, timeout: float = 20) -
     return Path(shutil.copy2(source, dest / f"{name}{source.suffix}"))
 
 
-def read_dcsbios(seconds: float, transport: str = "udp") -> tuple[ExportMemory, int]:
+def read_dcsbios(
+    seconds: float,
+    transport: str = "udp",
+    stop_when: Callable[[ExportMemory], bool] | None = None,
+) -> tuple[ExportMemory, int]:
     """Read the DCS-BIOS export for a bounded time; returns memory and frames applied.
 
     ``udp`` joins the fork's default multicast group; ``tcp`` connects to its local
@@ -253,7 +285,9 @@ def read_dcsbios(seconds: float, transport: str = "udp") -> tuple[ExportMemory, 
         if transport != "tcp":
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("", BIOS_PORT))
-            mreq = struct.pack("=4s4s", socket.inet_aton(BIOS_GROUP), socket.inet_aton("127.0.0.1"))
+            # DCS-BIOS's installed UDPSender uses the OS multicast route, not an
+            # explicitly selected loopback interface. Match that route here.
+            mreq = struct.pack("=4sI", socket.inet_aton(BIOS_GROUP), socket.INADDR_ANY)
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
         while (remaining := deadline - time.monotonic()) > 0:
             sock.settimeout(min(0.5, remaining))
@@ -264,8 +298,10 @@ def read_dcsbios(seconds: float, transport: str = "udp") -> tuple[ExportMemory, 
             if not data and transport == "tcp":
                 break  # EOF: do not spin until the deadline or publish a partial frame.
             for frame in decoder.feed(data):
-                memory.apply(frame)
+                memory.apply(frame, received_at=time.monotonic())
                 frames += 1
+                if stop_when is not None and stop_when(memory):
+                    return memory, frames
     finally:
         sock.close()
     return memory, frames
@@ -290,12 +326,13 @@ class SessionEvent(StrictModel):
 
 
 class SessionLimits(StrictModel):
-    hold: float = 20.0  # seconds to stay in the unpaused mission
-    mission_timeout: float = 600.0
-    exit_timeout: float = 120.0
+    hold: float = Field(default=20.0, ge=0, le=600, allow_inf_nan=False)
+    mission_timeout: float = Field(default=600.0, gt=0, le=1800, allow_inf_nan=False)
+    exit_timeout: float = Field(default=120.0, gt=0, le=300, allow_inf_nan=False)
+    unpause: bool = True
 
 
-def run_session(  # noqa: PLR0915 - one linear, bounded script; splitting hides the order
+def run_session(  # noqa: PLR0912, PLR0915 - linear bounded lifecycle including cleanup
     install: DcsInstall,
     dcs_dir: Path,
     mission: Path,
@@ -349,6 +386,9 @@ def run_session(  # noqa: PLR0915 - one linear, bounded script; splitting hides 
         ls = log_state(dcs_dir)
         note("briefing", f"aircraft={ls.player_aircraft} bridge={bridge_status(dcs_dir)}")
         shot("1-briefing")
+        if not limits.unpause:
+            note("left paused", "observation-only session")
+            return events
         send_request(dcs_dir, "unpause")
         if not wait_for(lambda: model_time() > 0, 30, 1):
             note("still paused", str(bridge_status(dcs_dir)))
@@ -371,15 +411,21 @@ def run_session(  # noqa: PLR0915 - one linear, bounded script; splitting hides 
         time.sleep(max(0.0, limits.hold - 11))
         return events
     finally:
-        # No DCS ran before launch, so every DCS.exe now belongs to this session (DCS may
-        # relaunch itself under a new PID).
-        send_request(dcs_dir, "quit")
-        note("quit requested")
-        if not wait_for(lambda: not running_dcs(), limits.exit_timeout):
-            for proc in running_dcs():
-                request_window_close(proc.pid)
-                note("WM_CLOSE sent", f"pid {proc.pid}")
-            if not wait_for(lambda: not running_dcs(), limits.exit_timeout):
+        # Never infer ownership of a new PID merely because no DCS ran before launch.
+        # A restarted executable needs explicit ownership evidence in a later version.
+        def owned_running() -> bool:
+            return any(proc.pid == pid for proc in running_dcs())
+
+        if owned_running():
+            try:
+                send_request(dcs_dir, "quit")
+                note("quit requested")
+            except (DcsctlError, OSError) as exc:
+                note("quit unavailable", str(exc))
+        if not wait_for(lambda: not owned_running(), limits.exit_timeout):
+            request_window_close(pid)
+            note("WM_CLOSE sent", f"pid {pid}")
+            if not wait_for(lambda: not owned_running(), limits.exit_timeout):
                 note("still running", "left for the user; not force-killed")
-        if not running_dcs():
+        if not owned_running():
             note("exited", f"log phase {log_state(dcs_dir).phase}")
