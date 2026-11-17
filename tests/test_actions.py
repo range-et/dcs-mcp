@@ -10,7 +10,29 @@ import pytest
 from dcsctl.adapters import actions, bios
 from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosInput, BiosOutput
 from dcsctl.core.dcsbios import ExportMemory
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError
+
+
+def test_action_lock_covers_observation_and_releases_on_error(
+    action_env: tuple[Path, list[bytes]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, sent = action_env
+    calls = 0
+
+    def overlapping(*args: object) -> str:
+        nonlocal calls
+        calls += 1
+        with pytest.raises(IoError, match="Another cockpit action"):
+            actions.set_light(root, "F-15C", 1, True)
+        raise InvalidInputError("outer observation failed")
+
+    monkeypatch.setattr(actions, "live_session", overlapping)
+    with pytest.raises(InvalidInputError, match="outer observation failed"):
+        actions.set_light(root, "F-15C", 1, True)
+    assert calls == 1
+    assert sent == []
+    with actions._action_lock(root):
+        pass  # Exception released the lock.
 
 
 @pytest.fixture

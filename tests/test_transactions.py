@@ -10,6 +10,48 @@ from dcsctl.core.change_plan import ChangePlan, FileChange, ScalarChange
 from dcsctl.core.errors import InvalidInputError, IoError
 
 
+def test_interrupted_restore_is_pending_and_recoverable(
+    setup: tuple[Path, ChangePlan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, plan = setup
+    originals = {p: p.read_bytes() for p in root.rglob("*.lua")}
+    transaction = tx.apply(root, plan)
+    atomic = tx._atomic
+    writes = 0
+
+    def fail_second(path: Path, data: bytes) -> None:
+        nonlocal writes
+        if path.suffix == ".lua":
+            writes += 1
+            if writes == 2:
+                raise OSError("interrupted restore")
+        atomic(path, data)
+
+    monkeypatch.setattr(tx, "_atomic", fail_second)
+    with pytest.raises(OSError, match="interrupted restore"):
+        tx.restore(root, transaction)
+    assert sum(p.read_bytes() == data for p, data in originals.items()) == 1
+    # Use a freshly hashed plan so the pending-journal guard is what rejects it.
+    fresh = plan.model_copy(
+        update={
+            "files": tuple(
+                f.model_copy(
+                    update={
+                        "sha256": tx.digest((root / "Config/Input" / f.relative_path).read_bytes())
+                    }
+                )
+                for f in plan.files
+            )
+        }
+    )
+    with pytest.raises(InvalidInputError, match="recover first"):
+        tx.apply(root, fresh)
+    monkeypatch.setattr(tx, "_atomic", atomic)
+    assert tx.recover(root) == [transaction]
+    assert {p: p.read_bytes() for p in originals} == originals
+    assert tx.recover(root) == []
+
+
 @pytest.fixture
 def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, ChangePlan]:
     monkeypatch.setattr(tx, "running_dcs", lambda: ())

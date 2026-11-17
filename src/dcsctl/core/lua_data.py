@@ -15,6 +15,31 @@ from dcsctl.core.errors import InvalidInputError
 type LuaValue = str | int | float | bool | dict[str | int, LuaValue] | None
 type DataPath = tuple[str | int, ...]
 MAX_BYTES, MAX_TOKENS, MAX_DEPTH = 2_000_000, 100_000, 64
+RESERVED = frozenset(
+    [
+        "and",
+        "break",
+        "do",
+        "else",
+        "elseif",
+        "end",
+        "false",
+        "for",
+        "function",
+        "if",
+        "in",
+        "local",
+        "nil",
+        "not",
+        "or",
+        "repeat",
+        "return",
+        "then",
+        "true",
+        "until",
+        "while",
+    ]
+)
 TOKEN = re.compile(
     r"(?P<space>\s+)|(?P<comment>--[^\r\n]*)|"
     r"""(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|"""
@@ -206,7 +231,7 @@ class Parser:
         if self.peek().text == "local":
             self.take("local")
             name = self.take()
-            if name.kind != "name":
+            if name.kind != "name" or name.text in RESERVED:
                 self._error(name.start, "Expected local variable name")
             self.take("=")
             value = self.value((), 0)
@@ -272,6 +297,8 @@ class Parser:
                 self.take("]")
                 self.take("=")
             elif self.peek().kind == "name" and self.tokens[self.index + 1].text == "=":
+                if self.peek().text in RESERVED:
+                    self._error(self.peek().start, "Reserved word cannot be a bare table key")
                 key = self.take().text
                 self.take("=")
             else:

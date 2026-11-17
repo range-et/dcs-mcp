@@ -330,16 +330,34 @@ class SessionLimits(StrictModel):
     unpause: bool = True
 
 
-def run_session(  # noqa: PLR0912, PLR0915 - linear bounded lifecycle including cleanup
+def run_session(
     install: DcsInstall,
     dcs_dir: Path,
     mission: Path,
     shots: Path | None,
     limits: SessionLimits,
 ) -> list[SessionEvent]:
+    events: list[SessionEvent] = []
+    try:
+        return _run_session(install, dcs_dir, mission, shots, limits, events=events)
+    except DcsctlError as exc:
+        exc.details = (*exc.details, *(event.model_dump_json() for event in events))
+        raise
+    except OSError as exc:
+        raise IoError(str(exc), [event.model_dump_json() for event in events]) from exc
+
+
+def _run_session(  # noqa: PLR0912, PLR0913, PLR0915 - bounded lifecycle including cleanup
+    install: DcsInstall,
+    dcs_dir: Path,
+    mission: Path,
+    shots: Path | None,
+    limits: SessionLimits,
+    *,
+    events: list[SessionEvent],
+) -> list[SessionEvent]:
     """Start DCS straight into one SP mission, unpause, observe, and quit. Always cleans up."""
     start = time.monotonic()
-    events: list[SessionEvent] = []
 
     def note(event: str, detail: str = "") -> None:
         events.append(

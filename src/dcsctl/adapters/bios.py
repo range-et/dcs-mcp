@@ -155,7 +155,7 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
     actual = name_control.outputs[0].read(memory) if name_control and name_control.outputs else None
     # Each snapshot owns a new cache. Never carry an old aircraft's bytes between calls.
     changed = before.get("session") != after.get("session")
-    mismatch = actual is not None and actual != aircraft
+    mismatch = actual != aircraft
     fields: dict[str, JsonValue] = {}
     for identifier in identifiers:
         control = catalog.control(identifier)

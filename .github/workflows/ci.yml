@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   checks:
+    timeout-minutes: 15
     name: checks (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -44,6 +45,7 @@ jobs:
           "$python" -c "from importlib.resources import files; assert 'protocol 1' in files('dcsctl').joinpath('lua', 'dcsctl-hook.lua').read_text()"
 
   lua-lint:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +55,7 @@ jobs:
           /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs --max-line-length 120
 
   mutation:
+    timeout-minutes: 15
     # mutmut 3 needs fork(), so the mutation campaign runs on Linux only.
     runs-on: ubuntu-latest
     steps:

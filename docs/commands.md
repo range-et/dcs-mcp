@@ -79,3 +79,10 @@ the version 1 scalar format. Version 2 adds reference-bound table insertion, rep
 and removal plus binding-list/filter/conflict checks. See [binding-plans.md](binding-plans.md)
 for both formats and the distinction between removing an override and unbinding a default.
 Neither format creates new device files or supplies a complete offline defaults resolver.
+
+Restore records a `restoring` journal before changing any target. An interrupted
+multi-file restore blocks new applies until `bindings recover` finishes it. Cockpit
+lighting actions hold a per-profile OS lock from observation through confirmation;
+overlapping calls fail without sending another command. Telemetry control values are
+unavailable until a matching aircraft identity has been observed. Session errors retain
+timestamped launch and cleanup events in their error details.

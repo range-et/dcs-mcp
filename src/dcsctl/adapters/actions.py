@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Small non-momentary lighting action catalogue; no held inputs or blind retries."""
 
+import importlib
 import socket
+import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic import JsonValue
@@ -10,7 +14,7 @@ from pydantic import JsonValue
 from dcsctl.adapters import bios
 from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios, send_request
 from dcsctl.core.dcsbios import ExportMemory
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError
 
 LIGHTS = {
     "F-15C": ("EXT_POSITION_LIGHT_LEFT", 1),
@@ -38,7 +42,38 @@ def live_session(dcs_dir: Path, aircraft: str) -> str:
     return state["session"]
 
 
+@contextmanager
+def _action_lock(dcs_dir: Path) -> Iterator[None]:
+    folder = dcs_dir / "dcsctl"
+    if folder.resolve() != dcs_dir.resolve() / "dcsctl":
+        raise InvalidInputError("Linked action directories are refused.")
+    folder.mkdir(exist_ok=True)
+    path = folder / "action.lock"
+    if path.is_symlink() or path.is_junction():
+        raise InvalidInputError("Linked action locks are refused.")
+    with path.open("a+b") as handle:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+        handle.seek(0)
+        module = importlib.import_module("msvcrt" if sys.platform == "win32" else "fcntl")
+        try:
+            if sys.platform == "win32":
+                module.locking(handle.fileno(), module.LK_NBLCK, 1)
+            else:
+                module.flock(handle.fileno(), module.LOCK_EX | module.LOCK_NB)
+        except OSError as exc:
+            raise IoError("Another cockpit action is active; no action sent.") from exc
+        yield  # Closing releases the OS lock, including on exceptions or process exit.
+
+
 def set_light(dcs_dir: Path, aircraft: str, value: int, allow_live: bool) -> dict[str, JsonValue]:
+    with _action_lock(dcs_dir):
+        return _set_light(dcs_dir, aircraft, value, allow_live)
+
+
+def _set_light(dcs_dir: Path, aircraft: str, value: int, allow_live: bool) -> dict[str, JsonValue]:
     if not allow_live or aircraft not in LIGHTS:
         raise InvalidInputError(
             "Use --allow-live and a supported aircraft for this lighting action."

@@ -62,5 +62,5 @@ class JournalEntry(StrictModel):
 
 class Journal(StrictModel):
     schema_version: Literal[1] = 1
-    state: Literal["prepared", "committing", "applied", "restored"]
+    state: Literal["prepared", "committing", "applied", "restoring", "restored"]
     entries: tuple[JournalEntry, ...]

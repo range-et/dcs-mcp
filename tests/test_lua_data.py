@@ -2,6 +2,7 @@
 """Non-execution, bounds, source preservation, and literal round trips."""
 
 from contextlib import suppress
+from importlib import import_module
 
 import pytest
 from hypothesis import given
@@ -9,6 +10,27 @@ from hypothesis import strategies as st
 
 from dcsctl.core import lua_data as lua
 from dcsctl.core.errors import InvalidInputError
+
+
+@pytest.mark.parametrize("word", sorted(lua.RESERVED))
+def test_reserved_words_match_lua51_grammar(word: str) -> None:
+    # Compile synthetic fixtures only; never execute a configuration file.
+    runtime = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    compile_lua = runtime.eval("function(source) return loadstring(source) ~= nil end")
+    for source in (f"return {{{word}=1}}", f"local {word} = {{}}; return {word}"):
+        assert not compile_lua(source)
+        with pytest.raises(InvalidInputError):
+            lua.parse(source)
+    quoted = f'return {{["{word}"]=1}}'
+    assert compile_lua(quoted)
+    assert lua.parse(quoted).value == {word: 1}
+
+
+def test_writer_refuses_reserved_key_literal() -> None:
+    with pytest.raises(InvalidInputError, match="Reserved"):
+        lua.parse("return {keyDiffs={}}").table_edit(
+            ("keyDiffs", "d1"), "insert", '{added={{key="JOY_BTN3"}},end=1}'
+        )
 
 
 def test_literal_document_and_minimal_scalar_edit() -> None:

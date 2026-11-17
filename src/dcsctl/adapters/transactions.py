@@ -227,6 +227,7 @@ def _rollback(dcs_dir: Path, folder: Path, journal: Journal) -> None:
         if current_hash not in (entry.original_sha256, entry.applied_sha256):
             raise InvalidInputError("External file edit detected; refusing to overwrite it.")
         originals.append((target, data, current_hash))
+    _journal(folder, journal.model_copy(update={"state": "restoring"}))
     for target, data, expected_hash in originals:
         _closed()
         if digest(_read(target)) != expected_hash:
@@ -242,7 +243,8 @@ def apply(dcs_dir: Path, plan: Plan) -> str:
         pending = [
             p
             for p in _binding_journals(store)
-            if Journal.model_validate_json(_read(p)).state in ("prepared", "committing")
+            if Journal.model_validate_json(_read(p)).state
+            in ("prepared", "committing", "restoring")
         ]
         if pending:
             raise InvalidInputError("Interrupted transaction found; run bindings recover first.")
@@ -298,7 +300,7 @@ def recover(dcs_dir: Path) -> list[str]:
     with _lock(dcs_dir) as store:
         for path in _binding_journals(store):
             journal = Journal.model_validate_json(_read(path))
-            if journal.state in ("prepared", "committing"):
+            if journal.state in ("prepared", "committing", "restoring"):
                 _rollback(dcs_dir, path.parent, journal)
                 recovered.append(path.parent.name)
     return recovered

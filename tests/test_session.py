@@ -10,6 +10,30 @@ from dcsctl.adapters import dcs_runtime as rt
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError
 
+
+@pytest.mark.parametrize("screenshot", [False, True])
+def test_hook_failure_keeps_launch_and_cleanup_history(
+    fake: "FakeDcs", tmp_path: Path, monkeypatch: pytest.MonkeyPatch, screenshot: bool
+) -> None:
+    def failed(*args: object) -> None:
+        raise InvalidInputError("stale hook")
+
+    monkeypatch.setattr(rt, "game_screenshot" if screenshot else "send_request", failed)
+    with pytest.raises(InvalidInputError, match="stale hook") as caught:
+        rt.run_session(
+            install(tmp_path),
+            tmp_path,
+            mission(tmp_path),
+            tmp_path / "shots" if screenshot else None,
+            rt.SessionLimits(exit_timeout=1),
+        )
+    recorded = [json.loads(detail) for detail in caught.value.details]
+    assert recorded[0]["event"] == "launched"
+    assert recorded[-1]["event"] == "exited"
+    assert all(event["utc"] for event in recorded)
+    assert fake.pids == []
+
+
 MIZ_LINES = [
     'APP (Main): Command line: "DCS.exe" --no-launcher "x.miz"',
     "ASYNCNET (1): Login success.",

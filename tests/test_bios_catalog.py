@@ -154,3 +154,18 @@ def test_session_change_invalidates_values(
     assert isinstance(result["fields"], dict)
     assert isinstance(result["fields"]["LEVEL"], dict)
     assert result["fields"]["LEVEL"]["value"] is None
+
+
+def test_missing_aircraft_invalidates_fresh_control_bytes(
+    definitions: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memory = ExportMemory()
+    memory.apply(b"\x14\0\x02\0\xa0\0", received_at=10)
+    monkeypatch.setattr(bios, "bridge_status", lambda path: {"session": "one"})
+    monkeypatch.setattr(bios, "read_dcsbios", lambda *args: (memory, 1))
+    monkeypatch.setattr("dcsctl.adapters.bios.time.monotonic", lambda: 10.1)
+    result = bios.snapshot(definitions.parents[3], "TEST", ["LEVEL"])
+    assert result["state"] == "session_mismatch"
+    assert result["fields"] == {
+        "LEVEL": {"state": "session_mismatch", "value": None, "description": "", "age_seconds": 0.1}
+    }
