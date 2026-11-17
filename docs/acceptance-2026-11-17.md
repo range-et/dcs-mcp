@@ -78,6 +78,14 @@ line endings. The current hook is installed with its predecessor backed up. This
 did not launch DCS or retest external applications. Synthetic tests also cover upgrades,
 interrupted installs/restores, damaged backup/payload refusal and external edits.
 
+The managed hook then passed `dcs session --preset f15c-syria --hold 0`: loading at
+28.4 seconds, briefing at 144.6, unpaused simulation at 146.6, 28 TCP frames and 28 UDP
+frames identifying F-15C, graceful exit at 171.4 seconds. Events contain UTC timestamps
+and elapsed time. No TX16S/tablet operation was required. Latest local validation:
+301 tests, 93.10% branch coverage, Ruff and strict mypy passed. Lifecycle mutation
+testing is now part of the mandatory CI gate; the BIOS exploratory campaign and its
+unresolved outcomes are recorded in mutation-review-2026-11-17.md.
+
 Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
 identity, tools/versions, display/DPI, session ID, mission, and test timestamps. Keep
 screenshots and raw logs local by default. For each test record expected result,

@@ -161,7 +161,10 @@ def test_dcs_session_cli_passes_limits_and_prints_events(
         limits: dcs_runtime.SessionLimits,
     ) -> list[dcs_runtime.SessionEvent]:
         seen.append(limits)
-        return [dcs_runtime.SessionEvent(t=1.5, event="exited", detail="log phase exited")]
+        return [
+            dcs_runtime.SessionEvent(t=1, event="flying"),
+            dcs_runtime.SessionEvent(t=1.5, event="exited", detail="log phase exited"),
+        ]
 
     monkeypatch.setattr("sys.platform", "win32")
     monkeypatch.setattr(dcs_runtime, "find_install", lambda: fake_install(tmp_path))
@@ -170,6 +173,46 @@ def test_dcs_session_cli_passes_limits_and_prints_events(
     assert main(argv) == 0
     assert "1.5s exited: log phase exited" in capsys.readouterr().out
     assert seen == [dcs_runtime.SessionLimits(hold=7.0)]
+
+
+@pytest.mark.parametrize(
+    ("phases", "paused", "success"),
+    [
+        (["timeout", "exited"], False, False),
+        (["flying", "still running"], False, False),
+        (["still paused", "exited"], False, False),
+        (["left paused", "exited"], True, True),
+        (["flying", "dcs-bios tcp failed", "exited"], False, True),
+    ],
+)
+def test_session_cli_reports_lifecycle_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    phases: list[str],
+    paused: bool,
+    success: bool,
+) -> None:
+    monkeypatch.setattr("dcsctl.cli.capabilities.require", lambda *_: None)
+    monkeypatch.setattr(dcs_runtime, "find_install", lambda: fake_install(tmp_path))
+    monkeypatch.setattr(
+        dcs_runtime,
+        "run_session",
+        lambda *_: [
+            dcs_runtime.SessionEvent(t=float(i), event=phase) for i, phase in enumerate(phases)
+        ],
+    )
+    args = ["dcs", "session", "--mission", "test.miz", "--dcs-dir", str(tmp_path), "--json"]
+    if paused:
+        args.append("--no-unpause")
+    code = main(args)
+    result = json.loads(capsys.readouterr().out)
+    assert (code == 0) is success
+    assert result["ok"] is success
+    if not success:
+        assert result["error"]["code"] == "io_error"
+        assert len(result["error"]["details"]) == len(phases)
 
 
 def test_bridge_cli_round_trip_and_missing_dir(

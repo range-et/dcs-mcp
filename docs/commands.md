@@ -45,6 +45,10 @@ from the old prototype are treated as predecessors, so uninstall restores them r
 than guessing ownership from a comment marker. Runtime status/request evidence is retained;
 no Export.lua or DCS-BIOS file is changed.
 
+A timed-out load, failed unpause, or owned process still running produces a nonzero
+session exit code and `io_error`; timestamped events are retained in error details.
+Missing BIOS telemetry alone does not fail an otherwise successful lifecycle run.
+
 `bindings inspect` and `bindings reference` list saved overrides, explicitly excluding
 effective defaults. The parser accepts literal tables only; it refuses function calls,
 includes, expressions and unsupported syntax. DCS helper-based defaults are unresolved.

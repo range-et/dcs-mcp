@@ -354,6 +354,17 @@ def _dcs_session(args: argparse.Namespace) -> tuple[JsonValue, str]:
             unpause=not args.no_unpause,
         ),
     )
+    phases = {event.event for event in events}
+    expected = "left paused" if args.no_unpause else "flying"
+    if (
+        expected not in phases
+        or "exited" not in phases
+        or phases.intersection({"timeout", "still paused", "still running"})
+    ):
+        raise IoError(
+            "DCS session did not complete the requested lifecycle.",
+            details=[event.model_dump_json() for event in events],
+        )
     return (
         {"events": [e.model_dump(mode="json") for e in events]},
         "\n".join(f"{e.t:7.1f}s {e.event}: {e.detail}" for e in events),
