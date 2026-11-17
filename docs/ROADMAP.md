@@ -31,7 +31,7 @@ through that tracker; completed code is not equivalent to a passed hardware gate
 | --- | --- | --- |
 | Foundations | #2–#10 | Scaffold CI, device inventory, parser spike, fault tests and acceptance protocol. Legal clearance, expanded mutation review and final backend decision remain. |
 | Read-only setup | #11–#17 | WinMM list/sample, safe literal parser, override reference and native Make HTML conflict audit. Stable identity, offline defaults resolution and full audit remain. |
-| Reversible setup | #18–#23 | Scalar plans, byte-preserving edits, backups, journal and crash recovery tested synthetically. Full assignment editing and physical acceptance remain. |
+| Reversible setup | #18–#23 | Scalar and reference-bound table plans, surgical edits, backups and recovery tested synthetically. Native-reference conflict checks added; new-file creation, offline defaults resolution and physical acceptance remain. |
 | Runtime integration | #24–#29, #38 | Lua 5.1 harness, bounded protocol, BIOS definitions/freshness, journalled hook install/restore, mission presets and timestamped events. Richer capture metadata and remaining Gate C cases stay open. |
 | Aircraft actions | #30–#33 | F-15C light toggle, P-51D set/restore and F-14 8→0→8/no-op confirmed. TX16S default conflicts repaired and F-14 profile migrated; physical acceptance remains open. |
 | Release | #34–#37 | Wheel/sdist builds and clean-install CI added. Release review and compatibility acceptance remain; MCP is deferred. |

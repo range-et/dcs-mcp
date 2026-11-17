@@ -32,3 +32,19 @@ the production implementation hangs.
 
 Issue #7 remains open for BIOS survivor review, parser, writer, transactions, installer
 and action safety. The expanded work does not establish complete mutation coverage.
+
+## Parser, writer and plan campaign
+
+An isolated Linux campaign expanded the exploratory scope to `lua_data.py`,
+`binding_edit.py` and `change_plan.py`: 960 mutants, initially 674 killed, 280 survived
+and 6 timed out. After adding semantic cases, the second run recorded **691 killed,
+263 survived and 6 timed out**, with none unchecked or excluded. These results are
+not a passing mutation gate; CI remains scoped to axes and lifecycle.
+
+The added cases check insertion immediately adjacent to an existing member, nested
+implicit-array insert/remove refusal, whole-group command identity validation,
+changed modifier chords against native conflicts, removed lists without added lists,
+and the positive curvature boundary. These kill write-safety mutations rather than
+asserting arbitrary error wording. Remaining parser/validator outcomes still require
+individual review; no blanket equivalence exemptions have been made. Raw reports
+remain local under `.git/writer-mutation-results2.txt` and `.git/writer-mutation2.log`.

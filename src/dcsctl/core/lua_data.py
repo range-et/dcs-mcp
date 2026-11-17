@@ -8,7 +8,7 @@ Functions, helpers, includes, arithmetic and metatables are never evaluated.
 import math
 import re
 from dataclasses import dataclass
-from typing import NoReturn
+from typing import Literal, NoReturn
 
 from dcsctl.core.errors import InvalidInputError
 
@@ -36,6 +36,60 @@ class Document:
     source: str
     value: dict[str | int, LuaValue]
     spans: dict[DataPath, tuple[int, int]]
+    members: dict[DataPath, tuple[int, int, tuple[int, int] | None]]
+    implicit_tables: frozenset[DataPath]
+
+    def at(self, path: DataPath) -> LuaValue:
+        current: LuaValue = self.value
+        for key in path:
+            if not isinstance(current, dict) or key not in current:
+                raise InvalidInputError("Edit target does not exist.")
+            current = current[key]
+        return current
+
+    def table_edit(
+        self,
+        path: DataPath,
+        operation: Literal["insert", "replace", "remove"],
+        literal: str | None = None,
+    ) -> str:
+        """Edit one explicit table member, preserving bytes outside that member.
+
+        Insert/replace accept a literal table only. Implicit arrays cannot be inserted
+        into or have members removed: their keys would silently change on reparse.
+        """
+        if not path or type(path[-1]) not in (str, int):
+            raise InvalidInputError("Table edit needs a string or integer member path.")
+        parent = self.at(path[:-1])
+        if not isinstance(parent, dict):
+            raise InvalidInputError("Table edit parent must be a table.")
+        exists = path[-1] in parent
+        if (operation == "insert" and exists) or (operation != "insert" and not exists):
+            raise InvalidInputError("Table edit target existence does not match operation.")
+        if operation in ("insert", "remove") and path[:-1] in self.implicit_tables:
+            raise InvalidInputError("Cannot insert/remove members of an implicit array.")
+        if operation == "remove":
+            if literal is not None:
+                raise InvalidInputError("Removal cannot include a replacement literal.")
+            start, end, separator = self.members[path]
+            source = self.source
+            if separator is not None:
+                a, b = separator
+                source = source[:a] + source[b:]
+            return source[:start] + source[end:]
+        if literal is None:
+            raise InvalidInputError("Insert/replace needs a literal table.")
+        parsed = parse("return " + literal)  # bounded, non-executing, table-only validation
+        a, b = parsed.spans[()]
+        literal = parsed.source[a:b]
+        if operation == "replace":
+            if not isinstance(self.at(path), dict):
+                raise InvalidInputError("Table replacement cannot replace a scalar.")
+            start, end = self.spans[path]
+            return self.source[:start] + literal + self.source[end:]
+        start, _ = self.spans[path[:-1]]
+        member = f" [{scalar(path[-1])}] = {literal},"
+        return self.source[: start + 1] + member + self.source[start + 1 :]
 
     def scalar_edit(self, path: DataPath, value: str | int | float | bool | None) -> str:
         if not path or path not in self.spans:
@@ -116,6 +170,8 @@ class Parser:
         self.source = source
         self.tokens: list[Token] = []
         self.spans: dict[DataPath, tuple[int, int]] = {}
+        self.members: dict[DataPath, tuple[int, int, tuple[int, int] | None]] = {}
+        self.implicit_tables: set[DataPath] = set()
         self.index = 0
         offset = 0
         while offset < len(source):
@@ -165,7 +221,9 @@ class Parser:
             self.take(";")
         if self.peek().kind != "end" or not isinstance(value, dict):
             self._error(self.peek().start, "Expected end of a literal table document")
-        return Document(self.source, value, self.spans)
+        return Document(
+            self.source, value, self.spans, self.members, frozenset(self.implicit_tables)
+        )
 
     def value(self, path: DataPath, depth: int) -> LuaValue:
         if depth > MAX_DEPTH:
@@ -201,6 +259,7 @@ class Parser:
         table: dict[str | int, LuaValue] = {}
         implicit = 1
         while self.peek().text != "}":
+            member_start = self.peek().start
             if self.peek().text == "[":
                 self.take("[")
                 token = self.take()
@@ -218,13 +277,18 @@ class Parser:
             else:
                 key = implicit
                 implicit += 1
+                self.implicit_tables.add(path)
             if key in table:
                 self._error(self.peek().start, "Duplicate table key")
             table[key] = self.value((*path, key), depth + 1)
+            member_end = self.tokens[self.index - 1].end
             if self.peek().text not in (",", ";", "}"):
                 self._error(self.peek().start, "Expected comma or closing brace")
+            separator = None
             if self.peek().text in (",", ";"):
-                self.take()
+                token = self.take()
+                separator = (token.start, token.end)
+            self.members[(*path, key)] = (member_start, member_end, separator)
         self.take("}")
         return table
 

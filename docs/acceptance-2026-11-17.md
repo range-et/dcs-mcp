@@ -86,6 +86,20 @@ and elapsed time. No TX16S/tablet operation was required. Latest local validatio
 testing is now part of the mandatory CI gate; the BIOS exploratory campaign and its
 unresolved outcomes are recorded in mutation-review-2026-11-17.md.
 
+## Controller-free binding-plan follow-up
+
+Version 2 adds reference-hash-bound table insertion/replacement/removal, validated
+binding lists and filters, and new-conflict refusal. A read-only F-15C preview against
+the owner's TX16S file preserved all parsed binding values; the live file bytes were
+unchanged. Evidence is kept locally in `.git/acceptance/writer-v2-preview.json`.
+Synthetic tests cover preview/apply/restore, stale references, unrelated Unicode/CRLF
+preservation, implicit-array refusal, and coexistence with the hook installer journal.
+Native export references can now be printed as text or Markdown by category.
+
+Validation: 363 tests, 93.22% branch coverage, Ruff and strict mypy. No controller or
+tablet checks were attempted in this follow-up. Full default resolution and mutation
+review remain open; these changes do not pass the physical acceptance gates.
+
 Record OS/build, DCS/build, module/seat, BIOS version and definition hashes, controller
 identity, tools/versions, display/DPI, session ID, mission, and test timestamps. Keep
 screenshots and raw logs local by default. For each test record expected result,

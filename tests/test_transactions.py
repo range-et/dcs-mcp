@@ -44,6 +44,20 @@ def test_preview_apply_restore_and_repeat(setup: tuple[Path, ChangePlan]) -> Non
     assert tx.recover(root) == []
 
 
+def test_binding_transactions_coexist_with_hook_journal(setup: tuple[Path, ChangePlan]) -> None:
+    from dcsctl.adapters.hook_install import change  # noqa: PLC0415
+
+    root, plan = setup
+    change(root, b"synthetic hook")
+    journal = root / "dcsctl/backups/hook-install/journal.json"
+    before = journal.read_bytes()
+    transaction = tx.apply(root, plan)
+    tx.restore(root, transaction)
+    assert tx.recover(root) == []
+    assert journal.read_bytes() == before
+    change(root, None)
+
+
 @pytest.mark.parametrize("fail_at", range(1, 8))
 def test_fault_injection_never_loses_originals(
     setup: tuple[Path, ChangePlan], monkeypatch: pytest.MonkeyPatch, fail_at: int

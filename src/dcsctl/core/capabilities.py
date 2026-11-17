@@ -87,6 +87,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         summary="Preview, apply, and restore binding changes with backups and recovery.",
     ),
     Capability(
+        id="bindings.plan-v2",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=2,
+        summary="Preview reference-bound edits to existing binding tables; apply needs DCS closed.",
+    ),
+    Capability(
         id="telemetry.snapshot",
         status=_A,
         platforms=("win32",),

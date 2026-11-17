@@ -21,7 +21,7 @@ from dcsctl.adapters import (
 )
 from dcsctl.core import capabilities
 from dcsctl.core.axis import analyze_axis
-from dcsctl.core.change_plan import ChangePlan
+from dcsctl.core.change_plan import PLAN_ADAPTER
 from dcsctl.core.errors import DcsctlError, InvalidInputError, IoError, NotFoundError
 from dcsctl.core.models import AxisRecording, AxisReport, FindingCode
 from dcsctl.output import EXIT_CODES, ExitCode, failure, success, to_json
@@ -132,6 +132,15 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declaration
         "check exact combo conflicts in a DCS Make HTML export",
     )
     exported.add_argument("file", type=Path)
+    reference = leaf(
+        binding_commands,
+        "reference-export",
+        "bindings.reference-export",
+        _reference_export,
+        "print bindings from a native DCS export",
+    )
+    reference.add_argument("file", type=Path)
+    reference.add_argument("--markdown", action="store_true")
     _binding_parsers(binding_commands, common)
 
     _bios_parsers(groups, common)
@@ -148,6 +157,10 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declaration
 def _audit_export(args: argparse.Namespace) -> tuple[JsonValue, str]:
     result = bindings.audit_export(args.file)
     return result, str(result)
+
+
+def _reference_export(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    return bindings.export_reference(args.file, markdown=args.markdown)
 
 
 def _cockpit_light(args: argparse.Namespace) -> tuple[JsonValue, str]:
@@ -207,7 +220,7 @@ def _binding_operation(args: argparse.Namespace) -> tuple[JsonValue, str]:
         data = handle.read(MAX_INPUT_BYTES + 1)
     if len(data) > MAX_INPUT_BYTES:
         raise InvalidInputError("Change plan exceeds size limit.")
-    plan = ChangePlan.model_validate_json(data)
+    plan = PLAN_ADAPTER.validate_json(data)
     if args.operation == "preview":
         diff = transactions.preview(dcs_dir, plan)
         return {"diff": diff}, diff

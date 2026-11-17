@@ -32,21 +32,23 @@ class _Rows(HTMLParser):
             self.rows.append(self.row)
 
 
+def command_rows(source: str) -> list[list[str]]:
+    if len(source.encode("utf-8")) > 4_000_000:
+        raise InvalidInputError("Input export exceeds 4 MB.")
+    parser = _Rows()
+    parser.feed(source)
+    if not parser.rows or any(not row[3] for row in parser.rows):
+        raise InvalidInputError("No valid four-column DCS input rows found.")
+    return parser.rows
+
+
 def assignments(source: str) -> dict[str, list[str]]:
     """Return exact combos -> command hashes; modifiers remain part of each combo.
 
     This is a point-in-time export, not proof of current configuration or calibration.
     """
-    if len(source.encode("utf-8")) > 4_000_000:
-        raise InvalidInputError("Input export exceeds 4 MB.")
-    parser = _Rows()
-    parser.feed(source)
-    if not parser.rows:
-        raise InvalidInputError("No four-column DCS input rows found.")
     result: dict[str, list[str]] = defaultdict(list)
-    for combos, _name, _category, command in parser.rows:
-        if not command:
-            raise InvalidInputError("Input row has no command hash.")
+    for combos, _name, _category, command in command_rows(source):
         for combo in combos.split(";"):
             key = combo.strip()
             if key and command not in result[key]:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Scoped, backup-first scalar edits and deterministic rollback of interrupted writes."""
+"""Scoped, backup-first config edits and deterministic rollback of interrupted writes."""
 
 import difflib
 import hashlib
@@ -14,8 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dcsctl.adapters.dcs_runtime import running_dcs
-from dcsctl.core.change_plan import ChangePlan, Journal, JournalEntry
+from dcsctl.core.binding_edit import OPERATIONS, validate_edits, validate_new_conflicts
+from dcsctl.core.change_plan import BindingFileChange, Journal, JournalEntry, Plan, TableChange
 from dcsctl.core.errors import InvalidInputError, IoError
+from dcsctl.core.input_export import assignments, command_rows
 from dcsctl.core.lua_data import MAX_BYTES, parse
 
 
@@ -61,7 +63,54 @@ class Prepared:
     replacement: bytes
 
 
-def prepare(dcs_dir: Path, plan: ChangePlan) -> list[Prepared]:
+def _reference_commands(
+    dcs_dir: Path, file: BindingFileChange
+) -> tuple[set[str], dict[str, list[str]]]:
+    relative = Path(file.relative_path)
+    if len(relative.parts) != 3 or relative.parts[1] not in ("joystick", "keyboard"):
+        raise InvalidInputError("Binding plan needs profile/joystick-or-keyboard/device.diff.lua.")
+    root = dcs_dir / "InputLayoutsTxt"
+    path = root / relative.parts[0] / (relative.name.removesuffix(".diff.lua") + ".html")
+    for item in (path, *path.parents):
+        if item.is_symlink() or item.is_junction():
+            raise InvalidInputError("Linked input reference paths are refused.")
+        if item == dcs_dir:
+            break
+    data = _read(path)
+    if digest(data) != file.reference_sha256:
+        raise InvalidInputError("Native input reference changed; regenerate the plan.")
+    try:
+        source = data.decode("utf-8-sig")
+        return {row[3] for row in command_rows(source)}, assignments(source)
+    except UnicodeError as exc:
+        raise InvalidInputError("Native input reference must be UTF-8.") from exc
+
+
+def _edit(
+    text: str, file: BindingFileChange, commands: set[str], reference: dict[str, list[str]]
+) -> str:
+    paths = [c.path for c in file.changes]
+    path_set = set(paths)
+    if any(path[:i] in path_set for path in paths for i in range(1, len(path))):
+        raise InvalidInputError("Overlapping parent/child edits are refused.")
+    original = parse(text)
+    validate_edits(original, paths, commands)
+    for change in file.changes:
+        document = parse(text)
+        if isinstance(change, TableChange):
+            if len(change.path) == 3 and change.path[2] not in OPERATIONS:
+                raise InvalidInputError(
+                    "Table edits target groups, commands or binding lists only."
+                )
+            text = document.table_edit(change.path, change.operation, change.literal)
+        else:
+            text = document.scalar_edit(change.path, change.value)
+    validate_edits(parse(text), paths, commands)
+    validate_new_conflicts(original, parse(text), reference)
+    return text
+
+
+def prepare(dcs_dir: Path, plan: Plan) -> list[Prepared]:
     prepared: list[Prepared] = []
     seen: set[str] = set()
     for file in plan.files:
@@ -80,14 +129,17 @@ def prepare(dcs_dir: Path, plan: ChangePlan) -> list[Prepared]:
         paths = [c.path for c in file.changes]
         if len(set(paths)) != len(paths):
             raise InvalidInputError("Duplicate scalar change path.")
-        for change in file.changes:
-            text = parse(text).scalar_edit(change.path, change.value)
+        if isinstance(file, BindingFileChange):
+            text = _edit(text, file, *_reference_commands(dcs_dir, file))
+        else:
+            for change in file.changes:
+                text = parse(text).scalar_edit(change.path, change.value)
         parse(text)  # verify the final generated syntax before any writes
         prepared.append(Prepared(file.relative_path, path, original, text.encode("utf-8")))
     return prepared
 
 
-def preview(dcs_dir: Path, plan: ChangePlan) -> str:
+def preview(dcs_dir: Path, plan: Plan) -> str:
     return "".join(
         "".join(
             difflib.unified_diff(
@@ -150,6 +202,15 @@ def _journal(folder: Path, journal: Journal) -> None:
     _atomic(folder / "journal.json", journal.model_dump_json(indent=2).encode("utf-8"))
 
 
+def _binding_journals(store: Path) -> Iterator[Path]:
+    for path in store.glob("*/journal.json"):
+        if path.parent.name == "hook-install":
+            continue  # Separate installer schema; shares only the OS transaction lock.
+        if not re.fullmatch(r"[a-f0-9]{32}", path.parent.name):
+            raise InvalidInputError("Unexpected backup directory.")
+        yield path
+
+
 def _rollback(dcs_dir: Path, folder: Path, journal: Journal) -> None:
     if folder.resolve() != (dcs_dir.resolve() / "dcsctl" / "backups" / folder.name):
         raise InvalidInputError("Linked transaction directories are refused.")
@@ -174,13 +235,13 @@ def _rollback(dcs_dir: Path, folder: Path, journal: Journal) -> None:
     _journal(folder, journal.model_copy(update={"state": "restored"}))
 
 
-def apply(dcs_dir: Path, plan: ChangePlan) -> str:
+def apply(dcs_dir: Path, plan: Plan) -> str:
     _closed()
     prepared = prepare(dcs_dir, plan)
     with _lock(dcs_dir) as store:
         pending = [
             p
-            for p in store.glob("*/journal.json")
+            for p in _binding_journals(store)
             if Journal.model_validate_json(_read(p)).state in ("prepared", "committing")
         ]
         if pending:
@@ -235,9 +296,7 @@ def restore(dcs_dir: Path, transaction: str) -> None:
 def recover(dcs_dir: Path) -> list[str]:
     recovered: list[str] = []
     with _lock(dcs_dir) as store:
-        for path in store.glob("*/journal.json"):
-            if not re.fullmatch(r"[a-f0-9]{32}", path.parent.name):
-                raise InvalidInputError("Unexpected backup directory.")
+        for path in _binding_journals(store):
             journal = Journal.model_validate_json(_read(path))
             if journal.state in ("prepared", "committing"):
                 _rollback(dcs_dir, path.parent, journal)

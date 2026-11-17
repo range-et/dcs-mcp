@@ -59,6 +59,11 @@ hashes sharing a combo. Modifier chords are distinct from plain keys. Regenerate
 export after changing bindings; this snapshot does not establish tuning, hardware
 identity, or physical operation, and does not replace the offline defaults resolver.
 
+`bindings reference-export FILE.html [--markdown] [--json]` produces a printable
+device reference grouped by the native function categories. It includes the source
+SHA-256 and snapshot limitations, omits unassigned commands, and escapes Markdown
+markup. Regenerate the native export after changing controls; tuning is not included.
+
 Lighting confirmation keeps one BIOS subscription open before and after sending the
 command, allowing intermediate F-14 dimmer positions. A fresh value already matching
 the request succeeds without sending another command.
@@ -70,4 +75,7 @@ bytes and line endings are preserved. `apply` requires DCS closed, backs up firs
 checks hashes and writes a journal. `restore ID` restores a known backup;
 `recover` rolls back interrupted prepared/committing transactions. External changes
 or damaged backups block restoration rather than silently overwrite edits. This is
-not yet a complete binding assignment/add/remove editor.
+the version 1 scalar format. Version 2 adds reference-bound table insertion, replacement
+and removal plus binding-list/filter/conflict checks. See [binding-plans.md](binding-plans.md)
+for both formats and the distinction between removing an override and unbinding a default.
+Neither format creates new device files or supplies a complete offline defaults resolver.
