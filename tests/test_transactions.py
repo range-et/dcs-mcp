@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Real temporary files, injected write failures, external edits, and repeat restore."""
+
+from pathlib import Path
+
+import pytest
+
+from dcsctl.adapters import transactions as tx
+from dcsctl.core.change_plan import ChangePlan, FileChange, ScalarChange
+from dcsctl.core.errors import InvalidInputError, IoError
+
+
+@pytest.fixture
+def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, ChangePlan]:
+    monkeypatch.setattr(tx, "running_dcs", lambda: ())
+    files = []
+    for name in ["one", "two"]:
+        relative = f"TEST/joystick/{name}.diff.lua"
+        path = tmp_path / "Config" / "Input" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        original = b'local diff = {deadzone = 0.02, unknown = "preserve"}\r\nreturn diff\r\n'
+        path.write_bytes(original)
+        files.append(
+            FileChange(
+                relative_path=relative,
+                sha256=tx.digest(original),
+                changes=(ScalarChange(path=("deadzone",), value=0.05),),
+            )
+        )
+    return tmp_path, ChangePlan(schema_version=1, files=tuple(files))
+
+
+def test_preview_apply_restore_and_repeat(setup: tuple[Path, ChangePlan]) -> None:
+    root, plan = setup
+    before = {p: p.read_bytes() for p in root.rglob("*.lua")}
+    assert "+local diff = {deadzone = 0.05" in tx.preview(root, plan)
+    assert not (root / "dcsctl").exists()
+    transaction = tx.apply(root, plan)
+    for p, data in before.items():
+        assert p.read_bytes() == data.replace(b"0.02", b"0.05")
+    tx.restore(root, transaction)
+    tx.restore(root, transaction)
+    assert {p: p.read_bytes() for p in before} == before
+    assert tx.recover(root) == []
+
+
+@pytest.mark.parametrize("fail_at", range(1, 8))
+def test_fault_injection_never_loses_originals(
+    setup: tuple[Path, ChangePlan], monkeypatch: pytest.MonkeyPatch, fail_at: int
+) -> None:
+    root, plan = setup
+    before = {p: p.read_bytes() for p in root.rglob("*.lua")}
+    atomic = tx._atomic
+    calls = 0
+
+    def fail(path: Path, data: bytes) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == fail_at:
+            raise OSError("injected disk error")
+        atomic(path, data)
+
+    monkeypatch.setattr(tx, "_atomic", fail)
+    try:
+        transaction = tx.apply(root, plan)
+    except (OSError, IoError):
+        pass
+    else:
+        tx.restore(root, transaction)
+    assert {p: p.read_bytes() for p in before} == before
+
+
+def test_crash_journal_recovers_partial_commit(
+    setup: tuple[Path, ChangePlan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, plan = setup
+    atomic = tx._atomic
+
+    def crash(path: Path, data: bytes) -> None:
+        if path.name == "two.diff.lua":
+            raise KeyboardInterrupt
+        atomic(path, data)
+
+    monkeypatch.setattr(tx, "_atomic", crash)
+    with pytest.raises(KeyboardInterrupt):
+        tx.apply(root, plan)
+    monkeypatch.setattr(tx, "_atomic", atomic)
+    with pytest.raises(InvalidInputError, match=r"changed|Interrupted"):
+        tx.apply(root, plan)
+    recovered = tx.recover(root)
+    assert len(recovered) == 1
+    assert all(b"deadzone = 0.02" in p.read_bytes() for p in root.rglob("*.diff.lua"))
+
+
+def test_damaged_backup_or_external_edit_is_not_overwritten(setup: tuple[Path, ChangePlan]) -> None:
+    root, plan = setup
+    transaction = tx.apply(root, plan)
+    path = root / "Config" / "Input" / plan.files[0].relative_path
+    path.write_bytes(b"external modification")
+    with pytest.raises(InvalidInputError, match="External"):
+        tx.restore(root, transaction)
+    assert path.read_bytes() == b"external modification"
+    backup = root / "dcsctl" / "backups" / transaction / "0.before"
+    backup.write_bytes(b"damaged")
+    with pytest.raises(InvalidInputError, match="Damaged"):
+        tx.restore(root, transaction)
+
+
+@pytest.mark.parametrize(
+    "relative", ["../outside.diff.lua", "C:/outside.diff.lua", "TEST/file.txt"]
+)
+def test_escape_is_rejected_before_any_write(setup: tuple[Path, ChangePlan], relative: str) -> None:
+    root, plan = setup
+    bad = plan.model_copy(
+        update={"files": (plan.files[0].model_copy(update={"relative_path": relative}),)}
+    )
+    with pytest.raises(InvalidInputError):
+        tx.apply(root, bad)
+    assert not (root / "dcsctl").exists()
+
+
+def test_running_game_prevents_all_writes(
+    setup: tuple[Path, ChangePlan], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, plan = setup
+    monkeypatch.setattr(tx, "running_dcs", lambda: ("running",))
+    with pytest.raises(InvalidInputError, match="Close DCS"):
+        tx.apply(root, plan)
+    assert not (root / "dcsctl").exists()
+
+
+def test_concurrent_transaction_lock(setup: tuple[Path, ChangePlan]) -> None:
+    root, plan = setup
+    with tx._lock(root), pytest.raises(IoError, match="active"):
+        tx.apply(root, plan)
+
+
+def test_duplicate_file_and_scalar_paths_are_rejected(setup: tuple[Path, ChangePlan]) -> None:
+    root, plan = setup
+    with pytest.raises(InvalidInputError, match="same target"):
+        tx.prepare(root, plan.model_copy(update={"files": (plan.files[0], plan.files[0])}))
+    duplicate = plan.files[0].model_copy(update={"changes": plan.files[0].changes * 2})
+    with pytest.raises(InvalidInputError, match="Duplicate scalar"):
+        tx.prepare(root, plan.model_copy(update={"files": (duplicate,)}))
+
+
+def test_invalid_restore_id(setup: tuple[Path, ChangePlan]) -> None:
+    with pytest.raises(InvalidInputError):
+        tx.restore(setup[0], "../secret")
