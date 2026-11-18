@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   checks:
+    timeout-minutes: 15
     name: checks (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -20,8 +21,8 @@ jobs:
     env:
       HYPOTHESIS_PROFILE: ci
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
@@ -29,13 +30,37 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest --cov --cov-report=term-missing
+      - run: uv build
+      - name: Install built wheel into an isolated environment
+        shell: bash
+        run: |
+          uv venv .smoke
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python=.smoke/Scripts/python.exe
+          else
+            python=.smoke/bin/python
+          fi
+          uv pip install --python "$python" dist/*.whl
+          "$python" -m dcsctl capabilities --json
+          "$python" -c "from importlib.resources import files; assert 'protocol 1' in files('dcsctl').joinpath('lua', 'dcsctl-hook.lua').read_text()"
+
+  lua-lint:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro"
+          ghcr.io/lunarmodules/luacheck@sha256:46601a794d24e86dda2a94d957cfba6a451db7c0f4f61f8abe04c4fcd5184e0f
+          /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs --max-line-length 120
 
   mutation:
+    timeout-minutes: 15
     # mutmut 3 needs fork(), so the mutation campaign runs on Linux only.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: "3.12"
       - run: uv sync --locked

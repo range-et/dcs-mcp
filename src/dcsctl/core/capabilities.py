@@ -53,14 +53,21 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         id="devices.list",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=1,
-        summary="Enumerate game controllers through Windows input APIs.",
+        summary="List WinMM or verified TX16S HID controllers; DCS GUID mapping is provisional.",
+    ),
+    Capability(
+        id="devices.read",
+        status=_A,
+        platforms=("win32",),
+        phase=1,
+        summary="Read all seven axes and 26 buttons from the verified TX16S HID layout.",
     ),
     Capability(
         id="axis.sample",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=1,
         summary="Record a bounded live axis sample from a connected controller.",
@@ -73,6 +80,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         summary="Resolve effective bindings from defaults plus .diff.lua overrides.",
     ),
     Capability(
+        id="bindings.audit-export",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=1,
+        summary="Find exact-combo conflicts in a point-in-time DCS Make HTML export.",
+    ),
+    Capability(
         id="bindings.edit",
         status=_N,
         platforms=("win32",),
@@ -80,18 +94,25 @@ CAPABILITIES: tuple[Capability, ...] = (
         summary="Preview, apply, and restore binding changes with backups and recovery.",
     ),
     Capability(
+        id="bindings.plan-v2",
+        status=_A,
+        platforms=(ANY_PLATFORM,),
+        phase=2,
+        summary="Preview reference-bound edits to existing binding tables; apply needs DCS closed.",
+    ),
+    Capability(
         id="telemetry.snapshot",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=3,
-        summary="Read ownship observations from the custom Lua export companion.",
+        summary="Read ownship observations from DCS-BIOS, with supplementary Lua for gaps.",
     ),
     Capability(
         id="cockpit.action",
-        status=_N,
+        status=_A,
         platforms=("win32",),
         phase=4,
-        summary="Run a bounded, allowlisted, aircraft-specific cockpit action.",
+        summary="Explicitly opted-in lighting only; no held inputs or automatic toggle retries.",
     ),
 )
 

@@ -63,7 +63,25 @@ def test_new_command_line_resets_previous_session_details() -> None:
 
 
 def test_empty_log_is_not_started() -> None:
-    assert parse_dcs_log([]).phase is Phase.NOT_STARTED
+    state = parse_dcs_log([])
+    assert state.phase is Phase.NOT_STARTED
+    assert (state.command_line, state.logged_in, state.mission_path, state.player_aircraft) == (
+        None,
+        False,
+        None,
+        None,
+    )
+
+
+def test_unrelated_lines_do_not_advance_startup_or_login() -> None:
+    command = '"DCS.exe" --no-launcher'
+    lines = [T + "APP (Main): Command line: " + command + "  \n"]
+    for unrelated in ["ASYNCNET waiting", "Other Login success.", " === Log closed."]:
+        state = parse_dcs_log([*lines, unrelated])
+        assert state.phase is Phase.STARTING
+        assert state.command_line == command
+        assert state.logged_in is False
+    assert parse_dcs_log([HOOK]).phase is Phase.NOT_STARTED
 
 
 def test_bridge_status_keeps_values_after_first_equals_and_skips_junk() -> None:

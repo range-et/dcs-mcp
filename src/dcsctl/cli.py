@@ -10,11 +10,22 @@ from pathlib import Path
 from pydantic import JsonValue, ValidationError
 
 from dcsctl import __version__
-from dcsctl.adapters import dcs_paths, dcs_runtime
+from dcsctl.adapters import (
+    actions,
+    bindings,
+    bios,
+    controllers,
+    dcs_paths,
+    dcs_runtime,
+    transactions,
+    tx16s_hid,
+)
 from dcsctl.core import capabilities
 from dcsctl.core.axis import analyze_axis
+from dcsctl.core.change_plan import PLAN_ADAPTER
 from dcsctl.core.errors import DcsctlError, InvalidInputError, IoError, NotFoundError
 from dcsctl.core.models import AxisRecording, AxisReport, FindingCode
+from dcsctl.core.tx16s import AXES as HID_AXES
 from dcsctl.output import EXIT_CODES, ExitCode, failure, success, to_json
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
@@ -31,7 +42,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     command: str = args.command_name
     try:
         result, text = handler(args)
-    except DcsctlError as error:
+    except (DcsctlError, OSError, ValidationError) as exc:
+        error = (
+            exc
+            if isinstance(exc, DcsctlError)
+            else InvalidInputError(str(exc))
+            if isinstance(exc, ValidationError)
+            else IoError(str(exc))
+        )
         if args.json:
             print(to_json(failure(command, error)))
         else:
@@ -43,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return ExitCode.OK
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declarations
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="print the stable JSON envelope")
 
@@ -78,9 +96,14 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
     session = leaf(dcs, "session", "dcs.session", _dcs_session, "run one SP mission, then quit")
     session.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
-    session.add_argument("--mission", type=Path, required=True, help="single-player .miz")
+    mission_choice = session.add_mutually_exclusive_group(required=True)
+    mission_choice.add_argument("--mission", type=Path, help="single-player .miz")
+    mission_choice.add_argument("--preset", choices=sorted(dcs_runtime.MISSION_PRESETS))
     session.add_argument("--screenshots", type=Path, help="save phase screenshots here")
     session.add_argument("--hold", type=float, default=20.0, help="seconds to stay in mission")
+    session.add_argument("--mission-timeout", type=float, default=600.0)
+    session.add_argument("--exit-timeout", type=float, default=120.0)
+    session.add_argument("--no-unpause", action="store_true", help="observe briefing, then quit")
 
     bridge = groups.add_parser("bridge", help="dcsctl Lua hook").add_subparsers(required=True)
     for name, handler in (("install", _bridge_install), ("uninstall", _bridge_uninstall)):
@@ -88,15 +111,182 @@ def _parser() -> argparse.ArgumentParser:
         sub.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
 
     devices = groups.add_parser("devices", help="game controllers").add_subparsers(required=True)
-    leaf(devices, "list", "devices.list", _not_available, "list controllers (not implemented)")
+    device_list = leaf(devices, "list", "devices.list", _devices_list, "list controllers")
+    device_list.add_argument("--backend", choices=("winmm", "tx16s-hid"), default="winmm")
+    read = leaf(devices, "read", "devices.read", _device_read, "read all TX16S HID axes/buttons")
+    read.add_argument("--device", required=True)
+    sample = leaf(axis, "sample", "axis.sample", _axis_sample, "bounded controller recording")
+    sample.add_argument("--device", required=True)
+    sample.add_argument(
+        "--axis", required=True, choices=tuple(dict.fromkeys((*controllers.AXES, *HID_AXES)))
+    )
+    sample.add_argument("--seconds", type=float, default=5)
+    sample.add_argument("--phase", choices=("rest", "sweep"), default="sweep")
+    sample.add_argument("--output", type=Path, required=True)
 
-    bindings = groups.add_parser("bindings", help="DCS control bindings").add_subparsers(
+    binding_commands = groups.add_parser("bindings", help="DCS control bindings").add_subparsers(
         required=True
     )
-    audit = leaf(bindings, "audit", "bindings.audit", _not_available, "audit (not implemented)")
+    audit = leaf(
+        binding_commands, "audit", "bindings.audit", _not_available, "audit (not implemented)"
+    )
     audit.add_argument("--aircraft", required=True, help="aircraft input profile, e.g. F-15C")
+    exported = leaf(
+        binding_commands,
+        "audit-export",
+        "bindings.audit-export",
+        _audit_export,
+        "check exact combo conflicts in a DCS Make HTML export",
+    )
+    exported.add_argument("file", type=Path)
+    reference = leaf(
+        binding_commands,
+        "reference-export",
+        "bindings.reference-export",
+        _reference_export,
+        "print bindings from a native DCS export",
+    )
+    reference.add_argument("file", type=Path)
+    reference.add_argument("--markdown", action="store_true")
+    _binding_parsers(binding_commands, common)
 
+    _bios_parsers(groups, common)
+    commands = groups.add_parser("cockpit").add_subparsers(required=True)
+    light = commands.add_parser("lights", parents=[common])
+    light.set_defaults(handler=_cockpit_light, command_name="cockpit.lights")
+    light.add_argument("--aircraft", required=True)
+    light.add_argument("--dcs-dir", type=Path)
+    light.add_argument("--value", type=int, required=True)
+    light.add_argument("--allow-live", action="store_true")
     return parser
+
+
+def _audit_export(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    result = bindings.audit_export(args.file)
+    return result, str(result)
+
+
+def _reference_export(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    return bindings.export_reference(args.file, markdown=args.markdown)
+
+
+def _cockpit_light(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    result = actions.set_light(_dcs_dir(args), args.aircraft, args.value, args.allow_live)
+    return result, str(result)
+
+
+def _devices_list(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    if args.backend == "tx16s-hid":
+        found = tx16s_hid.devices()
+        return {"devices": list(found)}, "\n".join(
+            f"{d['id']} {d['name']}: 7 axes, 26 buttons" for d in found
+        ) or "No TX16S HID controllers found."
+    devices = controllers.enumerate_controllers()
+    return {"devices": [d.model_dump(mode="json") for d in devices]}, "\n".join(
+        f"{d.id} {d.name}: {len(d.axes)} axes, {d.buttons} buttons; connected={d.connected}"
+        for d in devices
+    ) or "No WinMM controllers found."
+
+
+def _device_read(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    values = tx16s_hid.snapshot(args.device)
+    return {"device": args.device, "values": values}, str(values)
+
+
+def _axis_sample(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    sampler = tx16s_hid.sample if args.device.startswith("hid:") else controllers.sample
+    recording = sampler(args.device, args.axis, args.seconds, args.phase)
+    with args.output.open("x", encoding="utf-8") as handle:
+        handle.write(recording.model_dump_json(indent=2))
+    return {
+        "file": str(args.output),
+        "samples": len(recording.sweep),
+        "phase": args.phase,
+        "note": "range coverage needs a deliberate full sweep; rest-only is not a range test",
+    }, str(args.output)
+
+
+def _binding_parsers(
+    commands: "argparse._SubParsersAction[argparse.ArgumentParser]", common: argparse.ArgumentParser
+) -> None:
+    for operation in ("inspect", "reference", "preview", "apply", "restore", "recover"):
+        sub = commands.add_parser(operation, parents=[common])
+        sub.set_defaults(
+            handler=_binding_operation, command_name=f"bindings.{operation}", operation=operation
+        )
+        sub.add_argument("--dcs-dir", type=Path)
+        if operation in ("inspect", "reference"):
+            sub.add_argument("--aircraft", required=True)
+        elif operation in ("preview", "apply"):
+            sub.add_argument("plan", type=Path)
+        elif operation == "restore":
+            sub.add_argument("backup_id")
+
+
+def _binding_operation(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    dcs_dir = _dcs_dir(args)
+    if args.operation in ("inspect", "reference"):
+        report = bindings.inspect(dcs_dir, args.aircraft)
+        return report, bindings.reference(report)
+    if args.operation == "restore":
+        transactions.restore(dcs_dir, args.backup_id)
+        return {"restored": args.backup_id}, f"Restored {args.backup_id}"
+    if args.operation == "recover":
+        recovered = transactions.recover(dcs_dir)
+        return {"recovered": list(recovered)}, str(recovered)
+    with args.plan.open("rb") as handle:
+        data = handle.read(MAX_INPUT_BYTES + 1)
+    if len(data) > MAX_INPUT_BYTES:
+        raise InvalidInputError("Change plan exceeds size limit.")
+    plan = PLAN_ADAPTER.validate_json(data)
+    if args.operation == "preview":
+        diff = transactions.preview(dcs_dir, plan)
+        return {"diff": diff}, diff
+    transaction = transactions.apply(dcs_dir, plan)
+    return {"backup_id": transaction}, f"Applied; backup {transaction}"
+
+
+def _bios_parsers(
+    groups: "argparse._SubParsersAction[argparse.ArgumentParser]", common: argparse.ArgumentParser
+) -> None:
+    for group, command, handler in (
+        ("bios", "controls", _bios_controls),
+        ("telemetry", "snapshot", _telemetry_snapshot),
+    ):
+        commands = groups.add_parser(group).add_subparsers(required=True)
+        sub = commands.add_parser(command, parents=[common])
+        sub.set_defaults(handler=handler, command_name=f"{group}.{command}")
+        sub.add_argument("--dcs-dir", type=Path)
+        sub.add_argument("--aircraft", required=True)
+        if group == "bios":
+            sub.add_argument("--filter", default="")
+        else:
+            sub.add_argument("--field", action="append", dest="fields")
+            sub.add_argument("--seconds", type=float, default=3)
+            sub.add_argument("--transport", choices=("udp", "tcp"), default="udp")
+
+
+def _bios_controls(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    catalog = bios.load_catalog(bios.definitions(_dcs_dir(args)), args.aircraft)
+    controls = [c for c in catalog.controls if args.filter.casefold() in c.identifier.casefold()]
+    return {
+        "aircraft": catalog.aircraft,
+        "controls": [c.model_dump(mode="json") for c in controls],
+        "definition_hashes": dict(catalog.definition_hashes),
+    }, "\n".join(
+        f"{c.identifier}: {len(c.inputs)} inputs, {len(c.outputs)} outputs" for c in controls
+    )
+
+
+def _telemetry_snapshot(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    result = bios.snapshot(
+        _dcs_dir(args),
+        args.aircraft,
+        args.fields or ["_ACFT_NAME", "DCS_BIOS", "ALT_MSL_FT", "HDG_DEG"],
+        args.seconds,
+        args.transport,
+    )
+    return result, str(result)
 
 
 def _capabilities(args: argparse.Namespace) -> tuple[JsonValue, str]:
@@ -181,13 +371,31 @@ def _dcs_status(args: argparse.Namespace) -> tuple[JsonValue, str]:
 
 def _dcs_session(args: argparse.Namespace) -> tuple[JsonValue, str]:
     capabilities.require("dcs.session", sys.platform)
+    install = dcs_runtime.find_install()
+    mission = dcs_runtime.preset_mission(install, args.preset) if args.preset else args.mission
     events = dcs_runtime.run_session(
-        dcs_runtime.find_install(),
+        install,
         _dcs_dir(args),
-        args.mission,
+        mission,
         args.screenshots,
-        dcs_runtime.SessionLimits(hold=args.hold),
+        dcs_runtime.SessionLimits(
+            hold=args.hold,
+            mission_timeout=args.mission_timeout,
+            exit_timeout=args.exit_timeout,
+            unpause=not args.no_unpause,
+        ),
     )
+    phases = {event.event for event in events}
+    expected = "left paused" if args.no_unpause else "flying"
+    if (
+        expected not in phases
+        or "exited" not in phases
+        or phases.intersection({"timeout", "still paused", "still running"})
+    ):
+        raise IoError(
+            "DCS session did not complete the requested lifecycle.",
+            details=[event.model_dump_json() for event in events],
+        )
     return (
         {"events": [e.model_dump(mode="json") for e in events]},
         "\n".join(f"{e.t:7.1f}s {e.event}: {e.detail}" for e in events),

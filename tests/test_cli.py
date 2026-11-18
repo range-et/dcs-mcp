@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from dcsctl import cli
-from dcsctl.adapters import dcs_paths
+from dcsctl.adapters import controllers, dcs_paths
 from dcsctl.cli import main
 
 
@@ -29,9 +29,18 @@ def test_capabilities_are_reported_honestly(capsys: pytest.CaptureFixture[str]) 
     assert code == 0
     status = {c["id"]: c["status"] for c in env["result"]["capabilities"]}
     assert status["axis.analyze"] == "available"
-    assert status["devices.list"] == "not_implemented"
+    assert status["devices.list"] == "available"
     assert status["bindings.audit"] == "not_implemented"
     assert status["bindings.edit"] == "not_implemented"
+
+
+def test_native_export_audit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "device.html"
+    path.write_text("<tr><td>JOY_X</td><td>Roll</td><td>Axes</td><td>a2</td></tr>")
+    code, env = run_json(capsys, "bindings", "audit-export", str(path))
+    assert code == 0
+    assert env["result"]["assigned_combos"] == 1
+    assert env["result"]["conflicts"] == []
 
 
 def test_axis_analyze_clean_stick(capsys: pytest.CaptureFixture[str], fixtures: Path) -> None:
@@ -176,20 +185,20 @@ def test_saved_games_known_folder_resolves_on_windows() -> None:
     assert path.is_dir()
 
 
-@pytest.mark.parametrize(
-    ("platform", "exit_code", "error_code"),
-    [("win32", 5, "not_implemented"), ("linux", 6, "unsupported_platform")],
-)
-def test_devices_list_is_honestly_unavailable(
+def test_devices_list_handles_no_devices_and_unsupported_platform(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
-    platform: str,
-    exit_code: int,
-    error_code: str,
 ) -> None:
-    monkeypatch.setattr(sys, "platform", platform)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(controllers, "enumerate_controllers", lambda: ())
+        code, env = run_json(capsys, "devices", "list")
+        assert code == 0
+        assert env["result"] == {"devices": []}
+    monkeypatch.setattr(sys, "platform", "linux")
     code, env = run_json(capsys, "devices", "list")
-    assert (code, env["command"], env["error"]["code"]) == (exit_code, "devices.list", error_code)
+    assert code == 6
+    assert env["error"]["code"] == "unsupported_platform"
 
 
 def test_bindings_audit_is_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
