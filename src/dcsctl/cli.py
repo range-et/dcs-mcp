@@ -18,12 +18,14 @@ from dcsctl.adapters import (
     dcs_paths,
     dcs_runtime,
     transactions,
+    tx16s_hid,
 )
 from dcsctl.core import capabilities
 from dcsctl.core.axis import analyze_axis
 from dcsctl.core.change_plan import PLAN_ADAPTER
 from dcsctl.core.errors import DcsctlError, InvalidInputError, IoError, NotFoundError
 from dcsctl.core.models import AxisRecording, AxisReport, FindingCode
+from dcsctl.core.tx16s import AXES as HID_AXES
 from dcsctl.output import EXIT_CODES, ExitCode, failure, success, to_json
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
@@ -109,10 +111,15 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declaration
         sub.add_argument("--dcs-dir", type=Path, help="DCS Saved Games folder (default: DCS)")
 
     devices = groups.add_parser("devices", help="game controllers").add_subparsers(required=True)
-    leaf(devices, "list", "devices.list", _devices_list, "list controllers (Windows WinMM)")
+    device_list = leaf(devices, "list", "devices.list", _devices_list, "list controllers")
+    device_list.add_argument("--backend", choices=("winmm", "tx16s-hid"), default="winmm")
+    read = leaf(devices, "read", "devices.read", _device_read, "read all TX16S HID axes/buttons")
+    read.add_argument("--device", required=True)
     sample = leaf(axis, "sample", "axis.sample", _axis_sample, "bounded controller recording")
     sample.add_argument("--device", required=True)
-    sample.add_argument("--axis", required=True, choices=controllers.AXES)
+    sample.add_argument(
+        "--axis", required=True, choices=tuple(dict.fromkeys((*controllers.AXES, *HID_AXES)))
+    )
     sample.add_argument("--seconds", type=float, default=5)
     sample.add_argument("--phase", choices=("rest", "sweep"), default="sweep")
     sample.add_argument("--output", type=Path, required=True)
@@ -169,6 +176,11 @@ def _cockpit_light(args: argparse.Namespace) -> tuple[JsonValue, str]:
 
 
 def _devices_list(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    if args.backend == "tx16s-hid":
+        found = tx16s_hid.devices()
+        return {"devices": list(found)}, "\n".join(
+            f"{d['id']} {d['name']}: 7 axes, 26 buttons" for d in found
+        ) or "No TX16S HID controllers found."
     devices = controllers.enumerate_controllers()
     return {"devices": [d.model_dump(mode="json") for d in devices]}, "\n".join(
         f"{d.id} {d.name}: {len(d.axes)} axes, {d.buttons} buttons; connected={d.connected}"
@@ -176,8 +188,14 @@ def _devices_list(args: argparse.Namespace) -> tuple[JsonValue, str]:
     ) or "No WinMM controllers found."
 
 
+def _device_read(args: argparse.Namespace) -> tuple[JsonValue, str]:
+    values = tx16s_hid.snapshot(args.device)
+    return {"device": args.device, "values": values}, str(values)
+
+
 def _axis_sample(args: argparse.Namespace) -> tuple[JsonValue, str]:
-    recording = controllers.sample(args.device, args.axis, args.seconds, args.phase)
+    sampler = tx16s_hid.sample if args.device.startswith("hid:") else controllers.sample
+    recording = sampler(args.device, args.axis, args.seconds, args.phase)
     with args.output.open("x", encoding="utf-8") as handle:
         handle.write(recording.model_dump_json(indent=2))
     return {

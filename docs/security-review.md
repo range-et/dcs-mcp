@@ -34,6 +34,12 @@ for a release or resolve DCS/module permissions in [legal.md](legal.md).
 | pydantic-core | 2.50.4 | MIT |
 | typing-extensions | 4.16.0 | PSF-2.0 |
 | typing-inspection | 0.4.5 | MIT |
+| hidapi (Windows only; added 2026-11-18) | 0.15.0 | Metadata classifiers list BSD and GPLv3; bundled HIDAPI notices require release review |
+
+The Windows HID dependency is used only for enumeration, descriptor retrieval and
+bounded input reads. No write/feature-report API is called. The dated audit and SBOM
+below predate this addition and do not cover hidapi; refresh the release inventory
+and advisory scan before distribution.
 
 `pip-audit 2.10.1` found no known advisories for these five pinned runtime dependencies
 on 2026-11-17. This is a dated advisory-database result, not proof of absence of bugs.

@@ -56,7 +56,14 @@ CAPABILITIES: tuple[Capability, ...] = (
         status=_A,
         platforms=("win32",),
         phase=1,
-        summary="Read WinMM controllers; slot identity and DCS GUID mapping are provisional.",
+        summary="List WinMM or verified TX16S HID controllers; DCS GUID mapping is provisional.",
+    ),
+    Capability(
+        id="devices.read",
+        status=_A,
+        platforms=("win32",),
+        phase=1,
+        summary="Read all seven axes and 26 buttons from the verified TX16S HID layout.",
     ),
     Capability(
         id="axis.sample",

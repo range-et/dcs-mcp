@@ -6,12 +6,22 @@ DCS-BIOS are required for live operations; pure analysis/tests work on Linux.
 
 ```text
 uv run dcsctl devices list --json
+uv run dcsctl devices list --backend tx16s-hid --json
 uv run dcsctl bios controls --aircraft F-15C --filter LIGHT --json
 uv run dcsctl telemetry snapshot --aircraft F-15C --field ALT_MSL_FT --transport tcp --seconds 4 --json
 uv run dcsctl cockpit lights --aircraft F-15C --value 1 --allow-live --json
 ```
 
-`axis sample` requires a device slot, axis, duration, phase and output path; recording
+For the configured seven-axis TX16S, use `devices list --backend tx16s-hid`, then
+`devices read --device HID_ID --json` to read all axes/buttons. Pass that same HID ID
+to `axis sample`; its axis names are `x/y/z/rx/ry/rz/slider1`, with native range 0–2048.
+The reader checks the exact verified descriptor and rejects different radio layouts.
+It sends no output or feature reports and does not change radio/DCS configuration.
+The USB path hash is not a DCS GUID and may change after reconnecting. The default
+WinMM backend remains available for other controllers; its r/u/v labels are not
+DirectInput RX/RY/RZ. Neither a snapshot nor enumeration proves physical full travel.
+
+`axis sample` requires a device ID, axis, duration, phase and output path; recording
 alone is not calibration. WinMM exposes at most six axes and 32 buttons. An idle sample
 cannot establish full travel or the correct DCS axis mapping.
 
