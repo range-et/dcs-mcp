@@ -16,9 +16,10 @@ from dcsctl.core.tx16s import AXES, DESCRIPTOR, decode
 
 
 def _api() -> Any:
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        return importlib.import_module("hid")
+    else:
         raise UnsupportedPlatformError("TX16S HID diagnostics currently support Windows only.")
-    return importlib.import_module("hid")
 
 
 def _devices() -> dict[str, bytes]:
