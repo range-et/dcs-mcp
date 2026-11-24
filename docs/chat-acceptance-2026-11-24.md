@@ -243,3 +243,43 @@ The exploratory copy instead sets `only_mutate` to `catalog_actions.py`,
 `native_commands.py`, and `command_chat.py` under `src/dcsctl/adapters`, with test selection
 `test_catalog_actions.py`, `test_native_commands.py`, `test_command_chat.py`, and
 `test_command_mutations.py` under `tests`. No mutants were excluded as equivalent.
+
+### Completed survivor review
+
+The figures above are the historical pre-review baseline. The follow-up reviewed
+all 545 survivors and both timeouts, strengthened tests, and reran all 1,628 mutants
+from a fresh cache. Final result: **1,479 killed, 149 survived, zero timeouts**.
+Of the survivors, **27 are equivalent under documented assumptions** and **122
+change observable diagnostic capitalization/formatting**. The latter remain
+non-equivalent and are not counted as kills. No behavioral test gap remains in
+this campaign's reviewed survivors.
+
+The [individual review ledger](mutation-review/README.md) contains every original
+non-killed mutant's exact diff, decision and test reference, all final outcomes,
+source/test hashes, equivalence assumptions, and exact reproduction configuration.
+One tentative equivalence was disproved: exported values need not carry timestamps.
+A new regression now rejects the untimed observation mutant. Both former timeout
+mutants are killed by tests requiring finite, bounded event waits.
+
+Before the separate artwork addition, Windows Python 3.12 validation passes **860
+tests** with the same **100% Python statement/branch coverage** (3,260 statements,
+1,184 branches). Ruff and strict mypy pass. This work adds 115 test cases and
+strengthens existing refusal assertions; it changes no production command adapter.
+The core mutation gate remains unchanged, and the expanded campaign is still not
+a 100% mutation gate. These tests do not add live-flight acceptance evidence.
+
+### Joker-card program icon and package graphic
+
+The package now includes original joker playing-card artwork, a 128-pixel PNG
+window icon, and a Windows ICO with seven sizes (16 through 256 pixels). The README
+shows the master graphic. The desktop app loads the icon from packaged resources
+and sets a Windows taskbar identity; generation prompt and conversion provenance
+are in `src/dcsctl/assets/README.md`. Wheel and source distribution both contain
+the assets. A real withdrawn Windows Tk window loaded the PNG and ICO successfully.
+
+Combined final validation: **866 tests pass on Windows Python 3.12** and **865 pass
+with one Windows-only integration skip on Linux Python 3.14.3**, both at **100%
+measured Python statement/branch coverage**. Ruff lint/format and strict mypy pass.
+The existing companion and DCS processes were not restarted; the new icon appears
+on the next companion launch. The generic Python console launcher's executable
+file icon is unchanged.

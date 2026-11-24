@@ -10,6 +10,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
+from dcsctl.adapters.app_icon import prepare_taskbar, set_window_icon
 from dcsctl.adapters.chat_backend import NativeMailbox, respond
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
@@ -20,7 +21,9 @@ class ChatWindow:
         self.store = store
         if dcs_dir is not None:
             store.save_settings(store.settings().model_copy(update={"dcs_dir": str(dcs_dir)}))
+        prepare_taskbar()
         self.root = tk.Tk()
+        self.icon = set_window_icon(self.root)
         self.root.title("Joker 2")
         self.root.geometry("760x540")
         self.root.minsize(540, 350)

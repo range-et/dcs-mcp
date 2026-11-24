@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-24",
+  "baseline_commit": "c63a599340cf57450e0508dd4698048f98160ab6",
+  "runtime": "Linux CPython 3.12.12 / mutmut 3.8.1",
+  "baseline": {
+    "total": 1628,
+    "killed": 1081,
+    "survived": 545,
+    "timeout": 2
+  },
+  "final": {
+    "killed": 1479,
+    "survived": 149
+  },
+  "reviewed_baseline_non_killed": 547,
+  "remaining_classification": {
+    "diagnostic_change": 122,
+    "equivalent": 27
+  },
+  "files_sha256": {
+    "src/dcsctl/adapters/catalog_actions.py": "cecf9c2de9f7ac56623836682215099c11032a817f0bfe6c81065e9a32f3a025",
+    "src/dcsctl/adapters/native_commands.py": "325ba771d605ff2c476df9f4ddc2f16f23c5d8edb30a6e33dc745bdbb849c43e",
+    "src/dcsctl/adapters/command_chat.py": "3fab284be9c3a86de743de89d7724a59ad378480df720d891b92f57e36c72115",
+    "tests/test_catalog_actions.py": "2fd6e30c8f786698d90484cccdaed36d2fa725196e1a0131ef1ba0fb3aafaf5a",
+    "tests/test_native_commands.py": "ca3f86f4a35641da76abdecc4bfa7df130742dc178d163a721e34a515ef5bb8b",
+    "tests/test_command_chat.py": "6790efe83bc0a3eaee65fa87315090ff75864705fc32967c7c1911be5705191a",
+    "tests/test_command_mutations.py": "8c6556e1213c21841aef218a481bd35c542202e60db820a817d0c68eba64ed84",
+    "tests/test_catalog_mutation_review.py": "a5b675cd2476d84e226323aa09754ca2d88eb31fa2cb402299d20f0fe433a4a7",
+    "tests/test_native_mutation_review.py": "357d030b5592ac06110489dc65b29e6f6930270196b89de4d3e899718ae308cf",
+    "tests/test_routing_mutation_review.py": "edb2a861addab19b52713c2b16d9af1ddd12f5400d4098fd0a3e45d365759ab8",
+    "src/dcsctl/core/bios_catalog.py": "fdd3d2c38bd2c969a2b6abe251175941dfbe588326a57791edf00a6bf7dd3c0f",
+    "src/dcsctl/core/dcsbios.py": "ae34d552bae7ed53592f3d79d8cc7c6a7ca09c19c2935d62b9d0901ce2dab002",
+    "uv.lock": "c2030ad21d6c8ca7bcc6b79ec6b184cd17d01aeee25b30b7819c259992cc5ba1"
+  },
+  "hash_note": "SHA-256 of UTF-8 file bytes with CRLF normalized to LF, matching Linux campaign sources.",
+  "limitations": [
+    "No mutants excluded; timeouts are not counted as kills.",
+    "Diagnostic survivors are observable and non-equivalent; raw mutation score remains below 100%.",
+    "Equivalence is scoped to these exact source hashes, model definitions and locked dependency behavior.",
+    "This audit does not review older campaigns in unrelated BIOS/parser/writer modules."
+  ]
+}

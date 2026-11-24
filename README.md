@@ -1,5 +1,7 @@
 # Joker 2
 
+<img src="src/dcsctl/assets/joker2-card.png" alt="Joker 2 joker playing card" width="192" />
+
 Joker 2 is a local chat and aircraft-command companion for DCS World on Windows,
 built on the `dcsctl` Python library and CLI. The CLI provides
 human-readable output and a stable JSON envelope. Controller
@@ -99,9 +101,11 @@ runs on Linux (CI job `mutation`, or a container) rather than native Windows:
 uv run mutmut run && uv run mutmut results
 ```
 
-The expanded aircraft-command adapter campaign is exploratory and still has surviving
-mutants. Counts and limitations are recorded in the
-[Joker 2 acceptance record](docs/chat-acceptance-2026-11-24.md).
+The expanded aircraft-command adapter campaign kills 1,479 of 1,628 mutants.
+All remaining mutants have individual reviews: 27 equivalents and 122 observable
+diagnostic wording changes, with no timeouts. Diagnostic changes are not counted as
+equivalent or killed. See the [review ledger and reproduction steps](docs/mutation-review/README.md)
+and [Joker 2 acceptance record](docs/chat-acceptance-2026-11-24.md).
 
 Pydantic validates boundaries; it does not replace tests. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.

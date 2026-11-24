@@ -16,6 +16,8 @@ from dcsctl.adapters.chat_store import ChatStore
 
 @pytest.fixture
 def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindow:
+    monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
+    monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
     for name in ("Tk", "Toplevel", "StringVar", "Listbox"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))

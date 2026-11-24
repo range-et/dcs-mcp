@@ -96,7 +96,7 @@ def test_disabled_cancelled_and_listing_send_nothing(env: tuple[ChatSettings, li
     )
     stopped = threading.Event()
     stopped.set()
-    with pytest.raises(InterruptedError):
+    with pytest.raises(InterruptedError, match="cancelled before dispatch"):
         chat.try_reply(settings, "press BUTTON", stopped)
     assert "LIGHT" in str(chat.try_reply(settings, "commands P-51D light", threading.Event()))
     assert not calls

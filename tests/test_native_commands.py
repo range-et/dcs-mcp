@@ -110,24 +110,25 @@ def test_native_exec_is_one_shot_and_effect_unverified(
 
 
 @pytest.mark.parametrize(
-    ("aircraft", "identifier", "allow", "expected"),
+    ("aircraft", "identifier", "allow", "expected", "guidance"),
     [
-        ("F-16C_50", "B1", True, "one"),
-        ("F-15C", "UNKNOWN", True, "one"),
-        ("F-15C", "B2", True, "one"),
-        ("F-15C", "B1", False, "one"),
-        ("F-15C", "B1", True, "old"),
+        ("F-16C_50", "B1", True, "one", "requires FC3"),
+        ("F-15C", "UNKNOWN", True, "one", "Unknown native binding"),
+        ("F-15C", "B2", True, "one", "no release"),
+        ("F-15C", "B1", False, "one", "disabled or cancelled"),
+        ("F-15C", "B1", True, "old", "Session changed"),
     ],
 )
-def test_native_guard_failures_send_nothing(
+def test_native_guard_failures_send_nothing(  # noqa: PLR0917 - parameter matrix
     native_env: tuple[Path, dict[str, str], list[str]],
     aircraft: str,
     identifier: str,
     allow: bool,
     expected: str,
+    guidance: str,
 ) -> None:
     root, _, sent = native_env
-    with pytest.raises(InvalidInputError):
+    with pytest.raises(InvalidInputError, match=guidance):
         native_commands.execute(
             root, aircraft, identifier, allow, threading.Event(), expected_session=expected
         )
@@ -175,17 +176,17 @@ def test_wait_requires_exact_sequence_and_accepts_release_completion(
 
 
 @pytest.mark.parametrize(
-    "state",
+    ("state", "guidance"),
     [
-        {"session": "two", "request_seq": "1", "last": "bind B1 sent"},
-        {"session": "one", "request_seq": "1", "last": "refused"},
+        ({"session": "two", "request_seq": "1", "last": "bind B1 sent"}, "outcome unverified"),
+        ({"session": "one", "request_seq": "1", "last": "refused"}, "refused"),
     ],
 )
 def test_wait_rejects_session_change_or_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: dict[str, str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: dict[str, str], guidance: str
 ) -> None:
     monkeypatch.setattr(native_commands, "bridge_status", lambda _root: state)
-    with pytest.raises(InvalidInputError):
+    with pytest.raises(InvalidInputError, match=guidance):
         native_commands._wait(tmp_path, "one", 1, "bind B1 sent", threading.Event())
 
 
@@ -250,26 +251,27 @@ def test_jester_session_change_never_sends(
 
 
 @pytest.mark.parametrize(
-    ("identifier", "value", "allow"),
+    ("identifier", "value", "allow", "guidance"),
     [
-        ("10000", float("nan"), True),
-        ("10000", float("inf"), True),
-        ("10000", 1.01, True),
-        ("10000", -1.01, True),
-        ("10000", 0.0, False),
-        ("10070", 0.0, True),
-        ("10047", -1.0, True),
+        ("10000", float("nan"), True, "finite value"),
+        ("10000", float("inf"), True, "finite value"),
+        ("10000", 1.01, True, "finite value"),
+        ("10000", -1.01, True, "finite value"),
+        ("10000", 0.0, False, "opt-in"),
+        ("10070", 0.0, True, "installed catalogue"),
+        ("10047", -1.0, True, "bounded lasing duration"),
     ],
 )
-def test_jester_invalid_or_indefinite_commands_are_refused(
+def test_jester_invalid_or_indefinite_commands_are_refused(  # noqa: PLR0917 - parameter matrix
     native_env: tuple[Path, dict[str, str], list[str]],
     jester_install: Path,
     identifier: str,
     value: float,
     allow: bool,
+    guidance: str,
 ) -> None:
     root, _, sent = native_env
-    with pytest.raises(InvalidInputError):
+    with pytest.raises(InvalidInputError, match=guidance):
         native_commands.execute_jester(
             root, "F-14BU", identifier, value, allow, threading.Event(), expected_session="one"
         )
@@ -305,28 +307,29 @@ def test_axis_boundaries_send_once_without_neutral_or_effect_claim(
 
 
 @pytest.mark.parametrize(
-    ("identifier", "value", "allow", "session"),
+    ("identifier", "value", "allow", "session", "guidance"),
     [
-        ("axis_pitch", float("nan"), True, "one"),
-        ("axis_pitch", float("inf"), True, "one"),
-        ("axis_pitch", -1.01, True, "one"),
-        ("axis_pitch", 1.01, True, "one"),
-        ("axis_pitch", 0.0, False, "one"),
-        ("axis_pitch", 0.0, True, "old"),
-        ("B1", 0.0, True, "one"),
-        ("axis_missing", 0.0, True, "one"),
-        ("axis_blocked", 0.0, True, "one"),
+        ("axis_pitch", float("nan"), True, "one", "finite value"),
+        ("axis_pitch", float("inf"), True, "one", "finite value"),
+        ("axis_pitch", -1.01, True, "one", "finite value"),
+        ("axis_pitch", 1.01, True, "one", "finite value"),
+        ("axis_pitch", 0.0, False, "one", "opt-in"),
+        ("axis_pitch", 0.0, True, "old", "Session changed"),
+        ("B1", 0.0, True, "one", "Unknown or unavailable axis"),
+        ("axis_missing", 0.0, True, "one", "Unknown or unavailable axis"),
+        ("axis_blocked", 0.0, True, "one", "Unknown or unavailable axis"),
     ],
 )
-def test_axis_guards_send_nothing(
+def test_axis_guards_send_nothing(  # noqa: PLR0917 - parameter matrix
     axis_env: tuple[Path, dict[str, str], list[str]],
     identifier: str,
     value: float,
     allow: bool,
     session: str,
+    guidance: str,
 ) -> None:
     root, _, sent = axis_env
-    with pytest.raises(InvalidInputError):
+    with pytest.raises(InvalidInputError, match=guidance):
         native_commands.execute_axis(
             root, "F-15C", identifier, value, allow, threading.Event(), expected_session=session
         )
