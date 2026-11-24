@@ -71,18 +71,19 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             launch(store, args.dcs_dir)
         elif args.command in ("native-install", "native-uninstall"):
-            if sys.platform != "win32":
+            if sys.platform == "win32":
+                if dcs_runtime.running_dcs():
+                    raise ValueError("Close DCS before changing hooks.")
+                if not args.dcs_dir.is_dir():
+                    raise ValueError("DCS profile must be an existing directory.")
+                source = (
+                    files("dcsctl").joinpath("lua/dcsctl-chat-hook.lua").read_bytes()
+                    if args.command == "native-install"
+                    else None
+                )
+                print(json.dumps(hook_install.change(args.dcs_dir, source, kind="chat")))
+            else:
                 raise ValueError("Native hook installation is supported on Windows only.")
-            if dcs_runtime.running_dcs():
-                raise ValueError("Close DCS before changing hooks.")
-            if not args.dcs_dir.is_dir():
-                raise ValueError("DCS profile must be an existing directory.")
-            source = (
-                files("dcsctl").joinpath("lua/dcsctl-chat-hook.lua").read_bytes()
-                if args.command == "native-install"
-                else None
-            )
-            print(json.dumps(hook_install.change(args.dcs_dir, source, kind="chat")))
         elif args.command == "commands":
             _export_commands(args.dcs_dir, args.aircraft, args.output)
         elif args.command == "pending":
