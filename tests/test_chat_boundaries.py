@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import threading
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -123,7 +124,7 @@ def test_native_empty_oversized_and_old_response(tmp_path: Path) -> None:
     assert mailbox.read() == ("100-2", "new question")
     with pytest.raises(ValueError, match="reply ID"):
         mailbox.write("bad\nID", "text")
-    with sqlite3.connect(mailbox.folder / "native-consumed.sqlite3") as db:
+    with closing(sqlite3.connect(mailbox.folder / "native-consumed.sqlite3")) as db, db:
         db.executemany("INSERT INTO consumed VALUES(?)", [(f"99-{i}",) for i in range(9998)])
     request.write_bytes(b"100-3\noverflow")
     with pytest.raises(ValueError, match="limit reached"):
