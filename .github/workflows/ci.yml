@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Runner system Python 3.14 may omit Tk. Managed builds include the GUI runtime
+  # required by the mocked desktop tests; keep those tests enabled on every host.
+  UV_MANAGED_PYTHON: "true"
+
 jobs:
   checks:
     timeout-minutes: 15
