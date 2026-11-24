@@ -1,7 +1,8 @@
-# dcsctl
+# Joker 2
 
-A local, CLI-first companion for DCS World on Windows: a Python library plus the
-`dcsctl` command, with human-readable output and a stable JSON envelope. Controller
+Joker 2 is a local chat and aircraft-command companion for DCS World on Windows,
+built on the `dcsctl` Python library and CLI. The CLI provides
+human-readable output and a stable JSON envelope. Controller
 setup and runtime integration are separate workstreams. DCS-BIOS is the primary backend
 for telemetry and supported cockpit actions, with supplementary Lua for specific gaps.
 An MCP adapter is optional and much later, despite the
@@ -14,12 +15,24 @@ resolution and a complete controls audit remain open. See the
 [current acceptance evidence](docs/acceptance-2026-11-17.md) and
 [command guide](docs/commands.md) for exact limits.
 
+**Chat MVP:** `uv run joker2 open` launches a small desktop companion with saved
+histories, a supervised assistant relay and optional OpenRouter chat. A separate
+DCS-native panel prototype forwards through this companion. See the
+[chat setup and command guide](docs/chat.md). Optional local Needle recognition can
+operate F-15C gear with explicit opt-in and verified simulator feedback; cloud replies
+remain text-only. See the [chat acceptance record](docs/chat-acceptance-2026-11-24.md)
+for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
+pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).
+
 ## Scope
 
-- Owner's setup: monitor with TrackIR; flies F-15C (FC3), P-51D, and F-14 (pilot seat).
-  Connected hardware includes a RadioMaster TX16S, with Touch Portal also in use.
+- Owner's setup: flies F-15C (FC3), P-51D, and F-14 (pilot and RIO/Jester).
+  Current development focuses on the in-flight chat interface. Touch Portal and the
+  RadioMaster TX16S are excluded from this workstream; earlier hardware results are historical.
   F-15C is the first validation target; each further
   aircraft needs its own verification.
+- UI direction and the working definition of non-invasive integration are recorded in
+  [the mod UI reference study](docs/ui-references.md).
 - Controller work uses a separate, safe local config adapter for DCS input files and
   Windows APIs for joystick diagnostics. Lua export is not a binding-configuration API.
 - [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) is the primary runtime for
@@ -74,12 +87,21 @@ uv run mypy
 uv run pytest --cov
 ```
 
-Mutation testing targets `src/dcsctl/core/axis.py` only. mutmut 3 needs `fork()`, so it
+The test gate requires 100% measured Python statement and branch coverage. Schema
+tests validate every Pydantic model's JSON Schema and strict companion inputs.
+The existing platform/integration coverage exclusions remain; this is not flight validation.
+
+The gated mutation campaign targets core axis, lifecycle and chat recognition logic.
+mutmut 3 needs `fork()`, so it
 runs on Linux (CI job `mutation`, or a container) rather than native Windows:
 
 ```text
 uv run mutmut run && uv run mutmut results
 ```
+
+The expanded aircraft-command adapter campaign is exploratory and still has surviving
+mutants. Counts and limitations are recorded in the
+[Joker 2 acceptance record](docs/chat-acceptance-2026-11-24.md).
 
 Pydantic validates boundaries; it does not replace tests. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.

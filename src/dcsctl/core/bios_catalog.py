@@ -17,6 +17,7 @@ class BiosOutput(StrictModel):
     max_length: int = Field(default=2, ge=1, le=4096)
     suffix: str = Field(default="", max_length=100)
     description: str = Field(default="", max_length=1000)
+    max_value: int | None = Field(default=None, ge=0, le=65535)
 
     @model_validator(mode="after")
     def bounds(self) -> Self:
@@ -45,6 +46,7 @@ class BiosControl(StrictModel):
     module: str
     category: str
     description: str
+    control_type: str = Field(default="", max_length=100)
     outputs: tuple[BiosOutput, ...]
     inputs: tuple[BiosInput, ...]
 

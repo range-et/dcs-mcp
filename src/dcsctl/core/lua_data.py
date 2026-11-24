@@ -260,15 +260,13 @@ class Parser:
         elif token.kind == "string":
             value = _string(token.text)
         elif token.kind == "number":
-            try:
-                if "x" in token.text.lower():
-                    value = int(token.text, 16)
-                elif re.fullmatch(r"-?\d+", token.text):
-                    value = int(token.text)
-                else:
-                    value = float(token.text)
-            except ValueError as exc:
-                raise InvalidInputError("Invalid Lua number.") from exc
+            # The lexer has already validated the grammar and bounded token length.
+            if "x" in token.text.lower():
+                value = int(token.text, 16)
+            elif re.fullmatch(r"-?\d+", token.text):
+                value = int(token.text)
+            else:
+                value = float(token.text)
             if not math.isfinite(value):
                 self._error(token.start, "Non-finite number")
             if isinstance(value, float) and value.is_integer():

@@ -1,5 +1,12 @@
 # Roadmap
 
+## Current priority (2026-11-24)
+
+Build the in-flight chat interface. Touch Portal and TX16S work is deferred and is
+not an acceptance dependency for chat. Preserve historical implementation evidence
+below. TrackIR remains in scope. See [UI references and boundaries](ui-references.md)
+for the research behind the native-panel-first prototype direction.
+
 Phases are capability gates: a phase is done when its exit evidence exists, not when its
 code is written. Each phase keeps the earlier phases' tests passing. Compatibility is
 claimed only for the exact DCS build, aircraft, and controllers tested on real hardware.
@@ -38,8 +45,9 @@ through that tracker; completed code is not equivalent to a passed hardware gate
 | Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Installed schema audited, 135 event references repaired, F-14 dimmers use BIOS state. Tablet round trip, TrackIR hotkey resolution and physical coexistence remain. |
 
 See [hardware inventory](hardware.md), [commands](commands.md), and
-[dated acceptance evidence](acceptance-2026-11-17.md). Touch Portal and TrackIR are
-required coexistence targets; detecting a process does not establish their functionality.
+[dated acceptance evidence](acceptance-2026-11-17.md). TrackIR remains a required
+coexistence target; detecting a process does not establish its functionality.
+Touch Portal and TX16S acceptance items below are historical/deferred.
 
 ## 0. Scaffold and lifecycle exploration
 
@@ -116,6 +124,36 @@ Release hardening (clean install, upgrade/uninstall, dependency and licence revi
 compatibility matrix) and, only if a client needs it, a thin MCP adapter over the CLI.
 Document DCS-BIOS installation/version requirements and detect missing or incompatible
 installations. Do not silently install, upgrade, remove, or redistribute DCS-BIOS.
+
+## Active direction: In-flight copilot
+
+Give the player a hideable chat panel for natural-language cockpit requests and
+feedback. Prototype a small DCS-native GUI-hook panel first, using Scratchpad as the
+interaction and installation reference; retain a Windows overlay as the fallback.
+This is a research-based choice, not a claim of supported or stable DCS UI APIs.
+Use a configurable shortcut to open and focus the text field, Enter to submit and
+release typing focus, and Esc to hide the panel and release input. Passive replies
+must never focus or reopen the panel. Start with local echo, then read-only chat
+requests, then supported actions through the existing capability checks.
+
+**First prototype: input coexistence.** Try opening, typing, submitting, dismissing,
+and reopening the panel in a single-player flight before connecting an agent. Check
+that typing in the panel triggers no DCS bindings, the shortcut avoids DCS and TrackIR
+conflicts, and the active flight controls and head tracking work throughout.
+No Touch Portal or TX16S setup is required. Verify that keyboard and mouse controls resume
+immediately after closing, including when a key is held during the focus change.
+Record the DCS build and display mode. Test hidden, passive and composing states,
+mission stop/reload, backend failure and held keys across focus changes. If native
+UI APIs cannot meet these gates, test a Windows overlay against the same criteria.
+
+**First copilot action: F-14 single-player from the pilot seat.** Use Heatblur's
+Jester as the reference interaction. Verify through `dcsctl` whether the available
+interfaces support identifying the currently selected simulated radar contact,
+requesting a lock, and reading back the result. Then wire a request such as “Lock
+the selected contact” to a bounded aircraft-specific action. Ask for clarification
+if the contact is ambiguous and report a lock only when confirmed by the sim.
+Use the existing live-action opt-in and capability checks. Weapon release stays
+with the player.
 
 ## Test requirements
 

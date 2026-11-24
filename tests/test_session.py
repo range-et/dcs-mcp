@@ -8,7 +8,7 @@ import pytest
 
 from dcsctl.adapters import dcs_runtime as rt
 from dcsctl.core.dcsbios import ExportMemory
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError, NotFoundError
 
 
 @pytest.mark.parametrize("screenshot", [False, True])
@@ -216,3 +216,90 @@ def test_game_screenshot_copies_only_the_new_file(
     copied = rt.game_screenshot(tmp_path, "1-briefing", tmp_path / "out")
     assert copied == tmp_path / "out" / "1-briefing.jpg"
     assert copied.read_bytes() == b"new"
+
+
+def test_session_refuses_missing_hook(fake: FakeDcs, tmp_path: Path) -> None:
+    (tmp_path / "Scripts/Hooks" / rt.HOOK_NAME).unlink()
+    with pytest.raises(NotFoundError, match="not installed"):
+        rt.run_session(install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits())
+    assert fake.pids == []
+
+
+def test_session_launch_oserror_is_structured(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object) -> int:
+        raise OSError("cannot launch")
+
+    monkeypatch.setattr(rt, "launch", fail)
+    with pytest.raises(IoError, match="cannot launch"):
+        rt.run_session(install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits())
+
+
+def test_session_loading_without_player_times_out(fake: FakeDcs, tmp_path: Path) -> None:
+    fake.log_lines = MIZ_LINES[:3]
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits(mission_timeout=1)
+    )
+    assert "loading" in events(result)
+    assert "timeout" in events(result)
+    assert events(result)[-1] == "exited"
+
+
+def test_session_invalid_model_clock_stays_paused(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rt, "bridge_status", lambda _: {"model_time": "bad"})
+    monkeypatch.setattr(rt, "send_request", lambda *_: None)
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits(exit_timeout=1)
+    )
+    assert "still paused" in events(result)
+    assert "flying" not in events(result)
+
+
+def test_session_reports_capture_and_bios_failures_but_cleans_up(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def capture(*_args: object) -> Path:
+        raise IoError("capture unavailable")
+
+    def read(*_args: object) -> tuple[ExportMemory, int]:
+        raise OSError("BIOS disconnected")
+
+    monkeypatch.setattr(rt, "game_screenshot", capture)
+    monkeypatch.setattr(rt, "read_dcsbios", read)
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), tmp_path / "shots", rt.SessionLimits()
+    )
+    assert "screenshot failed" in events(result)
+    assert "dcs-bios tcp failed" in events(result)
+    assert "dcs-bios udp failed" in events(result)
+    assert events(result)[-1] == "exited"
+
+
+def test_session_does_not_close_an_already_exited_process(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def exited(*_args: object) -> tuple[ExportMemory, int]:
+        fake.exit()
+        return ExportMemory(), 0
+
+    monkeypatch.setattr(rt, "read_dcsbios", exited)
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits()
+    )
+    assert "quit requested" not in events(result)
+    assert fake.closed == []
+
+
+def test_session_reports_process_that_ignores_close(
+    fake: FakeDcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.honours_quit = False
+    monkeypatch.setattr(rt, "request_window_close", lambda _: None)
+    result = rt.run_session(
+        install(tmp_path), tmp_path, mission(tmp_path), None, rt.SessionLimits(exit_timeout=1)
+    )
+    assert events(result)[-1] == "still running"
+    assert fake.pids == [4242]

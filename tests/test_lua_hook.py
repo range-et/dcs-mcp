@@ -120,3 +120,198 @@ def test_navlights_respects_export_permission(lua: Any, allowed: bool) -> None:
     """)
     lua.globals().request("1 1234-10000-0 1 10 navlights\n")
     assert lua.globals().calls == (1 if allowed else 0)
+
+
+def gear_ready(lua: Any) -> None:
+    lua.execute("""
+      paused = false; gear_position = 0.5; speed = 100; agl = 1000; commands = {}
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoGetMechInfo = function() return {gear={value=gear_position,status='moving'}} end
+      Export.LoGetIndicatedAirSpeed = function() return speed end
+      Export.LoGetAltitudeAboveGroundLevel = function() return agl end
+      Export.LoSetCommand = function(command) table.insert(commands,command) end
+      callbacks.onSimulationStart()
+    """)
+
+
+def test_explicit_gear_commands_report_observed_not_requested_position(lua: Any) -> None:
+    gear_ready(lua)
+    status = lua.globals().request("1 1234-10000-0 1 10 gear up\n")
+    assert "gear up accepted" in status
+    assert "gear_position=0.5" in status
+    assert "gear_capability=F-15C-v1" in status
+    assert lua.globals().commands[1] == 430
+    lua.globals().request("1 1234-10000-0 2 11 gear down\n")
+    assert lua.globals().commands[2] == 431
+    lua.globals().gear_position = 1
+    lua.globals().request("1 1234-10000-0 3 12 gear down\n")
+    assert len(lua.globals().commands) == 2
+
+
+@pytest.mark.parametrize(
+    ("change", "direction"),
+    [
+        ("paused = true", "up"),
+        ("multiplayer = true", "down"),
+        ("speed = 129", "down"),
+        ("agl = 4", "up"),
+        ("gear_position = 0/0", "up"),
+        ("Export.LoIsOwnshipExportAllowed = function() return false end", "up"),
+        ("Export.LoGetSelfData = function() return {Name='F-16C'} end", "up"),
+        ("Export.LoGetMechInfo = nil", "up"),
+    ],
+)
+def test_gear_guards_send_nothing(lua: Any, change: str, direction: str) -> None:
+    gear_ready(lua)
+    lua.execute(change)
+    assert "rejected" in lua.globals().request(f"1 1234-10000-0 1 10 gear {direction}\n")
+    assert len(lua.globals().commands) == 0
+
+
+def test_optional_gear_export_error_does_not_break_status(lua: Any) -> None:
+    gear_ready(lua)
+    lua.execute("Export.LoGetMechInfo = function() error('unavailable') end")
+    status = lua.globals().request("1 1234-10000-0 1 10 pause\n")
+    assert "pause accepted" in status
+    assert "gear_capability" not in status
+
+
+def native_ready(lua: Any) -> None:
+    gear_ready(lua)
+    lua.execute("""
+      package.loaded['Input.Data'] = {
+        getProfileNameByUnitName = function(name) return name end,
+        getProfileKeyCommands = function(profile) return {
+          {hash='d100u101',name='Synthetic press',category='Systems',down=100,up=101},
+          {hash='d102',name='Synthetic toggle',category='Systems',down=102},
+          {hash='d430',name='Gear up',category='Systems',down=430},
+          {hash='d3001cd7',name='Device switch',down=3001,cockpit_device_id=7}
+        } end,
+        getProfileAxisCommands = function(profile) return {} end
+      }
+    """)
+
+
+def test_native_catalogue_and_bounded_release(lua: Any) -> None:
+    native_ready(lua)
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    catalog = lua.globals().files["test/dcsctl\\catalog-F-15C.tsv"]
+    assert "Synthetic press" in catalog
+    assert "use gear up" in catalog
+    assert "requires cockpit device" in catalog
+    assert "pending release" in lua.globals().request("1 1234-10000-0 2 11 bind d100u101\n")
+    assert lua.globals().commands[1] == 100
+    lua.execute("now = now + 0.3; callbacks.onSimulationFrame()")
+    assert lua.globals().commands[2] == 101
+    lua.globals().request("1 1234-10000-0 3 12 bind d102\n")
+    assert lua.globals().commands[3] == 102
+
+
+@pytest.mark.parametrize("hash_value", ["d430", "d3001cd7", "unknown"])
+def test_native_unknown_and_device_commands_do_not_execute(lua: Any, hash_value: str) -> None:
+    native_ready(lua)
+    lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    lua.globals().request(f"1 1234-10000-0 2 11 bind {hash_value}\n")
+    assert len(lua.globals().commands) == 0
+
+
+def test_native_release_does_not_cross_session(lua: Any) -> None:
+    native_ready(lua)
+    lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    lua.globals().request("1 1234-10000-0 2 11 bind d100u101\n")
+    lua.globals().callbacks.onMissionLoadBegin()
+    lua.execute("now = now + 1; callbacks.onSimulationFrame()")
+    assert len(lua.globals().commands) == 1
+
+
+@pytest.mark.parametrize("replacement", ["{Name='P-51D'}", "nil"])
+def test_aircraft_switch_changes_session_and_abandons_pending_release(
+    lua: Any, replacement: str
+) -> None:
+    native_ready(lua)
+    lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    lua.globals().request("1 1234-10000-0 2 11 bind d100u101\n")
+    lua.execute(f"Export.LoGetSelfData = function() return {replacement} end")
+    lua.execute("now = now + 1; callbacks.onSimulationFrame()")
+    status = lua.globals().request("1 1234-10000-0 3 12 bind d102\n")
+    assert "session=1234-10000-1" in status
+    assert "aircraft=F-15C" not in status
+    assert "rejected" in status
+    assert len(lua.globals().commands) == 1
+
+
+def test_native_catalogue_initializes_profiles_and_uses_variant_unit_name(lua: Any) -> None:
+    native_ready(lua)
+    lua.execute("""
+      local input = package.loaded['Input.Data']
+      initialized = false; created = false
+      input.getProfileNameByUnitName = function(name)
+        assert(name == 'mig-29c'); if created then return 'MiG29S profile' end
+      end
+      input.initialize = function(user, system) initialized = true end
+      input.createProfile = function(info) created = true end
+      package.loaded['Input.ProfileDatabase'] = {
+        createDefaultProfilesSet = function(path, profiles) return {{name='synthetic'}} end
+      }
+      Sim.getInputProfiles = function() return {} end
+    """)
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog MiG-29S\n")
+    assert lua.globals().initialized
+    assert lua.globals().created
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "argument", "allowed"),
+    [
+        ("F-14B", "10010_1.000000", True),
+        ("F-15C", "10010_1.000000", False),
+        ("F-14B", "10099_1", False),
+        ("F-14B", "10010_1.1", False),
+        ("F-14B", "10036_0.5", False),
+        ("F-14BU", "10036_0.5", True),
+    ],
+)
+def test_jester_fixed_allowlist(lua: Any, aircraft: str, argument: str, allowed: bool) -> None:
+    gear_ready(lua)
+    lua.globals().test_aircraft = aircraft
+    lua.execute("Export.LoGetSelfData = function() return {Name=test_aircraft} end")
+    lua.globals().request(f"1 1234-10000-0 1 10 jester {argument}\n")
+    assert len(lua.globals().commands) == int(allowed)
+
+
+@pytest.mark.parametrize("aircraft", ["F-15C", "P-51D", "F-14B"])
+def test_axis_dispatch_preserves_value_without_automatic_neutral(lua: Any, aircraft: str) -> None:
+    native_ready(lua)
+    lua.globals().test_aircraft = aircraft
+    lua.execute("""
+      Export.LoGetSelfData = function() return {Name=test_aircraft} end
+      Export.LoSetCommand = function(command,value)
+        table.insert(commands,command); axis_value = value
+      end
+    """)
+    lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    result = lua.globals().request("1 1234-10000-0 2 11 axis axis_a2004cdnil_-0.500000\n")
+    assert "sent" in result
+    assert lua.globals().commands[1] == 2004
+    assert lua.globals().axis_value == -0.5
+    lua.execute("now = now + 1; callbacks.onSimulationFrame()")
+    assert len(lua.globals().commands) == 1
+
+
+@pytest.mark.parametrize(
+    ("wire", "change"),
+    [
+        ("axis axis_a2004cdnil_1.1", ""),
+        ("axis axis_a9999cdnil_0", ""),
+        ("axis d102_0", ""),
+        ("bind axis_a2004cdnil", ""),
+        ("axis axis_a2004cdnil_0", "paused = true"),
+        ("axis axis_a2004cdnil_0", "multiplayer = true"),
+    ],
+)
+def test_axis_refuses_invalid_or_unavailable_dispatch(lua: Any, wire: str, change: str) -> None:
+    native_ready(lua)
+    lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    lua.execute(change)
+    assert "failed" in lua.globals().request(f"1 1234-10000-0 2 11 {wire}\n")
+    assert len(lua.globals().commands) == 0

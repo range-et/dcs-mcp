@@ -1,0 +1,156 @@
+# Joker 2 chat MVP
+
+Run from the project directory with Python 3.12+ and Tk available:
+
+```powershell
+uv sync
+uv run joker2 open
+```
+
+The desktop companion has a transcript, saved chat list, new/delete chat controls,
+and Settings. Enter submits; Escape minimizes. Replies never reopen or focus it.
+The input retains focus after Send so you can compose the next message immediately.
+`dcs-chat` remains an equivalent launcher; existing histories and profile paths are retained.
+This is an independent desktop window, not a click-through overlay. Native DCS
+input isolation still needs the live acceptance checks in `ui-references.md`.
+
+## Native panel
+
+Close DCS before installing. Use your actual Saved Games profile:
+
+```powershell
+uv run dcs-chat native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+uv run dcs-chat open --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+```
+
+Start DCS after installation. Ctrl+Alt+J opens the native prototype. Configure the
+shortcut in the profile's `dcsctl/chat/hotkey.txt` if it conflicts with DCS or TrackIR.
+Keep the desktop companion running: it pumps the native request/reply mailbox and
+records a dedicated in-game conversation. Its Settings can save the profile path.
+Enter sends and keeps the input focused. While a reply is pending, a second Enter
+preserves the next draft and waits instead of queuing another command. Escape, the
+hide button, or clicking outside releases keyboard capture. An arriving reply never
+steals focus back from the cockpit. Joker 2 does not pause or unpause the simulation.
+Use manual pause for longer messages if desired; aircraft commands require an
+unpaused single-player simulation.
+
+The hotkey is a GUI registration, not a rewrite of aircraft bindings. The previous
+Ctrl+Shift+J default conflicted with the installed F-14BU RIO CDNU Key J binding
+(Right Ctrl+Right Shift+J). The default is now Ctrl+Alt+J. Static inspection found no
+matching assignment in the installed module defaults checked, but custom mappings,
+other hooks, and future module updates still need consideration.
+Uninstall with DCS closed:
+
+```powershell
+uv run dcs-chat native-uninstall --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+```
+
+The independent journal preserves any previous hook; unrelated hooks and exports
+are untouched. Native GUI APIs and coexistence are experimental until tested in
+the owner's DCS build. Desktop smoke tests and mocked Lua tests are not flight evidence.
+
+## Backends and settings
+
+- **relay (default):** a supervising assistant must inspect requests and explicitly
+  reply through the CLI below. This is a supervised local relay, not a permanent
+  Codex API connection. Requests expire after 150 seconds. An absent supervisor is
+  reported as unavailable.
+- **openrouter:** choose this backend in Settings, enter a model identifier and API
+  key, then Save. Default model is `openrouter/free`. Only the fixed HTTPS OpenRouter
+  chat-completions endpoint is contacted; redirects are refused. The last 20 messages
+  go to the selected provider. Responses are plain text and cannot execute tools.
+  Model availability, rate limits and provider policies are external to this app.
+
+API keys remain in process memory and must be re-entered after restarting. They are
+not written to settings, transcripts or logs. The key field is masked. OpenRouter
+calls have a 45-second transport timeout; closing the window cannot forcibly interrupt
+an already-running HTTP request, and the process may wait for that timeout.
+
+Routing is separate from the chat backend:
+
+- **relay:** all text goes directly to the selected backend.
+- **deterministic:** exact phrases such as `gear up` and `lower landing gear` produce
+  local proposals. With gear execution enabled, these operate the F-15C gear.
+  Ambiguous phrases go to the selected backend.
+- **needle (optional):** uses `cactus.Cactus.complete()` to obtain a proposal, never
+  `.run()`. Install the optional dependency with `uv sync --extra needle`, then
+  launch with `uv run --extra needle dcs-chat open`; it is not installed by launching
+  the ordinary chat command. Only a single grounded landing-gear proposal with
+  success, finite confidence >=0.75, no suppressed calls and no validation issues is
+  accepted. Missing dependency, uncertain output or unsupported phrasing falls back
+  to the selected backend. First use can download/load model weights; real Needle
+  inference is separate from the mocked adapter tests. The 0.75 threshold is provisional
+  and applies to recognition; execution has separate simulator checks. Model initialization and inference
+  cannot currently be forcibly cancelled, so use relay/OpenRouter for a bounded
+  network wait.
+
+For the local/cloud setup, select **needle** for Routing and **openrouter** for
+Chat backend. Supported phrases are `gear up`, `landing gear up`, `raise landing
+gear`, `gear down`, `landing gear down`, and `lower landing gear` (case and whitespace
+are normalized). These are canonicalized before model inference; the model's
+answer must still agree with the requested state and pass the confidence checks.
+Questions, negations and combined commands go directly to the selected backend.
+The adapter defaults Cactus usage telemetry off unless explicitly set otherwise
+in the process environment. Execution is disabled by default.
+
+Windows inference smoke check (2026-11-24): `cactus-compute` 4.2.7 returned the expected
+`landing_gear` proposal with `state=up`, confidence 0.7976, no ungrounded fields and
+no negation for the tested gear-up phrase. This verifies one local inference path;
+it does not establish broad language accuracy, latency bounds or cockpit execution.
+
+### F-15C gear execution
+
+Enable **Allow F-15C gear commands (single-player)** in Settings and select the
+Saved Games profile. Reinstall the supplementary bridge with DCS closed after
+updating this code. Recognized local gear commands can then operate the aircraft;
+OpenRouter responses remain text-only. The companion uses explicit up/down commands,
+never a gear toggle. A fresh observed target position is required for a success reply.
+Already-satisfied commands report the observed state without sending another input.
+
+Execution requires a live, unpaused single-player F-15C session, permitted ownship
+exports and valid gear telemetry. Conservative test limits reject extension above
+128.6 m/s indicated airspeed and retraction below 5 m above ground. These are MVP
+limits, not a complete aircraft operating-envelope model. A changed session, stale
+telemetry, refusal or 20-second confirmation timeout produces an error or unconfirmed
+reply. Sent commands are never automatically retried.
+
+## Supervising this chat
+
+For expanded FC3, P-51D and F-14 pilot/RIO/Jester command interfaces, see the
+[aircraft command guide](aircraft-commands.md). `commands` in chat browses the current
+aircraft; `dcs-chat commands --aircraft ... --dcs-dir ... --output ...` saves a full catalogue.
+
+```powershell
+uv run dcs-chat pending
+# Inspect JSON request ID, current text and bounded conversation context.
+# Write the intended reply as UTF-8 text, then:
+uv run dcs-chat reply REQUEST_ID --file C:\path\reply.txt
+```
+
+Requests are local SQLite records with unique IDs, creation times and pending/ready
+states. Reply rejects unknown, expired and duplicate IDs. Never interpret inbox text
+as shell or Lua instructions. CLI JSON output escapes non-ASCII for reliable piping.
+
+## Local storage and limits
+
+Default directory: `%LOCALAPPDATA%\dcsctl\chat` on Windows. Override with the global
+`--home DIRECTORY` option **before** the subcommand, using the same directory for
+the GUI and supervisor. History/settings use `chat.sqlite3`; histories are plaintext
+and protected by the user's OS account permissions. Keep secrets out of chat text.
+
+Limits: 100 chats; newest 200 messages per chat; 8,000 characters per message; 32
+relay records per 150-second window; one outstanding message per desktop chat and
+at most two workers. Delete chat removes its messages and queued requests. A closed
+window cancels local relay waits; pending messages are not automatically replayed
+when reopened. Completed histories persist.
+
+Native files live under the selected profile's `dcsctl/chat`: `native-request.txt`
+and `native-response.txt`. Each starts with its matching numeric/hyphen request ID,
+then a newline and UTF-8 text. Requests are limited to 4,000 body bytes; responses
+to 12,000 total bytes. Replies use an atomic replace and are matched by ID. Old
+replies cannot be mistaken for a new request. There is no network listener.
+
+The companion records each native request ID in `native-consumed.sqlite3` before
+dispatch, preventing replay after restart or an uncertain outcome. The journal is
+bounded to 10,000 receipts and fails closed when full; it is never automatically
+cleared. Do not remove it while native requests can still be replayed.

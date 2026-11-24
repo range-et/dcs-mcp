@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from dcsctl.adapters import transactions as tx
-from dcsctl.core.change_plan import ChangePlan, FileChange, ScalarChange
+from dcsctl.core.change_plan import ChangePlan, FileChange, Journal, ScalarChange
 from dcsctl.core.errors import InvalidInputError, IoError
 
 
@@ -86,11 +86,78 @@ def test_preview_apply_restore_and_repeat(setup: tuple[Path, ChangePlan]) -> Non
     assert tx.recover(root) == []
 
 
+def test_non_utf8_target_refused_before_changes(setup: tuple[Path, ChangePlan]) -> None:
+    root, plan = setup
+    file = plan.files[0]
+    path = root / "Config/Input" / file.relative_path
+    path.write_bytes(b"\xff")
+    file = file.model_copy(update={"sha256": tx.digest(b"\xff")})
+    with pytest.raises(InvalidInputError, match="UTF-8"):
+        tx.prepare(root, plan.model_copy(update={"files": (file,)}))
+
+
+def test_unknown_backup_folder_is_not_treated_as_transaction(
+    setup: tuple[Path, ChangePlan],
+) -> None:
+    root, _ = setup
+    folder = root / "dcsctl/backups/unknown"
+    folder.mkdir(parents=True)
+    (folder / "journal.json").write_text("{}")
+    with pytest.raises(InvalidInputError, match="Unexpected"):
+        tx.recover(root)
+
+
+def test_restore_rejects_folder_outside_transaction_root(tmp_path: Path) -> None:
+    with pytest.raises(InvalidInputError, match="Linked transaction"):
+        tx._rollback(tmp_path, tmp_path / "outside", Journal(state="restored", entries=()))
+
+
+def test_restore_detects_external_edit_after_validation(
+    setup: tuple[Path, ChangePlan],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, plan = setup
+    ident = tx.apply(root, plan)
+    journal = tx._journal
+    target = root / "Config/Input" / plan.files[0].relative_path
+
+    def racing(folder: Path, record: Journal) -> None:
+        journal(folder, record)
+        if record.state == "restoring":
+            target.write_bytes(b"external change")
+
+    monkeypatch.setattr(tx, "_journal", racing)
+    with pytest.raises(InvalidInputError, match="during restore"):
+        tx.restore(root, ident)
+    assert target.read_bytes() == b"external change"
+
+
+def test_apply_detects_external_edit_and_retains_recovery_journal(
+    setup: tuple[Path, ChangePlan],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, plan = setup
+    journal = tx._journal
+    target = root / "Config/Input" / plan.files[0].relative_path
+
+    def racing(folder: Path, record: Journal) -> None:
+        journal(folder, record)
+        if record.state == "committing":
+            target.write_bytes(b"external change")
+
+    monkeypatch.setattr(tx, "_journal", racing)
+    with pytest.raises(IoError, match="recovery required"):
+        tx.apply(root, plan)
+    assert target.read_bytes() == b"external change"
+    assert list((root / "dcsctl/backups").glob("*/journal.json"))
+
+
 def test_binding_transactions_coexist_with_hook_journal(setup: tuple[Path, ChangePlan]) -> None:
     from dcsctl.adapters.hook_install import change  # noqa: PLC0415
 
     root, plan = setup
     change(root, b"synthetic hook")
+    change(root, b"synthetic chat hook", kind="chat")
     journal = root / "dcsctl/backups/hook-install/journal.json"
     before = journal.read_bytes()
     transaction = tx.apply(root, plan)

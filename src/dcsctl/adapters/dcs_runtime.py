@@ -198,8 +198,13 @@ def uninstall_bridge(dcs_dir: Path) -> list[str]:
     return change(dcs_dir, None)
 
 
-def send_request(dcs_dir: Path, line: str) -> None:
-    if not re.fullmatch(r"(?:pause|unpause|quit|navlights|shot [A-Za-z0-9_-]{1,40})", line):
+def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = None) -> int:
+    if not re.fullmatch(
+        r"(?:pause|unpause|quit|navlights|gear (?:up|down)|shot [A-Za-z0-9_-]{1,40}|"
+        r"catalog [A-Za-z0-9-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
+        r"axis axis_[A-Za-z0-9_.-]{1,160}_-?[0-9.]{1,15}|jester [0-9]{5}_[0-9.-]{1,15})",
+        line,
+    ):
         raise InvalidInputError("Unknown supplementary hook request.")
     folder = dcs_dir / "dcsctl"
     status = bridge_status(dcs_dir)
@@ -209,6 +214,8 @@ def send_request(dcs_dir: Path, line: str) -> None:
         raise InvalidInputError("No compatible live hook; reinstall the hook with DCS closed.")
     if time.time() - (folder / "status.txt").stat().st_mtime > 5:
         raise InvalidInputError("Supplementary hook status is stale.")
+    if expected_session is not None and status["session"] != expected_session:
+        raise InvalidInputError("The aircraft session changed before sending the command.")
     try:
         sequence = int(status["request_seq"]) + 1
         issued = float(status["real_time"])
@@ -220,13 +227,21 @@ def send_request(dcs_dir: Path, line: str) -> None:
     tmp = folder / "request.txt.tmp"
     tmp.write_bytes(wire.encode("ascii"))  # protocol uses LF on Windows too
     tmp.replace(folder / "request.txt")
+    return sequence
 
 
 def bridge_status(dcs_dir: Path) -> dict[str, str]:
-    try:
-        return parse_bridge_status((dcs_dir / "dcsctl" / "status.txt").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
+    # Lua publishes via remove/rename. Windows can briefly deny the read during that
+    # handoff; retry observation only, never the command that caused the status update.
+    for attempt in range(3):
+        try:
+            return parse_bridge_status(
+                (dcs_dir / "dcsctl" / "status.txt").read_text(encoding="utf-8")
+            )
+        except (FileNotFoundError, PermissionError):
+            if attempt < 2:
+                time.sleep(0.02)
+    return {}
 
 
 # --- observation -------------------------------------------------------------------------

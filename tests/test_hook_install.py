@@ -88,6 +88,21 @@ def test_running_dcs_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         hi.change(tmp_path, b"ours")
 
 
+def test_pending_removal_preserves_later_external_edit(tmp_path: Path) -> None:
+    hi.change(tmp_path, b"ours")
+    folder = tmp_path / "dcsctl/backups/hook-install"
+    path = folder / "journal.json"
+    journal = hi.HookJournal.model_validate_json(path.read_bytes()).model_copy(
+        update={"phase": "removing"}
+    )
+    path.write_text(journal.model_dump_json())
+    target = tmp_path / "Scripts/Hooks/dcsctl-hook.lua"
+    target.write_bytes(b"external")
+    with pytest.raises(InvalidInputError, match="pending removal"):
+        hi.change(tmp_path, None)
+    assert target.read_bytes() == b"external"
+
+
 @pytest.mark.parametrize("fail_at", [1, 2, 3])
 def test_interrupted_restore_preserves_original(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_at: int

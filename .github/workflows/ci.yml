@@ -52,7 +52,7 @@ jobs:
       - run: >-
           docker run --rm -v "$PWD:/repo:ro"
           ghcr.io/lunarmodules/luacheck@sha256:46601a794d24e86dda2a94d957cfba6a451db7c0f4f61f8abe04c4fcd5184e0f
-          /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs --max-line-length 120
+          /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs net --max-line-length 120
 
   mutation:
     timeout-minutes: 15

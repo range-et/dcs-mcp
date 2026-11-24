@@ -1,7 +1,7 @@
 [project]
 name = "dcsctl"
 version = "0.0.1"
-description = "Local, CLI-first controller-setup companion for DCS World (pre-alpha scaffold)."
+description = "Joker 2: local chat and aircraft-command companion for DCS World."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -24,6 +24,11 @@ Repository = "https://github.com/range-et/dcs-mcp"
 
 [project.scripts]
 dcsctl = "dcsctl.cli:main"
+dcs-chat = "dcsctl.adapters.chat_cli:main"
+joker2 = "dcsctl.adapters.chat_cli:main"
+
+[project.optional-dependencies]
+needle = ["cactus-compute>=4.2.7,<5"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -39,6 +44,7 @@ dev = [
   # mutmut 3 relies on fork(); run it on Linux (CI or a container), not native Windows.
   "mutmut>=3.3; sys_platform != 'win32'",
   "lupa>=2,<3",
+  "jsonschema>=4.23,<5",
 ]
 
 [tool.ruff]
@@ -91,11 +97,11 @@ source = ["dcsctl"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 90
+fail_under = 100
 
 [tool.mutmut]
 # Deliberately small: deterministic, safety-relevant pure logic only.
 source_paths = ["src"]
-only_mutate = ["src/dcsctl/core/axis.py", "src/dcsctl/core/lifecycle.py"]
+only_mutate = ["src/dcsctl/core/axis.py", "src/dcsctl/core/lifecycle.py", "src/dcsctl/core/chat.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]

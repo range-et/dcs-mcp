@@ -1,5 +1,10 @@
 # Pre-alpha command guide
 
+For the new chat companion, run `uv run dcs-chat open`. Native panel installation,
+OpenRouter settings and supervised relay commands are in the [chat guide](chat.md).
+The `dcs-chat` relay commands print JSON directly; the versioned envelope below
+belongs to the existing `dcsctl` commands.
+
 Use `uv run dcsctl --help` and each subcommand's `--help` for flags. Commands accept
 `--json` for the versioned output envelope. Windows and an existing user-installed
 DCS-BIOS are required for live operations; pure analysis/tests work on Linux.

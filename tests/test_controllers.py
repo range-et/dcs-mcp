@@ -80,3 +80,12 @@ def test_unknown_device_axis_or_slot(api: FakeWinMM) -> None:
         joy.sample("unknown", "x", 1, "sweep")
     with pytest.raises(InvalidInputError):
         joy.positions(-1)
+
+
+def test_sampling_scheduler_delay_reports_no_samples(
+    api: FakeWinMM, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticks = iter([0.0, 10.0])
+    monkeypatch.setattr("dcsctl.adapters.controllers.time.monotonic", lambda: next(ticks))
+    with pytest.raises(IoError, match="No controller samples"):
+        joy.sample("winmm:0001:0002:0", "x", 1, "sweep")

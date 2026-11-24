@@ -2,12 +2,15 @@
 """Small non-momentary lighting action catalogue; no held inputs or blind retries."""
 
 import importlib
+import math
 import socket
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Literal
 
 from pydantic import JsonValue
 
@@ -23,6 +26,115 @@ LIGHTS = {
     "F-14B": ("PLT_LIGHT_INTENT_CONSOLE", 8),
     "F-14A-135-GR": ("PLT_LIGHT_INTENT_CONSOLE", 8),
 }
+
+
+def _gear_snapshot(
+    dcs_dir: Path, session: str, aircraft: str = "F-15C"
+) -> tuple[dict[str, str], float, int]:
+    if live_session(dcs_dir, aircraft) != session:
+        raise InvalidInputError("Gear action session changed.")
+    state = bridge_status(dcs_dir)
+    if (
+        state.get("session") != session
+        or state.get("gear_capability") != f"{aircraft}-v1"
+        or state.get("aircraft") != aircraft
+        or state.get("paused") != "false"
+        or state.get("multiplayer") != "false"
+        or state.get("protocol") != "1"
+    ):
+        raise InvalidInputError("Fresh F-15C gear capability is unavailable.")
+    try:
+        position = float(state["gear_position"])
+    except (KeyError, ValueError):
+        raise InvalidInputError("Gear position is unavailable.") from None
+    if not math.isfinite(position) or not 0 <= position <= 1:
+        raise InvalidInputError("Gear position is invalid.")
+    return state, position, (dcs_dir / "dcsctl/status.txt").stat().st_mtime_ns
+
+
+def _gear_envelope(state: dict[str, str], requested: str) -> None:
+    try:
+        speed = float(state["gear_ias_mps"])
+        height = float(state["gear_agl_m"])
+    except (KeyError, ValueError):
+        raise InvalidInputError(
+            "Fresh gear airspeed and height observations are required."
+        ) from None
+    if not math.isfinite(speed) or not math.isfinite(height) or speed < 0:
+        raise InvalidInputError("Gear airspeed or height observation is invalid.")
+    if requested == "down" and speed > 128.6:
+        raise InvalidInputError("Gear extension refused above 128.6 m/s indicated airspeed.")
+    if requested == "up" and height < 5:
+        raise InvalidInputError("Gear retraction refused below 5 m above ground.")
+
+
+def _gear_session(dcs_dir: Path, expected: str | None, stop: threading.Event, aircraft: str) -> str:
+    if stop.is_set():
+        raise InterruptedError("Gear request cancelled before sending.")
+    session = live_session(dcs_dir, aircraft)
+    if expected is not None and session != expected:
+        raise InvalidInputError("Session changed during recognition; no gear action sent.")
+    return session
+
+
+def set_gear(  # noqa: PLR0913 - explicit authorization, cancellation and session boundary
+    dcs_dir: Path,
+    requested: Literal["up", "down"],
+    allow_live: bool,
+    stop: threading.Event | None = None,
+    *,
+    timeout: float = 20,
+    expected_session: str | None = None,
+    aircraft: str = "F-15C",
+) -> dict[str, JsonValue]:
+    """One explicit command; success requires fresh, correlated simulator confirmation."""
+    if not allow_live or requested not in ("up", "down"):
+        raise InvalidInputError("Gear commands require explicit live opt-in and up/down state.")
+    if not math.isfinite(timeout) or not 0 < timeout <= 20:
+        raise InvalidInputError("Gear confirmation timeout must be in (0, 20] seconds.")
+    cancelled = stop or threading.Event()
+    with _action_lock(dcs_dir):
+        session = _gear_session(dcs_dir, expected_session, cancelled, aircraft)
+        state, before, stamp = _gear_snapshot(dcs_dir, session, aircraft)
+        target = 0 if requested == "up" else 1
+        result: dict[str, JsonValue] = {
+            "aircraft": aircraft,
+            "action": "gear",
+            "requested": requested,
+            "before": before,
+            "observed": before,
+            "sent": False,
+            "confirmed": False,
+            "session": session,
+            "provider": "supplementary-lua",
+            "retry": "none; ambiguous outcomes are never retried automatically",
+        }
+        if abs(before - target) <= 0.01:
+            return {**result, "confirmed": True, "reason": "already in requested position"}
+        _gear_envelope(state, requested)
+        if cancelled.is_set():
+            raise InterruptedError("Gear request cancelled before sending.")
+        sequence = send_request(dcs_dir, f"gear {requested}", expected_session=session)
+        result.update(sent=True, request_seq=sequence, observed=None)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if cancelled.wait(0.2):
+                return {**result, "reason": "cancelled after sending; outcome unconfirmed"}
+            try:
+                current, position, current_stamp = _gear_snapshot(dcs_dir, session, aircraft)
+            except (InvalidInputError, OSError) as exc:
+                return {**result, "reason": f"outcome unconfirmed: {exc}"}
+            if current_stamp <= stamp:
+                continue
+            if current.get("request_seq") != str(sequence):
+                continue
+            acknowledgement = current.get("last", "")
+            if acknowledgement != f"gear {requested} accepted":
+                return {**result, "reason": f"hook refused or ambiguous: {acknowledgement}"}
+            result["observed"] = position
+            if abs(position - target) <= 0.01:
+                return {**result, "confirmed": True, "reason": "verified gear position"}
+        return {**result, "reason": "confirmation timed out; outcome unconfirmed"}
 
 
 def live_session(dcs_dir: Path, aircraft: str) -> str:

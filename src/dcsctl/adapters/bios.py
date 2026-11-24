@@ -86,6 +86,7 @@ def _control(raw: JsonValue, module: str, category: str) -> BiosControl:
                 "module": module,
                 "category": category,
                 "description": raw.get("description", ""),
+                "control_type": raw.get("control_type", ""),
                 "outputs": tuple(
                     BiosOutput.model_validate(
                         {k: v for k, v in o.items() if k in BiosOutput.model_fields}
