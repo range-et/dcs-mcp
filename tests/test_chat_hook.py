@@ -28,20 +28,33 @@ def chat_lua() -> Any:
       end
       DCS = {getRealTime=function() return now end,
         setUserCallbacks=function(c) callbacks=c end,
-        lockKeyboardInput=function(keys) locked=true end,
+        lockKeyboardInput=function(keys) locked=true; capturedKeys=keys end,
         unlockKeyboardInput=function() locked=false end}
       local function noop() end
       local function widget(text)
         local w = {text=text or '', focused=false, visible=true}
-        for _, name in ipairs({'setSkin','setDraggable','setResizable','setZOrder',
+        for _, name in ipairs({'setDraggable','setResizable','setZOrder',
           'setMultiline','setTextWrapping','setReadOnly','setHasCursor','insertWidget'}) do
           w[name] = noop
         end
         function w:setBounds(x,y,width,height) self.bounds={x,y,width,height} end
         function w:getBounds() return unpack(self.bounds) end
         function w:getSkin() return {} end
+        function w:setSkin(s) self.skin=s end
         function w:getText() return self.text end
-        function w:setText(s) self.text=s end
+        function w:setText(s) self.text=s; self.selection={0,0,0,0} end
+        function w:getLineCount()
+          local _, count = self.text:gsub('\n', '\n'); return count + 1
+        end
+        function w:getLineTextLength(line)
+          local index = 0
+          for text in (self.text .. '\n'):gmatch('(.-)\n') do
+            if index == line then return #text end
+            index = index + 1
+          end
+          error('invalid line')
+        end
+        function w:setSelectionNew(a,b,c,d) self.selection={a,b,c,d} end
         function w:setVisible(v) self.visible=v end
         function w:getFocused() return self.focused end
         function w:setFocused(v)
@@ -58,8 +71,11 @@ def chat_lua() -> Any:
         local obj=widget(t); obj:setBounds(x,y,w,h); return obj end} end
       package.preload.EditBox = function() return {new=widget} end
       package.preload.Button = function() return {new=widget} end
+      package.preload.Static = function() return {new=widget} end
       package.preload.Skin = function() return setmetatable({},
-        {__index=function() return function() return {} end end}) end
+        {__index=function() return function()
+          return {skinData={states={released={{text={}}}}}}
+        end end}) end
       package.preload.Input = function() return {
         getDeviceKeys=function() return {1,2,3} end,
         getKeyboardDeviceName=function() return 'keyboard' end,
@@ -193,6 +209,70 @@ def test_reply_does_not_reclaim_focus_after_outside_click(chat_lua: Any) -> None
     g.now = 11
     g.callbacks.onSimulationFrame()
     assert not entry.focused
+    assert not g.locked
+
+
+def test_focus_indicator_tracks_keyboard_capture_and_lifecycle(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    entry, indicator = g.widgets[3], g.widgets[6]
+    assert not indicator.visible
+    g.hotkey()
+    assert indicator.visible
+    assert indicator.text.startswith("TYPING")
+    assert indicator.skin.skinData.states.released[1].text.color == "0xffc857ff"
+    assert list(g.capturedKeys.values()) == [1, 2, 3]
+    g.mouse(1, 1)
+    assert not g.locked
+    assert not entry.focused
+    assert indicator.text.startswith("FLIGHT KEYS ACTIVE")
+    assert indicator.skin.skinData.states.released[1].text.color == "0xc0c8d0ff"
+    entry.setFocused(entry, True)
+    assert g.locked
+    assert indicator.text.startswith("TYPING")
+    entry.setFocused(entry, False)  # Tab/click focus transfer also releases capture.
+    assert not g.locked
+    assert indicator.text.startswith("FLIGHT KEYS ACTIVE")
+    entry.setFocused(entry, True)
+    g.callbacks.onSimulationStop()
+    assert not g.locked
+    assert not indicator.visible
+
+
+def test_long_transcript_follows_sends_replies_and_reopen_without_stealing_focus(
+    chat_lua: Any,
+) -> None:
+    g = chat_lua.globals()
+    transcript, entry = g.widgets[2], g.widgets[3]
+
+    def assert_at_end() -> None:
+        line = transcript.getLineCount(transcript) - 1
+        column = transcript.getLineTextLength(transcript, line)
+        assert list(transcript.selection.values()) == [line, column, line, column]
+
+    g.hotkey()
+    for index in range(4):
+        entry.setText(entry, f"message {index}")
+        entry.key(entry, "return")
+        assert_at_end()
+        assert entry.focused
+        assert g.locked
+        request = g.files["test/dcsctl\\chat\\native-request.txt"]
+        g.mouse(1, 1)
+        g.files["test/dcsctl\\chat\\native-response.txt"] = (
+            request.split("\n")[0] + "\n" + "Long reply\n" * 900 + f"Latest {index}"
+        )
+        g.now += 1
+        g.callbacks.onSimulationFrame()
+        assert_at_end()
+        assert transcript.text.endswith(f"Latest {index}")
+        assert len(transcript.text) <= 24000
+        assert not entry.focused
+        assert not g.locked
+        transcript.setSelectionNew(transcript, 0, 0, 0, 0)
+        g.hotkey()  # Hide, then reopen at the latest message.
+        g.hotkey()
+        assert_at_end()
+    entry.key(entry, "escape")
     assert not g.locked
 
 

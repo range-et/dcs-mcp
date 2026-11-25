@@ -1,5 +1,10 @@
 # Joker 2 chat MVP
 
+The current [sortie testing roadmap](https://github.com/range-et/dcs-mcp/issues/50)
+tracks chat acceptance and test recording, BIOS verification, language/value handling,
+then FC3, P-51 and F-14 pilot/RIO/Jester sorties. Accepted cases become shared regression
+tests; live behavior, actual-model inference and mocked test results remain separate.
+
 Run from the project directory with Python 3.12+ and Tk available:
 
 ```powershell
@@ -31,6 +36,13 @@ Enter sends and keeps the input focused. While a reply is pending, a second Ente
 preserves the next draft and waits instead of queuing another command. Escape, the
 hide button, or clicking outside releases keyboard capture. An arriving reply never
 steals focus back from the cockpit. Joker 2 does not pause or unpause the simulation.
+An amber strip above the input reads `TYPING | Flight keys blocked | Esc to fly`
+while keyboard capture is active. When the input loses focus, the strip turns grey
+and reads `FLIGHT KEYS ACTIVE | Click the box to type`. Capture covers all keyboard
+keys; joystick axes and other physical controllers are not disabled by this hook.
+New messages, replies and reopening the panel scroll to the end of the transcript
+without moving focus out of the input. You can scroll back through earlier messages
+between updates.
 Use manual pause for longer messages if desired; aircraft commands require an
 unpaused single-player simulation.
 

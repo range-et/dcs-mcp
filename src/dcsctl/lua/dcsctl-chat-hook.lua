@@ -3,6 +3,7 @@
 -- dxgui bindings; interaction reference: https://github.com/rkusa/dcs-scratchpad
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
+local focusStatus, typingSkin, flightSkin
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
 local api = DCS or Sim
@@ -11,11 +12,19 @@ local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-re
 local boot = tostring(os.time()) .. '-' .. tostring(math.floor(api.getRealTime() * 1000))
 local Input, Skin
 
+local function showFocus()
+    if not focusStatus then return end
+    focusStatus:setText(locked and 'TYPING | Flight keys blocked | Esc to fly'
+                              or 'FLIGHT KEYS ACTIVE | Click the box to type')
+    focusStatus:setSkin(locked and typingSkin or flightSkin)
+end
+
 local function release()
     if locked then
         api.unlockKeyboardInput(true)
         locked = false
     end
+    showFocus()
 end
 
 local function blur()
@@ -29,15 +38,23 @@ local function hide()
     if window then
         window:setSkin(Skin.windowSkinChatMin())
         window:setHasCursor(false)
-        for _, widget in ipairs({entry, transcript, send, dismiss}) do
+        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus}) do
             widget:setVisible(false)
         end
     end
 end
 
+local function scrollToLatest()
+    -- Use GUI character/line counts, not Lua byte offsets (UTF-8 and wrapping).
+    local line = math.max(0, transcript:getLineCount() - 1)
+    local column = transcript:getLineTextLength(line)
+    transcript:setSelectionNew(line, column, line, column)
+end
+
 local function append(text)
     local old = transcript:getText()
     transcript:setText((old .. '\n' .. text):sub(-24000))
+    scrollToLatest()
 end
 
 local function guard(fn)
@@ -55,23 +72,11 @@ end
 local function focus()
     if locked then return end
     local keys = Input.getDeviceKeys(Input.getKeyboardDeviceName())
-    local actions = Input.getEnvTable().Actions
-    -- Leave built-in multiplayer chat escape routes available.
-    local keep = {}
-    for _, name in ipairs({'iCommandChat', 'iCommandAllChat',
-                          'iCommandFriendlyChat', 'iCommandChatShowHide'}) do
-        if actions[name] then
-            for _, key in ipairs(Input.getUiLayerCommandKeyboardKeys(actions[name])) do
-                keep[key] = true
-            end
-        end
-    end
-    local filtered = {}
-    for _, key in ipairs(keys) do
-        if not keep[key] then filtered[#filtered + 1] = key end
-    end
+    -- Capture every keyboard key, including keys shared with UI chat bindings.
+    -- Escape and the panel shortcut remain handled by the GUI callbacks.
     locked = true
-    api.lockKeyboardInput(filtered)
+    api.lockKeyboardInput(keys)
+    showFocus()
 end
 
 local function matchesFile(path, expected)
@@ -117,6 +122,7 @@ end
 local function create()
     Input, Skin = require('Input'), require('Skin')
     local Window, EditBox, Button = require('Window'), require('EditBox'), require('Button')
+    local Static = require('Static')
     lfs.mkdir(lfs.writedir() .. 'dcsctl')
     lfs.mkdir(dir)
     window = Window.new(40, 160, 440, 300, 'Joker 2')
@@ -128,7 +134,7 @@ local function create()
     window:setZOrder(112)
     transcript = EditBox.new('Joker 2 | Esc returns flight controls. Simulation keeps running.')
     transcript:setSkin(Skin.editBoxNew())
-    transcript:setBounds(8, 8, 420, 200)
+    transcript:setBounds(8, 8, 420, 176)
     transcript:setMultiline(true)
     transcript:setTextWrapping(true)
     transcript:setReadOnly(true)
@@ -141,7 +147,19 @@ local function create()
     dismiss:setSkin(Skin.buttonSkinAwacs())
     send:setBounds(8, 252, 100, 26)
     dismiss:setBounds(316, 252, 112, 26)
-    for _, widget in ipairs({transcript, entry, send, dismiss}) do window:insertWidget(widget) end
+    focusStatus = Static.new('')
+    focusStatus:setBounds(8, 188, 420, 22)
+    typingSkin, flightSkin = Skin.staticSkin(), Skin.staticSkin()
+    local typing = typingSkin.skinData.states.released[1]
+    typing.text.color = '0xffc857ff'
+    typing.bkg = {center_center = '0x3b2b10ff'}
+    local flight = flightSkin.skinData.states.released[1]
+    flight.text.color = '0xc0c8d0ff'
+    flight.bkg = {center_center = '0x202830ff'}
+    showFocus()
+    for _, widget in ipairs({transcript, entry, send, dismiss, focusStatus}) do
+        window:insertWidget(widget)
+    end
     entry:addFocusCallback(guard(function(self)
         if self:getFocused() then focus() else release() end
     end))
@@ -164,7 +182,10 @@ local function create()
         hidden = false
         window:setSkin(normalSkin)
         window:setHasCursor(true)
-        for _, widget in ipairs({entry, transcript, send, dismiss}) do widget:setVisible(true) end
+        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus}) do
+            widget:setVisible(true)
+        end
+        scrollToLatest()
         entry:setFocused(true)
     end))
     require('dxgui').AddMouseCallback('down', guard(function(x, y)
