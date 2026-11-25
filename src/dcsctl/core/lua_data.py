@@ -42,7 +42,7 @@ RESERVED = frozenset(
 )
 TOKEN = re.compile(
     r"(?P<space>\s+)|(?P<comment>--[^\r\n]*)|"
-    r"""(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|"""
+    r"""(?P<string>"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|"""
     r"(?P<number>-?(?:0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))|"
     r"(?P<name>[A-Za-z_][A-Za-z_0-9]*)|(?P<symbol>[{}\[\]=,;])"
 )
@@ -175,6 +175,11 @@ def _string(text: str) -> str:
         index += 1
         if char in escapes:
             result.append(escapes[char])
+        elif char in "\r\n":
+            # Lua 5.1 quoted strings permit an escaped physical line ending.
+            if char == "\r" and index < len(content) and content[index] == "\n":
+                index += 1
+            result.append("\n")
         elif char.isascii() and char.isdigit():
             digits = char
             while index < len(content) and len(digits) < 3 and content[index] in "0123456789":
@@ -260,15 +265,13 @@ class Parser:
         elif token.kind == "string":
             value = _string(token.text)
         elif token.kind == "number":
-            try:
-                if "x" in token.text.lower():
-                    value = int(token.text, 16)
-                elif re.fullmatch(r"-?\d+", token.text):
-                    value = int(token.text)
-                else:
-                    value = float(token.text)
-            except ValueError as exc:
-                raise InvalidInputError("Invalid Lua number.") from exc
+            # The lexer has already validated the grammar and bounded token length.
+            if "x" in token.text.lower():
+                value = int(token.text, 16)
+            elif re.fullmatch(r"-?\d+", token.text):
+                value = int(token.text)
+            else:
+                value = float(token.text)
             if not math.isfinite(value):
                 self._error(token.start, "Non-finite number")
             if isinstance(value, float) and value.is_integer():

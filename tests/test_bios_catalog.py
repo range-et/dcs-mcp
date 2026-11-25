@@ -2,6 +2,7 @@
 """Synthetic installed definitions and replayed snapshots; no proprietary fixtures."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,66 @@ from dcsctl.adapters import bios
 from dcsctl.core.bios_catalog import BiosOutput
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError, NotFoundError
+
+
+@pytest.mark.parametrize(
+    ("case", "ready"),
+    [
+        ("missing", False),
+        ("stale", False),
+        ("wrong_value", False),
+        ("fresh", True),
+        ("unobserved", False),
+    ],
+)
+def test_wait_for_fields_requires_fresh_expected_output(
+    definitions: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    ready: bool,
+) -> None:
+    memory = ExportMemory()
+    memory.apply(b"\0\0\x08\0TEST\0\0\0\0", received_at=10)
+    if case != "unobserved":
+        memory.apply(b"\x14\0\x02\0\xa0\0", received_at=8 if case == "stale" else 10)
+    monkeypatch.setattr("dcsctl.adapters.bios.time.monotonic", lambda: 10.1)
+    monkeypatch.setattr(bios, "bridge_status", lambda _: {"session": "one"})
+
+    def read(
+        seconds: float, transport: str, predicate: Callable[[ExportMemory], bool]
+    ) -> tuple[ExportMemory, int]:
+        assert predicate(memory) is ready
+        return memory, 1
+
+    monkeypatch.setattr(bios, "read_dcsbios", read)
+    field = "MISSING" if case == "missing" else "LEVEL"
+    report = bios.snapshot(
+        definitions.parents[3],
+        "TEST",
+        [field],
+        wait_for_fields=True,
+        expected_values={field: 4 if case == "wrong_value" else 5},
+    )
+    assert report["aircraft"] == "TEST"
+
+
+def test_wait_for_string_output_and_no_expectation(
+    definitions: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memory = ExportMemory()
+    memory.apply(b"\0\0\x08\0TEST\0\0\0\0", received_at=10)
+    monkeypatch.setattr("dcsctl.adapters.bios.time.monotonic", lambda: 10.1)
+    monkeypatch.setattr(bios, "bridge_status", lambda _: {"session": "one"})
+
+    def read(
+        seconds: float, transport: str, predicate: Callable[[ExportMemory], bool]
+    ) -> tuple[ExportMemory, int]:
+        assert predicate(memory)
+        return memory, 1
+
+    monkeypatch.setattr(bios, "read_dcsbios", read)
+    report = bios.snapshot(definitions.parents[3], "TEST", ["_ACFT_NAME"], wait_for_fields=True)
+    assert report["aircraft"] == "TEST"
 
 
 @pytest.fixture

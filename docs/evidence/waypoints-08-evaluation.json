@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "fixture_matches_single_session": true,
+  "initial_cold": true,
+  "initial_stationary": true,
+  "both_engines_started": true,
+  "takeoff_observed": true,
+  "gates": [
+    {
+      "x": -249945.21350196807,
+      "z": -81152.717488709,
+      "crossing": {
+        "sample": 420,
+        "model_time_s": 201.14,
+        "distance_m": 949.5035946436697,
+        "altitude_msl_m": 1602.8326416016
+      },
+      "closest_eligible_search_distance_m": 949.5035946436697
+    },
+    {
+      "x": -241959.20010431955,
+      "z": -81625.57054471914,
+      "crossing": {
+        "sample": 535,
+        "model_time_s": 249.725,
+        "distance_m": 991.4290815805326,
+        "altitude_msl_m": 1884.6546630859
+      },
+      "closest_eligible_search_distance_m": 991.4290815805326
+    }
+  ],
+  "finished_airborne": true,
+  "cleanup_closed": true,
+  "samples": 543,
+  "sessions": [
+    "1795647378-28206-1"
+  ],
+  "simulator_seconds": 252.217,
+  "max_sample_gap_sim_seconds": 1.0109999999999957,
+  "final": {
+    "altitude_agl_m": 1863.7581787109,
+    "altitude_msl_m": 1872.4173583984,
+    "ias_mps": 174.82414245605,
+    "self.Pitch": 0.017727388069034,
+    "self.Bank": 0.3597571849823,
+    "vertical_speed_mps": -5.7080311775208
+  },
+  "step_calls": 40,
+  "intervention_note": "Assess operator/other-client interventions separately; telemetry cannot prove their absence."
+}

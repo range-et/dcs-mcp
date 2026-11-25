@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from dcsctl.adapters import transactions as tx
 from dcsctl.cli import main
 from dcsctl.core.binding_edit import validate_edits, validate_new_conflicts
-from dcsctl.core.change_plan import BindingFileChange, BindingPlan, TableChange
+from dcsctl.core.change_plan import BindingFileChange, BindingPlan, ScalarChange, TableChange
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.lua_data import parse, scalar
 
@@ -90,6 +90,44 @@ def plan_for(path: Path, reference: str, *changes: TableChange) -> BindingPlan:
             ),
         ),
     )
+
+
+def test_v2_scalar_edit_preserves_unrelated_fields(binding_files: tuple[Path, Path, str]) -> None:
+    root, path, reference = binding_files
+    plan = BindingPlan(
+        schema_version=2,
+        provenance="synthetic",
+        files=(
+            BindingFileChange(
+                relative_path="TEST/joystick/Device.diff.lua",
+                sha256=tx.digest(path.read_bytes()),
+                reference_sha256=reference,
+                changes=(ScalarChange(path=("keyDiffs", "d1", "name"), value="Updated"),),
+            ),
+        ),
+    )
+    prepared = tx.prepare(root, plan)
+    assert b'name="Updated"' in prepared[0].replacement
+    assert b"unknown = 19" in prepared[0].replacement
+
+
+@pytest.mark.parametrize("invalid", ["layout", "linked", "utf8"])
+def test_native_reference_boundary_errors(
+    binding_files: tuple[Path, Path, str],
+    monkeypatch: pytest.MonkeyPatch,
+    invalid: str,
+) -> None:
+    root, path, digest = binding_files
+    file = plan_for(path, digest, TableChange(path=("keyDiffs", "d1"), operation="remove")).files[0]
+    if invalid == "layout":
+        file = file.model_copy(update={"relative_path": "TEST/device.diff.lua"})
+    elif invalid == "linked":
+        monkeypatch.setattr(Path, "is_symlink", lambda p: p.name == "InputLayoutsTxt")
+    else:
+        (root / "InputLayoutsTxt/TEST/Device.html").write_bytes(b"\xff")
+        file = file.model_copy(update={"reference_sha256": tx.digest(b"\xff")})
+    with pytest.raises(InvalidInputError):
+        tx._reference_commands(root, file)
 
 
 def test_v2_preview_apply_restore(binding_files: tuple[Path, Path, str]) -> None:

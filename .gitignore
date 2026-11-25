@@ -9,6 +9,8 @@ dist/
 .ruff_cache/
 .hypothesis/
 .coverage
+.coverage*.json
+coverage*.json
 .coverage.*
 coverage.xml
 htmlcov/

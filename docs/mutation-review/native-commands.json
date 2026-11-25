@@ -1,0 +1,1152 @@
+[
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_3",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:\n     if aircraft not in SUPPORTED:\n-        raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n+        raise InvalidInputError(None)\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n     session = bridge_status(dcs_dir).get(\"session\", \"\")\n     if refresh or not path.exists():",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_4",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:\n     if aircraft not in SUPPORTED:\n-        raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n+        raise InvalidInputError(\"XXNative catalogue requires FC3, P-51D/TF-51D or F-14.XX\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n     session = bridge_status(dcs_dir).get(\"session\", \"\")\n     if refresh or not path.exists():",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_5",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:\n     if aircraft not in SUPPORTED:\n-        raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n+        raise InvalidInputError(\"native catalogue requires fc3, p-51d/tf-51d or f-14.\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n     session = bridge_status(dcs_dir).get(\"session\", \"\")\n     if refresh or not path.exists():",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_6",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:\n     if aircraft not in SUPPORTED:\n-        raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n+        raise InvalidInputError(\"NATIVE CATALOGUE REQUIRES FC3, P-51D/TF-51D OR F-14.\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n     session = bridge_status(dcs_dir).get(\"session\", \"\")\n     if refresh or not path.exists():",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_14",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -2,7 +2,7 @@\n     if aircraft not in SUPPORTED:\n         raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n-    session = bridge_status(dcs_dir).get(\"session\", \"\")\n+    session = bridge_status(dcs_dir).get(\"session\", None)\n     if refresh or not path.exists():\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_16",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -2,7 +2,7 @@\n     if aircraft not in SUPPORTED:\n         raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n-    session = bridge_status(dcs_dir).get(\"session\", \"\")\n+    session = bridge_status(dcs_dir).get(\"session\", )\n     if refresh or not path.exists():\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_20",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -2,7 +2,7 @@\n     if aircraft not in SUPPORTED:\n         raise InvalidInputError(\"Native catalogue requires FC3, P-51D/TF-51D or F-14.\")\n     path = dcs_dir / \"dcsctl\" / f\"catalog-{aircraft}.tsv\"\n-    session = bridge_status(dcs_dir).get(\"session\", \"\")\n+    session = bridge_status(dcs_dir).get(\"session\", \"XXXX\")\n     if refresh or not path.exists():\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_31",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -6,7 +6,7 @@\n     if refresh or not path.exists():\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)\n-            _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n+            _wait(None, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n     data = path.read_text(encoding=\"utf-8\")\n     if len(data) > 2_000_000:\n         raise InvalidInputError(\"Native catalogue exceeds size limit.\")",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_42",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -7,7 +7,7 @@\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)\n             _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n-    data = path.read_text(encoding=\"utf-8\")\n+    data = path.read_text(encoding=None)\n     if len(data) > 2_000_000:\n         raise InvalidInputError(\"Native catalogue exceeds size limit.\")\n     lines = data.splitlines()",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_44",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -7,7 +7,7 @@\n         with _action_lock(dcs_dir):\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)\n             _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n-    data = path.read_text(encoding=\"utf-8\")\n+    data = path.read_text(encoding=\"UTF-8\")\n     if len(data) > 2_000_000:\n         raise InvalidInputError(\"Native catalogue exceeds size limit.\")\n     lines = data.splitlines()",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "equivalent",
+    "rationale": "UTF-8 and utf-8 resolve to the same Python codec; decoding, errors and returned text are identical for every byte sequence.",
+    "evidence": "Python codec aliases; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_45",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n             sequence = send_request(dcs_dir, f\"catalog {aircraft}\", expected_session=session)\n             _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n     data = path.read_text(encoding=\"utf-8\")\n-    if len(data) > 2_000_000:\n+    if len(data) >= 2_000_000:\n         raise InvalidInputError(\"Native catalogue exceeds size limit.\")\n     lines = data.splitlines()\n     if not lines or lines[0] != f\"1\\t{session}\\t{aircraft}\":",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_48",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n             _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n     data = path.read_text(encoding=\"utf-8\")\n     if len(data) > 2_000_000:\n-        raise InvalidInputError(\"Native catalogue exceeds size limit.\")\n+        raise InvalidInputError(\"XXNative catalogue exceeds size limit.XX\")\n     lines = data.splitlines()\n     if not lines or lines[0] != f\"1\\t{session}\\t{aircraft}\":\n         if not refresh:",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_49",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n             _wait(dcs_dir, session, sequence, f\"catalog {aircraft} ready\", threading.Event())\n     data = path.read_text(encoding=\"utf-8\")\n     if len(data) > 2_000_000:\n-        raise InvalidInputError(\"Native catalogue exceeds size limit.\")\n+        raise InvalidInputError(\"native catalogue exceeds size limit.\")\n     lines = data.splitlines()\n     if not lines or lines[0] != f\"1\\t{session}\\t{aircraft}\":\n         if not refresh:",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_65",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n     if not lines or lines[0] != f\"1\\t{session}\\t{aircraft}\":\n         if not refresh:\n             return catalogue(dcs_dir, aircraft, refresh=True)\n-        raise InvalidInputError(\"Native catalogue session mismatch.\")\n+        raise InvalidInputError(\"XXNative catalogue session mismatch.XX\")\n     result = []\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_66",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n     if not lines or lines[0] != f\"1\\t{session}\\t{aircraft}\":\n         if not refresh:\n             return catalogue(dcs_dir, aircraft, refresh=True)\n-        raise InvalidInputError(\"Native catalogue session mismatch.\")\n+        raise InvalidInputError(\"native catalogue session mismatch.\")\n     result = []\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_85",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -19,7 +19,7 @@\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")\n         if len(fields) != 4 or not re.fullmatch(r\"[A-Za-z0-9_.-]{1,160}\", fields[0]):\n-            raise InvalidInputError(\"Malformed native catalogue row.\")\n+            raise InvalidInputError(None)\n         result.append(Binding(*fields))\n     if not result:\n         raise InvalidInputError(\"Native catalogue is empty.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_86",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -19,7 +19,7 @@\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")\n         if len(fields) != 4 or not re.fullmatch(r\"[A-Za-z0-9_.-]{1,160}\", fields[0]):\n-            raise InvalidInputError(\"Malformed native catalogue row.\")\n+            raise InvalidInputError(\"XXMalformed native catalogue row.XX\")\n         result.append(Binding(*fields))\n     if not result:\n         raise InvalidInputError(\"Native catalogue is empty.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_87",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -19,7 +19,7 @@\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")\n         if len(fields) != 4 or not re.fullmatch(r\"[A-Za-z0-9_.-]{1,160}\", fields[0]):\n-            raise InvalidInputError(\"Malformed native catalogue row.\")\n+            raise InvalidInputError(\"malformed native catalogue row.\")\n         result.append(Binding(*fields))\n     if not result:\n         raise InvalidInputError(\"Native catalogue is empty.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_88",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -19,7 +19,7 @@\n     for line in lines[1:]:\n         fields = line.split(\"\\t\")\n         if len(fields) != 4 or not re.fullmatch(r\"[A-Za-z0-9_.-]{1,160}\", fields[0]):\n-            raise InvalidInputError(\"Malformed native catalogue row.\")\n+            raise InvalidInputError(\"MALFORMED NATIVE CATALOGUE ROW.\")\n         result.append(Binding(*fields))\n     if not result:\n         raise InvalidInputError(\"Native catalogue is empty.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_91",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -22,5 +22,5 @@\n             raise InvalidInputError(\"Malformed native catalogue row.\")\n         result.append(Binding(*fields))\n     if not result:\n-        raise InvalidInputError(\"Native catalogue is empty.\")\n+        raise InvalidInputError(None)\n     return result",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_92",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -22,5 +22,5 @@\n             raise InvalidInputError(\"Malformed native catalogue row.\")\n         result.append(Binding(*fields))\n     if not result:\n-        raise InvalidInputError(\"Native catalogue is empty.\")\n+        raise InvalidInputError(\"XXNative catalogue is empty.XX\")\n     return result",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_93",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -22,5 +22,5 @@\n             raise InvalidInputError(\"Malformed native catalogue row.\")\n         result.append(Binding(*fields))\n     if not result:\n-        raise InvalidInputError(\"Native catalogue is empty.\")\n+        raise InvalidInputError(\"native catalogue is empty.\")\n     return result",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_catalogue__mutmut_94",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -22,5 +22,5 @@\n             raise InvalidInputError(\"Malformed native catalogue row.\")\n         result.append(Binding(*fields))\n     if not result:\n-        raise InvalidInputError(\"Native catalogue is empty.\")\n+        raise InvalidInputError(\"NATIVE CATALOGUE IS EMPTY.\")\n     return result",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Catalogue loading must retain the profile/session identity, UTF-8 decoding, inclusive size bound, row validation and useful refusal guidance; the exact changed behavior is shown in the diff.",
+    "regression_test": "test_catalogue_refresh_uses_same_profile_and_utf8; test_catalogue_limit_is_inclusive; test_catalogue_missing_session_keeps_empty_expectation; test_utf8_reader_is_independent_of_windows_locale; test_bad_catalogue_explains_why_it_was_rejected; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_3",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,5 +1,5 @@\n def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threading.Event) -> str:\n-    deadline = time.monotonic() + 5\n+    deadline = time.monotonic() + 6\n     while time.monotonic() < deadline:\n         if stop.wait(0.1):\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_4",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threading.Event) -> str:\n     deadline = time.monotonic() + 5\n-    while time.monotonic() < deadline:\n+    while time.monotonic() <= deadline:\n         if stop.wait(0.1):\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_5",
+    "baseline_status": "timeout",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,7 +1,7 @@\n def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threading.Event) -> str:\n     deadline = time.monotonic() + 5\n     while time.monotonic() < deadline:\n-        if stop.wait(0.1):\n+        if stop.wait(None):\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_6",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,7 +1,7 @@\n def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threading.Event) -> str:\n     deadline = time.monotonic() + 5\n     while time.monotonic() < deadline:\n-        if stop.wait(0.1):\n+        if stop.wait(1.1):\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_11",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -3,7 +3,7 @@\n     while time.monotonic() < deadline:\n         if stop.wait(0.1):\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n-        state = bridge_status(dcs_dir)\n+        state = bridge_status(None)\n         if state.get(\"session\") != session:\n             raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n         if state.get(\"request_seq\") != str(sequence):",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_16",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -5,7 +5,7 @@\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:\n-            raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n+            raise InvalidInputError(None)\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n         last = state.get(\"last\", \"\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_17",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -5,7 +5,7 @@\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:\n-            raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n+            raise InvalidInputError(\"XXSession changed; outcome unverified. No automatic retry.XX\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n         last = state.get(\"last\", \"\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_18",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -5,7 +5,7 @@\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:\n-            raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n+            raise InvalidInputError(\"session changed; outcome unverified. no automatic retry.\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n         last = state.get(\"last\", \"\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_19",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -5,7 +5,7 @@\n             return \"Cancelled after sending; outcome unverified. No automatic retry.\"\n         state = bridge_status(dcs_dir)\n         if state.get(\"session\") != session:\n-            raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n+            raise InvalidInputError(\"SESSION CHANGED; OUTCOME UNVERIFIED. NO AUTOMATIC RETRY.\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n         last = state.get(\"last\", \"\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_28",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n             raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n-        last = state.get(\"last\", \"\")\n+        last = state.get(\"last\", None)\n         if last.startswith(prefix):\n             return last\n         if \"pending release\" not in last:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_30",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n             raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n-        last = state.get(\"last\", \"\")\n+        last = state.get(\"last\", )\n         if last.startswith(prefix):\n             return last\n         if \"pending release\" not in last:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_33",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n             raise InvalidInputError(\"Session changed; outcome unverified. No automatic retry.\")\n         if state.get(\"request_seq\") != str(sequence):\n             continue\n-        last = state.get(\"last\", \"\")\n+        last = state.get(\"last\", \"XXXX\")\n         if last.startswith(prefix):\n             return last\n         if \"pending release\" not in last:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Acknowledgements must use bounded polling within five seconds, the original profile/session and sequence, and explicit refusal/uncertainty guidance. Missing last status is a refusal, not a crash or success.",
+    "regression_test": "test_ack_wait_has_five_second_deadline_and_bounded_polling; test_ack_without_last_is_a_refusal_not_an_attribute_error; test_wait_rejects_session_change_or_refusal"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_40",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -13,4 +13,4 @@\n             return last\n         if \"pending release\" not in last:\n             raise InvalidInputError(f\"Hook did not accept command: {last}\")\n-    raise InvalidInputError(\"Hook acknowledgement timed out; no automatic retry.\")\n+    raise InvalidInputError(\"XXHook acknowledgement timed out; no automatic retry.XX\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x__wait__mutmut_41",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -13,4 +13,4 @@\n             return last\n         if \"pending release\" not in last:\n             raise InvalidInputError(f\"Hook did not accept command: {last}\")\n-    raise InvalidInputError(\"Hook acknowledgement timed out; no automatic retry.\")\n+    raise InvalidInputError(\"hook acknowledgement timed out; no automatic retry.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_4",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set():\n-        raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n+        raise InvalidInputError(\"XXNative commands are disabled or cancelled.XX\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_5",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set():\n-        raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n+        raise InvalidInputError(\"native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_22",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,7 +11,7 @@\n         raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n+        raise InvalidInputError(None)\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_23",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,7 +11,7 @@\n         raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n+        raise InvalidInputError(binding.unavailable if (binding) and False else \"Unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_25",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,7 +11,7 @@\n         raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n+        raise InvalidInputError(binding.unavailable if binding else \"XXUnknown native binding.XX\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_26",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,7 +11,7 @@\n         raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n+        raise InvalidInputError(binding.unavailable if binding else \"unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_27",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,7 +11,7 @@\n         raise InvalidInputError(\"Native commands are disabled or cancelled.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n+        raise InvalidInputError(binding.unavailable if binding else \"UNKNOWN NATIVE BINDING.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_35",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(None)\n         sequence = send_request(dcs_dir, f\"bind {identifier}\", expected_session=expected_session)\n         acknowledgement = _wait(\n             dcs_dir, expected_session, sequence, f\"bind {identifier} sent\", stop",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_36",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"XXSession changed or request cancelled before command.XX\")\n         sequence = send_request(dcs_dir, f\"bind {identifier}\", expected_session=expected_session)\n         acknowledgement = _wait(\n             dcs_dir, expected_session, sequence, f\"bind {identifier} sent\", stop",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_37",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"session changed or request cancelled before command.\")\n         sequence = send_request(dcs_dir, f\"bind {identifier}\", expected_session=expected_session)\n         acknowledgement = _wait(\n             dcs_dir, expected_session, sequence, f\"bind {identifier} sent\", stop",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_38",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n         raise InvalidInputError(binding.unavailable if binding else \"Unknown native binding.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"SESSION CHANGED OR REQUEST CANCELLED BEFORE COMMAND.\")\n         sequence = send_request(dcs_dir, f\"bind {identifier}\", expected_session=expected_session)\n         acknowledgement = _wait(\n             dcs_dir, expected_session, sequence, f\"bind {identifier} sent\", stop",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_61",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = None\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_62",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if (acknowledgement.endswith(\"sent and released\")) and False else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_63",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if (acknowledgement.endswith(\"sent and released\")) or True else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_64",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"XXsent and releasedXX\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_65",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"SENT AND RELEASED\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_67",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if acknowledgement.endswith(\"XXsent and releasedXX\") else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_68",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if acknowledgement.endswith(\"SENT AND RELEASED\") else \"sent\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_69",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"XXsentXX\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute__mutmut_70",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n         )\n     if acknowledgement.startswith(\"Cancelled\"):\n         return acknowledgement\n-    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"sent\"\n+    status = \"sent and released\" if acknowledgement.endswith(\"sent and released\") else \"SENT\"\n     return f\"{binding.description}: {status}. Aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Dispatch must preserve binding/session and installed refusal reasons; its reply must distinguish sent from sent-and-released without claiming aircraft effects.",
+    "regression_test": "test_native_reply_distinguishes_dispatch_from_release; test_unavailable_binding_preserves_installed_reason; test_native_guard_failures_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_2",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n     *,\n     expected_session: str,\n ) -> str:\n-    if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n+    if not allow or stop.is_set() and not math.isfinite(value) or not -1 <= value <= 1:\n         raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_13",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(None)\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n         raise InvalidInputError(\"Unknown or unavailable axis.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_14",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"XXAxis commands need opt-in and a finite value between -1 and 1.XX\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n         raise InvalidInputError(\"Unknown or unavailable axis.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_15",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n         raise InvalidInputError(\"Unknown or unavailable axis.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_16",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"AXIS COMMANDS NEED OPT-IN AND A FINITE VALUE BETWEEN -1 AND 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n         raise InvalidInputError(\"Unknown or unavailable axis.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_33",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(\"Unknown or unavailable axis.\")\n+        raise InvalidInputError(None)\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before axis command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_34",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(\"Unknown or unavailable axis.\")\n+        raise InvalidInputError(\"XXUnknown or unavailable axis.XX\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before axis command.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_35",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(\"Unknown or unavailable axis.\")\n+        raise InvalidInputError(\"unknown or unavailable axis.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before axis command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_36",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Axis commands need opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)\n     if binding is None or binding.unavailable or not identifier.startswith(\"axis_\"):\n-        raise InvalidInputError(\"Unknown or unavailable axis.\")\n+        raise InvalidInputError(\"UNKNOWN OR UNAVAILABLE AXIS.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before axis command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_44",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Unknown or unavailable axis.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before axis command.\")\n+            raise InvalidInputError(None)\n         wire = f\"axis {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_45",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Unknown or unavailable axis.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before axis command.\")\n+            raise InvalidInputError(\"XXSession changed or request cancelled before axis command.XX\")\n         wire = f\"axis {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_46",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Unknown or unavailable axis.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before axis command.\")\n+            raise InvalidInputError(\"session changed or request cancelled before axis command.\")\n         wire = f\"axis {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_47",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Unknown or unavailable axis.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before axis command.\")\n+            raise InvalidInputError(\"SESSION CHANGED OR REQUEST CANCELLED BEFORE AXIS COMMAND.\")\n         wire = f\"axis {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Cancellation must stop before catalogue IO and dispatch; invalid inputs/session changes need actionable refusal guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_axis_guards_send_nothing"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_axis__mutmut_74",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -23,5 +23,5 @@\n         return acknowledgement\n     return (\n         f\"{binding.description}: sent value {value:g}; effect unverified. \"\n-        \"No automatic return to neutral; another input must change it.\"\n+        \"XXNo automatic return to neutral; another input must change it.XX\"\n     )",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_3",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def jester_catalogue(aircraft: str, install: Path | None = None) -> list[Binding]:\n     if aircraft not in F14:\n-        raise InvalidInputError(\"Jester requires an F-14 variant.\")\n+        raise InvalidInputError(\"XXJester requires an F-14 variant.XX\")\n     root = install or Path(find_install().path)\n     source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"utf-8\")\n     result = []",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_5",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -1,6 +1,6 @@\n def jester_catalogue(aircraft: str, install: Path | None = None) -> list[Binding]:\n     if aircraft not in F14:\n-        raise InvalidInputError(\"Jester requires an F-14 variant.\")\n+        raise InvalidInputError(\"JESTER REQUIRES AN F-14 VARIANT.\")\n     root = install or Path(find_install().path)\n     source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"utf-8\")\n     result = []",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_10",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -2,7 +2,7 @@\n     if aircraft not in F14:\n         raise InvalidInputError(\"Jester requires an F-14 variant.\")\n     root = install or Path(find_install().path)\n-    source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"utf-8\")\n+    source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=None)\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_16",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -2,7 +2,7 @@\n     if aircraft not in F14:\n         raise InvalidInputError(\"Jester requires an F-14 variant.\")\n     root = install or Path(find_install().path)\n-    source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"utf-8\")\n+    source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"UTF-8\")\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "equivalent",
+    "rationale": "UTF-8 and utf-8 resolve to the same Python codec; decoding, errors and returned text are identical for every byte sequence.",
+    "evidence": "Python codec aliases; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_24",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -4,7 +4,7 @@\n     root = install or Path(find_install().path)\n     source = (root / \"Mods/aircraft/F14/Cockpit/command_defs.lua\").read_text(encoding=\"utf-8\")\n     result = []\n-    for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n+    for name, number in re.findall(r\"\\b(PROXY_[A-ZA-Z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n         if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n             continue",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_29",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -6,7 +6,7 @@\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n-        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n+        if n == 10100 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n             continue\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "equivalent",
+    "rationale": "Both 10099 and 10100 are rejected by the unchanged allowed-range predicate. The parser also admits only 10000..10099. Changing this redundant sentinel cannot change an accepted entry.",
+    "evidence": "test_jester_complete_proxy_domain_is_restricted_by_variant"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_35",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -6,7 +6,7 @@\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n-        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n+        if n == 10099 or not (10000 <= n <= 10048 or 10080 <= n <= 10088):\n             continue\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_38",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -6,7 +6,7 @@\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n-        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n+        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n < 10088):\n             continue\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_39",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -6,7 +6,7 @@\n     result = []\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n-        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n+        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10089):\n             continue\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_40",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -7,7 +7,7 @@\n     for name, number in re.findall(r\"\\b(PROXY_[A-Za-z0-9_]+)\\s*=\\s*(100[0-9]{2})\\s*,\", source):\n         n = int(number)\n         if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n-            continue\n+            break\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_45",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n         n = int(number)\n         if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):\n             continue\n-        if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n+        if 10036 <= n <= 10048 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n             Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "equivalent",
+    "rationale": "The preceding allowed-range guard rejects 10048 before the variant guard can see it. Extending the second upper bound to 10048 cannot change any result.",
+    "evidence": "test_jester_complete_proxy_domain_is_restricted_by_variant"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_52",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, None, \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_53",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), None)\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_62",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removesuffix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_63",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"XXPROXY_XX\").replace(\"_\", \" \"), \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_64",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"proxy_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_65",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"XX_XX\", \" \"), \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_66",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \"XX XX\"), \"Jester/Iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_67",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"XXJester/IcemanXX\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_68",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"jester/iceman\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_jester_catalogue__mutmut_69",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -11,6 +11,6 @@\n         if 10036 <= n <= 10047 and aircraft != \"F-14BU\":\n             continue\n         result.append(\n-            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"Jester/Iceman\")\n+            Binding(number, name.removeprefix(\"PROXY_\").replace(\"_\", \" \"), \"JESTER/ICEMAN\")\n         )\n     return result",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Installed proxy names and IDs must retain case/UTF-8 text, exact allowlist boundaries, variant restrictions and browsable descriptions/category.",
+    "regression_test": "test_jester_exact_boundaries_and_browsable_names; test_jester_complete_proxy_domain_is_restricted_by_variant; test_utf8_reader_is_independent_of_windows_locale"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_2",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -8,7 +8,7 @@\n     *,\n     expected_session: str,\n ) -> str:\n-    if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n+    if not allow or stop.is_set() and not math.isfinite(value) or not -1 <= value <= 1:\n         raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_13",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(None)\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_14",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"XXJester needs opt-in and a finite value between -1 and 1.XX\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_15",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_16",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -9,7 +9,7 @@\n     expected_session: str,\n ) -> str:\n     if not allow or stop.is_set() or not math.isfinite(value) or not -1 <= value <= 1:\n-        raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n+        raise InvalidInputError(\"JESTER NEEDS OPT-IN AND A FINITE VALUE BETWEEN -1 AND 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_24",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n-        raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n+        raise InvalidInputError(None)\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_25",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n-        raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n+        raise InvalidInputError(\"XXJester command is not in the installed catalogue.XX\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_26",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n-        raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n+        raise InvalidInputError(\"jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_27",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -12,7 +12,7 @@\n         raise InvalidInputError(\"Jester needs opt-in and a finite value between -1 and 1.\")\n     binding = next((b for b in jester_catalogue(aircraft) if b.identifier == identifier), None)\n     if binding is None:\n-        raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n+        raise InvalidInputError(\"JESTER COMMAND IS NOT IN THE INSTALLED CATALOGUE.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_31",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n-    if identifier == \"10047\" and value < 0:\n+    if identifier == \"10047\" and value <= 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_32",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -14,7 +14,7 @@\n     if binding is None:\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n-    if identifier == \"10047\" and value < 0:\n+    if identifier == \"10047\" and value < 1:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_33",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n-        raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n+        raise InvalidInputError(None)\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_34",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n-        raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n+        raise InvalidInputError(\"XXUse a bounded lasing duration (0 to 1), not indefinite lasing.XX\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_35",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n-        raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n+        raise InvalidInputError(\"use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_36",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -15,7 +15,7 @@\n         raise InvalidInputError(\"Jester command is not in the installed catalogue.\")\n     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.\n     if identifier == \"10047\" and value < 0:\n-        raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n+        raise InvalidInputError(\"USE A BOUNDED LASING DURATION (0 TO 1), NOT INDEFINITE LASING.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")",
+    "first_pass_status": "survived",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_38",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -17,7 +17,7 @@\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n-        if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n+        if live_session(dcs_dir, aircraft) != expected_session and stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_39",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -17,7 +17,7 @@\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n-        if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n+        if live_session(None, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_40",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -17,7 +17,7 @@\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n-        if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n+        if live_session(dcs_dir, None) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_41",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -17,7 +17,7 @@\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n-        if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n+        if live_session(aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_42",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -17,7 +17,7 @@\n     if identifier == \"10047\" and value < 0:\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n-        if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n+        if live_session(dcs_dir, ) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_44",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -18,7 +18,7 @@\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(None)\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_45",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -18,7 +18,7 @@\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"XXSession changed or request cancelled before command.XX\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "survived",
+    "final_status": "survived",
+    "classification": "diagnostic_change",
+    "rationale": "The exact diff changes only capitalization or adds XX around displayed diagnostic/help prose. It preserves the guard, exception type, command dispatch, identifiers, return flags and safety meaning. The changed text is observable and NON-EQUIVALENT; retained as an explicit test limitation, not an equivalence exemption."
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_46",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -18,7 +18,7 @@\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_47",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -18,7 +18,7 @@\n         raise InvalidInputError(\"Use a bounded lasing duration (0 to 1), not indefinite lasing.\")\n     with _action_lock(dcs_dir):\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n-            raise InvalidInputError(\"Session changed or request cancelled before command.\")\n+            raise InvalidInputError(\"SESSION CHANGED OR REQUEST CANCELLED BEFORE COMMAND.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n         _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_50",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -20,6 +20,6 @@\n         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n-        sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n+        sequence = send_request(None, wire, expected_session=expected_session)\n         _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)\n     return f\"{binding.description}: sent. Jester response and aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  },
+  {
+    "mutant_id": "dcsctl.adapters.native_commands.x_execute_jester__mutmut_56",
+    "baseline_status": "survived",
+    "diff": "--- src/dcsctl/adapters/native_commands.py\n+++ src/dcsctl/adapters/native_commands.py\n@@ -21,5 +21,5 @@\n             raise InvalidInputError(\"Session changed or request cancelled before command.\")\n         wire = f\"jester {identifier}_{value:.6f}\"\n         sequence = send_request(dcs_dir, wire, expected_session=expected_session)\n-        _wait(dcs_dir, expected_session, sequence, wire + \" sent\", stop)\n+        _wait(None, expected_session, sequence, wire + \" sent\", stop)\n     return f\"{binding.description}: sent. Jester response and aircraft effect unverified; no retry.\"",
+    "first_pass_status": "killed",
+    "final_status": "killed",
+    "classification": "test_gap",
+    "rationale": "Jester dispatch must stop on cancellation, retain profile/session, accept bounded zero-duration commands, refuse indefinite lasing and provide actionable failure guidance.",
+    "regression_test": "test_cancelled_request_never_loads_catalogue; test_jester_bounded_lasing_preserves_actual_identity; test_jester_invalid_or_indefinite_commands_are_refused"
+  }
+]

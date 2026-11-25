@@ -37,9 +37,8 @@ def _target(root: Path, relative: str) -> Path:
     target = root / rel
     if not target.resolve().is_relative_to(root.resolve()):
         raise InvalidInputError("Target escapes Config/Input.")
-    for component in (target, *target.parents):
-        if component == root.parent:
-            break
+    # The target was constructed below root; check exactly that ancestry slice.
+    for component in (target, *target.parents[: len(target.parts) - len(root.parts)]):
         if component.is_symlink() or component.is_junction():
             raise InvalidInputError("Linked configuration paths are refused.")
     return target
@@ -71,11 +70,9 @@ def _reference_commands(
         raise InvalidInputError("Binding plan needs profile/joystick-or-keyboard/device.diff.lua.")
     root = dcs_dir / "InputLayoutsTxt"
     path = root / relative.parts[0] / (relative.name.removesuffix(".diff.lua") + ".html")
-    for item in (path, *path.parents):
+    for item in (path, *path.parents[: len(path.parts) - len(dcs_dir.parts)]):
         if item.is_symlink() or item.is_junction():
             raise InvalidInputError("Linked input reference paths are refused.")
-        if item == dcs_dir:
-            break
     data = _read(path)
     if digest(data) != file.reference_sha256:
         raise InvalidInputError("Native input reference changed; regenerate the plan.")
@@ -204,7 +201,7 @@ def _journal(folder: Path, journal: Journal) -> None:
 
 def _binding_journals(store: Path) -> Iterator[Path]:
     for path in store.glob("*/journal.json"):
-        if path.parent.name == "hook-install":
+        if path.parent.name in ("hook-install", "chat-hook-install"):
             continue  # Separate installer schema; shares only the OS transaction lock.
         if not re.fullmatch(r"[a-f0-9]{32}", path.parent.name):
             raise InvalidInputError("Unexpected backup directory.")

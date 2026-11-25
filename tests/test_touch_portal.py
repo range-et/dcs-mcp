@@ -78,6 +78,25 @@ def test_unknown_commands_are_refused(fixture: tuple[dict[str, Any], dict[str, A
         repair_page(page, plugin)
 
 
+def test_empty_buttons_are_not_counted(fixture: tuple[dict[str, Any], dict[str, Any]]) -> None:
+    page, plugin = fixture
+    page["BUTTONS"][0].append({})
+    assert audit_page(page, plugin)["buttons"] == 1
+
+
+def test_unrecognized_dimmer_values_and_extra_plugin_actions_refused(
+    fixture: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    page, plugin = fixture
+    page["BUTTONS"][0][0]["A"][0]["kVals"][0]["VAL"] = "7"
+    with pytest.raises(InvalidInputError, match="Unrecognized"):
+        repair_page(page, plugin)
+    page["BUTTONS"][0][0]["A"][0]["kVals"][0]["VAL"] = "8"
+    page["BUTTONS"][0][0]["A"].append({"KEY_TYPE": "PLUGIN_ACTION", "kID": "other"})
+    with pytest.raises(InvalidInputError, match="unrelated plugin"):
+        repair_page(page, plugin)
+
+
 @pytest.mark.parametrize("rows", [None, {}, [1], [[1]], [[]] * 101])
 def test_unsupported_grid_is_refused(rows: Any) -> None:
     with pytest.raises(InvalidInputError):

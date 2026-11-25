@@ -1,0 +1,215 @@
+{
+  "source_sha256": {
+    "src/dcsctl/adapters/needle_commands.py": "5b7940c68f87e42550d736204f9fbc92892cb16a4425af3d4e0f3ccc32e39f09",
+    "src/dcsctl/adapters/cloud_commands.py": "a16ea4f4ebd1afd27fe818cfa7c254372e1448c95691f171e0e304b0b0a5735a"
+  },
+  "tests": [
+    "tests/test_natural_commands.py",
+    "tests/test_cloud_commands.py"
+  ],
+  "mutants": [
+    {
+      "id": "needle-confidence",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if confidence < 0.75:",
+      "after": "if confidence < 0.1:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad8]",
+        "FAILED tests/test_natural_commands.py::test_low_confidence_typed_intent_is_only_available_for_clarification[0.1]",
+        "FAILED tests/test_natural_commands.py::test_low_confidence_typed_intent_is_only_available_for_clarification[0.35]",
+        "FAILED tests/test_natural_commands.py::test_low_confidence_typed_intent_is_only_available_for_clarification[0.749]"
+      ]
+    },
+    {
+      "id": "needle-success",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "result.get(\"success\") is not True",
+      "after": "result.get(\"success\") is False",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad4]"
+      ]
+    },
+    {
+      "id": "needle-suppressed",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "or result.get(\"suppressed_calls\")",
+      "after": "or False",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad12]"
+      ]
+    },
+    {
+      "id": "needle-validation",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "or any(result.get(\"validation\", {}).values())",
+      "after": "or False",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad14]",
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad15]"
+      ]
+    },
+    {
+      "id": "needle-duplicate",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "len(calls) != 1",
+      "after": "len(calls) < 1",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_invalid_or_uncertain_model_output_never_becomes_a_proposal[bad19]"
+      ]
+    },
+    {
+      "id": "gear-permission",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if not settings.allow_gear:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_gear_keeps_separate_permission_and_bound_session"
+      ]
+    },
+    {
+      "id": "command-permission",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if not settings.allow_commands:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_other_commands_require_opt_in - a...",
+        "FAILED tests/test_natural_commands.py::test_cloud_proposal_cannot_bypass_execution_opt_in",
+        "FAILED tests/test_cloud_commands.py::test_cloud_proposal_keeps_original_session_and_permission"
+      ]
+    },
+    {
+      "id": "gear-session",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if session != initial_session:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_session_change_during_gear_recognition_does_not_send"
+      ]
+    },
+    {
+      "id": "dispatch-cancellation",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if stop.is_set():",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_cancellation_after_inference_prevents_dispatch",
+        "FAILED tests/test_natural_commands.py::test_cloud_inference_cancellation_prevents_dispatch",
+        "FAILED tests/test_natural_commands.py::test_already_cancelled_request_does_not_call_cloud"
+      ]
+    },
+    {
+      "id": "conditional-command",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if CONDITIONAL.search(text):",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_conditional_or_negated_command_is_local_no_action[don't lower gear]",
+        "FAILED tests/test_natural_commands.py::test_conditional_or_negated_command_is_local_no_action[flaps down if slow]",
+        "FAILED tests/test_natural_commands.py::test_conditional_or_negated_command_is_local_no_action[never lights on]"
+      ]
+    },
+    {
+      "id": "throttle-direction",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "value = -1.0 if intent.setting in (\"maximum\", \"full_afterburner\") else 1.0",
+      "after": "value = 1.0 if intent.setting in (\"maximum\", \"full_afterburner\") else -1.0",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_fc3_throttle_endpoints_use_audited_inverted_axis[maximum--1.0]",
+        "FAILED tests/test_natural_commands.py::test_fc3_throttle_endpoints_use_audited_inverted_axis[idle-1.0]",
+        "FAILED tests/test_natural_commands.py::test_explicit_full_afterburner_uses_both_engine_maximum_only_on_audited_jet"
+      ]
+    },
+    {
+      "id": "nonafterburning-aircraft",
+      "file": "src/dcsctl/adapters/needle_commands.py",
+      "before": "if \"afterburner\" in intent.setting and aircraft not in AFTERBURNING:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner-P-51D]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner-A-10A]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner-Su-25]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner-Su-25T]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[full_afterburner-P-51D]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[full_afterburner-A-10A]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[full_afterburner-Su-25]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[full_afterburner-Su-25T]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner_off-P-51D]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner_off-A-10A]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner_off-Su-25]",
+        "FAILED tests/test_natural_commands.py::test_afterburner_intent_never_becomes_maximum_on_nonafterburning_aircraft[afterburner_off-Su-25T]"
+      ]
+    },
+    {
+      "id": "cloud-duplicate",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "if len(calls) != 1 or calls[0].get(\"type\") != \"function\":",
+      "after": "if calls[0].get(\"type\") != \"function\":",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_cloud_invalid_proposals_ask_for_clarification[raw12]"
+      ]
+    },
+    {
+      "id": "cloud-unknown-default",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "name = call[\"name\"]",
+      "after": "name = call[\"name\"] if call[\"name\"] in MODELS else \"set_throttle\"",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_cloud_invalid_proposals_ask_for_clarification[raw16]"
+      ]
+    },
+    {
+      "id": "cloud-extra-arguments",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "return MODELS[name].model_validate_json(arguments)",
+      "after": "return MODELS[name].model_validate({k: v for k, v in json.loads(arguments).items() if k in MODELS[name].model_fields})",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_cloud_invalid_proposals_ask_for_clarification[raw21]"
+      ]
+    },
+    {
+      "id": "cloud-tool-type",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "if len(calls) != 1 or calls[0].get(\"type\") != \"function\":",
+      "after": "if len(calls) != 1:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_natural_commands.py::test_cloud_function_payload_requires_function_call_type"
+      ]
+    },
+    {
+      "id": "cloud-before-cancellation",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "if stop.is_set():\n        raise InterruptedError(\"Command cancelled before cloud interpretation.\")",
+      "after": "if False:\n        raise InterruptedError(\"Command cancelled before cloud interpretation.\")",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_cloud_transport_and_cancellation - ..."
+      ]
+    },
+    {
+      "id": "cloud-after-cancellation",
+      "file": "src/dcsctl/adapters/cloud_commands.py",
+      "before": "if stop.is_set():\n        raise InterruptedError(\"Command cancelled during cloud interpretation.\")",
+      "after": "if False:\n        raise InterruptedError(\"Command cancelled during cloud interpretation.\")",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_cloud_transport_and_cancellation - ..."
+      ]
+    }
+  ]
+}

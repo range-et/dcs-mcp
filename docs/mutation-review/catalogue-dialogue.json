@@ -1,0 +1,192 @@
+{
+  "source_sha256": {
+    "src/dcsctl/adapters/catalog_tools.py": "c3904ba77d1521339c81d965892608fe36a8daa9b8d3cd1d2c1e552282f15b4d",
+    "src/dcsctl/adapters/command_dialogue.py": "c7c26f2025e087d8f60e197d4db924829813052f9cb344b0553695978ef9aea2"
+  },
+  "campaign": "catalogue-dialogue",
+  "tests": [
+    "tests/test_natural_commands.py",
+    "tests/test_cloud_commands.py",
+    "tests/test_catalog_tools.py",
+    "tests/test_command_dialogue.py"
+  ],
+  "mutants": [
+    {
+      "id": "catalogue-confidence",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "confidence < 0.75",
+      "after": "confidence < 0.1",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_model_only_proposes_installed_tool_and_keeps_raw_phrase[0.1-True]",
+        "FAILED tests/test_catalog_tools.py::test_model_only_proposes_installed_tool_and_keeps_raw_phrase[0.749-True]"
+      ]
+    },
+    {
+      "id": "catalogue-numeric-bounds",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if kind in (\"number\", \"integer\") and not spec[\"minimum\"] <= value <= spec[\"maximum\"]:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_numeric_tool_schema_and_runtime_agree_on_bounds[integer-valid0-invalid0]",
+        "FAILED tests/test_catalog_tools.py::test_numeric_tool_schema_and_runtime_agree_on_bounds[number-valid1-invalid1]"
+      ]
+    },
+    {
+      "id": "catalogue-extra-arguments",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if set(arguments) != expected or self.unavailable:",
+      "after": "if self.unavailable:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_tool_names_distinguish_fixed_actions_and_schema_is_strict",
+        "FAILED tests/test_catalog_tools.py::test_numeric_tool_schema_and_runtime_agree_on_bounds[integer-valid0-invalid0]",
+        "FAILED tests/test_catalog_tools.py::test_numeric_tool_schema_and_runtime_agree_on_bounds[number-valid1-invalid1]"
+      ]
+    },
+    {
+      "id": "catalogue-global-alias",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if names[tool.name] > 1 else tool",
+      "after": "if names[tool.name] > 1000 else tool",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_inventory_deduplicates_and_assigns_global_aliases_before_retrieval"
+      ]
+    },
+    {
+      "id": "catalogue-retrieval-limit",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "ranked[:limit]",
+      "after": "ranked[:]",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_inventory_deduplicates_and_assigns_global_aliases_before_retrieval",
+        "FAILED tests/test_catalog_tools.py::test_candidate_ties_remain_bounded_and_empty_catalogues_are_safe"
+      ]
+    },
+    {
+      "id": "catalogue-direction",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "score -= 0.8",
+      "after": "score += 0.8",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[enable autopilot-Autopilot Engage-Autopilot Disengage-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[enable autopilot-Autopilot Engage-Autopilot Disengage-True]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[disable autopilot-Autopilot Disengage-Autopilot Engage-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[disable autopilot-Autopilot Disengage-Autopilot Engage-True]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[open canopy-Canopy Open-Canopy Close-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[open canopy-Canopy Open-Canopy Close-True]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[retract airbrake-Airbrake Retract-Airbrake Extend-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[retract airbrake-Airbrake Retract-Airbrake Extend-True]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[raise flaps-Flaps Up-Flaps Down-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[raise flaps-Flaps Up-Flaps Down-True]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[lower flaps-Flaps Down-Flaps Up-False]",
+        "FAILED tests/test_catalog_tools.py::test_query_direction_does_not_rank_opposite_or_unrelated_control_first[lower flaps-Flaps Down-Flaps Up-True]"
+      ]
+    },
+    {
+      "id": "catalogue-fixed-identity",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if checked != action:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_catalogue_changes_cannot_dispatch_stale_model_proposal[fixed_value]"
+      ]
+    },
+    {
+      "id": "catalogue-ambiguous-name",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if len(matches) != 1:\n        return None",
+      "after": "if len(matches) < 1:\n        return None",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_distinct_control_ids_with_colliding_tool_names_cannot_execute",
+        "FAILED tests/test_catalog_tools.py::test_multiple_valid_calls_and_duplicate_selected_identities_are_rejected"
+      ]
+    },
+    {
+      "id": "catalogue-unavailable",
+      "file": "src/dcsctl/adapters/catalog_tools.py",
+      "before": "if set(arguments) != expected or self.unavailable:",
+      "after": "if set(arguments) != expected:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_catalog_tools.py::test_tool_names_distinguish_fixed_actions_and_schema_is_strict",
+        "FAILED tests/test_catalog_tools.py::test_catalogue_changes_cannot_dispatch_stale_model_proposal[unavailable]"
+      ]
+    },
+    {
+      "id": "dialogue-one-shot",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "pending = _pending.pop(key, None)",
+      "after": "pending = _pending.get(key, None)",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_cloud_commands.py::test_backend_uncertain_needle_cloud_or_missing_key",
+        "FAILED tests/test_command_dialogue.py::test_all_lights_navigation_yes_preserves_context_and_sends_once",
+        "FAILED tests/test_command_dialogue.py::test_no_discards_proposal_and_later_yes_cannot_replay",
+        "FAILED tests/test_command_dialogue.py::test_expired_confirmation_is_consumed_and_not_replayed",
+        "FAILED tests/test_command_dialogue.py::test_stop_between_backend_and_dialogue_checks_consumes_without_action",
+        "FAILED tests/test_command_dialogue.py::test_unrelated_turn_discards_old_confirmation[all lights on]",
+        "FAILED tests/test_command_dialogue.py::test_unrelated_turn_discards_old_confirmation[navigation lights on]",
+        "FAILED tests/test_command_dialogue.py::test_catalogue_proposal_confirmation_names_value_and_revalidates_before_dispatch[False]",
+        "FAILED tests/test_command_dialogue.py::test_catalogue_proposal_confirmation_names_value_and_revalidates_before_dispatch[True]"
+      ]
+    },
+    {
+      "id": "dialogue-expiry",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "if time.monotonic() >= pending.expires:",
+      "after": "if time.monotonic() > pending.expires:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_command_dialogue.py::test_expired_confirmation_is_consumed_and_not_replayed"
+      ]
+    },
+    {
+      "id": "dialogue-session",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "if (status.get(\"aircraft\"), status.get(\"session\")) != (pending.aircraft, pending.session):",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_command_dialogue.py::test_new_aircraft_session_invalidates_pending_confirmation"
+      ]
+    },
+    {
+      "id": "dialogue-confirmation",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "if not confirmation:",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_command_dialogue.py::test_unrelated_turn_discards_old_confirmation[navigation lights on]"
+      ]
+    },
+    {
+      "id": "dialogue-pause",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "if status.get(\"paused\") == \"true\":",
+      "after": "if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_command_dialogue.py::test_paused_confirmation_can_resume_once_after_unpause"
+      ]
+    },
+    {
+      "id": "dialogue-chat-isolation",
+      "file": "src/dcsctl/adapters/command_dialogue.py",
+      "before": "return str(store.path.resolve()), chat",
+      "after": "return str(store.path.resolve()), \"\"",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_command_dialogue.py::test_confirmation_is_isolated_between_chats",
+        "FAILED tests/test_command_dialogue.py::test_expired_and_oldest_pending_entries_are_evicted"
+      ]
+    }
+  ]
+}

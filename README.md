@@ -1,34 +1,67 @@
-# dcsctl
+# Joker 2
 
-A local, CLI-first companion for DCS World on Windows: a Python library plus the
-`dcsctl` command, with human-readable output and a stable JSON envelope. Controller
-setup and runtime integration are separate workstreams. DCS-BIOS is the primary backend
-for telemetry and supported cockpit actions, with supplementary Lua for specific gaps.
-An MCP adapter is optional and much later, despite the
-repository name.
+<img src="src/dcsctl/assets/joker2-card.png" alt="Joker 2 joker playing card" width="192" />
 
-**Status: pre-alpha, with partial hardware acceptance.** Controller enumeration, bounded
-axis sampling, installed DCS-BIOS definitions and telemetry snapshots, a small lighting
-action allowlist, and reversible scalar edits now work. Effective default-binding
-resolution and a complete controls audit remain open. See the
-[current acceptance evidence](docs/acceptance-2026-11-17.md) and
-[command guide](docs/commands.md) for exact limits.
+Joker 2 is a text CLI for DCS World on Windows, surfaced through the Joker chat
+window. A small LLM translates natural language into installed aircraft commands;
+explicit slash commands offer direct access and prompted arguments. Humans and AI
+agents share command discovery, telemetry and checked execution through the chat,
+terminal and MCP interfaces, built on the `dcsctl` library. DCS-BIOS is the primary
+backend, with supplementary Lua for documented gaps.
+
+The [product scope and acceptance contract](docs/product-scope.md) is authoritative
+for the owner's 2026-11-25 scope update. Acceptance targets include takeoff/landing
+training missions using Joker only, then a mission-level LLM entering a combat
+mission, observing telemetry, making decisions and downing a simulated drone.
+One unattended F-15C cold start, takeoff and two-waypoint flight has passed in live
+DCS through OpenRouter and Joker. This was cold on the runway and used stepped
+simulation; taxi, landing, real-time flight and combat remain unverified. See the
+[flight evidence and limits](docs/mission-acceptance-2026-11-25.md).
+
+**Status: pre-alpha.** Command catalogues, telemetry, execution adapters and chat/MCP
+foundations exist, but language correctness, interface parity and complete mission
+acceptance remain open. Historical controller diagnostics and reversible input edits
+are a separate workstream; see the [earlier hardware evidence](docs/acceptance-2026-11-17.md)
+and [command guide](docs/commands.md) for their exact limits.
+
+**Chat MVP:** `uv run joker2 open` launches a small desktop companion with saved
+histories, a supervised assistant relay and optional OpenRouter chat. A separate
+DCS-native panel prototype forwards through this companion. See the
+[chat setup and command guide](docs/chat.md). Catalogue-driven slash commands and
+local LFM/cloud interpretation are being consolidated into the shared command service;
+legacy deterministic/Needle routes remain for compatibility. MCP is active scope.
+Provider settings, semantic correctness and mission acceptance still have open gates;
+see the [audited feature backlog](https://github.com/range-et/dcs-mcp/issues/50).
+See the [catalogue and dialogue checks](docs/catalogue-dialogue-acceptance.md) and
+[chat acceptance record](docs/chat-acceptance-2026-11-24.md)
+for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
+pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).
+
+The [mission-agent guide](docs/mission-agent.md) describes unattended mission lifecycle,
+OpenRouter-directed controls, telemetry recording and independent waypoint evaluation.
+Its bounded flight steps pause the simulator between model decisions; this is explicitly
+stepped simulation, not a claim of real-time piloting.
 
 ## Scope
 
-- Owner's setup: monitor with TrackIR; flies F-15C (FC3), P-51D, and F-14 (pilot seat).
-  Connected hardware includes a RadioMaster TX16S, with Touch Portal also in use.
+- Owner's setup: flies F-15C (FC3), P-51D, and F-14 (pilot and RIO/Jester).
+  Current development focuses on the shared text command/observation interface and
+  CLI-only mission tests. Controller configuration is a separate workstream;
+  Touch Portal, TX16S and TrackIR are not test prerequisites.
   F-15C is the first validation target; each further
   aircraft needs its own verification.
+- UI direction and the working definition of non-invasive integration are recorded in
+  [the mod UI reference study](docs/ui-references.md).
 - Controller work uses a separate, safe local config adapter for DCS input files and
   Windows APIs for joystick diagnostics. Lua export is not a binding-configuration API.
 - [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) is the primary runtime for
   telemetry and supported cockpit commands. Independent controller and lifecycle
   capabilities do not require it. Our supplementary Lua stays separate from its files.
 
-**Out of scope:** mission editing, game-binary patches, injection, memory scraping,
+**Out of scope:** a general mission editor, game-binary patches, injection, memory scraping,
 internal game-code changes, the TrackIR SDK, arbitrary remote Lua execution, and
-executing configuration Lua.
+executing configuration Lua. Selecting/entering missions and reproducible simulator
+test fixtures are in scope, including agent-controlled simulated combat.
 
 ## Use
 
@@ -74,12 +107,23 @@ uv run mypy
 uv run pytest --cov
 ```
 
-Mutation testing targets `src/dcsctl/core/axis.py` only. mutmut 3 needs `fork()`, so it
+The test gate requires 100% measured Python statement and branch coverage. Schema
+tests validate every Pydantic model's JSON Schema and strict companion inputs.
+The existing platform/integration coverage exclusions remain; this is not flight validation.
+
+The gated mutation campaign targets core axis, lifecycle and chat recognition logic.
+mutmut 3 needs `fork()`, so it
 runs on Linux (CI job `mutation`, or a container) rather than native Windows:
 
 ```text
 uv run mutmut run && uv run mutmut results
 ```
+
+The expanded aircraft-command adapter campaign kills 1,479 of 1,628 mutants.
+All remaining mutants have individual reviews: 27 equivalents and 122 observable
+diagnostic wording changes, with no timeouts. Diagnostic changes are not counted as
+equivalent or killed. See the [review ledger and reproduction steps](docs/mutation-review/README.md)
+and [Joker 2 acceptance record](docs/chat-acceptance-2026-11-24.md).
 
 Pydantic validates boundaries; it does not replace tests. See
 [docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.
@@ -112,3 +156,14 @@ attach to public releases, screenshot uploads to AI providers, later automated i
 DCS-BIOS reuse, and the licence variant. See [docs/legal.md](docs/legal.md) and
 [issue #3](https://github.com/range-et/dcs-mcp/issues/3).
 This is not legal advice.
+
+## Shared UI tokens
+
+The pinned `design-tokens/` submodule supplies Monad colors and fonts. Initialize
+it with `git submodule update --init design-tokens`. To refresh the packaged Tk
+constants and the self-contained native Lua token block, run
+`uv run python scripts/generate_ui_tokens.py`. Update tokens upstream rather than
+adding color or font literals to widgets. Tk supports dark and light palettes;
+the native panel uses the dark palette. Generated files ship in the wheel, so
+installed users do not need the submodule. The upstream MIT notice is packaged
+as `src/dcsctl/assets/monad-LICENSE.txt`.

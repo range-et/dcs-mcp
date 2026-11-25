@@ -67,17 +67,22 @@ def _finish(journal: HookJournal | None, target: Path, folder: Path) -> HookJour
     return journal
 
 
-def change(root: Path, source: bytes | None) -> list[str]:
+def change(
+    root: Path, source: bytes | None, *, kind: Literal["bridge", "chat"] = "bridge"
+) -> list[str]:
     """Install bytes, or restore the predecessor when source is None.
 
     Interrupted operations finish their recorded intent before a new operation.
     External edits and damaged backups fail closed. No marker-based ownership guess.
     """
     root = root.absolute()
-    target = root / "Scripts" / "Hooks" / "dcsctl-hook.lua"
+    if kind not in ("bridge", "chat"):
+        raise InvalidInputError("Unknown hook kind.")
+    filename = "dcsctl-hook.lua" if kind == "bridge" else "dcsctl-chat-hook.lua"
+    target = root / "Scripts" / "Hooks" / filename
     _safe(root, target)
     with _lock(root) as store:
-        folder = store / "hook-install"
+        folder = store / ("hook-install" if kind == "bridge" else "chat-hook-install")
         _safe(root, folder)
         folder.mkdir(exist_ok=True)
         journal_path = folder / "journal.json"

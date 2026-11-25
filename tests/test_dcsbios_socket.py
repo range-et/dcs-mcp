@@ -70,6 +70,15 @@ def test_tcp_partial_reads_timeout_and_eof(monkeypatch: pytest.MonkeyPatch) -> N
     assert fake.bound is None
 
 
+def test_transport_stops_on_confirming_observation(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeSocket([wire(), OSError("must not consume later packet")])
+    connect(monkeypatch, fake)
+    memory, frames = rt.read_dcsbios(10, "tcp", lambda m: m.string((0, 2)) == "AB")
+    assert frames == 1
+    assert memory.string((0, 2)) == "AB"
+    assert fake.closed
+
+
 def test_tcp_eof_does_not_commit_incomplete_update(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeSocket([wire()[:-4], b""])
     connect(monkeypatch, fake)

@@ -14,6 +14,25 @@ from dcsctl.core.errors import InvalidInputError, NotFoundError
 HOOKS = Path("Scripts") / "Hooks"
 
 
+@pytest.mark.parametrize("failure", [FileNotFoundError, PermissionError])
+def test_status_read_survives_publish_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
+) -> None:
+    calls = 0
+
+    def read(_path: Path, *, encoding: str) -> str:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise failure("publishing")
+        return "session=new-session\nrequest_seq=7\n"
+
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr("dcsctl.adapters.dcs_runtime.time.sleep", lambda _: None)
+    assert dcs_runtime.bridge_status(tmp_path) == {"session": "new-session", "request_seq": "7"}
+    assert calls == 3
+
+
 @pytest.fixture(autouse=True)
 def closed_dcs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transactions, "running_dcs", lambda: ())
@@ -76,8 +95,38 @@ def test_hook_never_evaluates_request_text() -> None:
     source = (Path(dcs_runtime.__file__).parent.parent / "lua" / dcs_runtime.HOOK_NAME).read_text(
         encoding="utf-8"
     )
-    for unsafe in ("loadstring", "dostring", "dofile", "loadfile", "require", "os.execute"):
+    assert source.count("require(") == 3
+    assert "require('Input.Data')" in source
+    assert "require('Input.ProfileDatabase')" in source
+    assert "require('terrain')" in source
+    for unsafe in ("loadstring", "dostring", "dofile", "loadfile", "os.execute"):
         assert not re.search(rf"\b{re.escape(unsafe)}\b", source), unsafe
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
+def test_status_timestamp_retries_publication_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[OSError]
+) -> None:
+    original = Path.stat
+    calls = 0
+
+    def stat(path: Path, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise error("replacement in progress")
+        return original(tmp_path)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert dcs_runtime.status_mtime_ns(tmp_path) > 0
+    assert calls == 3
+
+    def missing(path: Path, **kwargs: object) -> object:
+        raise error("offline")
+
+    monkeypatch.setattr(Path, "stat", missing)
+    with pytest.raises(InvalidInputError, match="timestamp unavailable"):
+        dcs_runtime.status_mtime_ns(tmp_path)
 
 
 def test_launch_args_skip_the_launcher_and_validate_the_mission(tmp_path: Path) -> None:
@@ -227,3 +276,16 @@ def test_bridge_cli_round_trip_and_missing_dir(
     assert main(["bridge", "uninstall", "--dcs-dir", str(tmp_path)]) == 0
     assert "removed the hook" in capsys.readouterr().out
     assert main(["bridge", "install", "--dcs-dir", str(tmp_path / "missing")]) == 4
+
+
+def test_gear_request_binds_session_and_returns_sequence(tmp_path: Path) -> None:
+    folder = tmp_path / "dcsctl"
+    folder.mkdir()
+    (folder / "status.txt").write_text(
+        "protocol=1\nsession=test-1\nrequest_seq=7\nreal_time=12.5\n"
+    )
+    with pytest.raises(InvalidInputError, match="session changed"):
+        dcs_runtime.send_request(tmp_path, "gear down", expected_session="old-1")
+    assert not (folder / "request.txt").exists()
+    assert dcs_runtime.send_request(tmp_path, "gear down", expected_session="test-1") == 8
+    assert (folder / "request.txt").read_bytes() == b"1 test-1 8 12.500 gear down\n"

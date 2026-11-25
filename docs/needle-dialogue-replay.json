@@ -1,0 +1,113 @@
+[
+  {
+    "user": "all lights on",
+    "reply": "Which lights should I switch on? Reply navigation lights, anti-collision lights, landing lights, taxi lights, or cockpit lights. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "navigation lights",
+    "reply": "F-15C only exposes this light as a toggle/cycle; I cannot verify on/off. Toggle navigation lights now? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute",
+        "identifier": "d175pnilunilcdnilvdnilvpnilvunil",
+        "value": null
+      }
+    ]
+  },
+  {
+    "user": "navigation lights on",
+    "reply": "F-15C only exposes this light as a toggle/cycle; I cannot verify on/off. Toggle navigation lights now? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute",
+        "identifier": "d175pnilunilcdnilvdnilvpnilvunil",
+        "value": null
+      }
+    ]
+  },
+  {
+    "user": "afterburner",
+    "reply": "Set both throttles to maximum (full afterburner)? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute_axis",
+        "identifier": "axis_a2004cdnil",
+        "value": -1.0
+      }
+    ]
+  },
+  {
+    "user": "turn on the radar",
+    "reply": "Use Radar On/Off (aircraft effect not verified)? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute",
+        "identifier": "d86pnilunilcdnilvdnilvpnilvunil",
+        "value": null
+      }
+    ]
+  },
+  {
+    "user": "open the canopy",
+    "reply": "Use Canopy Open/Close (aircraft effect not verified)? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute",
+        "identifier": "d71pnilunilcdnilvdnilvpnilvunil",
+        "value": null
+      }
+    ]
+  },
+  {
+    "user": "select air to air mode",
+    "reply": "Use (2) Air-to-Air Beyond Visual Range Modes (aircraft effect not verified)? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "yes",
+    "reply": "MOCK dispatcher accepted; no simulator command sent",
+    "mock_dispatches": [
+      {
+        "executor": "execute",
+        "identifier": "d106pnilunilcdnilvdnilvpnilvunil",
+        "value": null
+      }
+    ]
+  },
+  {
+    "user": "turn on the autopilot",
+    "reply": "Use Autopilot - Attitude Hold (aircraft effect not verified)? Reply yes or no. No command sent.",
+    "mock_dispatches": []
+  },
+  {
+    "user": "no",
+    "reply": "Cancelled. No command sent.",
+    "mock_dispatches": []
+  }
+]

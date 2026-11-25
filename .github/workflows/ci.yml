@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Runner system Python 3.14 may omit Tk. Managed builds include the GUI runtime
+  # required by the mocked desktop tests; keep those tests enabled on every host.
+  UV_MANAGED_PYTHON: "true"
+
 jobs:
   checks:
     timeout-minutes: 15
@@ -22,6 +27,8 @@ jobs:
       HYPOTHESIS_PROFILE: ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: ${{ matrix.python }}
@@ -49,10 +56,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
       - run: >-
           docker run --rm -v "$PWD:/repo:ro"
           ghcr.io/lunarmodules/luacheck@sha256:46601a794d24e86dda2a94d957cfba6a451db7c0f4f61f8abe04c4fcd5184e0f
-          /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs --max-line-length 120
+          /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs net --max-line-length 120
 
   mutation:
     timeout-minutes: 15
@@ -60,10 +69,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: "3.12"
       - run: uv sync --locked
+      - run: uv run python scripts/check_natural_mutations.py --campaign greptile --output greptile-mutations.json
       - run: uv run mutmut run --max-children 4
       - name: Fail on any mutant that was not killed
         # `mutmut results` lists only non-killed mutants (survived, timeout, not checked, ...).

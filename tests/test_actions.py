@@ -221,6 +221,27 @@ def test_already_set_is_confirmed_without_a_second_subscription(
     assert sent == []
 
 
+@pytest.mark.parametrize("missing", ["control", "input", "output"])
+def test_lighting_definition_gaps_never_send(
+    action_env: tuple[Path, list[bytes]],
+    monkeypatch: pytest.MonkeyPatch,
+    missing: str,
+) -> None:
+    root, sent = action_env
+    catalog = bios.load_catalog(Path(), "F-14B")
+    if missing == "control":
+        updated = catalog.model_copy(update={"controls": ()})
+    else:
+        control = catalog.controls[0].model_copy(
+            update={"inputs" if missing == "input" else "outputs": ()}
+        )
+        updated = catalog.model_copy(update={"controls": (control, *catalog.controls[1:])})
+    monkeypatch.setattr(bios, "load_catalog", lambda *_args: updated)
+    with pytest.raises(InvalidInputError, match=r"Installed DCS-BIOS lacks|does not match"):
+        actions.set_light(root, "F-14B", 8, True)
+    assert sent == []
+
+
 def test_f14_waits_through_dimmer_animation(
     action_env: tuple[Path, list[bytes]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
