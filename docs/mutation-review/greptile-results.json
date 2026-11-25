@@ -1,7 +1,7 @@
 {
   "source_sha256": {
+    "src/dcsctl/adapters/mission_tools.py": "1a9b646fb1ad64d08e30604a1f40f6f31898e6dfdd12a67298b5c3e9a04bb66a",
     "src/dcsctl/adapters/slash_commands.py": "23128972e34d0daefd84e5c86f87ba6bb44700c1088564ceb37f270b7af00f99",
-    "src/dcsctl/adapters/mission_tools.py": "4497601506189f80965e70ea0aa0cd450ba3ee1386b74ef1ff83af1c5a5ec244",
     "src/dcsctl/adapters/mission_agent.py": "8a1b61d2e30c6443abf61635b8dd34f21a544a14916f4a8613cc0499a644f79f",
     "src/dcsctl/lua/dcsctl-hook.lua": "c16942e9951041bdcc98dc28806c37abe327f768ceb59c6be156daf8b0df6ea2",
     "scripts/evaluate_waypoint_run.py": "3b8a550dfee4adfb685dcfc369b65f76d179e6d682cc87a2eac4b00c49f14a71",
@@ -18,6 +18,41 @@
     "tests/test_design_tokens.py"
   ],
   "mutants": [
+    {
+      "id": "forget-new-owner",
+      "file": "src/dcsctl/adapters/mission_tools.py",
+      "before": "                if same_owner:",
+      "after": "                if True:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_stale_client_preserves_new_mission_owner[False]",
+        "FAILED tests/test_mission.py::test_stale_client_preserves_new_mission_owner[True]",
+        "FAILED tests/test_mission.py::test_stale_client_preserves_unrecognized_record",
+        "FAILED tests/test_mission.py::test_owner_comparison_includes_launch_and_holds_lock[False]"
+      ]
+    },
+    {
+      "id": "owner-write-unlocked",
+      "file": "src/dcsctl/adapters/mission_tools.py",
+      "before": "            with _action_lock(self.store.path.parent):",
+      "after": "            if True:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[False]",
+        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[True]"
+      ]
+    },
+    {
+      "id": "owner-remove-unlocked",
+      "file": "src/dcsctl/adapters/mission_tools.py",
+      "before": "\n        with _action_lock(self.store.path.parent):",
+      "after": "\n        if True:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_owner_comparison_includes_launch_and_holds_lock[False]",
+        "FAILED tests/test_mission.py::test_owner_comparison_includes_launch_and_holds_lock[True]"
+      ]
+    },
     {
       "id": "browse-executes",
       "file": "src/dcsctl/adapters/slash_commands.py",
@@ -38,7 +73,10 @@
       "outcome": "killed",
       "failing_tests": [
         "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[False]",
-        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[True]"
+        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[True]",
+        "FAILED tests/test_mission.py::test_stale_client_preserves_new_mission_owner[False]",
+        "FAILED tests/test_mission.py::test_stale_client_preserves_unrecognized_record",
+        "FAILED tests/test_mission.py::test_owner_comparison_includes_launch_and_holds_lock[False]"
       ]
     },
     {

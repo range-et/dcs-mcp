@@ -271,6 +271,24 @@ MISSION_MUTATIONS = [
 
 GREPTILE_MUTATIONS = [
     (
+        "forget-new-owner",
+        "src/dcsctl/adapters/mission_tools.py",
+        "                if same_owner:",
+        "                if True:",
+    ),
+    (
+        "owner-write-unlocked",
+        "src/dcsctl/adapters/mission_tools.py",
+        "            with _action_lock(self.store.path.parent):",
+        "            if True:",
+    ),
+    (
+        "owner-remove-unlocked",
+        "src/dcsctl/adapters/mission_tools.py",
+        "\n        with _action_lock(self.store.path.parent):",
+        "\n        if True:",
+    ),
+    (
         "browse-executes",
         "src/dcsctl/adapters/slash_commands.py",
         'head not in ("commands", "help") and query',

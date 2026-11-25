@@ -30,10 +30,11 @@ from dcsctl.adapters import (
     slash_commands,
 )
 from dcsctl.adapters import dcs_runtime as runtime
+from dcsctl.adapters.actions import _action_lock
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError
 from dcsctl.core.lua_data import parse
 from dcsctl.core.mission import AgentLimits, FlightStep
 from dcsctl.core.mission_context import provider_messages
@@ -839,16 +840,15 @@ def test_owner_write_failure_closes_launched_process(
         return 123
 
     monkeypatch.setattr(runtime, "launch", launch)
-    original = Path.write_text
 
-    def broken(path: Path, data: str, **kwargs: Any) -> int:
-        if path == service.owner_path:
-            if partial:
-                original(path, "{")
-            raise OSError("owner write failed")
-        return original(path, data, **kwargs)
+    def broken(path: Path, data: bytes) -> None:
+        with pytest.raises(IoError), _action_lock(service.store.path.parent):
+            pass
+        if partial:
+            path.with_suffix(".tmp").write_bytes(data[:1])
+        raise OSError("owner write failed")
 
-    monkeypatch.setattr(Path, "write_text", broken)
+    monkeypatch.setattr(mission_tools, "_atomic", broken)
     quit_request = MagicMock(side_effect=lambda *_a, **_k: running.clear())
     monkeypatch.setattr(runtime, "send_request", quit_request)
     with pytest.raises(OSError, match="owner write failed"):
@@ -910,3 +910,76 @@ def test_explicit_pause_cancels_step_and_allows_next_step(lua: Any) -> None:  # 
     assert "step accepted" in request("1 1234-10000-0 4 13 step 2_axis_a2001cdnil:0.2\n")
     lua.execute("model_time=2; now=now+1; callbacks.onSimulationFrame()")
     assert lua.globals().paused
+
+
+@pytest.mark.parametrize("replace_during_close", [False, True])
+def test_stale_client_preserves_new_mission_owner(
+    service: mission_tools.MissionTools, monkeypatch: pytest.MonkeyPatch, replace_during_close: bool
+) -> None:
+    old = {"pid": 101, "mission": "A.miz", "started": 1}
+    newer = {"pid": 202, "mission": "B.miz", "started": 2}
+    service._owner = old
+    service.owner_path.write_text(json.dumps(old if replace_during_close else newer))
+    running = [
+        runtime.DcsProcess(
+            pid=101 if replace_during_close else 202,
+            command_line="A.miz" if replace_during_close else "B.miz",
+        )
+    ]
+    monkeypatch.setattr(runtime, "running_dcs", lambda: running)
+
+    monkeypatch.setattr(runtime, "wait_for", lambda predicate, *_: predicate())
+    monkeypatch.setattr(runtime, "request_window_close", MagicMock())
+
+    def quit_old(*_args: Any) -> None:
+        running[:] = [runtime.DcsProcess(pid=202, command_line="B.miz")]
+        service.owner_path.write_text(json.dumps(newer))
+
+    sent = MagicMock(side_effect=quit_old)
+    monkeypatch.setattr(runtime, "send_request", sent)
+    assert service.close()["status"] == "ownership_changed"
+    assert json.loads(service.owner_path.read_text()) == newer
+    assert sent.call_count == int(replace_during_close)
+    fresh = mission_tools.MissionTools(service.store)
+    monkeypatch.setattr(runtime, "send_request", lambda *_: running.clear())
+    assert fresh.close() == {"status": "closed", "pid": 202}
+    assert not running
+
+
+def test_stale_client_preserves_unrecognized_record(
+    service: mission_tools.MissionTools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service._owner = {"pid": 1, "mission": "old.miz"}
+    service.owner_path.write_text("unrecognized record")
+    monkeypatch.setattr(runtime, "running_dcs", lambda: [])
+    assert service.close()["status"] == "ownership_changed"
+    assert service.owner_path.read_text() == "unrecognized record"
+
+
+@pytest.mark.parametrize("same_owner", [False, True])
+def test_owner_comparison_includes_launch_and_holds_lock(
+    service: mission_tools.MissionTools, monkeypatch: pytest.MonkeyPatch, same_owner: bool
+) -> None:
+    owner = {"pid": 101, "mission": "same.miz", "started": 1}
+    service._owner = owner
+    record = owner if same_owner else {**owner, "started": 2}
+    service.owner_path.write_text(json.dumps(record))
+    monkeypatch.setattr(runtime, "running_dcs", lambda: [])
+    read = Path.read_bytes
+    unlink = Path.unlink
+
+    def locked_read(path: Path) -> bytes:
+        with pytest.raises(IoError), _action_lock(service.store.path.parent):
+            pass
+        return read(path)
+
+    def locked_unlink(path: Path, **kwargs: Any) -> None:
+        with pytest.raises(IoError), _action_lock(service.store.path.parent):
+            pass
+        unlink(path, **kwargs)
+
+    monkeypatch.setattr(Path, "read_bytes", locked_read)
+    monkeypatch.setattr(Path, "unlink", locked_unlink)
+    assert service.close()["status"] == ("closed" if same_owner else "ownership_changed")
+    assert service.owner_path.exists() is not same_owner
+    assert service._owner is None

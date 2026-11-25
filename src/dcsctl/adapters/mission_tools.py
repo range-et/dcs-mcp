@@ -9,7 +9,9 @@ from typing import Any
 
 from dcsctl.adapters import dcs_runtime as runtime
 from dcsctl.adapters import dcs_tools, flight_observation, flight_step, mission_catalog
+from dcsctl.adapters.actions import _action_lock
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.adapters.transactions import _atomic
 from dcsctl.core import mission as contracts
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.models import StrictModel
@@ -108,7 +110,8 @@ class MissionTools:
         self._owner = {"pid": pid, "mission": str(path)}
         try:
             self._owner.update(started=started, sha256=briefing["sha256"], briefing=briefing)
-            self.owner_path.write_text(json.dumps(self._owner), encoding="utf-8")
+            with _action_lock(self.store.path.parent):
+                _atomic(self.owner_path, json.dumps(self._owner).encode("utf-8"))
             deadline = time.monotonic() + 600
             while time.monotonic() < deadline:
                 if self.stop.wait(1):
@@ -148,9 +151,21 @@ class MissionTools:
                 runtime.request_window_close(owner["pid"])
                 if not runtime.wait_for(lambda: not owned(), 30, 1):
                     raise InvalidInputError("Owned DCS process did not close gracefully.")
-        self.owner_path.unlink(missing_ok=True)
+        # Other clients can replace this record while we wait for our process to exit.
+        # Serialize comparison/removal with publication, and never remove their record.
+        status = "closed"
+        with _action_lock(self.store.path.parent):
+            if self.owner_path.exists():
+                try:
+                    same_owner = json.loads(self.owner_path.read_bytes()) == owner
+                except ValueError:
+                    same_owner = False
+                if same_owner:
+                    self.owner_path.unlink()
+                else:
+                    status = "ownership_changed"
         self._owner = None
-        return {"status": "closed", "pid": owner["pid"]}
+        return {"status": status, "pid": owner["pid"]}
 
     def pause(self, paused: bool) -> dict[str, Any]:
         self._permission()
