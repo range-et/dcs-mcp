@@ -7,7 +7,7 @@ import tkinter as tk
 from importlib.resources import files
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -62,6 +62,9 @@ def test_packaged_icon_applies_to_window_and_dialogs(
     assert png.name == "joker2-icon.png"
     assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     root.iconphoto.assert_called_once_with(True, result)
+    # Windows' default bitmap can replace the photo with a generic shell icon.
+    # The photo must be the final icon-setting operation, on every platform.
+    assert root.method_calls[-1] == call.iconphoto(True, result)
     if platform == "win32":
         ico = Path(root.iconbitmap.call_args.kwargs["default"])
         assert ico.name == "joker2.ico"

@@ -25,8 +25,9 @@ def set_window_icon(root: tk.Tk) -> tk.PhotoImage:
     assets = files("dcsctl").joinpath("assets")
     with as_file(assets.joinpath("joker2-icon.png")) as png:
         icon = tk.PhotoImage(master=root, file=str(png))
-    root.iconphoto(True, icon)
     if sys.platform == "win32":
         with as_file(assets.joinpath("joker2.ico")) as ico:
             root.iconbitmap(default=str(ico))  # type: ignore[no-untyped-call]
+    # Apply the photo last: Windows iconbitmap can replace it with a shell fallback.
+    root.iconphoto(True, icon)
     return icon

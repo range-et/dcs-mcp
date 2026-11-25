@@ -283,3 +283,43 @@ measured Python statement/branch coverage**. Ruff lint/format and strict mypy pa
 The existing companion and DCS processes were not restarted; the new icon appears
 on the next companion launch. The generic Python console launcher's executable
 file icon is unchanged.
+
+### Live updated-app check and unattended DCS setup
+
+Relaunched the companion from the updated checkout using the existing flight-test
+history/profile. The live title bar initially showed a generic icon: setting Tk's
+Windows default bitmap after `iconphoto` replaced the intended picture. Applying
+the photo last fixes it. Visually confirmed the joker-card icon on both the main
+window and Settings dialog, and strengthened the icon test to require that final
+operation. The full Windows suite still passes all 866 tests at 100% measured
+statement/branch coverage; Ruff and strict mypy pass.
+
+Desktop focus was verified through real UI input, not a mocked widget: clicked
+the composer once, sent `commands P-51D gear` and `commands F-14B gear` with Enter,
+then `commands P-51D lights` with the Send button. All three catalogue replies
+appeared. Subsequent text entered the composer without clicking back into it,
+including after the Send-button click and after replies arrived. The Settings
+dialog was closed without altering configuration. These were read-only catalogue
+requests; no aircraft control was operated and no cloud call was needed. The
+session-only OpenRouter key field was empty after relaunch.
+
+Loaded F-15C Syria Free Flight and closed the briefing, leaving the cockpit paused
+(`phase=simulation`, `aircraft=F-15C`, `paused=true`, `model_time=0`). The installed
+chat hook hash matches the repository and DCS logged `shortcut=Ctrl+Alt+J` with no
+chat-hook error. Automated Ctrl+Alt+J did not open the native panel; ordinary Escape
+and F2 also had no visible effect. This reproduces the earlier injected-key
+limitation and does **not** establish an in-game focus pass or a chat shortcut bug.
+The user was AFK, so no physical-keyboard result is claimed. TrackIR remains out
+of this test, and the paused flight is ready for the user's follow-up.
+
+Physical check still required:
+
+1. In the prepared cockpit, open Ctrl+Alt+J and send `commands gear`.
+2. After the reply, type `commands lights` and send it without clicking the input.
+3. Repeat using the Send button; verify typing still enters the input afterward.
+4. Press Escape; verify F2 then F1 work again. Reopen chat and verify a second cycle.
+5. When ready to fly, repeat while unpaused to verify no automatic pause and no
+   unintended aircraft keyboard action while typing. Pause again afterward.
+
+These catalogue messages work without an API key. Cloud replies require a
+session-only key in Settings and are a separate check.

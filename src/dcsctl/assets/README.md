@@ -13,7 +13,10 @@ runtime dependency.
 
 The companion loads the packaged icons through `importlib.resources`. Tk applies
 the icon to its window and child dialogs; Windows also receives the multi-size
-ICO and the process AppUserModelID `range-et.Joker2`. This changes the running
+ICO and the process AppUserModelID `range-et.Joker2`. The PNG is applied last:
+setting Windows' default bitmap after it produced a generic shell icon in live
+testing. The corrected order was visually verified on the main and Settings windows.
+This changes the running
 window/taskbar presentation, not the generic Python console launcher's executable
 file icon. No existing companion process needs to be restarted during installation;
 the artwork appears the next time a new companion window is opened.
