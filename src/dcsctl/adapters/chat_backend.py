@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, override
 
+from dcsctl.adapters import command_dialogue
 from dcsctl.adapters.actions import live_session, set_gear
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.cloud_commands import interpret as cloud_interpret
@@ -147,13 +148,16 @@ def _local_reply(
     )
 
 
-def respond(  # noqa: PLR0912 - separate catalogue, local model and cloud dispatch
+def respond(  # noqa: PLR0911, PLR0912 - separate catalogue, local model and cloud dispatch
     store: ChatStore, chat: str, text: str, stop: threading.Event, api_key: str = ""
 ) -> str:
     if stop.is_set():
         raise InterruptedError("Request cancelled.")
     settings = store.settings()
     router = settings.router
+    dialogue_reply = command_dialogue.handle(store, chat, text, stop)
+    if dialogue_reply is not None:
+        return dialogue_reply
     try:
         command_reply = try_reply(settings, text, stop)
     except InvalidInputError:
@@ -169,11 +173,21 @@ def respond(  # noqa: PLR0912 - separate catalogue, local model and cloud dispat
             stop,
             fallback=(
                 lambda aircraft, phrase: cloud_interpret(
-                    aircraft, phrase, settings.cloud_model, api_key, stop
+                    aircraft,
+                    phrase,
+                    settings.cloud_model,
+                    api_key,
+                    stop,
+                    profile=Path(settings.dcs_dir),
+                    history=store.messages(chat),
                 )
             )
             if settings.backend == "openrouter" and api_key.strip()
             else None,
+            review=lambda intent, aircraft, session, uncertain: command_dialogue.review(
+                store, chat, intent, aircraft, session, uncertain
+            ),
+            full_catalogue=True,
         )
         if interpreted is not None:
             return interpreted

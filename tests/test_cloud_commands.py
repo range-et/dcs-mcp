@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from dcsctl.adapters import chat_backend, cloud_commands, needle_commands
+from dcsctl.adapters import chat_backend, cloud_commands, command_dialogue, needle_commands
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
@@ -131,11 +131,18 @@ def test_backend_uncertain_needle_cloud_or_missing_key(
     monkeypatch.setattr(
         needle_commands, "bridge_status", lambda _path: {"aircraft": "F-15C", "session": "original"}
     )
+    monkeypatch.setattr(
+        command_dialogue,
+        "bridge_status",
+        lambda _path: {"aircraft": "F-15C", "session": "original"},
+    )
     monkeypatch.setattr(needle_commands, "recognize", lambda *_args: None)
     cloud = MagicMock(return_value=Lights(kind="unspecified", state="on"))
     monkeypatch.setattr(chat_backend, "cloud_interpret", cloud)
     assert "Which lights" in chat_backend.respond(store, chat, "lights on", stop, "key")
-    cloud.assert_called_once_with("F-15C", "lights on", "openrouter/free", "key", stop)
+    cloud.assert_called_once_with(
+        "F-15C", "lights on", "openrouter/free", "key", stop, profile=tmp_path, history=[]
+    )
     cloud.reset_mock()
     assert "control and desired state" in chat_backend.respond(store, chat, "lights on", stop)
     cloud.assert_not_called()
@@ -145,6 +152,7 @@ def test_backend_uncertain_needle_cloud_or_missing_key(
     monkeypatch.setattr(chat_backend, "try_reply", explicit)
     assert "Which lights" in chat_backend.respond(store, chat, "toggle the lights", stop, "key")
     store.save_settings(ChatSettings(router="deterministic", dcs_dir=str(tmp_path)))
+    assert "routing changed" in chat_backend.respond(store, chat, "yes", stop, "key")
     with pytest.raises(InvalidInputError, match="unknown exact"):
         chat_backend.respond(store, chat, "toggle the lights", stop, "key")
 

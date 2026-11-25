@@ -12,13 +12,21 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from dcsctl.adapters import catalog_actions, command_chat, native_commands
+from dcsctl.adapters import catalog_actions, catalog_tools, command_chat, native_commands
 from dcsctl.adapters.actions import live_session, set_gear
 from dcsctl.adapters.dcs_runtime import bridge_status
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.natural_commands import Airbrake, Browse, Flaps, Gear, Lights, Throttle
+from dcsctl.core.natural_commands import (
+    Airbrake,
+    Browse,
+    CatalogAction,
+    Flaps,
+    Gear,
+    Lights,
+    Throttle,
+)
 
-type Intent = Lights | Throttle | Airbrake | Flaps | Gear | Browse
+type Intent = Lights | Throttle | Airbrake | Flaps | Gear | Browse | CatalogAction
 
 MODELS: dict[str, type[Intent]] = {
     "set_lights": Lights,
@@ -105,9 +113,7 @@ def _client(aircraft: str) -> Any:
     )
 
 
-def recognize(
-    aircraft: str, text: str
-) -> Lights | Throttle | Airbrake | Flaps | Gear | Browse | None:
+def recognize(aircraft: str, text: str) -> Intent | None:
     """Pass the user's actual language to Needle; model output is only a typed proposal."""
     result = _client(aircraft).complete(text)
     if not isinstance(result, dict):
@@ -300,12 +306,14 @@ def _throttle(  # noqa: PLR0913, PLR0917, PLR0911 - audited throttle cases
     )
 
 
-def reply(  # noqa: PLR0911, PLR0912 - explicit proposal, clarification and dispatch paths
+def reply(  # noqa: PLR0911, PLR0912, PLR0913 - interpretation, fallback and review stages
     settings: ChatSettings,
     text: str,
     stop: threading.Event,
     *,
     fallback: Callable[[str, str], Intent | str | None] | None = None,
+    review: Callable[[Intent, str, str, bool], str | None] | None = None,
+    full_catalogue: bool = False,
 ) -> str | None:
     """Interpret free phrasing locally; keep ambiguity, unsupported actions and failures local."""
     if not settings.dcs_dir or INFORMATION.match(text.strip()):
@@ -340,14 +348,57 @@ def reply(  # noqa: PLR0911, PLR0912 - explicit proposal, clarification and disp
         TypeError,
     ):
         intent = None
+    # Preserve semantic state handling for known systems; use the full installed
+    # catalogue for every other control, even when it has no hand-written keyword.
+    if (
+        full_catalogue
+        and intent is None
+        and (uncertain is None or isinstance(uncertain, Browse))
+        and not stop.is_set()
+    ):
+        try:
+            found = catalog_tools.recognize(profile, aircraft, text)
+            if found is not None:
+                action, needs_confirmation = found
+                if needs_confirmation:
+                    uncertain = action
+                else:
+                    intent = action
+        except (ImportError, ValueError, RuntimeError, OSError, AttributeError, TypeError):
+            pass
     if intent is None and fallback is not None and not stop.is_set():
         intent = fallback(aircraft, text)
     if stop.is_set():
         raise InterruptedError("Command cancelled during local recognition.")
+    proposal = (
+        intent
+        if isinstance(intent, (Lights, Throttle, Airbrake, Flaps, Gear, Browse, CatalogAction))
+        else uncertain
+    )
+    if proposal is not None and review is not None:
+        reviewed = review(
+            proposal, aircraft, initial_session, intent is None or isinstance(intent, str)
+        )
+        if reviewed is not None:
+            return reviewed
     if isinstance(intent, str):
         return intent
     if intent is None:
         return clarification(uncertain, aircraft) if topic else None
+    return dispatch(settings, intent, stop, aircraft, initial_session)
+
+
+def dispatch(  # noqa: PLR0911 - separate permission and aircraft dispatch paths
+    settings: ChatSettings,
+    intent: Intent,
+    stop: threading.Event,
+    aircraft: str,
+    initial_session: str,
+) -> str:
+    """Dispatch a validated proposal with the session captured before interpretation."""
+    if stop.is_set():
+        raise InterruptedError("Command cancelled before dispatch.")
+    profile = Path(settings.dcs_dir)
     if isinstance(intent, Browse):
         return command_chat.listing(profile, aircraft, intent.query)
     if isinstance(intent, Gear):
@@ -373,6 +424,8 @@ def reply(  # noqa: PLR0911, PLR0912 - explicit proposal, clarification and disp
         )
     if not settings.allow_commands:
         return "Local command recognized. Enable aircraft commands in Settings to execute."
+    if isinstance(intent, CatalogAction):
+        return catalog_tools.execute(profile, aircraft, intent, stop, initial_session)
     # Clarifications are useful even while paused, but never bypass the executor's live guards.
     session = initial_session
     if isinstance(intent, Lights):

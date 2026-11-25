@@ -61,7 +61,10 @@ the owner's DCS build. Desktop smoke tests and mocked Lua tests are not flight e
   go to the selected provider for conversation. With Needle routing, uncertain
   requests can instead use a separate structured command interpreter: it receives
   the current request, aircraft type and supported semantic tool definitions.
-  Its proposals pass the same schema, permission and session checks as local ones.
+  It also receives up to 12 recent messages (bounded to 2,000 characters each)
+  and a limited simulator snapshot: aircraft/session, phase, pause/multiplayer state,
+  model time and available gear telemetry. Its proposals pass the same schema,
+  permission and session checks as local ones.
   Model availability, rate limits and provider policies are external to this app.
 
 API keys remain in process memory and must be re-entered after restarting. They are
@@ -82,7 +85,8 @@ Routing is separate from the chat backend:
   success, finite confidence >=0.75, no suppressed calls and no validation issues is
   accepted for execution. Missing dependency, uncertain output or unsupported phrasing
   falls back to OpenRouter interpretation when configured with a key. Without a key,
-  Joker asks for clarification; it does not execute low-confidence suggestions.
+  Joker asks for clarification or offers a named action for explicit confirmation;
+  low-confidence suggestions never execute automatically.
   First use can download/load model weights; real Needle
   inference is separate from the mocked adapter tests. The 0.75 threshold is provisional
   and applies to recognition; execution has separate simulator checks. Model initialization and inference
@@ -94,8 +98,13 @@ Chat backend. The existing exact gear phrases are `gear up`, `landing gear up`, 
 gear`, `gear down`, `landing gear down`, and `lower landing gear` (case and whitespace
 are normalized). These are canonicalized before model inference; the model's
 answer must still agree with the requested state and pass the confidence checks.
-Other phrasing reaches Needle unchanged. Typed intents cover lights, throttle,
-gear, airbrake, flaps and control browsing. Questions use conversation; negations
+Other phrasing reaches Needle unchanged. Reviewed semantic intents cover lights,
+throttle, gear, airbrake, flaps and browsing. The router also automatically builds
+tools for the entire installed native/axis, writable BIOS and Jester catalogue.
+It searches that full inventory locally, then presents up to 12 relevant controls
+to Needle. Cloud fallback gets the same relevant installed tools plus semantic
+tools and conversation/state context. It is not restricted to the six semantic categories.
+Questions use conversation; negations
 and conditional commands ask for a positive instruction. Multiple tool calls are
 rejected. Cloud interpretations cannot supply arbitrary Lua, control IDs or values.
 The adapter defaults Cactus usage telemetry off unless explicitly set otherwise
@@ -111,11 +120,21 @@ enabled; afterburner is refused for aircraft without it. No military-power deten
 is guessed for afterburner off. F-14/P-51 throttle mappings remain unavailable in
 this semantic path; explicit installed controls remain available through `commands`.
 
-The larger tool set currently produces low Needle confidence on several common
-phrases. These requests use the cloud interpreter or clarification, not a relaxed
-execution threshold. Clarifications are stateless: repeat the complete requested
-action rather than replying only “yes”. This is not broad natural-language coverage
-of every catalogued cockpit control.
+Low-confidence requests use the cloud interpreter or clarification, not a relaxed
+automatic-execution threshold. Clarifications are chat-local and expire after two
+minutes. `navigation lights` can answer a light-group question; `yes` confirms one
+named action, `no` cancels it. Confirmation is consumed once and rechecks the aircraft
+session, pause state and current execution permissions. A paused confirmation asks
+you to unpause before saying yes again. Restarting discards pending confirmations.
+For example, `afterburner` can offer “Set both throttles to maximum (full afterburner)?”
+and `yes` proceeds through the normal throttle executor.
+
+Catalogue exposure does not establish model accuracy or live availability. Controls
+marked unavailable remain unavailable; read-only outputs are not actions. Some native
+cockpit-device bindings are represented through separate BIOS controls; bindings with
+no supported adapter are not made executable merely by giving them a tool name.
+See [catalogue and dialogue acceptance](catalogue-dialogue-acceptance.md) for counts,
+actual-model results and remaining flight checks.
 
 Windows inference smoke check (2026-11-24): `cactus-compute` 4.2.7 returned the expected
 `landing_gear` proposal with `state=up`, confidence 0.7976, no ungrounded fields and

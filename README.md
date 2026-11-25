@@ -23,7 +23,10 @@ DCS-native panel prototype forwards through this companion. See the
 [chat setup and command guide](docs/chat.md). Optional local Needle recognition can
 interpret aircraft actions, with OpenRouter as a fallback for uncertain language.
 Both proposal paths use the same permission, schema and aircraft checks; without an
-API key, unresolved requests ask for clarification. See the
+API key, unresolved requests ask for clarification. Needle automatically searches
+the full installed writable control catalogue; cloud fallback receives conversation
+and aircraft context. Named confirmations remember `yes`/`no` within the same chat.
+See the [catalogue and dialogue checks](docs/catalogue-dialogue-acceptance.md) and
 [chat acceptance record](docs/chat-acceptance-2026-11-24.md)
 for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
 pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).

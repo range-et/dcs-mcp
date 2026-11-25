@@ -17,6 +17,8 @@ from pathlib import Path
 
 NEEDLE = "src/dcsctl/adapters/needle_commands.py"
 CLOUD = "src/dcsctl/adapters/cloud_commands.py"
+CATALOGUE = "src/dcsctl/adapters/catalog_tools.py"
+DIALOGUE = "src/dcsctl/adapters/command_dialogue.py"
 MUTATIONS = [
     ("needle-confidence", NEEDLE, "if confidence < 0.75:", "if confidence < 0.1:"),
     (
@@ -31,7 +33,13 @@ MUTATIONS = [
     ("gear-permission", NEEDLE, "if not settings.allow_gear:", "if False:"),
     ("command-permission", NEEDLE, "if not settings.allow_commands:", "if False:"),
     ("gear-session", NEEDLE, "if session != initial_session:", "if False:"),
-    ("dispatch-cancellation", NEEDLE, "if stop.is_set():", "if False:"),
+    (
+        "dispatch-cancellation",
+        NEEDLE,
+        "if stop.is_set():\n"
+        '        raise InterruptedError("Command cancelled during local recognition.")',
+        'if False:\n        raise InterruptedError("Command cancelled during local recognition.")',
+    ),
     ("conditional-command", NEEDLE, "if CONDITIONAL.search(text):", "if False:"),
     (
         "throttle-direction",
@@ -88,14 +96,89 @@ MUTATIONS = [
     ),
 ]
 
+CATALOGUE_MUTATIONS = [
+    ("catalogue-confidence", CATALOGUE, "confidence < 0.75", "confidence < 0.1"),
+    (
+        "catalogue-numeric-bounds",
+        CATALOGUE,
+        'if kind in ("number", "integer") and not spec["minimum"] <= value <= spec["maximum"]:',
+        "if False:",
+    ),
+    (
+        "catalogue-extra-arguments",
+        CATALOGUE,
+        "if set(arguments) != expected or self.unavailable:",
+        "if self.unavailable:",
+    ),
+    (
+        "catalogue-global-alias",
+        CATALOGUE,
+        "if names[tool.name] > 1 else tool",
+        "if names[tool.name] > 1000 else tool",
+    ),
+    ("catalogue-retrieval-limit", CATALOGUE, "ranked[:limit]", "ranked[:]"),
+    ("catalogue-direction", CATALOGUE, "score -= 0.8", "score += 0.8"),
+    ("catalogue-fixed-identity", CATALOGUE, "if checked != action:", "if False:"),
+    (
+        "catalogue-ambiguous-name",
+        CATALOGUE,
+        "if len(matches) != 1:\n        return None",
+        "if len(matches) < 1:\n        return None",
+    ),
+    (
+        "catalogue-unavailable",
+        CATALOGUE,
+        "if set(arguments) != expected or self.unavailable:",
+        "if set(arguments) != expected:",
+    ),
+    (
+        "dialogue-one-shot",
+        DIALOGUE,
+        "pending = _pending.pop(key, None)",
+        "pending = _pending.get(key, None)",
+    ),
+    (
+        "dialogue-expiry",
+        DIALOGUE,
+        "if time.monotonic() >= pending.expires:",
+        "if time.monotonic() > pending.expires:",
+    ),
+    (
+        "dialogue-session",
+        DIALOGUE,
+        'if (status.get("aircraft"), status.get("session")) '
+        "!= (pending.aircraft, pending.session):",
+        "if False:",
+    ),
+    ("dialogue-confirmation", DIALOGUE, "if not confirmation:", "if False:"),
+    ("dialogue-pause", DIALOGUE, 'if status.get("paused") == "true":', "if False:"),
+    (
+        "dialogue-chat-isolation",
+        DIALOGUE,
+        "return str(store.path.resolve()), chat",
+        'return str(store.path.resolve()), ""',
+    ),
+]
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--campaign", choices=("natural", "catalogue-dialogue"), default="natural")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    sources = {path: (repo / path).read_text(encoding="utf-8") for path in (NEEDLE, CLOUD)}
-    for name, path, old, _new in MUTATIONS:
+    mutations = MUTATIONS if args.campaign == "natural" else CATALOGUE_MUTATIONS
+    sources = {
+        path: (repo / path).read_text(encoding="utf-8")
+        for path in dict.fromkeys(m[1] for m in mutations)
+    }
+    test_files = [
+        "tests/test_natural_commands.py",
+        "tests/test_cloud_commands.py",
+        "tests/test_catalog_tools.py",
+        "tests/test_command_dialogue.py",
+    ]
+    for name, path, old, _new in mutations:
         if sources[path].count(old) != 1:
             raise ValueError(f"{name}: expected exactly one source match; review this mutation")
     results: list[dict[str, object]] = []
@@ -121,8 +204,7 @@ def main() -> int:
             "--no-cov",
             "-p",
             "no:cacheprovider",
-            "tests/test_natural_commands.py",
-            "tests/test_cloud_commands.py",
+            *test_files,
         ]
         # Explicit import provenance check prevents accidentally testing the editable live package.
         provenance = subprocess.run(
@@ -151,7 +233,7 @@ def main() -> int:
         if baseline.returncode:
             raise RuntimeError(f"Baseline tests failed:\n{baseline.stdout}\n{baseline.stderr}")
         print(baseline.stdout.strip().splitlines()[-1], flush=True)
-        for name, path, old, new in MUTATIONS:
+        for name, path, old, new in mutations:
             target = isolated / path
             target.write_text(sources[path].replace(old, new), encoding="utf-8")
             try:
@@ -193,7 +275,8 @@ def main() -> int:
         "source_sha256": {
             path: hashlib.sha256(text.encode()).hexdigest() for path, text in sources.items()
         },
-        "tests": command[-2:],
+        "campaign": args.campaign,
+        "tests": test_files,
         "mutants": results,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

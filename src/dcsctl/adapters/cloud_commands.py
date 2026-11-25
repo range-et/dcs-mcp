@@ -5,8 +5,11 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any, override
 
+from dcsctl.adapters import catalog_tools
+from dcsctl.adapters.dcs_runtime import bridge_status
 from dcsctl.adapters.needle_commands import DESCRIPTIONS, MODELS, Intent
 
 
@@ -18,13 +21,48 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def interpret(
-    aircraft: str, text: str, model: str, api_key: str, stop: threading.Event
+def interpret(  # noqa: PLR0913 - cloud settings and aircraft context
+    aircraft: str,
+    text: str,
+    model: str,
+    api_key: str,
+    stop: threading.Event,
+    *,
+    profile: Path | None = None,
+    history: list[dict[str, Any]] | None = None,
 ) -> Intent | str | None:
     if stop.is_set():
         raise InterruptedError("Command cancelled before cloud interpretation.")
     if not api_key.strip():
         return None
+    selected = (
+        catalog_tools.candidates(catalog_tools.inventory(profile, aircraft), text)
+        if profile
+        else ()
+    )
+    context = [
+        {"role": row["role"], "content": row["text"][:2000]}
+        for row in (history or [])[-12:]
+        if row.get("role") in ("user", "assistant") and isinstance(row.get("text"), str)
+    ]
+    if context and context[-1] == {"role": "user", "content": text[:2000]}:
+        context.pop()
+    status = bridge_status(profile) if profile else {}
+    snapshot = {
+        key: status[key]
+        for key in (
+            "aircraft",
+            "session",
+            "phase",
+            "paused",
+            "multiplayer",
+            "model_time",
+            "gear_position",
+            "gear_ias_mps",
+            "gear_agl_m",
+        )
+        if key in status
+    }
     payload = {
         "model": model,
         "messages": [
@@ -39,8 +77,12 @@ def interpret(
                 "full afterburner is distinct from full throttle. For negated, conditional or "
                 "multiple actions ask for one positive instruction without tools. "
                 "For unsupported actions explain the limitation. Answer ordinary questions "
-                "without tools. Never invent control IDs, switch values, or an aircraft state.",
+                "without tools. Never invent control IDs, switch values, or an aircraft state. "
+                "Use the recent conversation to resolve answers to clarifying questions; "
+                "do not replay earlier requests. Read-only simulator snapshot (may change): "
+                + json.dumps(snapshot),
             },
+            *context,
             {"role": "user", "content": text},
         ],
         "tools": [
@@ -53,7 +95,8 @@ def interpret(
                 },
             }
             for name, description in DESCRIPTIONS.items()
-        ],
+        ]
+        + [{"type": "function", "function": tool.schema()} for tool in selected],
         "tool_choice": "auto",
         "max_tokens": 1024,
     }
@@ -73,10 +116,10 @@ def interpret(
         )
     if stop.is_set():
         raise InterruptedError("Command cancelled during cloud interpretation.")
-    return parse(raw)
+    return parse(raw, selected)
 
 
-def parse(raw: bytes) -> Intent | str:
+def parse(raw: bytes, selected: tuple[catalog_tools.Tool, ...] = ()) -> Intent | str:
     """Reject malformed, extra and multiple tool calls before dispatch."""
     try:
         if len(raw) > 65536:
@@ -94,11 +137,14 @@ def parse(raw: bytes) -> Intent | str:
             raise ValueError("Only one action is supported")
         call = calls[0]["function"]
         name = call["name"]
-        if not isinstance(name, str) or name not in MODELS:
-            raise ValueError("Unknown cloud tool")
         arguments = call["arguments"]
         if not isinstance(arguments, str):
             raise ValueError("Invalid cloud arguments")
+        matches = [tool for tool in selected if tool.name == name]
+        if len(matches) == 1:
+            return matches[0].proposal(arguments)
+        if not isinstance(name, str) or name not in MODELS:
+            raise ValueError("Unknown cloud tool")
         return MODELS[name].model_validate_json(arguments)
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         return (
