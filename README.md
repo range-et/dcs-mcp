@@ -21,8 +21,10 @@ resolution and a complete controls audit remain open. See the
 histories, a supervised assistant relay and optional OpenRouter chat. A separate
 DCS-native panel prototype forwards through this companion. See the
 [chat setup and command guide](docs/chat.md). Optional local Needle recognition can
-operate F-15C gear with explicit opt-in and verified simulator feedback; cloud replies
-remain text-only. See the [chat acceptance record](docs/chat-acceptance-2026-11-24.md)
+interpret aircraft actions, with OpenRouter as a fallback for uncertain language.
+Both proposal paths use the same permission, schema and aircraft checks; without an
+API key, unresolved requests ask for clarification. See the
+[chat acceptance record](docs/chat-acceptance-2026-11-24.md)
 for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
 pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).
 

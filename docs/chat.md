@@ -58,7 +58,10 @@ the owner's DCS build. Desktop smoke tests and mocked Lua tests are not flight e
 - **openrouter:** choose this backend in Settings, enter a model identifier and API
   key, then Save. Default model is `openrouter/free`. Only the fixed HTTPS OpenRouter
   chat-completions endpoint is contacted; redirects are refused. The last 20 messages
-  go to the selected provider. Responses are plain text and cannot execute tools.
+  go to the selected provider for conversation. With Needle routing, uncertain
+  requests can instead use a separate structured command interpreter: it receives
+  the current request, aircraft type and supported semantic tool definitions.
+  Its proposals pass the same schema, permission and session checks as local ones.
   Model availability, rate limits and provider policies are external to this app.
 
 API keys remain in process memory and must be re-entered after restarting. They are
@@ -75,23 +78,44 @@ Routing is separate from the chat backend:
 - **needle (optional):** uses `cactus.Cactus.complete()` to obtain a proposal, never
   `.run()`. Install the optional dependency with `uv sync --extra needle`, then
   launch with `uv run --extra needle dcs-chat open`; it is not installed by launching
-  the ordinary chat command. Only a single grounded landing-gear proposal with
+  the ordinary chat command. Only a single validated action proposal with
   success, finite confidence >=0.75, no suppressed calls and no validation issues is
-  accepted. Missing dependency, uncertain output or unsupported phrasing falls back
-  to the selected backend. First use can download/load model weights; real Needle
+  accepted for execution. Missing dependency, uncertain output or unsupported phrasing
+  falls back to OpenRouter interpretation when configured with a key. Without a key,
+  Joker asks for clarification; it does not execute low-confidence suggestions.
+  First use can download/load model weights; real Needle
   inference is separate from the mocked adapter tests. The 0.75 threshold is provisional
   and applies to recognition; execution has separate simulator checks. Model initialization and inference
   cannot currently be forcibly cancelled, so use relay/OpenRouter for a bounded
   network wait.
 
 For the local/cloud setup, select **needle** for Routing and **openrouter** for
-Chat backend. Supported phrases are `gear up`, `landing gear up`, `raise landing
+Chat backend. The existing exact gear phrases are `gear up`, `landing gear up`, `raise landing
 gear`, `gear down`, `landing gear down`, and `lower landing gear` (case and whitespace
 are normalized). These are canonicalized before model inference; the model's
 answer must still agree with the requested state and pass the confidence checks.
-Questions, negations and combined commands go directly to the selected backend.
+Other phrasing reaches Needle unchanged. Typed intents cover lights, throttle,
+gear, airbrake, flaps and control browsing. Questions use conversation; negations
+and conditional commands ask for a positive instruction. Multiple tool calls are
+rejected. Cloud interpretations cannot supply arbitrary Lua, control IDs or values.
 The adapter defaults Cactus usage telemetry off unless explicitly set otherwise
 in the process environment. Execution is disabled by default.
+
+`lights on` asks which lights. FC3 navigation/landing/anti-collision controls are
+toggle/cycle bindings without verified state, so absolute on/off is not guessed.
+An explicit toggle can use the installed native binding. P-51 and F-14 reviewed
+light groups use audited BIOS states. Generic F-14 cockpit lighting remains ambiguous.
+`afterburner` asks for the intended throttle setting. FC3 full throttle and full
+afterburner use the documented inverted both-engine axis only when installed and
+enabled; afterburner is refused for aircraft without it. No military-power detent
+is guessed for afterburner off. F-14/P-51 throttle mappings remain unavailable in
+this semantic path; explicit installed controls remain available through `commands`.
+
+The larger tool set currently produces low Needle confidence on several common
+phrases. These requests use the cloud interpreter or clarification, not a relaxed
+execution threshold. Clarifications are stateless: repeat the complete requested
+action rather than replying only “yes”. This is not broad natural-language coverage
+of every catalogued cockpit control.
 
 Windows inference smoke check (2026-11-24): `cactus-compute` 4.2.7 returned the expected
 `landing_gear` proposal with `state=up`, confidence 0.7976, no ungrounded fields and
@@ -102,8 +126,8 @@ it does not establish broad language accuracy, latency bounds or cockpit executi
 
 Enable **Allow F-15C gear commands (single-player)** in Settings and select the
 Saved Games profile. Reinstall the supplementary bridge with DCS closed after
-updating this code. Recognized local gear commands can then operate the aircraft;
-OpenRouter responses remain text-only. The companion uses explicit up/down commands,
+updating bridge code. Validated command proposals can then operate the aircraft;
+ordinary OpenRouter conversation remains text-only. The companion uses explicit up/down commands,
 never a gear toggle. A fresh observed target position is required for a success reply.
 Already-satisfied commands report the observed state without sending another input.
 

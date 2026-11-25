@@ -88,6 +88,10 @@ class ChatWindow:
             self.history.selection_set(self.chat_ids.index(self.active))
 
     def _ready_status(self) -> str:
+        if self.store.settings().router == "needle":
+            if self.store.settings().backend == "openrouter" and self.api_key.strip():
+                return "Ready · Needle local commands + OpenRouter fallback."
+            return "Ready · Needle local commands; unclear requests ask for clarification."
         if self.store.settings().backend == "openrouter":
             return "Ready · OpenRouter (enter a session API key in Settings)."
         return "Ready · supervised relay; the assistant must monitor pending requests."

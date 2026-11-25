@@ -12,6 +12,18 @@ import pytest
 from dcsctl.adapters import chat_ui
 from dcsctl.adapters.chat_backend import NativeMailbox
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.core.chat import ChatSettings
+
+
+def test_ready_status_distinguishes_local_and_cloud(window: chat_ui.ChatWindow) -> None:
+    window.store.save_settings(ChatSettings(router="needle", backend="openrouter"))
+    assert window._ready_status() == (
+        "Ready · Needle local commands; unclear requests ask for clarification."
+    )
+    window.api_key = "test-key"
+    assert window._ready_status() == "Ready · Needle local commands + OpenRouter fallback."
+    window.store.save_settings(ChatSettings(router="needle", backend="relay"))
+    assert "ask for clarification" in window._ready_status()
 
 
 @pytest.fixture

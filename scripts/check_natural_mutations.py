@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Focused guard mutations in temporary source copies, never the working application.
+
+Run with the development environment's Python. Requires pytest and the test dependencies.
+This is a bounded, named regression campaign, not an exhaustive mutation score.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess  # noqa: TID251 - isolated test subprocesses, never simulator commands
+import sys
+import tempfile
+from pathlib import Path
+
+NEEDLE = "src/dcsctl/adapters/needle_commands.py"
+CLOUD = "src/dcsctl/adapters/cloud_commands.py"
+MUTATIONS = [
+    ("needle-confidence", NEEDLE, "if confidence < 0.75:", "if confidence < 0.1:"),
+    (
+        "needle-success",
+        NEEDLE,
+        'result.get("success") is not True',
+        'result.get("success") is False',
+    ),
+    ("needle-suppressed", NEEDLE, 'or result.get("suppressed_calls")', "or False"),
+    ("needle-validation", NEEDLE, 'or any(result.get("validation", {}).values())', "or False"),
+    ("needle-duplicate", NEEDLE, "len(calls) != 1", "len(calls) < 1"),
+    ("gear-permission", NEEDLE, "if not settings.allow_gear:", "if False:"),
+    ("command-permission", NEEDLE, "if not settings.allow_commands:", "if False:"),
+    ("gear-session", NEEDLE, "if session != initial_session:", "if False:"),
+    ("dispatch-cancellation", NEEDLE, "if stop.is_set():", "if False:"),
+    ("conditional-command", NEEDLE, "if CONDITIONAL.search(text):", "if False:"),
+    (
+        "throttle-direction",
+        NEEDLE,
+        'value = -1.0 if intent.setting in ("maximum", "full_afterburner") else 1.0',
+        'value = 1.0 if intent.setting in ("maximum", "full_afterburner") else -1.0',
+    ),
+    (
+        "nonafterburning-aircraft",
+        NEEDLE,
+        'if "afterburner" in intent.setting and aircraft not in AFTERBURNING:',
+        "if False:",
+    ),
+    (
+        "cloud-duplicate",
+        CLOUD,
+        'if len(calls) != 1 or calls[0].get("type") != "function":',
+        'if calls[0].get("type") != "function":',
+    ),
+    (
+        "cloud-unknown-default",
+        CLOUD,
+        'name = call["name"]',
+        'name = call["name"] if call["name"] in MODELS else "set_throttle"',
+    ),
+    (
+        "cloud-extra-arguments",
+        CLOUD,
+        "return MODELS[name].model_validate_json(arguments)",
+        "return MODELS[name].model_validate({k: v for k, v in json.loads(arguments).items() "
+        "if k in MODELS[name].model_fields})",
+    ),
+    (
+        "cloud-tool-type",
+        CLOUD,
+        'if len(calls) != 1 or calls[0].get("type") != "function":',
+        "if len(calls) != 1:",
+    ),
+    (
+        "cloud-before-cancellation",
+        CLOUD,
+        "if stop.is_set():\n"
+        '        raise InterruptedError("Command cancelled before cloud interpretation.")',
+        "if False:\n"
+        '        raise InterruptedError("Command cancelled before cloud interpretation.")',
+    ),
+    (
+        "cloud-after-cancellation",
+        CLOUD,
+        "if stop.is_set():\n"
+        '        raise InterruptedError("Command cancelled during cloud interpretation.")',
+        "if False:\n"
+        '        raise InterruptedError("Command cancelled during cloud interpretation.")',
+    ),
+]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    repo = Path(__file__).resolve().parents[1]
+    sources = {path: (repo / path).read_text(encoding="utf-8") for path in (NEEDLE, CLOUD)}
+    for name, path, old, _new in MUTATIONS:
+        if sources[path].count(old) != 1:
+            raise ValueError(f"{name}: expected exactly one source match; review this mutation")
+    results: list[dict[str, object]] = []
+    with tempfile.TemporaryDirectory(prefix="joker2-natural-mutations-") as folder:
+        isolated = Path(folder)
+        shutil.copytree(
+            repo / "src", isolated / "src", ignore=shutil.ignore_patterns("__pycache__")
+        )
+        shutil.copytree(
+            repo / "tests", isolated / "tests", ignore=shutil.ignore_patterns("__pycache__")
+        )
+        shutil.copyfile(repo / "pyproject.toml", isolated / "pyproject.toml")
+        environment = {
+            **os.environ,
+            "PYTHONPATH": str(isolated / "src"),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        command = [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "--no-cov",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_natural_commands.py",
+            "tests/test_cloud_commands.py",
+        ]
+        # Explicit import provenance check prevents accidentally testing the editable live package.
+        provenance = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from dcsctl.adapters import needle_commands; print(needle_commands.__file__)",
+            ],
+            cwd=isolated,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if Path(provenance.stdout.strip()).resolve() != (isolated / NEEDLE).resolve():
+            raise RuntimeError("Isolated module import provenance did not match")
+        baseline = subprocess.run(  # noqa: S603 - fixed interpreter and pytest command
+            command,
+            cwd=isolated,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if baseline.returncode:
+            raise RuntimeError(f"Baseline tests failed:\n{baseline.stdout}\n{baseline.stderr}")
+        print(baseline.stdout.strip().splitlines()[-1], flush=True)
+        for name, path, old, new in MUTATIONS:
+            target = isolated / path
+            target.write_text(sources[path].replace(old, new), encoding="utf-8")
+            try:
+                process = subprocess.run(  # noqa: S603 - fixed interpreter and pytest command
+                    command,
+                    cwd=isolated,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                outcome = (
+                    "killed"
+                    if process.returncode == 1
+                    else "survived"
+                    if process.returncode == 0
+                    else "error"
+                )
+                failures = [
+                    line for line in process.stdout.splitlines() if line.startswith("FAILED ")
+                ]
+            except subprocess.TimeoutExpired:
+                outcome, failures = "timeout", []
+            finally:
+                target.write_text(sources[path], encoding="utf-8")
+            results.append(
+                {
+                    "id": name,
+                    "file": path,
+                    "before": old,
+                    "after": new,
+                    "outcome": outcome,
+                    "failing_tests": failures,
+                }
+            )
+            print(f"{name}: {outcome}", flush=True)
+    report = {
+        "source_sha256": {
+            path: hashlib.sha256(text.encode()).hexdigest() for path, text in sources.items()
+        },
+        "tests": command[-2:],
+        "mutants": results,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return int(any(row["outcome"] != "killed" for row in results))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

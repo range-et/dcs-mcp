@@ -15,8 +15,11 @@ from typing import Any, override
 
 from dcsctl.adapters.actions import live_session, set_gear
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.adapters.cloud_commands import interpret as cloud_interpret
 from dcsctl.adapters.command_chat import try_reply
+from dcsctl.adapters.needle_commands import reply as natural_reply
 from dcsctl.core.chat import Proposal, deterministic_proposal
+from dcsctl.core.errors import InvalidInputError
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -151,9 +154,29 @@ def respond(  # noqa: PLR0912 - separate catalogue, local model and cloud dispat
         raise InterruptedError("Request cancelled.")
     settings = store.settings()
     router = settings.router
-    command_reply = try_reply(settings, text, stop)
+    try:
+        command_reply = try_reply(settings, text, stop)
+    except InvalidInputError:
+        if router != "needle":
+            raise
+        command_reply = None
     if command_reply is not None:
         return command_reply
+    if router == "needle" and not deterministic_proposal(text):
+        interpreted = natural_reply(
+            settings,
+            text,
+            stop,
+            fallback=(
+                lambda aircraft, phrase: cloud_interpret(
+                    aircraft, phrase, settings.cloud_model, api_key, stop
+                )
+            )
+            if settings.backend == "openrouter" and api_key.strip()
+            else None,
+        )
+        if interpreted is not None:
+            return interpreted
     session = None
     if router != "relay" and settings.allow_gear and deterministic_proposal(text):
         if not settings.dcs_dir.strip():
@@ -171,6 +194,11 @@ def respond(  # noqa: PLR0912 - separate catalogue, local model and cloud dispat
         return _local_reply(store, proposal, stop, session)
     if stop.is_set():
         raise InterruptedError("Request cancelled.")
+    if router == "needle" and settings.dcs_dir and not api_key.strip():
+        return (
+            "I couldn't resolve that locally. Please specify one aircraft control and the "
+            "state you want, or use commands <word> to browse. No command sent."
+        )
     if store.settings().backend == "openrouter":
         return cloud_reply(store, chat, api_key)
     ident = store.enqueue(chat, text)

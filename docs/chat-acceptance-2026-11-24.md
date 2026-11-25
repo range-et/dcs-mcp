@@ -323,3 +323,32 @@ Physical check still required:
 
 These catalogue messages work without an API key. Cloud replies require a
 session-only key in Settings and are a separate check.
+
+## Natural language and cloud fallback follow-up (2026-11-25)
+
+Requests beyond the exact gear vocabulary now reach a separate Needle semantic
+interpreter unchanged. Six typed action families cover lights, throttle, gear,
+airbrake, flaps and browsing. Uncertain recognition can use OpenRouter tool
+interpretation; both paths share audited aircraft mappings and execution guards.
+Without a key, unresolved requests ask for clarification instead of raising an
+API-key exception. The ready status distinguishes local-only and cloud fallback.
+
+Windows validation: 1,034 tests pass, with 3,532 statements and 1,302 branches at
+100% coverage. Ruff, formatting, strict mypy and wheel/sdist build pass. The
+[focused mutation campaign](mutation-review/natural-language.md) killed all 18
+selected mutants after two additional regression tests exposed independent guards.
+The earlier expanded adapter campaign remains a distinct historical scope.
+
+Real installed Needle inference returned low confidence for several common phrases;
+the 0.75 execution threshold was retained. With a read-only F-15C context fixture,
+`lights on` asked which lights, and `afterburner` asked which throttle setting.
+These were actual model calls, with execution disabled. Cloud transport/proposal
+validation and dispatch were tested with mocked HTTP and executors; no live paid
+OpenRouter call or new in-flight light/throttle effect is claimed for this revision.
+
+Joker 2 was restarted with the existing saved histories/settings. DCS was launched
+and observed at the main menu, with a fresh bridge session. Aircraft execution still
+requires a supported active flight and enabled command settings. No API key was
+persisted. Clarifications currently require a complete follow-up action; a bare
+`yes` does not confirm a pending proposal. Broad language accuracy and comprehensive
+natural-language coverage of all catalogued controls remain future work.
