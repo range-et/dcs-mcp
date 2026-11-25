@@ -79,6 +79,7 @@ class MissionTools:
         self.store = store
         self.stop = stop if stop is not None else threading.Event()
         self.owner_path = store.path.parent / "mission-owner.json"
+        self._owner: dict[str, Any] | None = None
 
     @property
     def profile(self) -> Path:
@@ -104,10 +105,10 @@ class MissionTools:
         install = runtime.find_install()
         started = time.time()
         pid = runtime.launch(install, path)
-        owner = {"pid": pid, "mission": str(path), "started": started, "sha256": briefing["sha256"]}
-        owner["briefing"] = briefing
-        self.owner_path.write_text(json.dumps(owner), encoding="utf-8")
+        self._owner = {"pid": pid, "mission": str(path)}
         try:
+            self._owner.update(started=started, sha256=briefing["sha256"], briefing=briefing)
+            self.owner_path.write_text(json.dumps(self._owner), encoding="utf-8")
             deadline = time.monotonic() + 600
             while time.monotonic() < deadline:
                 if self.stop.wait(1):
@@ -126,9 +127,11 @@ class MissionTools:
 
     def close(self) -> dict[str, Any]:
         # Cleanup remains permitted after cancellation; only the owned process is touched.
-        if not self.owner_path.exists():
+        if self._owner is None and not self.owner_path.exists():
             return {"status": "no_owned_mission"}
-        owner = json.loads(self.owner_path.read_text(encoding="utf-8"))
+        owner = self._owner
+        if owner is None:
+            owner = json.loads(self.owner_path.read_text(encoding="utf-8"))
 
         def owned() -> bool:
             return any(
@@ -146,6 +149,7 @@ class MissionTools:
                 if not runtime.wait_for(lambda: not owned(), 30, 1):
                     raise InvalidInputError("Owned DCS process did not close gracefully.")
         self.owner_path.unlink(missing_ok=True)
+        self._owner = None
         return {"status": "closed", "pid": owner["pid"]}
 
     def pause(self, paused: bool) -> dict[str, Any]:

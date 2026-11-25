@@ -55,7 +55,7 @@ source hashes and provider-reported usage. Credentials are excluded/redacted.
 - Four tool calls were rejected: two string-valued numeric arguments and two
   ordinary commands while paused. The model corrected them through the tool
   responses. Rejections are retained; this was not an error-free transcript.
-- Package source hashes at launch still match the final runtime source. The
+- Package source hashes at launch match the runtime source at acceptance. The
   installed hook matches after newline normalization. Exact hashes, settings,
   errors and timestamps are in [provenance](evidence/waypoints-08-provenance.json).
 
@@ -117,3 +117,12 @@ now labelled raw with unverified units, rather than silently converted.
 These checks establish implementation behavior, not success in the simulator.
 The broad takeoff/landing training target (#64), combat-drone target (#65), and
 small-model language semantics (#52) remain separate open acceptance work.
+
+## Review follow-up
+
+After correcting the evaluator to sort observations by simulator timestamp within
+one session, the original `waypoints-08.jsonl` was reevaluated without running DCS.
+It still passes all gates with the same crossing times and final state. The
+[reviewed evaluation](evidence/waypoints-08-reviewed-evaluation.json) preserves this
+result separately. The lifecycle and interrupted-step fixes have synthetic
+regression coverage; this reevaluation is not a new flight with those fixes.

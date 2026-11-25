@@ -269,11 +269,65 @@ MISSION_MUTATIONS = [
 ]
 
 
+GREPTILE_MUTATIONS = [
+    (
+        "browse-executes",
+        "src/dcsctl/adapters/slash_commands.py",
+        'head not in ("commands", "help") and query',
+        "query",
+    ),
+    (
+        "owner-file-only",
+        "src/dcsctl/adapters/mission_tools.py",
+        "        owner = self._owner\n",
+        "        owner = None\n",
+    ),
+    (
+        "cleanup-keeps-success",
+        "src/dcsctl/adapters/mission_agent.py",
+        '            result["outcome"] = "failed"',
+        '            result["outcome"] = result["agent_outcome"]',
+    ),
+    (
+        "pause-keeps-step",
+        "src/dcsctl/lua/dcsctl-hook.lua",
+        '      if cmd == "pause" then flight_step = nil end',
+        "      -- mutation: keep interrupted step",
+    ),
+    (
+        "sample-log-order",
+        "scripts/evaluate_waypoint_run.py",
+        '    samples.sort(key=lambda sample: sample["fields"]["sample_model_time_s"])',
+        "    # mutation: retain log order",
+    ),
+    (
+        "mixed-sessions",
+        "scripts/evaluate_waypoint_run.py",
+        "    if len(sessions) != 1:",
+        "    if False:",
+    ),
+    (
+        "desktop-user-token",
+        "src/dcsctl/adapters/chat_ui.py",
+        '("user", self.colors["strata-info"])',
+        '("user", self.colors["strata-warning"])',
+    ),
+    (
+        "native-warning-token",
+        "src/dcsctl/lua/dcsctl-chat-hook.lua",
+        "typing.text.color = strata['strata-warning']",
+        "typing.text.color = strata['strata-text-primary']",
+    ),
+]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--campaign", choices=("natural", "catalogue-dialogue", "mission"), default="natural"
+        "--campaign",
+        choices=("natural", "catalogue-dialogue", "mission", "greptile"),
+        default="natural",
     )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
@@ -281,6 +335,7 @@ def main() -> int:
         "natural": MUTATIONS,
         "catalogue-dialogue": CATALOGUE_MUTATIONS,
         "mission": MISSION_MUTATIONS,
+        "greptile": GREPTILE_MUTATIONS,
     }[args.campaign]
     sources = {
         path: (repo / path).read_text(encoding="utf-8")
@@ -301,6 +356,15 @@ def main() -> int:
             "tests/test_lua_hook.py",
             "tests/test_dcs_runtime.py",
         ]
+    if args.campaign == "greptile":
+        test_files = [
+            "tests/test_slash_commands.py",
+            "tests/test_mission.py",
+            "tests/test_mission_evidence.py",
+            "tests/test_chat_ui.py",
+            "tests/test_chat_hook.py",
+            "tests/test_design_tokens.py",
+        ]
     for name, path, old, _new in mutations:
         if sources[path].count(old) != 1:
             raise ValueError(f"{name}: expected exactly one source match; review this mutation")
@@ -314,6 +378,12 @@ def main() -> int:
             repo / "tests", isolated / "tests", ignore=shutil.ignore_patterns("__pycache__")
         )
         shutil.copyfile(repo / "pyproject.toml", isolated / "pyproject.toml")
+        if args.campaign == "greptile":
+            shutil.copytree(repo / "scripts", isolated / "scripts")
+            (isolated / "design-tokens/build").mkdir(parents=True)
+            shutil.copyfile(
+                repo / "design-tokens/build/monad.css", isolated / "design-tokens/build/monad.css"
+            )
         environment = {
             **os.environ,
             "PYTHONPATH": str(isolated / "src"),

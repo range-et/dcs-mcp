@@ -182,7 +182,7 @@ def reply(  # noqa: PLR0911, PLR0912, PLR0915 - prompt workflow branches
     if exact:
         selected = exact
     # Never execute an empty query or a category match. One explicit label match is required.
-    if query and len(selected) == 1:
+    if head not in ("commands", "help") and query and len(selected) == 1:
         return _finish(store, key, prompt, selected[0], None, stop)
     if not selected:
         return "No matching installed control. Use /commands or /<control words>."

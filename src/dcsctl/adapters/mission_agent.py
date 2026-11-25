@@ -224,6 +224,8 @@ def run(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - bounded lifecycle with cl
         try:
             recorder.append("cleanup", tools.close())
         except (DcsctlError, OSError, ValueError) as exc:
+            result["agent_outcome"] = result["outcome"]
+            result["outcome"] = "failed"
             result["cleanup_error"] = str(exc)
         done.set()
         sampler.join(timeout=3)

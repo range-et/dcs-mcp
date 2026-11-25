@@ -364,6 +364,7 @@ local function poll()
       state.last = "rejected: multiplayer"
     else
       api.setPause(cmd == "pause")
+      if cmd == "pause" then flight_step = nil end
       state.last = cmd .. " accepted"
     end
   elseif cmd == "shot" and arg:match("^[%w_%-]+$") and #arg <= 40 then

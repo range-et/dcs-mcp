@@ -15,6 +15,7 @@ from dcsctl.adapters.app_icon import prepare_taskbar, set_window_icon
 from dcsctl.adapters.chat_backend import NativeMailbox, respond
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.module_commands import detected_module
+from dcsctl.adapters.ui_tokens import FONT, THEMES
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -46,7 +47,9 @@ class ChatWindow:
         self.native_chat: str | None = None
         self.chat_ids: list[str] = []
         self.active = ""
+        self.colors = THEMES["dark"]
         self._layout()
+        self._apply_theme("dark")
         self._refresh()
         if self.chat_ids:
             self.active = self.chat_ids[0]
@@ -69,12 +72,12 @@ class ChatWindow:
         ttk.Button(sidebar, text="Settings", command=self._settings).pack(fill="x", pady=6)
         main = ttk.Frame(self.root, padding=8)
         main.pack(side="right", fill="both", expand=True)
-        ttk.Label(main, text="Joker 2", font=("Segoe UI", 15, "bold")).pack(anchor="w")
+        ttk.Label(main, text="Joker 2", font=(FONT, 15, "bold")).pack(anchor="w")
         ttk.Label(
             main, text="/commands · /<control> · /telemetry <topic> · /cancel", wraplength=450
         ).pack(anchor="w", pady=(2, 8))
         self.transcript = scrolledtext.ScrolledText(
-            main, wrap="word", state="disabled", font=("Segoe UI", 10), padx=12, pady=12
+            main, wrap="word", state="disabled", font=(FONT, 10), padx=12, pady=12
         )
         self.aircraft_status = tk.StringVar(value=detected_module(self.store.settings().dcs_dir))
         ttk.Label(main, textvariable=self.aircraft_status, wraplength=460).pack(anchor="w")
@@ -86,14 +89,47 @@ class ChatWindow:
         self.entry.bind("<Return>", lambda _event: self._send())
         self.entry.bind("<Tab>", self._complete_entry)
         self.completion_hint = tk.StringVar(value="")
-        ttk.Label(
-            main, textvariable=self.completion_hint, foreground="#777777", wraplength=460
-        ).pack(side="bottom", fill="x")
+        self.completion_label = ttk.Label(
+            main,
+            textvariable=self.completion_hint,
+            foreground=self.colors["strata-text-secondary"],
+            wraplength=460,
+        )
+        self.completion_label.pack(side="bottom", fill="x")
         ttk.Button(bottom, text="Send", command=self._send).pack(side="right", padx=(6, 0))
         ttk.Label(main, textvariable=self.status, wraplength=460).pack(
             side="bottom", fill="x", pady=6
         )
         self.transcript.pack(fill="both", expand=True)
+
+    def _apply_theme(self, theme: str) -> None:
+        self.colors = THEMES[theme]
+        colors = self.colors
+        self.root.configure(background=colors["strata-bg"])
+        self.root.option_add("*Font", (FONT, 10))
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure(
+            ".",
+            background=colors["strata-bg"],
+            foreground=colors["strata-text-primary"],
+            font=(FONT, 10),
+        )
+        style.configure(
+            "TEntry",
+            fieldbackground=colors["strata-layer-01"],
+            foreground=colors["strata-text-primary"],
+        )
+        self.transcript.configure(
+            background=colors["strata-bg"],
+            foreground=colors["strata-text-primary"],
+            insertbackground=colors["strata-text-primary"],
+            font=(FONT, 10),
+        )
+        self.completion_label.configure(foreground=colors["strata-text-secondary"])
+        self.history.configure(
+            background=colors["strata-layer-01"], foreground=colors["strata-text-primary"]
+        )
 
     def _refresh(self) -> None:
         chats = self.store.chats()
@@ -129,7 +165,11 @@ class ChatWindow:
 
     def _render(self) -> None:
         self.transcript.configure(state="normal")
-        for tag, color in (("user", "#1765a3"), ("assistant", "#17633b"), ("debug", "#806000")):
+        for tag, color in (
+            ("user", self.colors["strata-info"]),
+            ("assistant", self.colors["strata-success"]),
+            ("debug", self.colors["strata-warning"]),
+        ):
             self.transcript.tag_configure(tag, foreground=color)
         self.transcript.delete("1.0", "end")
         for message in self.store.messages(self.active):

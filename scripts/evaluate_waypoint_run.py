@@ -37,6 +37,13 @@ def evaluate(  # noqa: PLR0912 - independent lifecycle and telemetry acceptance 
     if not samples:
         return {"passed": False, "reason": "No simulator telemetry"}
     sessions = {s["session"] for s in samples}
+    if len(sessions) != 1:
+        return {
+            "passed": False,
+            "reason": "Multiple simulator sessions",
+            "sessions": sorted(sessions),
+        }
+    samples.sort(key=lambda sample: sample["fields"]["sample_model_time_s"])
     fields = [s["fields"] for s in samples]
     criteria = fixture["acceptance"]
     first, last = fields[0], fields[-1]

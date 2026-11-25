@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from dcsctl.adapters import hook_install, transactions
+from dcsctl.adapters.ui_tokens import THEMES
 
 
 @pytest.fixture
@@ -243,13 +244,19 @@ def test_focus_indicator_tracks_keyboard_capture_and_lifecycle(chat_lua: Any) ->
     g.hotkey()
     assert indicator.visible
     assert indicator.text.startswith("TYPING")
-    assert indicator.skin.skinData.states.released[1].text.color == "0xffc857ff"
+    assert (
+        indicator.skin.skinData.states.released[1].text.color
+        == "0x" + THEMES["dark"]["strata-warning"][1:] + "ff"
+    )
     assert list(g.capturedKeys.values()) == [1, 2, 3]
     g.mouse(1, 1)
     assert not g.locked
     assert not entry.focused
     assert indicator.text.startswith("FLIGHT KEYS ACTIVE")
-    assert indicator.skin.skinData.states.released[1].text.color == "0xc0c8d0ff"
+    assert (
+        indicator.skin.skinData.states.released[1].text.color
+        == "0x" + THEMES["dark"]["strata-text-secondary"][1:] + "ff"
+    )
     entry.setFocused(entry, True)
     assert g.locked
     assert indicator.text.startswith("TYPING")

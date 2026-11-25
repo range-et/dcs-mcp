@@ -247,3 +247,14 @@ def test_chat_catalogue_route_never_uses_legacy_phrase_parser(
     store.save_settings(store.settings().model_copy(update={"debug_execution": False}))
     with pytest.raises(InvalidInputError, match="between"):
         chat_backend.respond(store, chat, "/read", threading.Event())
+
+
+@pytest.mark.parametrize("command", ["/commands flaps", "/help flaps", "/commands Flaps Up"])
+def test_browsing_one_control_requires_a_prompt_answer(
+    setup: tuple[ChatStore, list[Tool], MagicMock], command: str
+) -> None:
+    store, _, executor = setup
+    assert "Flaps Up" in str(run(store, command))
+    executor.assert_not_called()
+    assert run(store, "1") == "sent"
+    executor.assert_called_once()

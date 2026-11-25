@@ -553,7 +553,7 @@ def test_agent_failure_boundaries(
         )
     log = tmp_path / "run.jsonl"
     result = mission_agent.run(service.store, "goal", "model", log, AgentLimits(max_steps=2), stop)
-    if case in {"bad_item", "bad_function", "bad_args", "settings"}:
+    if case in {"bad_item", "bad_function", "bad_args", "settings", "cleanup_error"}:
         assert result["outcome"] == "failed"
     else:
         assert result["outcome"] == "limit_reached"
@@ -820,3 +820,93 @@ def test_step_execution_boundaries(
             send.assert_not_called()
         if case in {"cancel", "timeout"}:
             assert send.call_args.args[1] == "pause"
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_owner_write_failure_closes_launched_process(
+    service: mission_tools.MissionTools, monkeypatch: pytest.MonkeyPatch, partial: bool
+) -> None:
+    hook = service.profile / "Scripts/Hooks/dcsctl-hook.lua"
+    hook.parent.mkdir(parents=True)
+    hook.touch()
+    monkeypatch.setattr(mission_catalog, "briefing", lambda _: {"sha256": "abc"})
+    running: list[runtime.DcsProcess] = []
+    monkeypatch.setattr(runtime, "running_dcs", lambda: running)
+    monkeypatch.setattr(runtime, "find_install", lambda: None)
+
+    def launch(_install: Any, path: Path) -> int:
+        running.append(runtime.DcsProcess(pid=123, command_line=str(path)))
+        return 123
+
+    monkeypatch.setattr(runtime, "launch", launch)
+    original = Path.write_text
+
+    def broken(path: Path, data: str, **kwargs: Any) -> int:
+        if path == service.owner_path:
+            if partial:
+                original(path, "{")
+            raise OSError("owner write failed")
+        return original(path, data, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", broken)
+    quit_request = MagicMock(side_effect=lambda *_a, **_k: running.clear())
+    monkeypatch.setattr(runtime, "send_request", quit_request)
+    with pytest.raises(OSError, match="owner write failed"):
+        service.start("test.miz")
+    assert not running
+    quit_request.assert_called_once()
+    assert not service.owner_path.exists()
+
+
+def test_completed_agent_with_cleanup_failure_is_failed(
+    service: mission_tools.MissionTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(credentials, "load", lambda _: "key")
+    monkeypatch.setattr(
+        mission_agent,
+        "complete",
+        lambda *_: tool_reply("finish", {"outcome": "completed", "summary": "done"}),
+    )
+    monkeypatch.setattr(
+        mission_tools.MissionTools, "close", MagicMock(side_effect=OSError("close failed"))
+    )
+    result = mission_agent.run(
+        service.store, "test", "model", tmp_path / "cleanup.jsonl", AgentLimits(max_steps=1)
+    )
+    assert result["outcome"] == "failed"
+    assert result["agent_outcome"] == "completed"
+    assert result["cleanup_error"] == "close failed"
+    instructions = tmp_path / "goal.txt"
+    instructions.write_text("test")
+    monkeypatch.setattr(mission_agent, "run", lambda *_a: result)
+    assert (
+        mission_cli.main(
+            [
+                "--home",
+                str(service.store.path.parent),
+                "run",
+                "--instructions",
+                str(instructions),
+                "--model",
+                "mock",
+                "--output",
+                str(tmp_path / "unused.jsonl"),
+            ]
+        )
+        == 1
+    )
+    assert json.loads((tmp_path / "cleanup.jsonl").read_text().splitlines()[-1])["data"] == result
+
+
+def test_explicit_pause_cancels_step_and_allows_next_step(lua: Any) -> None:  # noqa: F811
+    native_ready(lua)
+    lua.execute("model_time=0; Sim.getModelTime=function() return model_time end")
+    request = lua.globals().request
+    request("1 1234-10000-0 1 10 catalog F-15C\n")
+    lua.execute("paused=true")
+    assert "step accepted" in request("1 1234-10000-0 2 11 step 2_axis_a2001cdnil:0.1\n")
+    assert "pause accepted" in request("1 1234-10000-0 3 12 pause\n")
+    assert lua.globals().paused
+    assert "step accepted" in request("1 1234-10000-0 4 13 step 2_axis_a2001cdnil:0.2\n")
+    lua.execute("model_time=2; now=now+1; callbacks.onSimulationFrame()")
+    assert lua.globals().paused

@@ -1,3 +1,14 @@
+-- BEGIN GENERATED MONAD (scripts/generate_ui_tokens.py)
+local strata = {
+  ['strata-bg'] = '0x0F1113ff',
+  ['strata-layer-01'] = '0x171A1Eff',
+  ['strata-text-primary'] = '0xEEF2F6ff',
+  ['strata-text-secondary'] = '0xB6BFCCff',
+  ['strata-info'] = '0x2B9ED1ff',
+  ['strata-success'] = '0x6EAD45ff',
+  ['strata-warning'] = '0xD7A12Aff',
+}
+-- END GENERATED MONAD
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- Experimental, original GUI implementation. UI APIs verified against installed
 -- dxgui bindings; interaction reference: https://github.com/rkusa/dcs-scratchpad
@@ -181,15 +192,15 @@ local function create()
     focusStatus:setBounds(8, 188, 420, 22)
     typingSkin, flightSkin = Skin.staticSkin(), Skin.staticSkin()
     local typing = typingSkin.skinData.states.released[1]
-    typing.text.color = '0xffc857ff'
-    typing.bkg = {center_center = '0x3b2b10ff'}
+    typing.text.color = strata['strata-warning']
+    typing.bkg = {center_center = strata['strata-layer-01']}
     local flight = flightSkin.skinData.states.released[1]
-    flight.text.color = '0xc0c8d0ff'
-    flight.bkg = {center_center = '0x202830ff'}
+    flight.text.color = strata['strata-text-secondary']
+    flight.bkg = {center_center = strata['strata-bg']}
     completionHint = Static.new('')
     completionHint:setBounds(8, 162, 420, 22)
     local completionSkin = Skin.staticSkin()
-    completionSkin.skinData.states.released[1].text.color = '0xa0a8b0ff'
+    completionSkin.skinData.states.released[1].text.color = strata['strata-text-secondary']
     completionHint:setSkin(completionSkin)
     showFocus()
     for _, widget in ipairs({transcript, entry, send, dismiss, focusStatus, completionHint}) do

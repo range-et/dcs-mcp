@@ -1,0 +1,130 @@
+{
+  "source_sha256": {
+    "src/dcsctl/adapters/slash_commands.py": "23128972e34d0daefd84e5c86f87ba6bb44700c1088564ceb37f270b7af00f99",
+    "src/dcsctl/adapters/mission_tools.py": "4497601506189f80965e70ea0aa0cd450ba3ee1386b74ef1ff83af1c5a5ec244",
+    "src/dcsctl/adapters/mission_agent.py": "8a1b61d2e30c6443abf61635b8dd34f21a544a14916f4a8613cc0499a644f79f",
+    "src/dcsctl/lua/dcsctl-hook.lua": "c16942e9951041bdcc98dc28806c37abe327f768ceb59c6be156daf8b0df6ea2",
+    "scripts/evaluate_waypoint_run.py": "3b8a550dfee4adfb685dcfc369b65f76d179e6d682cc87a2eac4b00c49f14a71",
+    "src/dcsctl/adapters/chat_ui.py": "f1ba949bf4988a79c0ae8758cf8a652f33da7714eccbf809757e8b9eec1e2421",
+    "src/dcsctl/lua/dcsctl-chat-hook.lua": "2f7e841e9b984fa00bf6a0c0ef385309ec3541ea802c5f0dcd8eaa757da6ef61"
+  },
+  "campaign": "greptile",
+  "tests": [
+    "tests/test_slash_commands.py",
+    "tests/test_mission.py",
+    "tests/test_mission_evidence.py",
+    "tests/test_chat_ui.py",
+    "tests/test_chat_hook.py",
+    "tests/test_design_tokens.py"
+  ],
+  "mutants": [
+    {
+      "id": "browse-executes",
+      "file": "src/dcsctl/adapters/slash_commands.py",
+      "before": "head not in (\"commands\", \"help\") and query",
+      "after": "query",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_slash_commands.py::test_browsing_one_control_requires_a_prompt_answer[/commands flaps]",
+        "FAILED tests/test_slash_commands.py::test_browsing_one_control_requires_a_prompt_answer[/help flaps]",
+        "FAILED tests/test_slash_commands.py::test_browsing_one_control_requires_a_prompt_answer[/commands Flaps Up]"
+      ]
+    },
+    {
+      "id": "owner-file-only",
+      "file": "src/dcsctl/adapters/mission_tools.py",
+      "before": "        owner = self._owner\n",
+      "after": "        owner = None\n",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[False]",
+        "FAILED tests/test_mission.py::test_owner_write_failure_closes_launched_process[True]"
+      ]
+    },
+    {
+      "id": "cleanup-keeps-success",
+      "file": "src/dcsctl/adapters/mission_agent.py",
+      "before": "            result[\"outcome\"] = \"failed\"",
+      "after": "            result[\"outcome\"] = result[\"agent_outcome\"]",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_agent_failure_boundaries[cleanup_error] - ...",
+        "FAILED tests/test_mission.py::test_completed_agent_with_cleanup_failure_is_failed"
+      ]
+    },
+    {
+      "id": "pause-keeps-step",
+      "file": "src/dcsctl/lua/dcsctl-hook.lua",
+      "before": "      if cmd == \"pause\" then flight_step = nil end",
+      "after": "      -- mutation: keep interrupted step",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission.py::test_explicit_pause_cancels_step_and_allows_next_step"
+      ]
+    },
+    {
+      "id": "sample-log-order",
+      "file": "scripts/evaluate_waypoint_run.py",
+      "before": "    samples.sort(key=lambda sample: sample[\"fields\"][\"sample_model_time_s\"])",
+      "after": "    # mutation: retain log order",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission_evidence.py::test_independent_acceptance_gates[wrong_order]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order1]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order2]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order3]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order4]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order5]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order6]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order7]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order8]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order9]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order10]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order11]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order12]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order13]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order14]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order15]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order16]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order17]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order18]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order19]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order20]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order21]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order22]",
+        "FAILED tests/test_mission_evidence.py::test_evaluation_uses_sample_time_not_writer_order[order23]"
+      ]
+    },
+    {
+      "id": "mixed-sessions",
+      "file": "scripts/evaluate_waypoint_run.py",
+      "before": "    if len(sessions) != 1:",
+      "after": "    if False:",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_mission_evidence.py::test_independent_acceptance_gates[session_change]"
+      ]
+    },
+    {
+      "id": "desktop-user-token",
+      "file": "src/dcsctl/adapters/chat_ui.py",
+      "before": "(\"user\", self.colors[\"strata-info\"])",
+      "after": "(\"user\", self.colors[\"strata-warning\"])",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_chat_ui.py::test_shared_theme_applied_to_transcript[dark]",
+        "FAILED tests/test_chat_ui.py::test_shared_theme_applied_to_transcript[light]"
+      ]
+    },
+    {
+      "id": "native-warning-token",
+      "file": "src/dcsctl/lua/dcsctl-chat-hook.lua",
+      "before": "typing.text.color = strata['strata-warning']",
+      "after": "typing.text.color = strata['strata-text-primary']",
+      "outcome": "killed",
+      "failing_tests": [
+        "FAILED tests/test_chat_hook.py::test_focus_indicator_tracks_keyboard_capture_and_lifecycle"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The evaluator must reject a model's unearned success and wrong route/fixture evidence."""
 
+import itertools
 import runpy
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,8 @@ def test_independent_acceptance_gates(failure: str) -> None:
     first = sample(0, 0, 67 if failure == "hot" else 0, 42)
     second = sample(10, 1000, 67, 100 if failure == "wrong_altitude" else 1500)
     third = sample(20, 2000, 67, 1500)
+    if failure == "wrong_order":
+        second["data"]["fields"]["sample_model_time_s"] = 30
     if failure == "session_change":
         third["data"]["session"] = "two"
     events = [
@@ -71,8 +74,8 @@ def test_independent_acceptance_gates(failure: str) -> None:
             },
         },
         first,
-        third if failure == "wrong_order" else second,
-        second if failure == "wrong_order" else third,
+        second,
+        third,
         {
             "event": "cleanup",
             "data": {"status": "failed" if failure == "no_shutdown" else "closed"},
@@ -83,6 +86,9 @@ def test_independent_acceptance_gates(failure: str) -> None:
         events = events[-1:]
     result = evaluate(events, fixture)
     assert result["passed"] is (failure == "none")
+    if failure == "session_change":
+        assert result["reason"] == "Multiple simulator sessions"
+        assert "gates" not in result
 
 
 def test_fixture_serializes_data_only() -> None:
@@ -92,3 +98,43 @@ def test_fixture_serializes_data_only() -> None:
     assert parse("return " + literal(data)).value == data
     with pytest.raises(ValueError, match="Unsupported"):
         literal(object())
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(4))))
+def test_evaluation_uses_sample_time_not_writer_order(order: tuple[int, ...]) -> None:
+    fixture = {
+        "sha256": "x",
+        "waypoints": [[1000, 0, 1500], [2000, 0, 1500]],
+        "acceptance": {
+            "radius_m": 100,
+            "min_msl_m": 1000,
+            "max_msl_m": 2200,
+            "finish_min_agl_m": 300,
+        },
+    }
+    samples = [
+        sample(0, 0, 0, 42),
+        sample(10, 1000, 67, 1500),
+        sample(20, 2000, 67, 1500),
+        sample(30, 3000, 67, 42),
+    ]
+    events = [
+        {
+            "event": "tool_result",
+            "data": {"name": "mission_start", "result": {"briefing": {"sha256": "x"}}},
+        }
+    ]
+    for i in order:
+        entry = samples[i]
+        if i % 2:
+            entry = {
+                "event": "tool_result",
+                "data": {"name": "flight_step", "result": {"observation": entry["data"]}},
+            }
+        events.append(entry)
+    events.append({"event": "cleanup", "data": {"status": "closed"}})
+    result = evaluate(events, fixture)
+    assert all(g["crossing"] for g in result["gates"])
+    assert result["initial_cold"]
+    assert result["finished_airborne"] is False
+    assert result["final"]["altitude_agl_m"] == 2

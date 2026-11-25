@@ -5,6 +5,7 @@ import tkinter as tk
 from concurrent.futures import Future
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -34,7 +35,16 @@ def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindo
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
-    for name in ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton"):
+    for name in (
+        "Frame",
+        "LabelFrame",
+        "Button",
+        "Label",
+        "Entry",
+        "Combobox",
+        "Checkbutton",
+        "Style",
+    ):
         monkeypatch.setattr(ttk, name, MagicMock())
     monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())
     monkeypatch.setattr(messagebox, "askyesno", lambda *_args, **_kwargs: True)
@@ -314,3 +324,22 @@ def test_completion_failure_and_native_mailbox(
     assert pool.submit.call_count == 1
     window.store.save_settings(ChatSettings(router="relay", backend="relay"))
     assert "supervised relay" in window._ready_status()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_shared_theme_applied_to_transcript(window: chat_ui.ChatWindow, theme: str) -> None:
+    from dcsctl.adapters.ui_tokens import FONT, THEMES  # noqa: PLC0415
+
+    window._apply_theme(theme)
+    window._render()
+    colors = THEMES[theme]
+    cast(MagicMock, window.root.configure).assert_called_with(background=colors["strata-bg"])
+    cast(MagicMock, window.transcript.configure).assert_any_call(
+        background=colors["strata-bg"],
+        foreground=colors["strata-text-primary"],
+        insertbackground=colors["strata-text-primary"],
+        font=(FONT, 10),
+    )
+    cast(MagicMock, window.transcript.tag_configure).assert_any_call(
+        "user", foreground=colors["strata-info"]
+    )

@@ -156,3 +156,14 @@ attach to public releases, screenshot uploads to AI providers, later automated i
 DCS-BIOS reuse, and the licence variant. See [docs/legal.md](docs/legal.md) and
 [issue #3](https://github.com/range-et/dcs-mcp/issues/3).
 This is not legal advice.
+
+## Shared UI tokens
+
+The pinned `design-tokens/` submodule supplies Monad colors and fonts. Initialize
+it with `git submodule update --init design-tokens`. To refresh the packaged Tk
+constants and the self-contained native Lua token block, run
+`uv run python scripts/generate_ui_tokens.py`. Update tokens upstream rather than
+adding color or font literals to widgets. Tk supports dark and light palettes;
+the native panel uses the dark palette. Generated files ship in the wheel, so
+installed users do not need the submodule. The upstream MIT notice is packaged
+as `src/dcsctl/assets/monad-LICENSE.txt`.
