@@ -174,7 +174,11 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
         command=sys.executable,
         args=["-m", "dcsctl.adapters.mcp_server", "--home", str(tmp_path / "chat")],
     )
-    async with stdio_client(parameters) as (read, write), ClientSession(read, write) as session:
+    # The SDK default captures stderr at import; repeated pytest runs close that stream.
+    async with (
+        stdio_client(parameters, errlog=sys.stderr) as (read, write),
+        ClientSession(read, write) as session,
+    ):
         await session.initialize()
         result = await session.list_tools()
         assert {t.name for t in result.tools} == {
