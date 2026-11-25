@@ -104,6 +104,8 @@ fail_under = 100
 [tool.mutmut]
 # Deliberately small: deterministic, safety-relevant pure logic only.
 source_paths = ["src"]
+# Evidence tests load the standalone evaluator and fixture generator in the sandbox.
+also_copy = ["scripts/"]
 only_mutate = ["src/dcsctl/core/axis.py", "src/dcsctl/core/lifecycle.py", "src/dcsctl/core/chat.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]
