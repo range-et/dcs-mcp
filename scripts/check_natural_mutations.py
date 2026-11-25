@@ -16,10 +16,76 @@ import tempfile
 from pathlib import Path
 
 NEEDLE = "src/dcsctl/adapters/needle_commands.py"
+LFM = "src/dcsctl/adapters/lfm_commands.py"
+MODULE = "src/dcsctl/adapters/module_commands.py"
+ROUTING = "src/dcsctl/adapters/command_routing.py"
 CLOUD = "src/dcsctl/adapters/cloud_commands.py"
 CATALOGUE = "src/dcsctl/adapters/catalog_tools.py"
 DIALOGUE = "src/dcsctl/adapters/command_dialogue.py"
 MUTATIONS = [
+    (
+        "unknown-module-no-fallback",
+        "src/dcsctl/core/aircraft_modules.py",
+        "return next((module for module in MODULES if aircraft in module.aircraft), None)",
+        "return next((module for module in MODULES if aircraft in module.aircraft), MODULES[0])",
+    ),
+    (
+        "unified-cockpit-permission",
+        "src/dcsctl/core/chat.py",
+        "return self.allow_commands if self.cockpit_commands is None else self.cockpit_commands",
+        "return self.allow_commands",
+    ),
+    (
+        "unified-gear-permission",
+        "src/dcsctl/core/chat.py",
+        "return self.allow_gear if self.cockpit_commands is None else self.cockpit_commands",
+        "return self.allow_gear",
+    ),
+    (
+        "lfm-text-not-action",
+        LFM,
+        "return None if isinstance(result, str) else result",
+        "return result",
+    ),
+    ("lfm-timeout", LFM, "timeout=TIMEOUT", "timeout=45"),
+    (
+        "lfm-before-cancel",
+        LFM,
+        "if stop.is_set():\n"
+        '        raise InterruptedError("Command cancelled before LFM interpretation.")',
+        'if False:\n        raise InterruptedError("Command cancelled before LFM interpretation.")',
+    ),
+    (
+        "lfm-after-cancel",
+        LFM,
+        "if stop.is_set():\n"
+        '        raise InterruptedError("Command cancelled during LFM interpretation.")',
+        'if False:\n        raise InterruptedError("Command cancelled during LFM interpretation.")',
+    ),
+    (
+        "deterministic-first",
+        ROUTING,
+        "intent = recognize_common(text)",
+        "intent = None",
+    ),
+    (
+        "optional-provider",
+        ROUTING,
+        "if intent is None and settings.uses_needle:",
+        "if intent is None:",
+    ),
+    (
+        "settings-recheck",
+        "src/dcsctl/adapters/chat_backend.py",
+        "if store.settings() != original:",
+        "if False:",
+    ),
+    (
+        "cloud-without-cactus",
+        CLOUD,
+        "text, use_embeddings=False",
+        "text, use_embeddings=True",
+    ),
     ("needle-confidence", NEEDLE, "if confidence < 0.75:", "if confidence < 0.1:"),
     (
         "needle-success",
@@ -30,26 +96,26 @@ MUTATIONS = [
     ("needle-suppressed", NEEDLE, 'or result.get("suppressed_calls")', "or False"),
     ("needle-validation", NEEDLE, 'or any(result.get("validation", {}).values())', "or False"),
     ("needle-duplicate", NEEDLE, "len(calls) != 1", "len(calls) < 1"),
-    ("gear-permission", NEEDLE, "if not settings.allow_gear:", "if False:"),
-    ("command-permission", NEEDLE, "if not settings.allow_commands:", "if False:"),
-    ("gear-session", NEEDLE, "if session != initial_session:", "if False:"),
+    ("gear-permission", MODULE, "if not settings.gear_enabled:", "if False:"),
+    ("command-permission", MODULE, "if not settings.commands_enabled:", "if False:"),
+    ("gear-session", MODULE, "if live_session(profile, aircraft) != session:", "if False:"),
     (
         "dispatch-cancellation",
-        NEEDLE,
+        ROUTING,
         "if stop.is_set():\n"
         '        raise InterruptedError("Command cancelled during local recognition.")',
         'if False:\n        raise InterruptedError("Command cancelled during local recognition.")',
     ),
-    ("conditional-command", NEEDLE, "if CONDITIONAL.search(text):", "if False:"),
+    ("conditional-command", ROUTING, "if CONDITIONAL.search(text):", "if False:"),
     (
         "throttle-direction",
-        NEEDLE,
+        MODULE,
         'value = -1.0 if intent.setting in ("maximum", "full_afterburner") else 1.0',
         'value = 1.0 if intent.setting in ("maximum", "full_afterburner") else -1.0',
     ),
     (
         "nonafterburning-aircraft",
-        NEEDLE,
+        MODULE,
         'if "afterburner" in intent.setting and aircraft not in AFTERBURNING:',
         "if False:",
     ),
@@ -161,13 +227,61 @@ CATALOGUE_MUTATIONS = [
 ]
 
 
+FLIGHT_STEP = "src/dcsctl/adapters/flight_step.py"
+MISSION_AGENT = "src/dcsctl/adapters/mission_agent.py"
+MISSION_HOOK = "src/dcsctl/lua/dcsctl-hook.lua"
+MISSION_MUTATIONS = [
+    (
+        "step-permission",
+        FLIGHT_STEP,
+        "if not settings.commands_enabled or stop.is_set():",
+        "if stop.is_set():",
+    ),
+    ("step-duplicate-axis", FLIGHT_STEP, "or axis.command_id in seen", ""),
+    (
+        "step-session",
+        FLIGHT_STEP,
+        'if (state["aircraft"], state["session"]) != (args.aircraft, args.session):',
+        "if False:",
+    ),
+    (
+        "step-single-player",
+        FLIGHT_STEP,
+        'if state.get("multiplayer") != "false" or stop.is_set():',
+        "if stop.is_set():",
+    ),
+    ("step-cancel", FLIGHT_STEP, "if stop.wait(0.1):", "if False:"),
+    (
+        "step-observed-pause",
+        FLIGHT_STEP,
+        'if state.get("last") == "step completed" and state.get("paused") == "true":',
+        'if state.get("last") == "step accepted":',
+    ),
+    ("model-mutating-batch", MISSION_AGENT, "if rejected_batch:", "if False:"),
+    ("hook-step-duration", MISSION_HOOK, "or duration > 10", ""),
+    ("hook-step-axis-range", MISSION_HOOK, "or seen[hash] or #axes >= 4", "or #axes >= 4"),
+    (
+        "hook-step-pause",
+        MISSION_HOOK,
+        "if api.getModelTime() >= s.until_time then",
+        "if false then",
+    ),
+]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--campaign", choices=("natural", "catalogue-dialogue"), default="natural")
+    parser.add_argument(
+        "--campaign", choices=("natural", "catalogue-dialogue", "mission"), default="natural"
+    )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
-    mutations = MUTATIONS if args.campaign == "natural" else CATALOGUE_MUTATIONS
+    mutations = {
+        "natural": MUTATIONS,
+        "catalogue-dialogue": CATALOGUE_MUTATIONS,
+        "mission": MISSION_MUTATIONS,
+    }[args.campaign]
     sources = {
         path: (repo / path).read_text(encoding="utf-8")
         for path in dict.fromkeys(m[1] for m in mutations)
@@ -177,7 +291,16 @@ def main() -> int:
         "tests/test_cloud_commands.py",
         "tests/test_catalog_tools.py",
         "tests/test_command_dialogue.py",
+        "tests/test_deterministic_routing.py",
+        "tests/test_lfm_commands.py",
+        "tests/test_aircraft_modules.py",
     ]
+    if args.campaign == "mission":
+        test_files = [
+            "tests/test_mission.py",
+            "tests/test_lua_hook.py",
+            "tests/test_dcs_runtime.py",
+        ]
     for name, path, old, _new in mutations:
         if sources[path].count(old) != 1:
             raise ValueError(f"{name}: expected exactly one source match; review this mutation")

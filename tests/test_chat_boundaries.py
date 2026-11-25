@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cancellation, replay, protocol and CLI failure boundaries without live services."""
 
-import importlib
 import json
 import runpy
 import sqlite3
@@ -18,38 +17,8 @@ import pytest
 from dcsctl.adapters import chat_backend as backend
 from dcsctl.adapters import chat_cli, chat_ui, native_commands
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.chat import ChatSettings, Proposal
+from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
-
-
-@pytest.mark.parametrize(
-    "result",
-    [
-        None,
-        {"success": True, "type": "call", "confidence": 0.9, "function_calls": []},
-        {"success": True, "type": "call", "confidence": 0.9, "function_calls": [None]},
-        {
-            "success": True,
-            "type": "call",
-            "confidence": 0.9,
-            "function_calls": [{"name": "landing_gear", "arguments": '{"state":"up"}'}],
-        },
-    ],
-)
-def test_needle_response_shape_and_json_arguments(
-    result: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        importlib,
-        "import_module",
-        lambda _: SimpleNamespace(Cactus=lambda **_k: SimpleNamespace(complete=lambda _: result)),
-    )
-    actual = backend.needle_proposal("gear up")
-    assert (actual is not None) == (
-        isinstance(result, dict)
-        and bool(result.get("function_calls"))
-        and result["function_calls"][0] is not None
-    )
 
 
 def test_cloud_timeout_is_sanitized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,18 +37,13 @@ def test_recognition_cancellation_and_changed_permission(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = ChatStore(tmp_path)
-    proposal = Proposal(action="landing_gear", state="up")
     stop = threading.Event()
     stop.set()
     with pytest.raises(InterruptedError):
-        backend._local_reply(store, proposal, stop, None)
+        backend.respond(store, "chat", "gear up", stop)
     stop.clear()
-    store.save_settings(ChatSettings(allow_gear=True))
-    with pytest.raises(ValueError, match="profile"):
-        backend._local_reply(store, proposal, stop, None)
-    store.save_settings(ChatSettings(allow_gear=True, dcs_dir=str(tmp_path)))
-    with pytest.raises(ValueError, match="permission changed"):
-        backend._local_reply(store, proposal, stop, None)
+    store.save_settings(ChatSettings(router="deterministic", allow_gear=True))
+    assert "profile" in backend.respond(store, "chat", "gear up", stop)
     monkeypatch.setattr(backend, "try_reply", lambda *_: "local catalogue reply")
     assert backend.respond(store, "chat", "commands", stop) == "local catalogue reply"
 
@@ -91,13 +55,14 @@ def test_cancel_during_work_cleans_pending_request(
     store = ChatStore(tmp_path)
     stop = threading.Event()
     if phase == "recognition":
-        store.save_settings(ChatSettings(router="needle"))
+        store.save_settings(ChatSettings(router="deterministic", dcs_dir=str(tmp_path)))
 
-        def recognize(_: str) -> None:
+        def recognize(*_args: Any, **_kwargs: Any) -> None:
             stop.set()
 
-        monkeypatch.setattr(backend, "needle_proposal", recognize)
+        monkeypatch.setattr(backend, "natural_reply", recognize)
     else:
+        store.save_settings(ChatSettings(router="relay"))
 
         def receive(_: str) -> None:
             stop.set()

@@ -10,24 +10,10 @@ from pathlib import Path
 
 from dcsctl.adapters.actions import _action_lock, live_session
 from dcsctl.adapters.dcs_runtime import bridge_status, find_install, send_request
+from dcsctl.core.aircraft_modules import F14, FC3, SUPPORTED
 from dcsctl.core.errors import InvalidInputError
 
-FC3 = frozenset(
-    {
-        "F-15C",
-        "A-10A",
-        "Su-25",
-        "Su-25T",
-        "Su-27",
-        "Su-33",
-        "J-11A",
-        "MiG-29A",
-        "MiG-29G",
-        "MiG-29S",
-    }
-)
-F14 = frozenset({"F-14A-135-GR", "F-14B", "F-14BU"})
-SUPPORTED = FC3 | F14 | {"P-51D", "P-51D-30-NA", "TF-51D"}
+__all__ = ["F14", "FC3", "SUPPORTED"]
 
 
 @dataclass(frozen=True)

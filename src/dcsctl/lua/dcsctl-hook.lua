@@ -63,6 +63,7 @@ native_profiles['F-14B'] = 'F-14'
 native_profiles['F-14A-135-GR'] = 'F-14'
 native_profiles['F-14BU'] = 'F-14BU'
 local release = nil
+local flight_step = nil
 local function field(v)
   if type(v) == 'table' then v = table.concat(v, ', ') end
   return tostring(v or ''):gsub('[\t\r\n]', ' ')
@@ -70,9 +71,24 @@ end
 local function valid_action(n)
   return n == nil or (finite(n) and n > 0 and n <= 20000 and n == math.floor(n))
 end
-local function binding_reason(c)
+local function reviewed_device_binding(c, aircraft)
+  local p51 = aircraft == 'P-51D' or aircraft == 'P-51D-30-NA' or aircraft == 'TF-51D'
+  local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
+  local name = c.name
+  local known = ((p51 or f14) and (name == 'Flaps Up' or name == 'Flaps Down'))
+    or (p51 and (name == 'Landing Gear Up' or name == 'Landing Gear Down'))
+    or (f14 and (name == 'Gears Up' or name == 'Gears Down'))
+  return known and finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
+    and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
+    and finite(c.down) and c.down >= 3000 and c.down <= 3999
+    and c.down == math.floor(c.down) and finite(c.value_down)
+    and not c.up and not c.pressed
+end
+local function binding_reason(c, aircraft)
   if c.disabled then return 'disabled binding' end
-  if c.cockpit_device_id ~= nil then return 'requires cockpit device adapter' end
+  if c.cockpit_device_id ~= nil and not reviewed_device_binding(c, aircraft) then
+    return 'requires cockpit device adapter'
+  end
   if not c.down and not c.pressed then return 'no press command' end
   if not valid_action(c.down) or not valid_action(c.pressed) or not valid_action(c.up) then
     return 'unsupported command identifier'
@@ -106,7 +122,7 @@ local function export_catalogue(aircraft)
   for _, c in ipairs(commands) do
     if type(c.hash) == 'string' and #c.hash <= 160 and c.hash:match('^[%w_%.%-]+$') then
       catalog[c.hash] = c
-      f:write(field(c.hash),'\t',field(c.name),'\t',field(c.category),'\t',binding_reason(c),'\n')
+      f:write(field(c.hash),'\t',field(c.name),'\t',field(c.category),'\t',binding_reason(c, aircraft),'\n')
     end
   end
   for _, c in ipairs(input.getProfileAxisCommands(profile)) do
@@ -148,7 +164,18 @@ local function send_binding(hash)
   local aircraft = binding_live()
   local catalogue = binding_catalogues[aircraft]
   local c = catalogue and catalogue[hash]
-  if not c or c.axis or binding_reason(c) ~= '' or release then error('binding unavailable or busy') end
+  if not c or c.axis or binding_reason(c, aircraft) ~= '' or release then error('binding unavailable or busy') end
+  if c.cockpit_device_id ~= nil then
+    -- Installed key commands can differ from clickable lever commands. Preserve
+    -- the resolved device/action/value and use SetCommand, never a guessed axis.
+    local device = Export.GetDevice and Export.GetDevice(c.cockpit_device_id)
+    if not device or type(device.SetCommand) ~= 'function' then
+      error('cockpit device input unavailable')
+    end
+    device:SetCommand(c.down, c.value_down)
+    state.last = 'bind ' .. hash .. ' sent'
+    return
+  end
   -- Register release BEFORE the press so an exception cannot leave it untracked.
   if c.up then release = {command=c.up,value=c.value_up,session=state.session,
     aircraft=aircraft,at=api.getRealTime()+0.2,hash=hash,seq=state.request_seq} end
@@ -183,6 +210,112 @@ local function release_binding()
   end
 end
 
+local function start_step(arg)
+  local duration, list = arg:match('^([%d%.]+)_(.*)$')
+  duration = tonumber(duration)
+  local data = Export and Export.LoGetSelfData and Export.LoGetSelfData()
+  if flight_step then error('previous step active; wait for automatic pause, do not retry') end
+  if not finite(duration) or duration <= 0 or duration > 10
+      or state.phase ~= 'simulation' or api.isMultiplayer() or not data
+      or not Export.LoSetCommand or not Export.LoIsOwnshipExportAllowed
+      or not Export.LoIsOwnshipExportAllowed() then error('flight step unavailable') end
+  local catalogue, axes, seen, parts = binding_catalogues[data.Name] or {}, {}, {}, {}
+  for item in list:gmatch('[^,]+') do
+    local hash, value = item:match('^(axis_[%w_%.%-]+):(%-?[%d%.]+)$')
+    value = tonumber(value)
+    local c = hash and catalogue[hash]
+    if not c or not c.axis or c.reason ~= '' or not finite(value) or math.abs(value) > 1
+        or seen[hash] or #axes >= 4 then error('invalid flight step axis') end
+    seen[hash] = true
+    parts[#parts+1] = item
+    axes[#axes+1] = {action=c.action,value=value}
+  end
+  if table.concat(parts, ',') ~= list then error('invalid flight step list') end
+  -- This is one simultaneous control vector, never a flight procedure or feedback controller.
+  flight_step = {until_time=api.getModelTime()+duration, session=state.session,
+    aircraft=data.Name, seq=state.request_seq}
+  api.setPause(false)
+  for _, axis in ipairs(axes) do
+    local ok = pcall(Export.LoSetCommand,axis.action,axis.value)
+    if not ok then api.setPause(true); flight_step = nil; error('flight step send failed') end
+  end
+  state.last = 'step accepted'
+end
+
+local function finish_step()
+  if not flight_step then return end
+  local s = flight_step
+  if s.session ~= state.session or s.aircraft ~= state.aircraft then flight_step = nil; return end
+  if api.getModelTime() >= s.until_time then
+    api.setPause(true)
+    flight_step = nil
+    if state.request_seq == s.seq then state.last = 'step completed' end
+  end
+end
+
+-- Ownship flight observations from the installed Scripts/Export.lua contract.
+-- No flight policy or action sequence lives in the hook. Missing APIs stay absent.
+local function nearest_airfield()
+  -- Same static terrain interfaces used by DCS MissionEditor AirdromeData/BeaconData.
+  -- No mission units, coalition intelligence or arbitrary model-supplied code.
+  local terrain = require('terrain')
+  local self = Export.LoGetSelfData()
+  if not self or not self.Position then return nil end
+  local nearest, distance, identifier
+  for id, airfield in pairs(terrain.GetTerrainConfig('Airdromes') or {}) do
+    local p = airfield.reference_point
+    if p and finite(p.x) and finite(p.y) and not airfield.abandoned then
+      local d = (p.x-self.Position.x)^2 + (p.y-self.Position.z)^2
+      if not distance or d < distance then nearest, distance, identifier = airfield, d, id end
+    end
+  end
+  if not nearest then return nil end
+  return {id=identifier, name=nearest.names and nearest.names.en,
+    reference_point=nearest.reference_point, distance_m=math.sqrt(distance),
+    runways=terrain.getRunwayList(nearest.roadnet)}
+end
+
+local function write_flight(f)
+  if state.phase ~= 'simulation' or not Export or not Export.LoIsOwnshipExportAllowed then return end
+  local allowed, permitted = pcall(Export.LoIsOwnshipExportAllowed)
+  if not allowed or not permitted then return end
+  local count = 0
+  local function flatten(prefix, value, depth)
+    if count >= 400 or depth > 7 then return end
+    if type(value) == 'table' then
+      for key, child in pairs(value) do
+        local name = tostring(key)
+        if name:match('^[%w_]+$') then flatten(prefix .. '.' .. name, child, depth + 1) end
+      end
+    elseif finite(value) or type(value) == 'string' or type(value) == 'boolean' then
+      f:write('flight.', prefix, '=', clean(tostring(value)):sub(1,160), '\n')
+      count = count + 1
+    end
+  end
+  local sources = {
+    self='LoGetSelfData', engine='LoGetEngineInfo', mechanical='LoGetMechInfo',
+    navigation='LoGetNavigationInfo', route='LoGetRoute', velocity_mps='LoGetVectorVelocity',
+    angular_velocity_radps='LoGetAngularVelocity', ias_mps='LoGetIndicatedAirSpeed',
+    tas_mps='LoGetTrueAirSpeed', altitude_msl_m='LoGetAltitudeAboveSeaLevel',
+    altitude_agl_m='LoGetAltitudeAboveGroundLevel', vertical_speed_mps='LoGetVerticalVelocity',
+    aoa_raw='LoGetAngleOfAttack', sideslip_raw='LoGetAngleOfSideSlip'
+  }
+  flatten('step', {active=flight_step ~= nil,
+    remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
+  for name, function_name in pairs(sources) do
+    if type(Export[function_name]) == 'function' then
+      local ok, value = pcall(Export[function_name])
+      if ok then flatten(name, value, 0) end
+    end
+  end
+  local ok, airfield = pcall(nearest_airfield)
+  if ok then flatten('nearest_airfield', airfield, 0) end
+  if count > 0 then
+    f:write('flight.sample_model_time_s=', api.getModelTime(), '\n')
+    f:write('flight.truncated=', tostring(count >= 400), '\n')
+  end
+end
+
 local function write_status()
   state.seq = state.seq + 1
   local f = io.open(status_path .. ".tmp", "w")
@@ -200,6 +333,7 @@ local function write_status()
     f:write("gear_status=", clean(gear.status), "\ngear_ias_mps=", gear.speed,
       "\ngear_agl_m=", gear.agl, "\n")
   end
+  write_flight(f)
   f:close()
   os.remove(status_path)
   os.rename(status_path .. ".tmp", status_path)
@@ -212,7 +346,7 @@ local function poll()
   f:close()
   os.remove(request_path)
   local ver, session, seq, issued, cmd, arg = line:match(
-    "^(%d+) ([%w%-]+) (%d+) ([%d%.]+) ([%w_]+) ?([%w_%.%-]*)\n$")
+    "^(%d+) ([%w%-]+) (%d+) ([%d%.]+) ([%w_]+) ?([%w_%.%-%:,]*)\n$")
   seq, issued = tonumber(seq), tonumber(issued)
   local now = api.getRealTime()
   if #line > 256 or ver ~= "1" or session ~= state.session or not seq or not issued
@@ -272,6 +406,8 @@ local function poll()
     send_binding(arg)
   elseif cmd == "axis" then
     send_axis(arg)
+  elseif cmd == "step" then
+    start_step(arg)
   elseif cmd == "navlights" and arg == "" then
     local data = Export and Export.LoGetSelfData and Export.LoGetSelfData()
     if api.isMultiplayer() or api.getPause() or not data or data.Name ~= "F-15C"
@@ -311,6 +447,7 @@ function cb.onSimulationFrame()
     end
   end
   pcall(release_binding)
+  pcall(finish_step)
   if now < next_poll then return end
   next_poll = now + 0.5
   local ok, err = pcall(poll)
@@ -320,6 +457,7 @@ end
 function cb.onMissionLoadBegin()
   binding_catalogues = {}
   release = nil
+  flight_step = nil
   generation = generation + 1
   state.session = boot .. "-" .. tostring(generation)
   state.request_seq = 0

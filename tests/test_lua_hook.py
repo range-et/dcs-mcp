@@ -192,6 +192,81 @@ def native_ready(lua: Any) -> None:
     """)
 
 
+def cockpit_ready(lua: Any, aircraft: str, name: str, value: float) -> None:
+    native_ready(lua)
+    lua.globals().test_aircraft = aircraft
+    lua.globals().binding_name = name
+    lua.globals().binding_value = value
+    lua.execute("""
+      device_calls = {}
+      Export.LoGetSelfData = function() return {Name=test_aircraft} end
+      Export.GetDevice = function(id) return {
+        SetCommand = function(self, command, value)
+          table.insert(device_calls, {id, command, value})
+        end
+      } end
+      binding = {hash='device',name=binding_name,down=3004,
+        cockpit_device_id=12,value_down=binding_value}
+      package.loaded['Input.Data'].getProfileKeyCommands = function() return {binding} end
+    """)
+
+
+@pytest.mark.parametrize(
+    "aircraft", ["P-51D", "P-51D-30-NA", "TF-51D", "F-14B", "F-14A-135-GR", "F-14BU"]
+)
+@pytest.mark.parametrize(
+    ("kind", "value"), [("up", 0.2), ("down", 0.1), ("Flaps Up", 1.0), ("Flaps Down", 0.0)]
+)
+def test_reviewed_device_controls_preserve_installed_command(
+    lua: Any, aircraft: str, kind: str, value: float
+) -> None:
+    name = (
+        kind
+        if kind.startswith("Flaps")
+        else (("Gears " if aircraft.startswith("F-14") else "Landing Gear ") + kind.title())
+    )
+    cockpit_ready(lua, aircraft, name, value)
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    assert "requires cockpit" not in lua.globals().files[f"test/dcsctl\\catalog-{aircraft}.tsv"]
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert list(lua.globals().device_calls[1].values()) == [12, 3004, value]
+    assert len(lua.globals().commands) == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "binding.name='Unknown'",
+        "test_aircraft='F-15C'",
+        "binding.disabled=true",
+        "binding.up=3004",
+        "binding.pressed=3004",
+        "binding.down=2001",
+        "binding.cockpit_device_id=0",
+        "binding.cockpit_device_id=256",
+        "binding.cockpit_device_id=1.5",
+        "binding.value_down=2",
+        "binding.value_down=nil",
+        "binding.down=3004.5",
+        "Export.GetDevice=nil",
+        "Export.GetDevice=function() return nil end",
+        "Export.GetDevice=function() return {} end",
+        "paused=true",
+        "multiplayer=true",
+        "Export.LoIsOwnshipExportAllowed=function() return false end",
+    ],
+)
+def test_device_controls_reject_unsupported_or_blocked_execution(lua: Any, change: str) -> None:
+    cockpit_ready(lua, "P-51D", "Landing Gear Up", 0.2)
+    lua.execute(change)
+    aircraft = lua.globals().test_aircraft
+    lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    status = lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert "bind device sent" not in status
+    assert len(lua.globals().device_calls) == 0
+    assert len(lua.globals().commands) == 0
+
+
 def test_native_catalogue_and_bounded_release(lua: Any) -> None:
     native_ready(lua)
     assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")

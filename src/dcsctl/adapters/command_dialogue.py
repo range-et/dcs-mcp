@@ -7,9 +7,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from dcsctl.adapters import native_commands, needle_commands
+from dcsctl.adapters import command_routing
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.dcs_runtime import bridge_status
+from dcsctl.core.aircraft_modules import AFTERBURNING, module_for
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.natural_commands import (
     Airbrake,
@@ -17,6 +18,7 @@ from dcsctl.core.natural_commands import (
     CatalogAction,
     Flaps,
     Gear,
+    Intent,
     Lights,
     Throttle,
 )
@@ -27,7 +29,7 @@ LIMIT = 200
 
 @dataclass(frozen=True)
 class Pending:
-    intent: needle_commands.Intent
+    intent: Intent
     aircraft: str
     session: str
     expires: float
@@ -57,7 +59,7 @@ def _remember(key: tuple[str, str], pending: Pending) -> str:
 def review(  # noqa: PLR0913, PLR0917, PLR0911 - grounded proposal review with chat identity
     store: ChatStore,
     chat: str,
-    intent: needle_commands.Intent,
+    intent: Intent,
     aircraft: str,
     session: str,
     uncertain: bool,
@@ -79,8 +81,9 @@ def review(  # noqa: PLR0913, PLR0917, PLR0911 - grounded proposal review with c
         return _remember(
             key, Pending(intent, aircraft, session, time.monotonic() + TTL, question, group=True)
         )
-    if isinstance(intent, Lights) and aircraft in native_commands.FC3:
-        if intent.kind not in ("navigation", "anti_collision", "landing"):
+    module = module_for(aircraft)
+    if isinstance(intent, Lights) and module and module.toggle_lights:
+        if module.light(intent.kind) is None:
             return f"No reviewed {intent.kind} light control for {aircraft}. Use commands light."
         if intent.state != "toggle":
             intent = Lights(kind=intent.kind, state="toggle")
@@ -93,7 +96,7 @@ def review(  # noqa: PLR0913, PLR0917, PLR0911 - grounded proposal review with c
                 key, Pending(intent, aircraft, session, time.monotonic() + TTL, question)
             )
     if isinstance(intent, Throttle) and "afterburner" in intent.setting:
-        if aircraft not in needle_commands.AFTERBURNING:
+        if aircraft not in AFTERBURNING:
             return f"{aircraft} has no afterburner. No command sent."
         if intent.setting == "afterburner":
             intent = Throttle(setting="full_afterburner")
@@ -148,7 +151,7 @@ def handle(  # noqa: PLR0911 - consume, clarify, cancel, expire or execute once
     if stop.is_set():
         raise InterruptedError("Confirmation cancelled.")
     settings: ChatSettings = store.settings()
-    if settings.router != "needle" or not settings.dcs_dir:
+    if settings.router == "relay" or not settings.dcs_dir:
         return "Command routing changed. Please repeat the action. No command sent."
     if time.monotonic() >= pending.expires:
         return "That confirmation expired. Please repeat the action. No command sent."
@@ -175,6 +178,6 @@ def handle(  # noqa: PLR0911 - consume, clarify, cancel, expire or execute once
     if status.get("paused") == "true":
         _remember(key, pending)
         return "The simulation is paused. Unpause, then reply yes to confirm. No command sent."
-    return needle_commands.dispatch(
+    return command_routing.dispatch(
         settings, pending.intent, stop, pending.aircraft, pending.session
     )

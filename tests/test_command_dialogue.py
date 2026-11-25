@@ -26,6 +26,7 @@ from dcsctl.core.natural_commands import (
     Gear,
     Lights,
     Throttle,
+    UncertainIntentError,
 )
 
 
@@ -64,14 +65,13 @@ def dialogue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace
             intent = Lights(
                 kind="navigation" if "navigation" in normalized else "unspecified", state="on"
             )
-            raise needle_commands.UncertainIntentError(intent)
+            raise UncertainIntentError(intent)
         if "afterburner" in normalized:
-            raise needle_commands.UncertainIntentError(Throttle(setting="afterburner"))
+            raise UncertainIntentError(Throttle(setting="afterburner"))
         return None
 
     recognizer = MagicMock(side_effect=recognize)
     monkeypatch.setattr(chat_backend, "try_reply", lambda *_args: None)
-    monkeypatch.setattr(chat_backend, "needle_proposal", lambda *_args: None)
     monkeypatch.setattr(needle_commands, "recognize", recognizer)
     monkeypatch.setattr(catalog_tools, "recognize", lambda *_args: None)
     monkeypatch.setattr(
@@ -203,7 +203,7 @@ def test_paused_confirmation_can_resume_once_after_unpause(dialogue: SimpleNames
     dialogue.native.assert_called_once()
 
 
-@pytest.mark.parametrize("changes", [{"router": "deterministic"}, {"dcs_dir": ""}])
+@pytest.mark.parametrize("changes", [{"router": "relay"}, {"dcs_dir": ""}])
 def test_changed_routing_invalidates_confirmation(
     dialogue: SimpleNamespace,
     changes: dict[str, str],
@@ -300,15 +300,11 @@ def test_browse_and_certain_proposals_do_not_create_pending_confirmation(
 def test_unavailable_light_kind_and_nonafterburning_aircraft_do_not_offer_yes(
     dialogue: SimpleNamespace,
 ) -> None:
-    dialogue.recognize.side_effect = needle_commands.UncertainIntentError(
-        Lights(kind="cockpit", state="on")
-    )
+    dialogue.recognize.side_effect = UncertainIntentError(Lights(kind="cockpit", state="on"))
     assert "no reviewed" in dialogue.turn("cockpit lights on").casefold()
     assert "no pending" in dialogue.turn("yes").casefold()
     write_status(dialogue.profile, aircraft="P-51D")
-    dialogue.recognize.side_effect = needle_commands.UncertainIntentError(
-        Throttle(setting="afterburner")
-    )
+    dialogue.recognize.side_effect = UncertainIntentError(Throttle(setting="afterburner"))
     assert "no afterburner" in dialogue.turn("afterburner").casefold()
     assert "no pending" in dialogue.turn("yes").casefold()
     dialogue.axis.assert_not_called()
@@ -317,10 +313,8 @@ def test_unavailable_light_kind_and_nonafterburning_aircraft_do_not_offer_yes(
 def test_explicit_full_afterburner_uncertainty_still_requires_confirmation(
     dialogue: SimpleNamespace,
 ) -> None:
-    dialogue.recognize.side_effect = needle_commands.UncertainIntentError(
-        Throttle(setting="full_afterburner")
-    )
-    assert "maximum" in dialogue.turn("full afterburner").casefold()
+    dialogue.recognize.side_effect = UncertainIntentError(Throttle(setting="full_afterburner"))
+    assert "maximum" in dialogue.turn("give me maximum burner power").casefold()
     dialogue.axis.assert_not_called()
     dialogue.turn("yes")
     dialogue.axis.assert_called_once()
@@ -338,7 +332,7 @@ def test_catalogue_proposal_confirmation_names_value_and_revalidates_before_disp
         label="Throttle Both" if axis else "Toggle navigation lights",
         value=0.25 if axis else None,
     )
-    dialogue.recognize.side_effect = needle_commands.UncertainIntentError(action)
+    dialogue.recognize.side_effect = UncertainIntentError(action)
     question = dialogue.turn("move this installed control")
     assert action.label in question
     if axis:

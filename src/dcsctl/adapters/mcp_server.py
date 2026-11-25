@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""DCS MCP stdio server: the same catalogue, observations and command workflow as Joker."""
+
+import argparse
+import threading
+from pathlib import Path
+from typing import Any
+
+from mcp.server.fastmcp import FastMCP
+from pydantic import JsonValue
+
+from dcsctl.adapters import dcs_tools, mission_tools, slash_commands
+from dcsctl.adapters.chat_store import ChatStore, default_home
+
+
+def create_server(store: ChatStore) -> FastMCP:
+    server = FastMCP(
+        "Joker DCS",
+        instructions=(
+            "Use simulator_status to identify the current aircraft. Discover installed commands "
+            "and DCS-BIOS telemetry before using them. Human and AI share these tools. "
+            "Execute only actions the user requests. "
+            "State observations can be stale or unavailable."
+        ),
+    )
+
+    def profile() -> Path:
+        return Path(store.settings().dcs_dir)
+
+    missions = mission_tools.MissionTools(store)
+
+    @server.tool()
+    def mission_start(mission: str) -> dict[str, Any]:
+        """Start a .miz through Joker; return loaded cockpit and briefing. No flight script."""
+        return missions.start(mission)
+
+    @server.tool()
+    def mission_stop() -> dict[str, Any]:
+        """Gracefully shut down the DCS process owned by Joker's mission tools."""
+        return missions.close()
+
+    @server.tool()
+    def mission_pause(paused: bool) -> dict[str, Any]:
+        """Pause/resume single-player simulation through the shared tools."""
+        return missions.pause(paused)
+
+    @server.tool()
+    def flight_observe() -> dict[str, Any]:
+        """Fresh ownship attitude, position, engines, navigation and route with units."""
+        return dict(missions.call("flight_observe", {}))
+
+    @server.tool()
+    def mission_briefing(mission: str) -> dict[str, Any]:
+        """Read the player briefing/route as data; excludes hidden enemy positions."""
+        return dict(missions.call("mission_briefing", {"mission": mission}))
+
+    @server.tool()
+    def observe_after(seconds: float) -> dict[str, Any]:
+        """Wait up to 15 real seconds and return flight observations; no automatic actions."""
+        return dict(missions.call("observe_after", {"seconds": seconds}))
+
+    @server.tool()
+    def flight_step(
+        aircraft: str, session: str, seconds: float, axes: list[dict[str, Any]], rationale: str = ""
+    ) -> dict[str, Any]:
+        """Apply discovered axes simultaneously, advance bounded sim time, then pause/observe."""
+        return dict(
+            missions.call(
+                "flight_step",
+                {
+                    "aircraft": aircraft,
+                    "session": session,
+                    "seconds": seconds,
+                    "axes": axes,
+                    "rationale": rationale,
+                },
+            )
+        )
+
+    @server.tool()
+    def simulator_status() -> dict[str, str]:
+        """Read current simulator aircraft/session/status without changing it."""
+        return dcs_tools.identity(profile())
+
+    @server.tool()
+    def search_commands(query: str = "", offset: int = 0) -> dict[str, Any]:
+        """Browse installed command IDs, descriptions, argument schemas and availability."""
+        return dcs_tools.list_commands(profile(), query, offset)
+
+    @server.tool()
+    def search_telemetry(query: str = "", offset: int = 0) -> dict[str, Any]:
+        """Discover all installed DCS-BIOS outputs, including read-only telemetry."""
+        return dcs_tools.telemetry_fields(profile(), query, offset)
+
+    @server.tool()
+    def read_telemetry(identifiers: list[str]) -> dict[str, Any]:
+        """Read fresh telemetry; preserve units, freshness and unavailable states."""
+        return dcs_tools.observe(profile(), identifiers)
+
+    @server.tool()
+    def execute_command(
+        command_id: str, aircraft: str, session: str, value: JsonValue = None
+    ) -> str:
+        """Execute an explicitly requested installed command, using its discovery session.
+
+        Requires Joker's cockpit-command opt-in and all existing execution checks.
+        """
+        return dcs_tools.execute(
+            store.settings(), command_id, value, aircraft, session, threading.Event()
+        )
+
+    @server.tool()
+    def command_prompt(text: str, conversation_id: str) -> str:
+        """Use Joker's /control -> option -> value workflow; /cancel discards a prompt.
+
+        Use a stable, unique conversation_id for this caller. No language inference.
+        """
+        return slash_commands.reply(store, "mcp:" + conversation_id, text, threading.Event()) or (
+            "Start with /commands or /<control words>."
+        )
+
+    return server
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Joker DCS MCP server (stdio)")
+    parser.add_argument("--home", type=Path, default=default_home())
+    parser.add_argument("--dcs-dir", type=Path)
+    args = parser.parse_args()
+    store = ChatStore(args.home)
+    if args.dcs_dir:
+        store.save_settings(store.settings().model_copy(update={"dcs_dir": str(args.dcs_dir)}))
+    create_server(store).run(transport="stdio")
+
+
+if __name__ == "__main__":  # pragma: no cover - subprocess entry point
+    main()

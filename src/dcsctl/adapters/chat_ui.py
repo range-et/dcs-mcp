@@ -10,15 +10,20 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
+from dcsctl.adapters import command_completion, credentials
 from dcsctl.adapters.app_icon import prepare_taskbar, set_window_icon
 from dcsctl.adapters.chat_backend import NativeMailbox, respond
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.adapters.module_commands import detected_module
+from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
+from dcsctl.core.errors import DcsctlError
 
 
 class ChatWindow:
     def __init__(self, store: ChatStore, dcs_dir: Path | None) -> None:
         self.store = store
+        store.save_settings(store.settings().model_copy(update={"router": "catalogue"}))
         if dcs_dir is not None:
             store.save_settings(store.settings().model_copy(update={"dcs_dir": str(dcs_dir)}))
         prepare_taskbar()
@@ -27,10 +32,15 @@ class ChatWindow:
         self.root.title("Joker 2")
         self.root.geometry("760x540")
         self.root.minsize(540, 350)
-        self.api_key = ""
+        self.api_key = credentials.load(store.path.parent)
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
+        self.completion_job: Future[str] | None = None
+        self.completion_request = ""
+        self.native_completion_request = ""
+        self.completion_source = ""
+        self.suggestions: tuple[str, ...] = ()
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
         self.native_chat: str | None = None
@@ -61,17 +71,24 @@ class ChatWindow:
         main.pack(side="right", fill="both", expand=True)
         ttk.Label(main, text="Joker 2", font=("Segoe UI", 15, "bold")).pack(anchor="w")
         ttk.Label(
-            main, text="Chat · type 'commands' to browse aircraft controls", wraplength=450
+            main, text="/commands · /<control> · /telemetry <topic> · /cancel", wraplength=450
         ).pack(anchor="w", pady=(2, 8))
         self.transcript = scrolledtext.ScrolledText(
             main, wrap="word", state="disabled", font=("Segoe UI", 10), padx=12, pady=12
         )
+        self.aircraft_status = tk.StringVar(value=detected_module(self.store.settings().dcs_dir))
+        ttk.Label(main, textvariable=self.aircraft_status, wraplength=460).pack(anchor="w")
         self.status = tk.StringVar(value=self._ready_status())
         bottom = ttk.Frame(main)
         bottom.pack(side="bottom", fill="x")
         self.entry = ttk.Entry(bottom)
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Return>", lambda _event: self._send())
+        self.entry.bind("<Tab>", self._complete_entry)
+        self.completion_hint = tk.StringVar(value="")
+        ttk.Label(
+            main, textvariable=self.completion_hint, foreground="#777777", wraplength=460
+        ).pack(side="bottom", fill="x")
         ttk.Button(bottom, text="Send", command=self._send).pack(side="right", padx=(6, 0))
         ttk.Label(main, textvariable=self.status, wraplength=460).pack(
             side="bottom", fill="x", pady=6
@@ -88,19 +105,39 @@ class ChatWindow:
             self.history.selection_set(self.chat_ids.index(self.active))
 
     def _ready_status(self) -> str:
-        if self.store.settings().router == "needle":
-            if self.store.settings().backend == "openrouter" and self.api_key.strip():
-                return "Ready · Needle local commands + OpenRouter fallback."
-            return "Ready · Needle local commands; unclear requests ask for clarification."
-        if self.store.settings().backend == "openrouter":
+        settings = self.store.settings()
+        if settings.router == "catalogue":
+            cloud = "OpenRouter ready" if self.api_key else "set OPENROUTER_API_KEY or save a key"
+            return f"Ready · /commands · /telemetry · {cloud}."
+        if settings.router != "relay":
+            local = (
+                " + LFM"
+                if settings.local_interpreter == "lfm"
+                else " + Needle"
+                if settings.uses_needle
+                else ""
+            )
+            cloud = (
+                " + OpenRouter fallback"
+                if settings.backend == "openrouter" and self.api_key.strip()
+                else ""
+            )
+            return f"Ready · deterministic commands{local}{cloud}."
+        if settings.backend == "openrouter":
             return "Ready · OpenRouter (enter a session API key in Settings)."
         return "Ready · supervised relay; the assistant must monitor pending requests."
 
     def _render(self) -> None:
         self.transcript.configure(state="normal")
+        for tag, color in (("user", "#1765a3"), ("assistant", "#17633b"), ("debug", "#806000")):
+            self.transcript.tag_configure(tag, foreground=color)
         self.transcript.delete("1.0", "end")
         for message in self.store.messages(self.active):
-            self.transcript.insert("end", f"{message['role'].title()}\n{message['text']}\n\n")
+            self.transcript.insert("end", f"{message['role'].title()}\n", message["role"])
+            for line in message["text"].splitlines():
+                tag = "debug" if line.startswith("[Debug]") else message["role"]
+                self.transcript.insert("end", line + "\n", tag)
+            self.transcript.insert("end", "\n")
         self.transcript.configure(state="disabled")
         self.transcript.see("end")
 
@@ -160,6 +197,7 @@ class ChatWindow:
             self.status.set(str(exc))
 
     def _poll(self) -> None:
+        self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
         for job in self.jobs[:]:
             future, chat, native_id = job
             if not future.done():
@@ -178,7 +216,59 @@ class ChatWindow:
             self.jobs.remove(job)
             self._render()
         self._poll_native()
+        self._poll_completion()
         self.root.after(400, self._poll)
+
+    def _complete_entry(self, _event: tk.Event[tk.Entry]) -> str:
+        if self.suggestions and self.suggestions[0].startswith(self.entry.get().lower()):
+            self.entry.delete(0, "end")
+            self.entry.insert(0, self.suggestions[0])
+        return "break"
+
+    def _poll_completion(self) -> None:
+        try:
+            self._completion_work()
+        except (ValueError, OSError, sqlite3.Error, DcsctlError):
+            self.completion_job = None
+            self.suggestions = ()
+            self.completion_hint.set("")
+
+    def _completion_work(self) -> None:
+        if self.completion_job:
+            if not self.completion_job.done():
+                return
+            result = self.completion_job.result()
+            self.completion_job = None
+            if self.completion_source == "native" and self.mailbox:
+                temporary = self.mailbox.folder / "complete-response.tmp"
+                temporary.write_text(result, encoding="utf-8")
+                temporary.replace(self.mailbox.folder / "complete-response.txt")
+            elif self.completion_source == self.active:
+                self.suggestions = tuple(result.splitlines())
+                self.completion_hint.set(
+                    "   ·   ".join(self.suggestions) + "  [Tab]" if result else ""
+                )
+        request = self.mailbox.folder / "complete-request.txt" if self.mailbox else None
+        if request and request.is_file():
+            wire = request.read_text(encoding="utf-8")[:4066]
+            if wire != self.native_completion_request:
+                self.native_completion_request, self.completion_source = wire, "native"
+                self.completion_job = self.pool.submit(
+                    command_completion.native, self.store, self.native_chat or "", wire
+                )
+                return
+        text = self.entry.get()
+        if not text:
+            self.suggestions = ()
+            self.completion_hint.set("")
+        signature = self.active + ":" + text
+        if not text or signature == self.completion_request:
+            return
+        self.completion_request, self.completion_source = signature, self.active
+        self.completion_job = self.pool.submit(self._suggest, self.active, text)
+
+    def _suggest(self, chat: str, text: str) -> str:
+        return "\n".join(command_completion.suggest(self.store, chat, text))
 
     def _poll_native(self) -> None:
         if not self.mailbox or len(self.jobs) >= 2 or any(n for _, _, n in self.jobs):
@@ -193,39 +283,68 @@ class ChatWindow:
         except (ValueError, OSError, sqlite3.Error) as exc:
             self.status.set(f"Native mailbox unavailable: {exc}")
 
-    def _settings(self) -> None:
+    def _settings(self) -> None:  # noqa: PLR0915 - explicit settings sections
         window = tk.Toplevel(self.root)
         window.title("Joker 2 settings")
-        window.geometry("510x490")
+        window.geometry("550x740")
         form = ttk.Frame(window, padding=16)
         form.pack(fill="both", expand=True)
         settings = self.store.settings()
-        backend = tk.StringVar(value=settings.backend)
-        ttk.Label(form, text="Chat backend").pack(anchor="w")
-        ttk.Combobox(
-            form, textvariable=backend, values=("relay", "openrouter"), state="readonly"
-        ).pack(fill="x", pady=5)
-        router = tk.StringVar(value=settings.router)
-        ttk.Label(form, text="Local command routing (cloud chat never executes actions)").pack(
-            anchor="w"
+        backend = tk.StringVar(value="openrouter")
+        ttk.Label(form, text="Conversation provider").pack(anchor="w")
+        ttk.Combobox(form, textvariable=backend, values=("openrouter",), state="readonly").pack(
+            fill="x", pady=5
         )
+        router = tk.StringVar(value="catalogue")
+        ttk.Label(form, text="Command interface: catalogue-driven slash commands").pack(anchor="w")
+        ttk.Combobox(form, textvariable=router, values=("catalogue",), state="readonly").pack(
+            fill="x", pady=5
+        )
+        local_interpreter = tk.StringVar(
+            value="needle"
+            if settings.router == "needle" and settings.local_interpreter != "lfm"
+            else settings.local_interpreter
+        )
+        ttk.Label(form, text="Local language model (cloud handles escalation)").pack(anchor="w")
         ttk.Combobox(
-            form, textvariable=router, values=("relay", "deterministic", "needle"), state="readonly"
+            form, textvariable=local_interpreter, values=("none", "lfm", "needle"), state="readonly"
         ).pack(fill="x", pady=5)
-        allow_gear = tk.BooleanVar(value=settings.allow_gear)
+        modules = ttk.LabelFrame(form, text="Aircraft modules · automatic")
+        modules.pack(fill="x", pady=6)
+        ttk.Label(modules, text=detected_module(settings.dcs_dir), wraplength=490).pack(anchor="w")
+        ttk.Label(
+            modules,
+            text="Available adapters: " + ", ".join(module.name for module in MODULES),
+            wraplength=490,
+        ).pack(anchor="w")
+        ttk.Label(
+            modules,
+            text="The current aircraft selects its catalogue. Unsupported controls stay unavailable.",  # noqa: E501
+            wraplength=490,
+        ).pack(anchor="w")
+        cockpit_commands = tk.BooleanVar(value=settings.commands_enabled and settings.gear_enabled)
         ttk.Checkbutton(
-            form, text="Allow F-15C gear commands (single-player)", variable=allow_gear
+            modules,
+            text="Enable cockpit commands (single-player)",
+            variable=cockpit_commands,
         ).pack(anchor="w", pady=5)
-        allow_commands = tk.BooleanVar(value=settings.allow_commands)
+        debug = ttk.LabelFrame(form, text="Debug · execution checks")
+        debug.pack(fill="x", pady=6)
+        debug_execution = tk.BooleanVar(value=settings.debug_execution)
         ttk.Checkbutton(
-            form,
-            text="Allow FC3, P-51 and F-14 aircraft commands (single-player)",
-            variable=allow_commands,
-        ).pack(anchor="w", pady=5)
+            debug,
+            text="Show routing and execution-check details in replies",
+            variable=debug_execution,
+        ).pack(anchor="w")
+        ttk.Label(
+            debug,
+            text="Session, aircraft, freshness, pause, permissions and control validation always stay on.",  # noqa: E501
+            wraplength=490,
+        ).pack(anchor="w")
         fields: list[ttk.Entry] = []
         for label, value in (
             ("OpenRouter model", settings.cloud_model),
-            ("API key (memory only; unused by relay)", self.api_key),
+            ("API key (saved locally; OPENROUTER_API_KEY overrides)", self.api_key),
             (
                 "DCS Saved Games profile (optional)",
                 str(self.mailbox.folder.parent.parent) if self.mailbox else "",
@@ -247,14 +366,16 @@ class ChatWindow:
                 updated = ChatSettings.model_validate(
                     {
                         "router": router.get(),
+                        "local_interpreter": local_interpreter.get(),
                         "backend": backend.get(),
                         "cloud_model": fields[0].get(),
                         "dcs_dir": fields[2].get().strip(),
-                        "allow_gear": allow_gear.get(),
-                        "allow_commands": allow_commands.get(),
+                        "cockpit_commands": cockpit_commands.get(),
+                        "debug_execution": debug_execution.get(),
                     }
                 )
                 self.store.save_settings(updated)
+                credentials.save(self.store.path.parent, fields[1].get())
             except (ValueError, OSError, sqlite3.Error) as exc:
                 messagebox.showerror("Cannot save settings", str(exc), parent=window)
                 return

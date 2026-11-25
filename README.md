@@ -2,40 +2,52 @@
 
 <img src="src/dcsctl/assets/joker2-card.png" alt="Joker 2 joker playing card" width="192" />
 
-Joker 2 is a local chat and aircraft-command companion for DCS World on Windows,
-built on the `dcsctl` Python library and CLI. The CLI provides
-human-readable output and a stable JSON envelope. Controller
-setup and runtime integration are separate workstreams. DCS-BIOS is the primary backend
-for telemetry and supported cockpit actions, with supplementary Lua for specific gaps.
-An MCP adapter is optional and much later, despite the
-repository name.
+Joker 2 is a text CLI for DCS World on Windows, surfaced through the Joker chat
+window. A small LLM translates natural language into installed aircraft commands;
+explicit slash commands offer direct access and prompted arguments. Humans and AI
+agents share command discovery, telemetry and checked execution through the chat,
+terminal and MCP interfaces, built on the `dcsctl` library. DCS-BIOS is the primary
+backend, with supplementary Lua for documented gaps.
 
-**Status: pre-alpha, with partial hardware acceptance.** Controller enumeration, bounded
-axis sampling, installed DCS-BIOS definitions and telemetry snapshots, a small lighting
-action allowlist, and reversible scalar edits now work. Effective default-binding
-resolution and a complete controls audit remain open. See the
-[current acceptance evidence](docs/acceptance-2026-11-17.md) and
-[command guide](docs/commands.md) for exact limits.
+The [product scope and acceptance contract](docs/product-scope.md) is authoritative
+for the owner's 2026-11-25 scope update. Acceptance targets include takeoff/landing
+training missions using Joker only, then a mission-level LLM entering a combat
+mission, observing telemetry, making decisions and downing a simulated drone.
+One unattended F-15C cold start, takeoff and two-waypoint flight has passed in live
+DCS through OpenRouter and Joker. This was cold on the runway and used stepped
+simulation; taxi, landing, real-time flight and combat remain unverified. See the
+[flight evidence and limits](docs/mission-acceptance-2026-11-25.md).
+
+**Status: pre-alpha.** Command catalogues, telemetry, execution adapters and chat/MCP
+foundations exist, but language correctness, interface parity and complete mission
+acceptance remain open. Historical controller diagnostics and reversible input edits
+are a separate workstream; see the [earlier hardware evidence](docs/acceptance-2026-11-17.md)
+and [command guide](docs/commands.md) for their exact limits.
 
 **Chat MVP:** `uv run joker2 open` launches a small desktop companion with saved
 histories, a supervised assistant relay and optional OpenRouter chat. A separate
 DCS-native panel prototype forwards through this companion. See the
-[chat setup and command guide](docs/chat.md). Optional local Needle recognition can
-interpret aircraft actions, with OpenRouter as a fallback for uncertain language.
-Both proposal paths use the same permission, schema and aircraft checks; without an
-API key, unresolved requests ask for clarification. Needle automatically searches
-the full installed writable control catalogue; cloud fallback receives conversation
-and aircraft context. Named confirmations remember `yes`/`no` within the same chat.
+[chat setup and command guide](docs/chat.md). Catalogue-driven slash commands and
+local LFM/cloud interpretation are being consolidated into the shared command service;
+legacy deterministic/Needle routes remain for compatibility. MCP is active scope.
+Provider settings, semantic correctness and mission acceptance still have open gates;
+see the [audited feature backlog](https://github.com/range-et/dcs-mcp/issues/50).
 See the [catalogue and dialogue checks](docs/catalogue-dialogue-acceptance.md) and
 [chat acceptance record](docs/chat-acceptance-2026-11-24.md)
 for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
 pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).
 
+The [mission-agent guide](docs/mission-agent.md) describes unattended mission lifecycle,
+OpenRouter-directed controls, telemetry recording and independent waypoint evaluation.
+Its bounded flight steps pause the simulator between model decisions; this is explicitly
+stepped simulation, not a claim of real-time piloting.
+
 ## Scope
 
 - Owner's setup: flies F-15C (FC3), P-51D, and F-14 (pilot and RIO/Jester).
-  Current development focuses on the in-flight chat interface. Touch Portal and the
-  RadioMaster TX16S are excluded from this workstream; earlier hardware results are historical.
+  Current development focuses on the shared text command/observation interface and
+  CLI-only mission tests. Controller configuration is a separate workstream;
+  Touch Portal, TX16S and TrackIR are not test prerequisites.
   F-15C is the first validation target; each further
   aircraft needs its own verification.
 - UI direction and the working definition of non-invasive integration are recorded in
@@ -46,9 +58,10 @@ pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/a
   telemetry and supported cockpit commands. Independent controller and lifecycle
   capabilities do not require it. Our supplementary Lua stays separate from its files.
 
-**Out of scope:** mission editing, game-binary patches, injection, memory scraping,
+**Out of scope:** a general mission editor, game-binary patches, injection, memory scraping,
 internal game-code changes, the TrackIR SDK, arbitrary remote Lua execution, and
-executing configuration Lua.
+executing configuration Lua. Selecting/entering missions and reproducible simulator
+test fixtures are in scope, including agent-controlled simulated combat.
 
 ## Use
 

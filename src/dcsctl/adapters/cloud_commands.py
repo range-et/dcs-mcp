@@ -10,7 +10,7 @@ from typing import Any, override
 
 from dcsctl.adapters import catalog_tools
 from dcsctl.adapters.dcs_runtime import bridge_status
-from dcsctl.adapters.needle_commands import DESCRIPTIONS, MODELS, Intent
+from dcsctl.core.natural_commands import DESCRIPTIONS, MODELS, Intent
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -36,7 +36,9 @@ def interpret(  # noqa: PLR0913 - cloud settings and aircraft context
     if not api_key.strip():
         return None
     selected = (
-        catalog_tools.candidates(catalog_tools.inventory(profile, aircraft), text)
+        catalog_tools.candidates(
+            catalog_tools.inventory(profile, aircraft), text, use_embeddings=False
+        )
         if profile
         else ()
     )

@@ -42,12 +42,18 @@ def _export_commands(dcs_dir: Path, aircraft: str, destination: Path | None) -> 
         print(output)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912 - command entry dispatch
+    supplied = list(sys.argv[1:] if argv is None else argv)
+    if supplied and supplied[0] == "mission":
+        from dcsctl.adapters.mission_cli import main as mission_main  # noqa: PLC0415
+
+        return mission_main(supplied[1:])
     parser = argparse.ArgumentParser(prog="joker2", description="Joker 2 companion for DCS World")
     parser.add_argument(
         "--home", type=Path, default=default_home(), help="local chat data directory"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("mission", help="mission tools and OpenRouter agent; use mission --help")
     gui = commands.add_parser("open", help="open the desktop chat window")
     gui.add_argument("--dcs-dir", type=Path, help="Saved Games DCS profile for native chat")
     for name in ("native-install", "native-uninstall"):

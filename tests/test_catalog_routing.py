@@ -10,19 +10,19 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from dcsctl.adapters import catalog_tools, cloud_commands, needle_commands
+from dcsctl.adapters import catalog_tools, cloud_commands, command_routing, needle_commands
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.natural_commands import Browse, CatalogAction
+from dcsctl.core.natural_commands import Browse, CatalogAction, UncertainIntentError
 
 
 @pytest.mark.parametrize("uncertain", [False, True])
 def test_full_catalogue_before_cloud_and_review(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, uncertain: bool
 ) -> None:
-    settings = ChatSettings(dcs_dir=str(tmp_path), allow_commands=True)
+    settings = ChatSettings(router="needle", dcs_dir=str(tmp_path), allow_commands=True)
     action = CatalogAction(source="native", identifier="RADAR", interface="bind", label="Radar")
     status = {"aircraft": "F-15C", "session": "original"}
-    monkeypatch.setattr(needle_commands, "bridge_status", lambda _p: status)
+    monkeypatch.setattr(command_routing, "bridge_status", lambda _p: status)
     monkeypatch.setattr(needle_commands, "recognize", lambda *_args: None)
     local = MagicMock(return_value=(action, uncertain))
     monkeypatch.setattr(catalog_tools, "recognize", local)
@@ -32,7 +32,7 @@ def test_full_catalogue_before_cloud_and_review(
     monkeypatch.setattr(catalog_tools, "execute", dispatch)
     stop = threading.Event()
     assert (
-        needle_commands.reply(
+        command_routing.reply(
             settings, "radar please", stop, fallback=cloud, review=review, full_catalogue=True
         )
         == "dispatch checked"
@@ -46,20 +46,20 @@ def test_full_catalogue_before_cloud_and_review(
 def test_uncertain_browse_does_not_hide_catalogue(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = ChatSettings(dcs_dir=str(tmp_path))
+    settings = ChatSettings(router="needle", dcs_dir=str(tmp_path))
     monkeypatch.setattr(
-        needle_commands, "bridge_status", lambda _p: {"aircraft": "F-15C", "session": "one"}
+        command_routing, "bridge_status", lambda _p: {"aircraft": "F-15C", "session": "one"}
     )
     monkeypatch.setattr(
         needle_commands,
         "recognize",
-        MagicMock(side_effect=needle_commands.UncertainIntentError(Browse(query="radar"))),
+        MagicMock(side_effect=UncertainIntentError(Browse(query="radar"))),
     )
     local = MagicMock(side_effect=RuntimeError("model unavailable"))
     monkeypatch.setattr(catalog_tools, "recognize", local)
     fallback = MagicMock(return_value="Which radar mode?")
     assert (
-        needle_commands.reply(
+        command_routing.reply(
             settings, "radar", threading.Event(), full_catalogue=True, fallback=fallback
         )
         == "Which radar mode?"
@@ -72,7 +72,7 @@ def test_dispatch_checks_cancellation_before_any_action() -> None:
     stop = threading.Event()
     stop.set()
     with pytest.raises(InterruptedError, match="before dispatch"):
-        needle_commands.dispatch(ChatSettings(), Browse(query=""), stop, "F-15C", "one")
+        command_routing.dispatch(ChatSettings(), Browse(query=""), stop, "F-15C", "one")
 
 
 def test_cloud_receives_bounded_context_snapshot_and_installed_tools(
@@ -81,7 +81,7 @@ def test_cloud_receives_bounded_context_snapshot_and_installed_tools(
     control = catalog_tools.Tool("native", "RADAR", "bind", "Radar On/Off", "Sensors")
     inventory = MagicMock(return_value=(control,))
     monkeypatch.setattr(catalog_tools, "inventory", inventory)
-    monkeypatch.setattr(catalog_tools, "candidates", lambda tools, _text: tools)
+    monkeypatch.setattr(catalog_tools, "candidates", lambda tools, _text, **_kwargs: tools)
     monkeypatch.setattr(
         cloud_commands,
         "bridge_status",

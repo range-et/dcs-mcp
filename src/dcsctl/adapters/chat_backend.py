@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Proposal-only routing and cancellable supervised relay."""
 
-import importlib
 import json
-import math
-import os
 import re
 import sqlite3
 import threading
@@ -13,14 +10,20 @@ import urllib.request
 from pathlib import Path
 from typing import Any, override
 
-from dcsctl.adapters import command_dialogue
-from dcsctl.adapters.actions import live_session, set_gear
+from dcsctl.adapters import (
+    command_dialogue,
+    credentials,
+    module_commands,
+    sim_assistant,
+    slash_commands,
+)
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.cloud_commands import interpret as cloud_interpret
 from dcsctl.adapters.command_chat import try_reply
-from dcsctl.adapters.needle_commands import reply as natural_reply
-from dcsctl.core.chat import Proposal, deterministic_proposal
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.adapters.command_routing import reply as natural_reply
+from dcsctl.core.chat import ChatSettings
+from dcsctl.core.errors import DcsctlError, InvalidInputError
+from dcsctl.core.natural_commands import Gear, Intent, recognize_common
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -29,57 +32,6 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
     ) -> None:
         return None
-
-
-def needle_proposal(text: str) -> Proposal | None:
-    """Optional adapter; complete() can propose calls but never executes them."""
-    expected = deterministic_proposal(text)
-    if expected is None:
-        return None
-    os.environ.setdefault("CACTUS_TELEMETRY", "0")
-    module = importlib.import_module("cactus")
-    tool = {
-        "name": "landing_gear",
-        "description": "Raise or lower the aircraft landing gear.",
-        "parameters": {
-            "type": "object",
-            "properties": {"state": {"type": "string", "enum": ["up", "down"]}},
-            "required": ["state"],
-            "additionalProperties": False,
-        },
-    }
-    client = module.Cactus(tools=[tool], auto_date=False)
-    # Normalize only already-recognized phrases; retain exact grounding below.
-    result: Any = client.complete(f"landing gear {expected.state}")
-    # Require an unambiguous exact-phrase grounding as well as model confidence.
-    if not isinstance(result, dict):
-        return None
-    confidence = result.get("confidence")
-    validation = result.get("validation", {})
-    if (
-        result.get("success") is not True
-        or result.get("type") != "call"
-        or not isinstance(confidence, (int, float))
-        or isinstance(confidence, bool)
-        or not math.isfinite(confidence)
-        # Provisional proposal threshold only; never an execution authorization.
-        or confidence < 0.75
-        or confidence > 1
-        or result.get("suppressed_calls")
-        or not isinstance(validation, dict)
-        or any(validation.values())
-    ):
-        return None
-    calls = result.get("function_calls", [])
-    if not isinstance(calls, list) or len(calls) != 1:
-        return None
-    call = calls[0]
-    if not isinstance(call, dict) or call.get("name") != expected.action:
-        return None
-    arguments = call.get("arguments")
-    if isinstance(arguments, str):
-        arguments = json.loads(arguments)
-    return expected if arguments == {"state": expected.state} else None
 
 
 def cloud_reply(store: ChatStore, chat: str, api_key: str) -> str:
@@ -124,31 +76,58 @@ def cloud_reply(store: ChatStore, chat: str, api_key: str) -> str:
     return content[:8000]
 
 
-def _local_reply(
-    store: ChatStore, proposal: Proposal, stop: threading.Event, session: str | None
-) -> str:
-    if stop.is_set():
-        raise InterruptedError("Request cancelled after recognition; no action sent.")
-    settings = store.settings()
-    if not settings.allow_gear:
+def _review_current(  # noqa: PLR0913, PLR0917 - request settings and proposal identity
+    store: ChatStore,
+    chat: str,
+    original: ChatSettings,
+    intent: Intent,
+    aircraft: str,
+    session: str,
+    uncertain: bool,
+) -> str | None:
+    if store.settings() != original:
         return (
-            f"Proposal only ({settings.router}): landing gear {proposal.state}. "
-            "No cockpit action was sent. Enable F-15C gear commands in Settings to execute."
+            "Command settings changed during recognition. "
+            "Please repeat the action. No command sent."
         )
-    if not settings.dcs_dir.strip():
-        raise ValueError("Configure the DCS Saved Games profile before enabling gear actions.")
-    if session is None:
-        raise ValueError("Live gear permission changed during recognition; submit a new request.")
-    result = set_gear(Path(settings.dcs_dir), proposal.state, True, stop, expected_session=session)
-    if result["confirmed"]:
-        return f"F-15C landing gear {proposal.state}: {result['reason']}."
-    return (
-        f"F-15C gear {proposal.state} NOT confirmed: {result['reason']}. "
-        "No automatic retry; check the cockpit."
-    )
+    return command_dialogue.review(store, chat, intent, aircraft, session, uncertain)
 
 
-def respond(  # noqa: PLR0911, PLR0912 - separate catalogue, local model and cloud dispatch
+def respond(
+    store: ChatStore, chat: str, text: str, stop: threading.Event, api_key: str = ""
+) -> str:
+    settings = store.settings()
+    try:
+        if stop.is_set():
+            raise InterruptedError("Request cancelled.")
+        key = credentials.load(store.path.parent) or api_key.strip()
+        if settings.router == "catalogue":
+            result = slash_commands.reply(store, chat, text, stop)
+            if result is None:
+                result = sim_assistant.reply(store, chat, text, key, stop)
+        else:
+            result = _respond(store, chat, text, stop, key)
+    except InterruptedError:
+        raise
+    except (DcsctlError, ValueError, OSError) as exc:
+        if not settings.debug_execution:
+            raise
+        result = f"Blocked: {exc}"
+    if settings.debug_execution:
+        if settings.router == "catalogue":
+            return result + "\n[Debug] " + module_commands.detected_module(settings.dcs_dir)
+        return (
+            f"[Debug] {module_commands.detected_module(settings.dcs_dir)}; "
+            f"cockpit permission={settings.commands_enabled}; "
+            f"gear permission={settings.gear_enabled}. "
+            "Execution checks enforced: aircraft/session, freshness, pause/single-player, "
+            "installed control/interface/bounds, cancellation; "
+            "verified gear envelope where supported.\n" + result
+        )
+    return result
+
+
+def _respond(  # noqa: PLR0911, PLR0912 - separate catalogue, local model and cloud dispatch
     store: ChatStore, chat: str, text: str, stop: threading.Event, api_key: str = ""
 ) -> str:
     if stop.is_set():
@@ -158,15 +137,24 @@ def respond(  # noqa: PLR0911, PLR0912 - separate catalogue, local model and clo
     dialogue_reply = command_dialogue.handle(store, chat, text, stop)
     if dialogue_reply is not None:
         return dialogue_reply
+    common = recognize_common(text) if router != "relay" else None
+    if common is not None and not settings.dcs_dir:
+        if isinstance(common, Gear) and not settings.gear_enabled:
+            return (
+                f"Proposal only ({router}): landing gear {common.state}. "
+                "No cockpit action was sent. "
+                "Configure a profile and enable gear commands to execute."
+            )
+        return "Configure the DCS Saved Games profile in Settings. No command sent."
     try:
-        command_reply = try_reply(settings, text, stop)
+        command_reply = None if common is not None else try_reply(settings, text, stop)
     except InvalidInputError:
-        if router != "needle":
+        if router == "relay":
             raise
         command_reply = None
     if command_reply is not None:
         return command_reply
-    if router == "needle" and not deterministic_proposal(text):
+    if router != "relay" and settings.dcs_dir:
         interpreted = natural_reply(
             settings,
             text,
@@ -184,31 +172,16 @@ def respond(  # noqa: PLR0911, PLR0912 - separate catalogue, local model and clo
             )
             if settings.backend == "openrouter" and api_key.strip()
             else None,
-            review=lambda intent, aircraft, session, uncertain: command_dialogue.review(
-                store, chat, intent, aircraft, session, uncertain
+            review=lambda intent, aircraft, session, uncertain: _review_current(
+                store, chat, settings, intent, aircraft, session, uncertain
             ),
             full_catalogue=True,
         )
         if interpreted is not None:
             return interpreted
-    session = None
-    if router != "relay" and settings.allow_gear and deterministic_proposal(text):
-        if not settings.dcs_dir.strip():
-            raise ValueError("Configure the DCS Saved Games profile before enabling gear actions.")
-        session = live_session(Path(settings.dcs_dir), "F-15C")
-    proposal = None
-    if router == "deterministic":
-        proposal = deterministic_proposal(text)
-    elif router == "needle":
-        try:
-            proposal = needle_proposal(text)
-        except (ImportError, ValueError, RuntimeError, OSError, AttributeError, TypeError):
-            proposal = None
-    if proposal:
-        return _local_reply(store, proposal, stop, session)
     if stop.is_set():
         raise InterruptedError("Request cancelled.")
-    if router == "needle" and settings.dcs_dir and not api_key.strip():
+    if router != "relay" and settings.dcs_dir and not api_key.strip():
         return (
             "I couldn't resolve that locally. Please specify one aircraft control and the "
             "state you want, or use commands <word> to browse. No command sent."

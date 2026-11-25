@@ -3,7 +3,9 @@
 -- dxgui bindings; interaction reference: https://github.com/rkusa/dcs-scratchpad
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
-local focusStatus, typingSkin, flightSkin
+local focusStatus, typingSkin, flightSkin, completionHint
+local completionText, completionId, completionChoice = '', '', ''
+local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
 local api = DCS or Sim
@@ -38,9 +40,37 @@ local function hide()
     if window then
         window:setSkin(Skin.windowSkinChatMin())
         window:setHasCursor(false)
-        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus}) do
+        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus, completionHint}) do
             widget:setVisible(false)
         end
+    end
+end
+
+local function complete()
+    if hidden then return end
+    local text = entry:getText()
+    if text ~= completionText then
+        completionText, completionChoice = text, ''
+        completionHint:setText('')
+        completionSequence = completionSequence + 1
+        completionId = boot .. '-' .. tostring(completionSequence)
+        local file = io.open(dir .. 'complete-request.tmp', 'wb')
+        if file then
+            file:write(completionId .. '\n' .. text:sub(1,4000))
+            file:close()
+            os.remove(dir .. 'complete-request.txt')
+            os.rename(dir .. 'complete-request.tmp', dir .. 'complete-request.txt')
+        end
+    end
+    local file = io.open(dir .. 'complete-response.txt', 'rb')
+    if not file then return end
+    local response = file:read(4096) or ''
+    file:close()
+    local id, choice = response:match('^([%d%-]+)\n([^\n]*)')
+    if id == completionId and choice and #choice > #text
+            and choice:sub(1,#text) == text:lower() then
+        completionChoice = choice
+        completionHint:setText(choice .. '  [Tab]')
     end
 end
 
@@ -134,7 +164,7 @@ local function create()
     window:setZOrder(112)
     transcript = EditBox.new('Joker 2 | Esc returns flight controls. Simulation keeps running.')
     transcript:setSkin(Skin.editBoxNew())
-    transcript:setBounds(8, 8, 420, 176)
+    transcript:setBounds(8, 8, 420, 150)
     transcript:setMultiline(true)
     transcript:setTextWrapping(true)
     transcript:setReadOnly(true)
@@ -156,8 +186,13 @@ local function create()
     local flight = flightSkin.skinData.states.released[1]
     flight.text.color = '0xc0c8d0ff'
     flight.bkg = {center_center = '0x202830ff'}
+    completionHint = Static.new('')
+    completionHint:setBounds(8, 162, 420, 22)
+    local completionSkin = Skin.staticSkin()
+    completionSkin.skinData.states.released[1].text.color = '0xa0a8b0ff'
+    completionHint:setSkin(completionSkin)
     showFocus()
-    for _, widget in ipairs({transcript, entry, send, dismiss, focusStatus}) do
+    for _, widget in ipairs({transcript, entry, send, dismiss, focusStatus, completionHint}) do
         window:insertWidget(widget)
     end
     entry:addFocusCallback(guard(function(self)
@@ -165,6 +200,8 @@ local function create()
     end))
     entry:addKeyDownCallback(guard(function(_, key)
         if key == 'escape' then hide()
+        elseif key == 'tab' and completionChoice ~= '' and entry:getText() == completionText then
+            entry:setText(completionChoice)
         elseif key == 'return' then submit() end
     end))
     send:addMouseUpCallback(guard(submit))
@@ -182,7 +219,7 @@ local function create()
         hidden = false
         window:setSkin(normalSkin)
         window:setHasCursor(true)
-        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus}) do
+        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus, completionHint}) do
             widget:setVisible(true)
         end
         scrollToLatest()
@@ -205,6 +242,7 @@ callbacks.onSimulationFrame = guard(function()
     local now = api.getRealTime()
     if now < nextPoll then return end
     nextPoll = now + 0.25
+    complete()
     if not pending then return end
     local file = io.open(responsePath, 'rb')
     if file then

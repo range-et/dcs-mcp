@@ -202,7 +202,9 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
     if not re.fullmatch(
         r"(?:pause|unpause|quit|navlights|gear (?:up|down)|shot [A-Za-z0-9_-]{1,40}|"
         r"catalog [A-Za-z0-9-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
-        r"axis axis_[A-Za-z0-9_.-]{1,160}_-?[0-9.]{1,15}|jester [0-9]{5}_[0-9.-]{1,15})",
+        r"axis axis_[A-Za-z0-9_.-]{1,160}_-?[0-9.]{1,15}|jester [0-9]{5}_[0-9.-]{1,15}|"
+        r"step [0-9.]{1,7}_(?:axis_[A-Za-z0-9_.-]{1,30}:-?[0-9.]{1,15}"
+        r"(?:,axis_[A-Za-z0-9_.-]{1,30}:-?[0-9.]{1,15}){0,3})?)",
         line,
     ):
         raise InvalidInputError("Unknown supplementary hook request.")
@@ -212,7 +214,7 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
         r"[A-Za-z0-9-]+", status.get("session", "")
     ):
         raise InvalidInputError("No compatible live hook; reinstall the hook with DCS closed.")
-    if time.time() - (folder / "status.txt").stat().st_mtime > 5:
+    if time.time() - status_mtime_ns(dcs_dir) / 1e9 > 5:
         raise InvalidInputError("Supplementary hook status is stale.")
     if expected_session is not None and status["session"] != expected_session:
         raise InvalidInputError("The aircraft session changed before sending the command.")
@@ -224,10 +226,23 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
     if not math.isfinite(issued) or issued < 0 or not 0 < sequence <= 2147483647:
         raise InvalidInputError("Malformed hook sequence or clock.")
     wire = f"1 {status['session']} {sequence} {issued:.3f} {line}\n"
+    if len(wire) > 256:
+        raise InvalidInputError("Supplementary hook request exceeds 256 bytes.")
     tmp = folder / "request.txt.tmp"
     tmp.write_bytes(wire.encode("ascii"))  # protocol uses LF on Windows too
     tmp.replace(folder / "request.txt")
     return sequence
+
+
+def status_mtime_ns(dcs_dir: Path) -> int:
+    """The Lua remove/rename publication gap also affects stat, not just reading."""
+    for attempt in range(3):
+        try:
+            return (dcs_dir / "dcsctl/status.txt").stat().st_mtime_ns
+        except (FileNotFoundError, PermissionError):
+            if attempt < 2:
+                time.sleep(0.02)
+    raise InvalidInputError("Simulator status timestamp unavailable after publication retries.")
 
 
 def bridge_status(dcs_dir: Path) -> dict[str, str]:

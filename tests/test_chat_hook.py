@@ -91,6 +91,10 @@ def test_compose_submit_reply_and_dismiss(chat_lua: Any) -> None:
     g = chat_lua.globals()
     assert g.shortcut == "Ctrl+Alt+J"
     assert not g.locked
+
+
+def test_compose_submit_round_trip(chat_lua: Any) -> None:
+    g = chat_lua.globals()
     g.hotkey()
     assert g.locked
     entry = g.widgets[3]
@@ -112,6 +116,26 @@ def test_compose_submit_reply_and_dismiss(chat_lua: Any) -> None:
     assert g.locked
     entry.key(entry, "escape")
     assert not g.locked
+
+
+def test_native_catalogue_completion_tab_and_stale_response(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    g.hotkey()
+    entry = g.widgets[3]
+    entry.setText(entry, "/fl")
+    g.now = 11
+    g.callbacks.onSimulationFrame()
+    ident = g.files["test/dcsctl\\chat\\complete-request.txt"].split("\n")[0]
+    g.files["test/dcsctl\\chat\\complete-response.txt"] = ident + "\n/flaps\n/flaps up"
+    g.now = 12
+    g.callbacks.onSimulationFrame()
+    assert "/flaps" in g.widgets[7].text
+    entry.key(entry, "tab")
+    assert entry.text == "/flaps"
+    assert g.files["test/dcsctl\\chat\\native-request.txt"] is None
+    entry.setText(entry, "/gear")
+    entry.key(entry, "tab")
+    assert entry.text == "/gear"
 
 
 def test_wrong_reply_timeout_and_mission_stop(chat_lua: Any) -> None:

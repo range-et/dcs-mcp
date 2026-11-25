@@ -11,11 +11,18 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from dcsctl.adapters import chat_backend, cloud_commands, command_dialogue, needle_commands
+from dcsctl.adapters import (
+    chat_backend,
+    cloud_commands,
+    command_dialogue,
+    command_routing,
+    needle_commands,
+)
+from dcsctl.adapters import module_commands as mc
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.natural_commands import Lights, Throttle
+from dcsctl.core.natural_commands import MODELS, Lights, Throttle
 
 
 def response(message: Any) -> bytes:
@@ -81,7 +88,7 @@ def test_cloud_transport_and_cancellation(monkeypatch: pytest.MonkeyPatch) -> No
     assert payload["model"] == "test/model"
     assert payload["messages"][1] == {"role": "user", "content": "full throttle"}
     assert "F-15C" in payload["messages"][0]["content"]
-    assert {t["function"]["name"] for t in payload["tools"]} == set(needle_commands.MODELS)
+    assert {t["function"]["name"] for t in payload["tools"]} == set(MODELS)
     assert payload["tool_choice"] == "auto"
     assert payload["max_tokens"] == 1024
     assert isinstance(factory.call_args.args[0], cloud_commands.NoRedirect)
@@ -129,7 +136,7 @@ def test_backend_uncertain_needle_cloud_or_missing_key(
     stop = threading.Event()
     monkeypatch.setattr(chat_backend, "try_reply", lambda *_args: None)
     monkeypatch.setattr(
-        needle_commands, "bridge_status", lambda _path: {"aircraft": "F-15C", "session": "original"}
+        command_routing, "bridge_status", lambda _path: {"aircraft": "F-15C", "session": "original"}
     )
     monkeypatch.setattr(
         command_dialogue,
@@ -139,19 +146,29 @@ def test_backend_uncertain_needle_cloud_or_missing_key(
     monkeypatch.setattr(needle_commands, "recognize", lambda *_args: None)
     cloud = MagicMock(return_value=Lights(kind="unspecified", state="on"))
     monkeypatch.setattr(chat_backend, "cloud_interpret", cloud)
-    assert "Which lights" in chat_backend.respond(store, chat, "lights on", stop, "key")
+    assert "Which lights" in chat_backend.respond(
+        store, chat, "please illuminate the lights", stop, "key"
+    )
     cloud.assert_called_once_with(
-        "F-15C", "lights on", "openrouter/free", "key", stop, profile=tmp_path, history=[]
+        "F-15C",
+        "please illuminate the lights",
+        "openrouter/free",
+        "key",
+        stop,
+        profile=tmp_path,
+        history=[],
     )
     cloud.reset_mock()
-    assert "control and desired state" in chat_backend.respond(store, chat, "lights on", stop)
+    assert "control and desired state" in chat_backend.respond(
+        store, chat, "please illuminate the lights", stop
+    )
     cloud.assert_not_called()
     assert "couldn't resolve that locally" in chat_backend.respond(store, chat, "hello", stop)
 
     explicit = MagicMock(side_effect=InvalidInputError("unknown exact command"))
     monkeypatch.setattr(chat_backend, "try_reply", explicit)
     assert "Which lights" in chat_backend.respond(store, chat, "toggle the lights", stop, "key")
-    store.save_settings(ChatSettings(router="deterministic", dcs_dir=str(tmp_path)))
+    store.save_settings(ChatSettings(router="relay", dcs_dir=str(tmp_path)))
     assert "routing changed" in chat_backend.respond(store, chat, "yes", stop, "key")
     with pytest.raises(InvalidInputError, match="unknown exact"):
         chat_backend.respond(store, chat, "toggle the lights", stop, "key")
@@ -162,20 +179,20 @@ def test_cloud_proposal_keeps_original_session_and_permission(
 ) -> None:
     settings = ChatSettings(dcs_dir=str(tmp_path), allow_commands=True)
     monkeypatch.setattr(
-        needle_commands, "bridge_status", lambda _path: {"aircraft": "F-15C", "session": "before"}
+        command_routing, "bridge_status", lambda _path: {"aircraft": "F-15C", "session": "before"}
     )
     monkeypatch.setattr(needle_commands, "recognize", lambda *_args: None)
     dispatch = MagicMock(return_value="checked")
-    monkeypatch.setattr(needle_commands, "_throttle", dispatch)
+    monkeypatch.setattr(mc, "_throttle", dispatch)
     fallback = MagicMock(return_value=Throttle(setting="maximum"))
     stop = threading.Event()
-    assert needle_commands.reply(settings, "full power", stop, fallback=fallback) == "checked"
+    assert command_routing.reply(settings, "full power", stop, fallback=fallback) == "checked"
     dispatch.assert_called_once_with(
         Throttle(setting="maximum"), tmp_path, "F-15C", settings, stop, "before"
     )
     dispatch.reset_mock()
     settings = settings.model_copy(update={"allow_commands": False})
-    assert "Enable aircraft commands" in str(
-        needle_commands.reply(settings, "full power", stop, fallback=fallback)
+    assert "Enable cockpit commands" in str(
+        command_routing.reply(settings, "full power", stop, fallback=fallback)
     )
     dispatch.assert_not_called()

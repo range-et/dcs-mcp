@@ -38,6 +38,7 @@ def test_all_boundary_models_publish_valid_json_schemas(model: type[BaseModel]) 
     "value",
     [
         ChatSettings(),
+        ChatSettings(cockpit_commands=True, debug_execution=True, local_interpreter="lfm"),
         ChatSettings(backend="openrouter", router="needle", allow_commands=True),
         Proposal(action="landing_gear", state="up"),
         Proposal(action="landing_gear", state="down"),
@@ -55,6 +56,8 @@ def test_companion_model_json_roundtrip_and_schema_agree(value: BaseModel) -> No
         {"backend": "unknown"},
         {"router": "cloud"},
         {"allow_commands": "true"},
+        {"cockpit_commands": "true"},
+        {"debug_execution": 1},
         {"allow_gear": 1},
         {"cloud_model": "x" * 201},
         {"dcs_dir": "x" * 1001},

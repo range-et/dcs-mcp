@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import JsonValue
 
 from dcsctl.adapters import bios
-from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios, send_request
+from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios, send_request, status_mtime_ns
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError, IoError
 
@@ -49,7 +49,7 @@ def _gear_snapshot(
         raise InvalidInputError("Gear position is unavailable.") from None
     if not math.isfinite(position) or not 0 <= position <= 1:
         raise InvalidInputError("Gear position is invalid.")
-    return state, position, (dcs_dir / "dcsctl/status.txt").stat().st_mtime_ns
+    return state, position, status_mtime_ns(dcs_dir)
 
 
 def _gear_envelope(state: dict[str, str], requested: str) -> None:
@@ -149,7 +149,7 @@ def live_session(dcs_dir: Path, aircraft: str) -> str:
         raise InvalidInputError(
             "Action requires a matching live, unpaused single-player hook session."
         )
-    if time.time() - (dcs_dir / "dcsctl" / "status.txt").stat().st_mtime > 3:
+    if time.time() - status_mtime_ns(dcs_dir) / 1e9 > 3:
         raise InvalidInputError("Action refused: stale hook status.")
     return state["session"]
 

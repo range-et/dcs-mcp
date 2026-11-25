@@ -254,8 +254,10 @@ def _vector(text: str) -> tuple[float, ...]:
     return tuple(v / length for v in values)
 
 
-def candidates(tools: tuple[Tool, ...], text: str, limit: int = 12) -> tuple[Tool, ...]:
-    """Search the complete catalogue locally, then give Needle a bounded tool set."""
+def candidates(
+    tools: tuple[Tool, ...], text: str, limit: int = 12, *, use_embeddings: bool = True
+) -> tuple[Tool, ...]:
+    """Retrieve bounded installed tools; embeddings are optional and provider-specific."""
     available = [tool for tool in tools if not tool.unavailable]
     all_words = set(re.findall(r"[a-z0-9]+", text.lower()))
     query_words = all_words - {
@@ -324,24 +326,27 @@ def candidates(tools: tuple[Tool, ...], text: str, limit: int = 12) -> tuple[Too
                         score -= 0.8
         return score
 
-    try:
-        query = _vector(text)
-        scores = []
-        for tool in available:
-            words = set(re.findall(r"[a-z0-9]+", tool.label.lower()))
-            vector = _vector(f"{tool.label}. {tool.category}")
-            similarity = sum(a * b for a, b in zip(query, vector, strict=True))
-            overlap = len(words & query_words) / max(1, len(query_words))
-            scores.append((similarity + 3 * overlap + direction_score(words), tool))
-    except (ImportError, RuntimeError, ValueError, OSError, AttributeError, TypeError):
-        scores = [
-            (
-                len(query_words & (words := set(re.findall(r"[a-z0-9]+", t.label.lower()))))
-                + direction_score(words),
-                t,
-            )
-            for t in available
-        ]
+    scores = [
+        (
+            len(query_words & (words := set(re.findall(r"[a-z0-9]+", t.label.lower()))))
+            + direction_score(words),
+            t,
+        )
+        for t in available
+    ]
+    if use_embeddings:
+        try:
+            query = _vector(text)
+            embedded_scores = []
+            for tool in available:
+                words = set(re.findall(r"[a-z0-9]+", tool.label.lower()))
+                vector = _vector(f"{tool.label}. {tool.category}")
+                similarity = sum(a * b for a, b in zip(query, vector, strict=True))
+                overlap = len(words & query_words) / max(1, len(query_words))
+                embedded_scores.append((similarity + 3 * overlap + direction_score(words), tool))
+            scores = embedded_scores
+        except (ImportError, RuntimeError, ValueError, OSError, AttributeError, TypeError):
+            pass
     ranked = sorted(scores, key=lambda pair: pair[0], reverse=True)
     if not ranked:
         return ()

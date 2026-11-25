@@ -1,0 +1,126 @@
+{
+  "run": "waypoints-08",
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "limits": {
+    "max_steps": 450,
+    "max_seconds": 3600.0,
+    "max_response_tokens": 4096,
+    "reasoning_effort": "medium"
+  },
+  "dcs_version": "2.9.31.29434",
+  "fixture_sha256": "fded1a225d7f6a743ebf73e64963b143b75f158a464a9d468403ba2c7cc83a2b",
+  "started_utc": "2026-11-25T22:55:46.534198+00:00",
+  "ended_utc": "2026-11-25T23:08:51.839212+00:00",
+  "wall_seconds": 785.305014,
+  "model_responses": 70,
+  "median_model_latency_seconds": 7.01500000001397,
+  "max_model_latency_seconds": 25.781000000075437,
+  "provider_reported_cost_usd": 0,
+  "tool_errors": [
+    {
+      "step": 13,
+      "name": "execute_command",
+      "result": {
+        "error": "Finite numeric value required",
+        "retry": "Never assume an uncertain action was not sent."
+      }
+    },
+    {
+      "step": 14,
+      "name": "execute_command",
+      "result": {
+        "error": "Finite numeric value required",
+        "retry": "Never assume an uncertain action was not sent."
+      }
+    },
+    {
+      "step": 16,
+      "name": "execute_command",
+      "result": {
+        "error": "Action requires a matching live, unpaused single-player hook session.",
+        "retry": "Never assume an uncertain action was not sent."
+      }
+    },
+    {
+      "step": 36,
+      "name": "execute_command",
+      "result": {
+        "error": "Action requires a matching live, unpaused single-player hook session.",
+        "retry": "Never assume an uncertain action was not sent."
+      }
+    }
+  ],
+  "interventions": "None during measured run: no keyboard, joystick, UI flight controls, external actuator calls or mid-run instructions. Controller disconnected by owner before testing.",
+  "mode": "cold-on-runway; stepped simulation; no taxi or landing",
+  "artifacts_sha256": {
+    "waypoints-08.jsonl": "a0ed90baebd688600ec3e8607ee4e923458a2ab5b9f5f0c2ccf21b1ed85f525e",
+    "waypoints-08.txt": "37829d13574827a19f2e9b67348e58b77036d3d7a34ac7db0d133517a8301c3d",
+    "waypoints-08-evaluation.json": "0380c753a423439ab864e1f241cc855321572a71d6003ffbd8925d9ad1895ad2"
+  },
+  "source_sha256": {
+    "cli.py": "2d7dbc304f8010b072366c0bd615923e32203ab4c3fac9d991b11e8c6a82cde6",
+    "output.py": "b15bf1393ef2a6bf905c2768e07c197d2e231bad82b8e67a85d2979c320d119d",
+    "__init__.py": "d1ccc3c5cbf11a8a284316570e49b36c40b65d63695a7936fd0c0f7358dec9b5",
+    "__main__.py": "41e0387160c9c48487276eb7a930ff44101922d3b6ec66af8b61992077e1d5e6",
+    "adapters\\actions.py": "d46249c7bc4f4ee6c5cb4a94a242dc0e4ac9bde1daf6f06e6c57010ae4ddb5a2",
+    "adapters\\app_icon.py": "777fe79a869ca77e31696e9c25499d1da4ac9b9bd721b504365d39d220676542",
+    "adapters\\bindings.py": "3767114e5cd3477db58a404858092ba6231b82b3b7f2537f85c121da670998e1",
+    "adapters\\bios.py": "30b4677d902312ecc55acc011a2baa39b70d7b08c46498f331abd020d3005f6f",
+    "adapters\\catalog_actions.py": "cecf9c2de9f7ac56623836682215099c11032a817f0bfe6c81065e9a32f3a025",
+    "adapters\\catalog_tools.py": "95bf6c2054ceae2450c4afbff621dbb7f38c2a5db64f39c67a64935bd869a339",
+    "adapters\\chat_backend.py": "d5c28a6524869a9e8b958bb5451a9b29bfdac7318d0facc6876bb93c3d22871b",
+    "adapters\\chat_cli.py": "6697c513c07eec5775094de523e8889bf0979ced890d86aa63cb342189640274",
+    "adapters\\chat_store.py": "d47b9771cfc3658e85bcceab9cbd207d41881b67b33150f0c4365b7853ab373a",
+    "adapters\\chat_ui.py": "c23c15c9eb4b4a9fded6fe55ba0358cf8397ad448fd83a191301090a14290a5c",
+    "adapters\\cloud_commands.py": "b45cc38985850cd687911c27cd2abef8e59f07bacd5f302bb5ea9fe27998215d",
+    "adapters\\command_chat.py": "5d338cfa8bc5993063b473ddf8d1392864969683873a8a72a763ad8d7cc6b920",
+    "adapters\\command_completion.py": "93a0e78f4d7e0c2306c6128154c022ce1b1f5ce5e5dda5eeb5acdebe038edcf7",
+    "adapters\\command_dialogue.py": "f88ad58b1121a8c698b97fd7d5dfb6c2be10861900abb0609002d53999f75933",
+    "adapters\\command_routing.py": "5225f8f793387334f19a59669dab7c3482578fe3290f0cd9cb98f4fb6a2ba29d",
+    "adapters\\controllers.py": "742b3de7b8da9e998bf48c5e043ffab717782c4ae9085ee512dfbc396705f16c",
+    "adapters\\credentials.py": "96278e6eaac893da1ebb50f44b00bc6a60d90801b1c37c2c38001c6393dc01fd",
+    "adapters\\dcs_paths.py": "09342a907e3163ccae762d540c944c98db4602cf2a19a1c163efc6039dbf286a",
+    "adapters\\dcs_runtime.py": "535bb93f8f79f70d5722f1cb5c8aa15ce08917ac441e4a4cceb0f98635185703",
+    "adapters\\dcs_tools.py": "4badd0b410737eed4a1ad11b433e38819f0ad4f54a65b929b68268355fc1a5d8",
+    "adapters\\flight_observation.py": "3ae0099baa8ff8f4ad6ff007b1d7ff148bdee87d9c8ca4054dbb65c70a6139c0",
+    "adapters\\flight_step.py": "1ad458a6f096f558f8b657d4c7d4b524cb58c348b54a8aca28f02728911c926b",
+    "adapters\\hook_install.py": "68206016372709c8abacf82df79db7e916e6217e703397074fac5b39ee134f39",
+    "adapters\\lfm_commands.py": "011bd4f5f4da629c894a6b573da9f06720d6cb1dbd21796182c4800a4f3cb6af",
+    "adapters\\mcp_server.py": "faaa595eb6d328d234b1729dcda16f9a47d83b43744069ee4d3ce629a38e3052",
+    "adapters\\mission_agent.py": "194f0c558efae6c84418a3d450f5de6b779191f5a818f18ad52a04cb0ae184ca",
+    "adapters\\mission_catalog.py": "824b2c8694ff6292364b96a2ee35eff00ba1cd574f653fee7aa4b288d06afe45",
+    "adapters\\mission_cli.py": "78d25ff4bb6664c8a3306e0cfd60e39eb6eb5fa864823e650c520f60a523cdc5",
+    "adapters\\mission_tools.py": "82776b8110b9a3e5fbe91ee000f254d47f3cb1b8ba92d237ea0b95bf6d142f9f",
+    "adapters\\module_commands.py": "6074138d03b5481d686579c3033a25873881d97b6e5c231305b91b2264d75895",
+    "adapters\\native_commands.py": "9dac6915d2f090b173a383144935feabba16d2d73bf688f735fb53b2018d0e08",
+    "adapters\\needle_commands.py": "da79648d3d1ddca2d833e3302ea246d7ee646b8e1936287c7208df4b951b119e",
+    "adapters\\sim_assistant.py": "d86d91ff65b719eadb4737a58548011394cb485a39b7177ef3a046aa1766fdf9",
+    "adapters\\slash_commands.py": "d057372d4c3195ed5e2e0408c9d4f4ee5539680e9b4babd9eb18d54ff5ba17a7",
+    "adapters\\transactions.py": "89f703705f9a0330405ba38d9a3ba40638e642ae18291dc4c811216fdf608a68",
+    "adapters\\tx16s_hid.py": "133a6cf1d9cf5b7cdbde62f8cc7415cd38de1aa3e8c0c0520f851160f44e4c67",
+    "adapters\\__init__.py": "110fc305110a808c10f9d0eaf2923ec5e88fe6128c1c91b42c363ce659d4d395",
+    "core\\aircraft_modules.py": "1c768e85fc31b40add605da7635a4853798fe38b9e8e3035ce9e8dab1f9b26b4",
+    "core\\axis.py": "f32f62e3d834e44032941e8de3b28b26eef3fbb27fae1cb75226cde71c0cc61a",
+    "core\\binding_edit.py": "10820643c22f3246978606451c891bf59d781f017394745c66dc4d4c5d4a2776",
+    "core\\bios_catalog.py": "fdd3d2c38bd2c969a2b6abe251175941dfbe588326a57791edf00a6bf7dd3c0f",
+    "core\\capabilities.py": "f3c20fc2f38d9a9ccd0af4a8968e2d310b8f8e9dcba4e5c6ed0a1e8f11d9de9b",
+    "core\\change_plan.py": "f0c028ed8d58b5f0fc6507427b684279e21ed84378466f4d89e8120a915bc3ee",
+    "core\\chat.py": "e00820f79673325d8dff4e2193267f720fea9407a6cd00d61d94319839864c28",
+    "core\\dcsbios.py": "ae34d552bae7ed53592f3d79d8cc7c6a7ca09c19c2935d62b9d0901ce2dab002",
+    "core\\errors.py": "9608e98ab32d2a85bb9fe35c0d91d1e0816a1fc690632219162bc33d52b8748e",
+    "core\\input_export.py": "686b07b94346ab9ca44092fadca4f8626967f126093ef636e851bb0408344366",
+    "core\\lifecycle.py": "970a48af23d814f2f1a536335251a95acc6f3db4588903d21463a6618277602a",
+    "core\\lua_data.py": "80851ef12cab07e8e6755d4d37971d01b95921fc091e90a31972cd250fb561ef",
+    "core\\mission.py": "c1c73396f97ea7c703bff7c67aa7a0310fb409ed01a2ad26931ef6fb0cf9355c",
+    "core\\mission_context.py": "326db523b8309ce257966a7b3ef7c4193241e365c90fb30a8204d475cfd0824d",
+    "core\\models.py": "e59dc0c688f32ebd841013cd83792257d32380238b91b134ca8e547531406d5e",
+    "core\\natural_commands.py": "f18b821d8129436234715e6d1d6a2bc25c98c5983408a74e8cd69f5a0a1c26a9",
+    "core\\touch_portal.py": "f49d1aba895dfd9cf73c38a646e42dc9a16f8323f78738a334cc7e4e96f03dac",
+    "core\\tx16s.py": "3325be4b2507f9674458918b6ff3074bcebe17dbe5b24ecac7cb3d88172a94e8",
+    "core\\__init__.py": "0f6e53119926c9c495dfa13d9598bc7bfab54e8bfa2db67e0c695f7447afd484",
+    "lua\\dcsctl-chat-hook.lua": "685d2a5f9b2bc5b7e1bdbc7fff3b9134873cb89e1db05a302ae846b8fa049d8a",
+    "lua\\dcsctl-hook.lua": "a8a5ac45ee43b7d036bbc70ca6a4fce6068c80db134280856866971297e56f21"
+  },
+  "installed_hook_sha256": "890f43192c5355ef947433c49b4b98a1ee24eab70d6aeb828661577be0512fee",
+  "installed_hook_matches_source_after_newline_normalization": true
+}

@@ -12,6 +12,10 @@ from dcsctl.core import lua_data as lua
 from dcsctl.core.errors import InvalidInputError
 
 
+def test_integral_float_literal_is_normalized() -> None:
+    assert type(lua.parse("return {value=1.0}").value["value"]) is int
+
+
 @pytest.mark.parametrize("word", sorted(lua.RESERVED))
 def test_reserved_words_match_lua51_grammar(word: str) -> None:
     # Compile synthetic fixtures only; never execute a configuration file.

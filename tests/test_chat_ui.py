@@ -17,13 +17,13 @@ from dcsctl.core.chat import ChatSettings
 
 def test_ready_status_distinguishes_local_and_cloud(window: chat_ui.ChatWindow) -> None:
     window.store.save_settings(ChatSettings(router="needle", backend="openrouter"))
-    assert window._ready_status() == (
-        "Ready · Needle local commands; unclear requests ask for clarification."
-    )
+    assert window._ready_status() == ("Ready · deterministic commands + Needle.")
     window.api_key = "test-key"
-    assert window._ready_status() == "Ready · Needle local commands + OpenRouter fallback."
+    assert (
+        window._ready_status() == "Ready · deterministic commands + Needle + OpenRouter fallback."
+    )
     window.store.save_settings(ChatSettings(router="needle", backend="relay"))
-    assert "ask for clarification" in window._ready_status()
+    assert "deterministic commands" in window._ready_status()
 
 
 @pytest.fixture
@@ -32,8 +32,9 @@ def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindo
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
     for name in ("Tk", "Toplevel", "StringVar", "Listbox"):
         monkeypatch.setattr(tk, name, MagicMock())
+    monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
-    for name in ("Frame", "Button", "Label", "Entry", "Combobox", "Checkbutton"):
+    for name in ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton"):
         monkeypatch.setattr(ttk, name, MagicMock())
     monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())
     monkeypatch.setattr(messagebox, "askyesno", lambda *_args, **_kwargs: True)
@@ -95,7 +96,7 @@ def test_native_reply_does_not_switch_active_chat(
 
 @pytest.mark.parametrize("native", [False, True])
 @pytest.mark.parametrize("existing", [False, True])
-def test_settings_key_is_not_persisted(
+def test_settings_key_is_persisted_separately_from_chat(
     window: chat_ui.ChatWindow,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -108,7 +109,7 @@ def test_settings_key_is_not_persisted(
         window.mailbox.folder.mkdir(parents=True)
         (window.mailbox.folder / "native-request.txt").write_bytes(b"123-456\nhello")
         assert window.mailbox.read() == ("123-456", "hello")
-    values = iter(["openrouter", "relay"])
+    values = iter(["openrouter", "relay", "none"])
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -126,6 +127,7 @@ def test_settings_key_is_not_persisted(
     assert window.api_key == "test-session-secret"
     assert window.store.settings().backend == "openrouter"
     assert b"test-session-secret" not in window.store.path.read_bytes()
+    assert "test-session-secret" in (window.store.path.parent / "providers.json").read_text()
     if native:
         assert window.mailbox is not None
         assert window.mailbox.read() is None  # Saving settings must not resend a consumed request.
@@ -152,6 +154,11 @@ def test_existing_history_profile_selection_and_desktop_launch(
     chat_ui.launch(restored.store, tmp_path)
     constructor.return_value.root.mainloop.assert_called_once()
     restored._close()
+
+
+def test_legacy_openrouter_status(window: chat_ui.ChatWindow) -> None:
+    window.store.save_settings(ChatSettings(router="relay", backend="openrouter"))
+    assert "OpenRouter" in window._ready_status()
 
 
 def test_empty_busy_and_failed_submission_leave_draft(
@@ -244,3 +251,66 @@ def test_settings_block_pending_and_reject_invalid_fields(
     save()
     messagebox.showerror.assert_called_once()  # type: ignore[attr-defined]
     assert window.api_key == ""
+
+
+def test_lfm_ready_status(window: chat_ui.ChatWindow) -> None:
+    window.store.save_settings(ChatSettings(router="deterministic", local_interpreter="lfm"))
+    assert "LFM" in window._ready_status()
+    assert "Needle" not in window._ready_status()
+
+
+def test_completion_applies_only_to_current_chat_and_tab(window: chat_ui.ChatWindow) -> None:
+    entry = MagicMock()
+    entry.get.return_value = "/fl"
+    window.entry = entry
+    task: Future[str] = Future()
+    pool = MagicMock()
+    pool.submit.return_value = task
+    window.pool = pool
+    window._poll_completion()
+    window._poll_completion()
+    assert pool.submit.call_count == 1
+    task.set_result("/flaps")
+    window._poll_completion()
+    assert window.suggestions == ("/flaps",)
+    window._complete_entry(MagicMock())
+    entry.insert.assert_called_once_with(0, "/flaps")
+    entry.get.return_value = "unrelated"
+    window._complete_entry(MagicMock())
+    entry.insert.assert_called_once()
+    stale: Future[str] = Future()
+    stale.set_result("/old")
+    window.completion_job, window.completion_source = stale, "another-chat"
+    entry.get.return_value = ""
+    window._poll_completion()
+    assert not tuple(window.suggestions)
+
+
+def test_completion_failure_and_native_mailbox(
+    window: chat_ui.ChatWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import command_completion  # noqa: PLC0415
+
+    monkeypatch.setattr(command_completion, "suggest", lambda *_: ("/gear",))
+    assert window._suggest(window.active, "/g") == "/gear"
+    window.entry = MagicMock(get=lambda: "")
+    bad: Future[str] = Future()
+    bad.set_exception(ValueError("no live session"))
+    window.completion_job = bad
+    window._poll_completion()
+    assert getattr(window, "completion_job") is None  # noqa: B009 - re-read mutated state for mypy
+    assert window.suggestions == ()
+    window.mailbox = NativeMailbox(tmp_path)
+    window.mailbox.folder.mkdir(parents=True)
+    (window.mailbox.folder / "complete-request.txt").write_text("request one")
+    task: Future[str] = Future()
+    pool = MagicMock()
+    pool.submit.return_value = task
+    window.pool = pool
+    window._poll_completion()
+    task.set_result("response one")
+    window._poll_completion()
+    assert (window.mailbox.folder / "complete-response.txt").read_text() == "response one"
+    assert pool.submit.call_count == 1
+    window.store.save_settings(ChatSettings(router="relay", backend="relay"))
+    assert "supervised relay" in window._ready_status()

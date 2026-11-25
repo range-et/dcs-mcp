@@ -139,7 +139,7 @@ def try_reply(  # noqa: PLR0911, PLR0912, PLR0915 - explicit local dispatch bran
     aircraft = bridge_status(profile).get("aircraft", "")
     gear = deterministic_proposal(text)
     if gear and (aircraft in ("", "F-15C") or settings.router == "relay"):
-        return None  # Keep the existing Needle + verified gear path unchanged.
+        return None  # Let the shared semantic route handle verified gear commands.
     if verb == "commands":
         query = words[1] if len(words) > 1 else ""
         for name in sorted(catalog_actions.AIRCRAFT | native_commands.FC3, key=len, reverse=True):
@@ -149,7 +149,7 @@ def try_reply(  # noqa: PLR0911, PLR0912, PLR0915 - explicit local dispatch bran
         return listing(profile, aircraft, query)
     if not explicit and not gear:
         return None
-    if not settings.allow_commands:
+    if not settings.commands_enabled:
         return (
             "Command execution is disabled. Enable aircraft commands in Settings; "
             "use 'commands' to browse."

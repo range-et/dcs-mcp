@@ -12,10 +12,26 @@ from unittest.mock import MagicMock
 import pytest
 from pydantic import ValidationError
 
-from dcsctl.adapters import catalog_actions, cloud_commands, command_chat, native_commands
-from dcsctl.adapters import needle_commands as nc
+from dcsctl.adapters import (
+    catalog_actions,
+    cloud_commands,
+    command_chat,
+    native_commands,
+    needle_commands,
+)
+from dcsctl.adapters import command_routing as nc
+from dcsctl.adapters import module_commands as mc
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.natural_commands import Airbrake, Browse, Flaps, Gear, Lights, Throttle
+from dcsctl.core.natural_commands import (
+    MODELS,
+    Airbrake,
+    Browse,
+    Flaps,
+    Gear,
+    Lights,
+    Throttle,
+    UncertainIntentError,
+)
 
 jsonschema = importlib.import_module("jsonschema")
 
@@ -74,9 +90,9 @@ def test_recognition_forwards_actual_phrase_and_only_returns_typed_proposal(
     client = MagicMock()
     client.complete.return_value = reply
     factory = MagicMock(return_value=client)
-    monkeypatch.setattr(nc, "_client", factory)
+    monkeypatch.setattr(needle_commands, "_client", factory)
     phrase = "Could you switch the navigation lights on, please?"
-    assert nc.recognize("F-15C", phrase) == Lights(kind="navigation", state="on")
+    assert needle_commands.recognize("F-15C", phrase) == Lights(kind="navigation", state="on")
     factory.assert_called_once_with("F-15C")
     client.complete.assert_called_once_with(phrase)
     client.run.assert_not_called()
@@ -121,31 +137,31 @@ def test_invalid_or_uncertain_model_output_never_becomes_a_proposal(
     bad: Any,
 ) -> None:
     monkeypatch.setattr(
-        nc, "_client", lambda _aircraft: SimpleNamespace(complete=lambda _text: bad)
+        needle_commands, "_client", lambda _aircraft: SimpleNamespace(complete=lambda _text: bad)
     )
     with pytest.raises((ValueError, ValidationError)):
-        nc.recognize("F-15C", "lights on")
+        needle_commands.recognize("F-15C", "lights on")
 
 
 def test_empty_model_call_is_no_action(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        nc,
+        needle_commands,
         "_client",
         lambda _aircraft: SimpleNamespace(complete=lambda _text: model_reply(function_calls=[])),
     )
-    assert nc.recognize("F-15C", "hello") is None
+    assert needle_commands.recognize("F-15C", "hello") is None
 
 
 def test_local_client_has_schema_tools_and_never_executes_model_tools(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    nc._client.cache_clear()
+    needle_commands._client.cache_clear()
     constructor = MagicMock()
     importer = MagicMock(return_value=SimpleNamespace(Cactus=constructor))
-    monkeypatch.setattr(nc, "importlib", SimpleNamespace(import_module=importer))
+    monkeypatch.setattr(needle_commands, "importlib", SimpleNamespace(import_module=importer))
     monkeypatch.delenv("CACTUS_TELEMETRY", raising=False)
-    first = nc._client("F-15C")
-    assert nc._client("F-15C") is first
+    first = needle_commands._client("F-15C")
+    assert needle_commands._client("F-15C") is first
     constructor.assert_called_once()
     importer.assert_called_once_with("cactus")
     kwargs = constructor.call_args.kwargs
@@ -153,15 +169,16 @@ def test_local_client_has_schema_tools_and_never_executes_model_tools(
     assert kwargs["stateless"] is True
     assert "F-15C" in kwargs["system"]
     tools = kwargs["tools"]
-    assert {tool["name"] for tool in tools} == set(nc.MODELS)
+    assert {tool["name"] for tool in tools} == set(MODELS)
     for tool in tools:
-        assert tool["parameters"] == nc.MODELS[tool["name"]].model_json_schema()
+        assert tool["parameters"] == MODELS[tool["name"]].model_json_schema()
         assert "execute" not in tool
-    nc._client.cache_clear()
+    needle_commands._client.cache_clear()
 
 
 @pytest.fixture
 def dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    monkeypatch.setattr(nc, "recognize_common", lambda _text: None)
     settings = ChatSettings(
         dcs_dir=str(tmp_path), router="needle", allow_commands=True, allow_gear=True
     )
@@ -174,13 +191,13 @@ def dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace
     listing = MagicMock(return_value="installed controls")
     catalogue = MagicMock(return_value=[])
     monkeypatch.setattr(nc, "bridge_status", status)
-    monkeypatch.setattr(nc, "recognize", recognize)
-    monkeypatch.setattr(nc, "live_session", MagicMock(return_value="one"))
+    monkeypatch.setattr(needle_commands, "recognize", recognize)
+    monkeypatch.setattr(mc, "live_session", MagicMock(return_value="one"))
     monkeypatch.setattr(native_commands, "execute", native)
     monkeypatch.setattr(native_commands, "execute_axis", axis)
     monkeypatch.setattr(native_commands, "catalogue", catalogue)
     monkeypatch.setattr(catalog_actions, "execute", bios)
-    monkeypatch.setattr(nc, "set_gear", gear)
+    monkeypatch.setattr(mc, "set_gear", gear)
     monkeypatch.setattr(command_chat, "listing", listing)
     return SimpleNamespace(
         settings=settings,
@@ -281,7 +298,7 @@ def test_session_change_during_gear_recognition_does_not_send(
     dispatch: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     dispatch.recognize.return_value = Gear(state="down")
-    monkeypatch.setattr(nc, "live_session", lambda *_args: "two")
+    monkeypatch.setattr(mc, "live_session", lambda *_args: "two")
     assert "session changed" in str(nc.reply(dispatch.settings, "gear down", dispatch.stop))
     dispatch.gear.assert_not_called()
 
@@ -295,7 +312,7 @@ def test_nonfc3_gear_is_not_guessed(dispatch: SimpleNamespace) -> None:
 
 def test_other_commands_require_opt_in(dispatch: SimpleNamespace) -> None:
     settings = dispatch.settings.model_copy(update={"allow_commands": False})
-    assert "Enable aircraft commands" in str(nc.reply(settings, "lights on", dispatch.stop))
+    assert "Enable cockpit commands" in str(nc.reply(settings, "lights on", dispatch.stop))
     dispatch.bios.assert_not_called()
 
 
@@ -337,7 +354,7 @@ def test_missing_ambiguous_unavailable_binding_is_not_executed(
     dispatch: SimpleNamespace, bindings: list[native_commands.Binding]
 ) -> None:
     dispatch.catalogue.return_value = bindings
-    assert "No command sent" in nc._native(
+    assert "No command sent" in mc._native(
         dispatch.profile, "F-15C", "Navigation lights", dispatch.settings, dispatch.stop, "one"
     )
     dispatch.native.assert_not_called()
@@ -528,9 +545,9 @@ def test_low_confidence_typed_intent_is_only_available_for_clarification(
     confidence: float,
 ) -> None:
     client = SimpleNamespace(complete=lambda _text: model_reply(confidence=confidence))
-    monkeypatch.setattr(nc, "_client", lambda _aircraft: client)
-    with pytest.raises(nc.UncertainIntentError) as error:
-        nc.recognize("F-15C", "lights on")
+    monkeypatch.setattr(needle_commands, "_client", lambda _aircraft: client)
+    with pytest.raises(UncertainIntentError) as error:
+        needle_commands.recognize("F-15C", "lights on")
     assert error.value.intent == Lights(kind="navigation", state="on")
 
 
@@ -549,7 +566,7 @@ def test_uncertain_local_proposals_clarify_without_execution(
     aircraft: str,
     guidance: str,
 ) -> None:
-    dispatch.recognize.side_effect = nc.UncertainIntentError(intent)
+    dispatch.recognize.side_effect = UncertainIntentError(intent)
     dispatch.status.return_value = {"aircraft": aircraft, "session": "one"}
     assert guidance in str(nc.reply(dispatch.settings, "control please", dispatch.stop))
     dispatch.gear.assert_not_called()
@@ -558,7 +575,8 @@ def test_uncertain_local_proposals_clarify_without_execution(
 
 
 @pytest.mark.parametrize(
-    "failure", [None, ValueError("uncertain"), nc.UncertainIntentError(Gear(state="up"))]
+    "failure",
+    [None, ValueError("uncertain"), UncertainIntentError(Gear(state="up"))],
 )
 def test_cloud_typed_fallback_preserves_phrase_and_original_session(
     dispatch: SimpleNamespace,
@@ -646,7 +664,7 @@ def test_cloud_proposal_cannot_bypass_execution_opt_in(dispatch: SimpleNamespace
     result = nc.reply(
         settings, "full throttle", dispatch.stop, fallback=lambda *_: Throttle(setting="maximum")
     )
-    assert "Enable aircraft commands" in str(result)
+    assert "Enable cockpit commands" in str(result)
     dispatch.axis.assert_not_called()
 
 

@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Synthetic chat persistence, relay and proposal boundaries; no model downloads."""
 
-import importlib
 import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
 from dcsctl.adapters import chat_backend
-from dcsctl.adapters.chat_backend import NativeMailbox, needle_proposal, respond
+from dcsctl.adapters.chat_backend import NativeMailbox, respond
 from dcsctl.adapters.chat_cli import main
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings, deterministic_proposal
@@ -89,6 +86,7 @@ def test_local_proposal_and_cancel(tmp_path: Path) -> None:
 
 def test_concurrent_reply(tmp_path: Path) -> None:
     store = ChatStore(tmp_path)
+    store.save_settings(ChatSettings(router="relay"))
     chat = store.new_chat()
     queued = threading.Event()
     original = store.enqueue
@@ -154,72 +152,6 @@ def test_native_claim_survives_restart_and_old_request_replay(tmp_path: Path) ->
     assert NativeMailbox(tmp_path).read() is None
 
 
-@pytest.mark.parametrize("confidence", [None, True, float("nan"), float("inf"), 0.7, 0.749, 1.01])
-def test_needle_rejects_uncertain_calls(confidence: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    result = {
-        "type": "call",
-        "success": True,
-        "confidence": confidence,
-        "function_calls": [{"name": "landing_gear", "arguments": {"state": "up"}}],
-    }
-    client = SimpleNamespace(complete=lambda _text: result)
-    monkeypatch.setattr(
-        importlib,
-        "import_module",
-        lambda _name: SimpleNamespace(Cactus=lambda **_kwargs: client),
-    )
-    assert needle_proposal("gear up") is None
-
-
-@pytest.mark.parametrize("confidence", [0.75, 0.7976, 0.95])
-def test_needle_only_proposes_grounded_call(
-    monkeypatch: pytest.MonkeyPatch, confidence: float
-) -> None:
-    result: dict[str, Any] = {
-        "type": "call",
-        "success": True,
-        "confidence": confidence,
-        "function_calls": [{"name": "landing_gear", "arguments": {"state": "down"}}],
-        "validation": {"ungrounded": [], "negation": False},
-    }
-    client = SimpleNamespace(complete=lambda _text: result)
-    monkeypatch.setattr(
-        importlib,
-        "import_module",
-        lambda _name: SimpleNamespace(Cactus=lambda **_kwargs: client),
-    )
-    assert needle_proposal("gear down") == deterministic_proposal("gear down")
-    assert needle_proposal("gear up") is None
-    result["suppressed_calls"] = [{}]
-    assert needle_proposal("gear down") is None
-
-
-def test_needle_normalizes_short_commands_and_skips_other_text(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    prompts: list[str] = []
-
-    def complete(text: str) -> dict[str, Any]:
-        prompts.append(text)
-        return {
-            "type": "call",
-            "success": True,
-            "confidence": 0.9,
-            "function_calls": [{"name": "landing_gear", "arguments": {"state": "up"}}],
-        }
-
-    monkeypatch.setattr(
-        importlib,
-        "import_module",
-        lambda _name: SimpleNamespace(Cactus=lambda **_kwargs: SimpleNamespace(complete=complete)),
-    )
-    assert needle_proposal("  GEAR   UP ") == deterministic_proposal("gear up")
-    assert prompts == ["landing gear up"]
-    for text in ("don't raise landing gear", "explain gear operation", "gear up and turn left"):
-        assert needle_proposal(text) is None
-    assert prompts == ["landing gear up"]
-
-
 def test_needle_local_cloud_and_unavailable_routes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -233,7 +165,6 @@ def test_needle_local_cloud_and_unavailable_routes(
         return "Cloud explanation"
 
     monkeypatch.setattr(chat_backend, "cloud_reply", reply)
-    monkeypatch.setattr(chat_backend, "needle_proposal", deterministic_proposal)
     assert "needle" in respond(store, chat, "gear down", threading.Event(), "session-key")
     assert cloud == []
     assert (
@@ -242,9 +173,5 @@ def test_needle_local_cloud_and_unavailable_routes(
     )
     assert cloud == ["session-key"]
 
-    def unavailable(_text: str) -> None:
-        raise ImportError("local model unavailable")
-
-    monkeypatch.setattr(chat_backend, "needle_proposal", unavailable)
-    assert respond(store, chat, "gear up", threading.Event(), "session-key") == "Cloud explanation"
-    assert cloud == ["session-key", "session-key"]
+    assert "Proposal only" in respond(store, chat, "gear up", threading.Event(), "session-key")
+    assert cloud == ["session-key"]

@@ -8,15 +8,20 @@ from typing import Any
 
 import pytest
 
-from dcsctl.adapters import actions, chat_backend
+from dcsctl.adapters import actions, chat_backend, command_routing
+from dcsctl.adapters import module_commands as mc
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.chat import ChatSettings, Proposal
+from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.natural_commands import Gear
 
 
 @pytest.fixture(autouse=True)
 def chat_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(chat_backend, "live_session", lambda *_args: "one")
+    monkeypatch.setattr(mc, "live_session", lambda *_args: "one")
+    monkeypatch.setattr(
+        command_routing, "bridge_status", lambda *_args: {"aircraft": "F-15C", "session": "one"}
+    )
 
 
 @pytest.fixture
@@ -177,15 +182,19 @@ def test_chat_executes_only_local_proposals(
         _stop: threading.Event,
         *,
         expected_session: str | None = None,
+        aircraft: str = "F-15C",
     ) -> dict[str, Any]:
         assert expected_session == "one"
         sent.append(state)
         return {"confirmed": True, "reason": "verified gear position"}
 
-    monkeypatch.setattr(chat_backend, "set_gear", execute)
+    monkeypatch.setattr(mc, "set_gear", execute)
     monkeypatch.setattr(chat_backend, "cloud_reply", lambda *_args: "gear down")
     assert "verified" in chat_backend.respond(store, chat, "gear up", threading.Event())
-    assert chat_backend.respond(store, chat, "explain landing", threading.Event()) == "gear down"
+    assert (
+        chat_backend.respond(store, chat, "explain landing", threading.Event(), "test-key")
+        == "gear down"
+    )
     assert sent == ["up"]
 
 
@@ -197,12 +206,12 @@ def test_cancel_after_needle_never_executes(
     store.save_settings(ChatSettings(router="needle", dcs_dir=str(tmp_path), allow_gear=True))
     stop = threading.Event()
 
-    def recognize(_text: str) -> Proposal:
+    def recognize(_text: str) -> Gear:
         stop.set()
-        return Proposal(action="landing_gear", state="up")
+        return Gear(state="up")
 
-    monkeypatch.setattr(chat_backend, "needle_proposal", recognize)
-    with pytest.raises(InterruptedError, match="after recognition"):
+    monkeypatch.setattr(command_routing, "recognize_common", recognize)
+    with pytest.raises(InterruptedError, match="during local recognition"):
         chat_backend.respond(store, chat, "gear up", stop)
 
 
@@ -237,19 +246,17 @@ def test_chat_reports_unconfirmed_and_requires_profile(
     store = ChatStore(tmp_path)
     chat = store.new_chat()
     store.save_settings(ChatSettings(router="deterministic", allow_gear=True))
-    with pytest.raises(ValueError, match="profile"):
-        chat_backend.respond(store, chat, "gear down", threading.Event())
+    assert "profile" in chat_backend.respond(store, chat, "gear down", threading.Event())
     store.save_settings(
         ChatSettings(router="deterministic", allow_gear=True, dcs_dir=str(tmp_path))
     )
     monkeypatch.setattr(
-        chat_backend,
+        mc,
         "set_gear",
         lambda *_args, **_kwargs: {"confirmed": False, "reason": "confirmation timed out"},
     )
     reply = chat_backend.respond(store, chat, "gear down", threading.Event())
-    assert "NOT confirmed" in reply
-    assert "No automatic retry" in reply
+    assert "confirmed=False" in reply
 
 
 def test_session_change_during_recognition_refused(
@@ -261,11 +268,22 @@ def test_session_change_during_recognition_refused(
     chat = store.new_chat()
     store.save_settings(ChatSettings(router="needle", dcs_dir=str(root), allow_gear=True))
 
-    def recognize(_text: str) -> Proposal:
+    def recognize(_text: str) -> Gear:
         state["session"] = "two"
-        return Proposal(action="landing_gear", state="up")
+        return Gear(state="up")
 
-    monkeypatch.setattr(chat_backend, "needle_proposal", recognize)
+    monkeypatch.setattr(command_routing, "recognize_common", recognize)
+    monkeypatch.setattr(mc, "live_session", lambda *_args: state["session"])
+    assert (
+        "session changed" in chat_backend.respond(store, chat, "gear up", threading.Event()).lower()
+    )
+    assert sent == []
+
+
+def test_gear_executor_rechecks_original_session(
+    gear_env: tuple[Path, dict[str, str], list[str]],
+) -> None:
+    root, _state, sent = gear_env
     with pytest.raises(InvalidInputError, match="during recognition"):
-        chat_backend.respond(store, chat, "gear up", threading.Event())
+        actions.set_gear(root, "up", True, expected_session="old-session")
     assert sent == []

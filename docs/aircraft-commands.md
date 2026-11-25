@@ -1,14 +1,58 @@
 # Aircraft commands
 
+Product requirements and CLI-only mission tests are defined in
+[the current scope](product-scope.md). This guide describes implementation and its
+limits; catalogue coverage is not acceptance of autonomous flight or combat.
+
 The command system discovers the installed control definitions rather than inventing
 IDs. This is broad interface coverage, **not a claim that every possible DCS input or
 every natural-language phrasing has been implemented or flown**.
 
-Enable **Allow FC3, P-51 and F-14 aircraft commands (single-player)** in companion
-Settings. The separate F-15C gear setting preserves its previously tested behavior.
-Use the matching Saved Games profile and keep the companion running. Cloud replies
-remain text only. Local explicit commands are parsed directly; gear recognition still
-uses the selected local router. Requests never supply executable Lua.
+Enable **Enable cockpit commands (single-player)** in companion Settings.
+Aircraft detection selects the FC3, P-51 or F-14 module automatically; F-15C belongs
+to FC3. The main window and Settings show the detected aircraft/module, or explain
+that fresh simulator status is unavailable. Unknown aircraft have no fallback module.
+Use the matching Saved Games profile and keep the companion running. Catalogue-mode
+local/cloud assistants can propose discovered commands through the shared executor;
+legacy conversation-only paths have different limits. Direct commands and model
+interpretation must preserve the same requested meaning and checks. Requests never
+supply executable Lua. Current semantic acceptance gaps remain in issue #52.
+
+Shared phrases resolve through that module's mappings into the installed catalogue.
+Full/idle throttle uses the documented global throttle axis across these modules;
+gear, flaps, airbrakes and lights use module-specific names or reviewed BIOS values.
+Catalogue discovery includes the installed bindings, but an unavailable cockpit-device
+binding stays unavailable. A catalogue entry alone does not make every control executable.
+The bridge does not yet provide seat auto-detection.
+
+### P-51 and F-14 gear/flaps
+
+The native bridge now accepts the installed, discrete cockpit-device bindings for
+`gear up`, `gear down`, `flaps up` and `flaps down` on P-51/TF-51 and F-14 variants.
+It resolves the current aircraft's catalogue and preserves its device, command and
+value, using `Export.GetDevice(...):SetCommand(...)`. Only these reviewed command
+names are enabled for cockpit devices; held/release bindings and other device
+commands remain unavailable. Existing FC3 gear telemetry/envelope checks are unchanged.
+
+Installed DCS 2.9.31.29434 evidence: P-51 gear uses device 12/action 3004 with
+0.2 up and 0.1 down; flaps uses 12/3002 with 1 up and 0 down. F-14 gear uses
+18/3016 with 0 up and 1 down; normal flap keys use 19/3998 with 0.8 up and 0.5
+down. These are key-command values, not BIOS lever-axis positions. The adapter reads
+them from the live catalogue rather than embedding these numbers in its dispatcher.
+
+Reinstall the supplementary bridge with DCS closed after updating. For live acceptance,
+start an unpaused single-player P-51 or F-14 pilot cockpit, enable cockpit commands,
+and confirm automatic aircraft detection. Test flaps down/up on the ground; test
+gear up/down airborne in a suitable landing configuration. Observe the lever and
+actual surfaces/gear. A sent acknowledgement establishes dispatch only, not physical
+movement. No automatic retry or emergency/gear-lock override is performed. Repeat
+after changing aircraft to check that the catalogue switches with it.
+
+**Debug · execution checks** controls diagnostic details in replies. Permissions,
+session freshness, aircraft identity, pause/multiplayer restrictions, bounds and
+verification remain enforced regardless of this setting. Existing saved gear/general
+permissions remain readable without broadening access; saving Settings replaces them
+with the unified cockpit-command choice. New installations default execution off.
 
 ## Chat usage
 

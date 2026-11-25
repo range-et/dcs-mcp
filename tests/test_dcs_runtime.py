@@ -95,11 +95,38 @@ def test_hook_never_evaluates_request_text() -> None:
     source = (Path(dcs_runtime.__file__).parent.parent / "lua" / dcs_runtime.HOOK_NAME).read_text(
         encoding="utf-8"
     )
-    assert source.count("require(") == 2
+    assert source.count("require(") == 3
     assert "require('Input.Data')" in source
     assert "require('Input.ProfileDatabase')" in source
+    assert "require('terrain')" in source
     for unsafe in ("loadstring", "dostring", "dofile", "loadfile", "os.execute"):
         assert not re.search(rf"\b{re.escape(unsafe)}\b", source), unsafe
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
+def test_status_timestamp_retries_publication_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[OSError]
+) -> None:
+    original = Path.stat
+    calls = 0
+
+    def stat(path: Path, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise error("replacement in progress")
+        return original(tmp_path)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert dcs_runtime.status_mtime_ns(tmp_path) > 0
+    assert calls == 3
+
+    def missing(path: Path, **kwargs: object) -> object:
+        raise error("offline")
+
+    monkeypatch.setattr(Path, "stat", missing)
+    with pytest.raises(InvalidInputError, match="timestamp unavailable"):
+        dcs_runtime.status_mtime_ns(tmp_path)
 
 
 def test_launch_args_skip_the_launcher_and_validate_the_mission(tmp_path: Path) -> None:
