@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "clean_transcript",
+  "intent": "Normalize speech-to-text output and filter silence tokens for Joker chat submission.",
+  "contract": "Deterministic typed unit for clean_transcript.",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def clean_transcript(text: str) -> str:",
+    "    \"\"\"Normalize speech-to-text output for Joker chat submission.\"\"\"",
+    "    collapsed = re.sub(r\"\\s+\", \" \", text).strip()",
+    "    if not collapsed or collapsed.lower() in _SILENCE_TOKENS:",
+    "        return \"\"",
+    "    return collapsed[:8000]"
+  ]
+}

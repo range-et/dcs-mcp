@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Adapter loading DCS clickabledata.lua and dispatching 3D cockpit highlight commands.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "from dcsctl.core.clickable import CLICKABLE_MOD_DIRS"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Adapter loading DCS clickabledata.lua and dispatching 3D cockpit highlight commands.\"\"\"",
+    "",
+    "MAX_CLICKABLE_BYTES = 2_000_000"
+  ]
+}

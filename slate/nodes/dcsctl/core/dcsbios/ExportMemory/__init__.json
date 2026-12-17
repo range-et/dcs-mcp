@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/core/dcsbios/ExportMemory",
+  "intent": "Method __init__ on dcsctl/core/dcsbios/ExportMemory.",
+  "contract": "Deterministic typed unit for __init__.",
+  "locked": false,
+  "order": 0,
+  "uses": [
+    "dcsctl/core/dcsbios/_prelude"
+  ],
+  "code": [
+    "def __init__(self) -> None:",
+    "    self._data = bytearray(MEMORY_SIZE)",
+    "    self._seen = bytearray(MEMORY_SIZE)",
+    "    self._updated: list[float | None] = [None] * MEMORY_SIZE",
+    "    self.last_frame_at: float | None = None"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "stop",
+  "classOwner": "dcsctl/adapters/voice/AudioCapture",
+  "intent": "Stop capturing microphone audio and return raw PCM16 bytes.",
+  "contract": "Protocol method stop on AudioCapture.",
+  "locked": false,
+  "order": 1,
+  "imports": [],
+  "code": [
+    "def stop(self) -> bytes: ..."
+  ]
+}

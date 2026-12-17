@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "WindowsSapiBackend",
+  "kind": "class",
+  "intent": "Zero-dependency offline Windows SAPI speech synthesizer using env-var text passing.",
+  "contract": "Deterministic typed adapter class WindowsSapiBackend.",
+  "locked": false,
+  "order": 1,
+  "imports": [],
+  "code": [
+    "class WindowsSapiBackend:",
+    "    \"\"\"Zero-dependency offline Windows SAPI speech synthesizer (CPU only).\"\"\""
+  ]
+}

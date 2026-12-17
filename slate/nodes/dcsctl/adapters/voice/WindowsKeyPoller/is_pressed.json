@@ -1,0 +1,22 @@
+{
+  "slate": 3,
+  "name": "is_pressed",
+  "classOwner": "dcsctl/adapters/voice/WindowsKeyPoller",
+  "intent": "Check whether a virtual-key code is pressed on Windows via GetAsyncKeyState.",
+  "contract": "Deterministic typed method is_pressed on WindowsKeyPoller.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import ctypes",
+    "import sys"
+  ],
+  "code": [
+    "def is_pressed(self, vk_code: int) -> bool:",
+    "    if sys.platform != \"win32\":",
+    "        return False",
+    "    user32 = getattr(ctypes, \"windll\", None)",
+    "    if user32 is None:",
+    "        return False",
+    "    return bool(user32.user32.GetAsyncKeyState(vk_code) & 0x8000)"
+  ]
+}

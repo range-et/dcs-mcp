@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "Finding",
+  "kind": "class",
+  "intent": "The measurement that triggered the finding, in half-range units.",
+  "contract": "Deterministic typed unit for Finding.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/FindingCode",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class Finding(StrictModel):",
+    "    code: FindingCode",
+    "    value: float",
+    "    \"\"\"The measurement that triggered the finding, in half-range units.\"\"\""
+  ]
+}

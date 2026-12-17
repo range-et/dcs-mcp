@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_record_flight",
+  "intent": "Atomic helper _record_flight in dcsctl/adapters/mission_agent.",
+  "contract": "Deterministic typed unit for _record_flight.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import threading",
+    "from typing import Any",
+    "from dcsctl.adapters import flight_observation",
+    "from dcsctl.adapters import mission_tools"
+  ],
+  "uses": [
+    "dcsctl/adapters/mission_agent/Recorder",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "code": [
+    "def _record_flight(",
+    "    tools: mission_tools.MissionTools, recorder: Recorder, done: threading.Event",
+    ") -> None:",
+    "    last: tuple[str, Any] | None = None",
+    "    while not done.wait(0.5):",
+    "        if recorder.path.with_suffix(\".cancel\").exists():",
+    "            tools.stop.set()",
+    "        try:",
+    "            observed = flight_observation.snapshot(tools.profile)",
+    "            identity = (observed[\"session\"], observed[\"fields\"][\"sample_model_time_s\"])",
+    "            if identity != last:",
+    "                recorder.append(\"telemetry\", observed)",
+    "                last = identity",
+    "        except (DcsctlError, OSError, ValueError):",
+    "            # The next successful observation's timestamp makes collection gaps explicit.",
+    "            last = None"
+  ]
+}

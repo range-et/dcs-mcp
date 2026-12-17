@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "bounds",
+  "classOwner": "dcsctl/core/bios_catalog/BiosOutput",
+  "intent": "Method bounds on dcsctl/core/bios_catalog/BiosOutput.",
+  "contract": "Deterministic typed unit for bounds.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from typing import Self",
+    "from pydantic import model_validator"
+  ],
+  "code": [
+    "@model_validator(mode=\"after\")",
+    "def bounds(self) -> Self:",
+    "    size = self.max_length if self.type == \"string\" else 2",
+    "    if self.address % 2 or self.address + size > 65536:",
+    "        raise ValueError(\"unaligned or out-of-range output\")",
+    "    if self.type == \"integer\" and (not self.mask or not self.mask >> self.shift_by):",
+    "        raise ValueError(\"empty integer mask after shift\")",
+    "    return self"
+  ]
+}

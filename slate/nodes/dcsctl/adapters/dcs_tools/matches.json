@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "matches",
+  "intent": "Atomic helper matches in dcsctl/adapters/dcs_tools.",
+  "contract": "Deterministic typed unit for matches.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/adapters/dcs_tools/words"
+  ],
+  "code": [
+    "def matches(label: str, query: str) -> bool:",
+    "    return all(any(word.startswith(part) for word in words(label)) for part in words(query))"
+  ]
+}

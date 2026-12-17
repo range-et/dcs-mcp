@@ -1,0 +1,56 @@
+{
+  "slate": 3,
+  "name": "describe",
+  "intent": "Format an installed Tool record with its command ID, schema parameters, availability, and optional physical keybinds.",
+  "contract": "Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). Return {'id': command_id(tool), 'label': tool.label, 'category': tool.category, 'source': tool.source, 'interface': tool.interface, 'arguments': tool.schema()['parameters'], 'bindings': list(bindings), 'unavailable': '' if gear_state(tool) else tool.unavailable}. Keep Unit Check to 2 direct assertions without importing from fake modules. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.",
+  "context": [
+    "dcsctl/adapters/dcs_tools/command_id",
+    "dcsctl/adapters/dcs_tools/gear_state"
+  ],
+  "check": [
+    "def test_describe():",
+    "    tool = catalog_tools.Tool(",
+    "        identifier=\"test_tool\",",
+    "        label=\"Test Tool\",",
+    "        category=\"test\",",
+    "        source=\"local\",",
+    "        interface=\"cli\",",
+    "        unavailable=\"offline\"",
+    "    )",
+    "    result = describe(tool, (\"Ctrl+T\",))",
+    "    assert result['id'] == command_id(tool)",
+    "    assert result['unavailable'] == \"offline\""
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/describe",
+    "state": "passed",
+    "timestamp": 1796631765906,
+    "sourceHash": "sha256:389b89f8c235643be1c8ee1d00367aca7d76fef8f2da193b39bf5a584a43658e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Any",
+    "from dcsctl.adapters import catalog_tools"
+  ],
+  "code": [
+    "def describe(tool: catalog_tools.Tool, bindings: tuple[str, ...] = ()) -> dict[str, Any]:",
+    "    return {",
+    "        'id': command_id(tool),",
+    "        'label': tool.label,",
+    "        'category': tool.category,",
+    "        'source': tool.source,",
+    "        'interface': tool.interface,",
+    "        'arguments': tool.schema()['parameters'],",
+    "        'bindings': list(bindings),",
+    "        'unavailable': '' if gear_state(tool) else tool.unavailable",
+    "    }"
+  ]
+}

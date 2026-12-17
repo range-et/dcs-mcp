@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "voice_dependency_error",
+  "intent": "Return an install hint if optional voice packages are missing, else None.",
+  "contract": "Deterministic typed unit for voice_dependency_error.",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import importlib.util"
+  ],
+  "code": [
+    "def voice_dependency_error() -> str | None:",
+    "    \"\"\"Return an install hint if optional voice packages are missing, else None.\"\"\"",
+    "    missing = [",
+    "        pkg",
+    "        for pkg in (\"sounddevice\", \"faster_whisper\")",
+    "        if importlib.util.find_spec(pkg) is None",
+    "    ]",
+    "    if missing:",
+    "        return f\"{VOICE_INSTALL_HINT} (missing: {', '.join(missing)})\"",
+    "    return None"
+  ]
+}

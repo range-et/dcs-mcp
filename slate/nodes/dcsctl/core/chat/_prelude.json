@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Chat boundary models and persistent settings with safe legacy migration.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "from typing import Annotated",
+    "from pydantic import StringConstraints"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Chat boundary models and persistent settings with safe legacy migration.\"\"\"",
+    "",
+    "ChatText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]"
+  ]
+}

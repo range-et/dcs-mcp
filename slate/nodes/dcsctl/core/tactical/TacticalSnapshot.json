@@ -1,0 +1,24 @@
+{
+  "slate": 3,
+  "name": "TacticalSnapshot",
+  "kind": "class",
+  "intent": "Complete session-tagged tactical snapshot containing contacts, airbases, and combat events.",
+  "contract": "Immutable StrictModel for TacticalSnapshot.",
+  "locked": false,
+  "order": 3,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/tactical/TacticalContact",
+    "dcsctl/core/tactical/TacticalAirbase",
+    "dcsctl/core/tactical/TacticalEvent"
+  ],
+  "code": [
+    "class TacticalSnapshot(StrictModel):",
+    "    session: str",
+    "    model_time_s: float",
+    "    contacts: tuple[TacticalContact, ...] = ()",
+    "    airbases: tuple[TacticalAirbase, ...] = ()",
+    "    events: tuple[TacticalEvent, ...] = ()"
+  ]
+}

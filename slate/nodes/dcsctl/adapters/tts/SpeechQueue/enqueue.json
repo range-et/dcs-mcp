@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "enqueue",
+  "classOwner": "dcsctl/adapters/tts/SpeechQueue",
+  "intent": "Enqueue a sanitized utterance with urgent or routine priority unless muted.",
+  "contract": "Deterministic typed method enqueue on SpeechQueue.",
+  "locked": false,
+  "order": 1,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/tts/enqueue_utterance"
+  ],
+  "code": [
+    "def enqueue(self, text: str, priority: SpeechPriority = \"routine\") -> int:",
+    "    with self._lock:",
+    "        if self.muted:",
+    "            return len(self._items)",
+    "        self._items = enqueue_utterance(self._items, text, priority)",
+    "        return len(self._items)"
+  ]
+}

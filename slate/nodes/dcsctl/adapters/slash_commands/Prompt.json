@@ -1,0 +1,24 @@
+{
+  "slate": 3,
+  "name": "Prompt",
+  "kind": "class",
+  "intent": "Structured domain/adapter class Prompt.",
+  "contract": "Deterministic typed unit for Prompt.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from dataclasses import dataclass"
+  ],
+  "uses": [
+    "dcsctl/adapters/catalog_tools/Tool"
+  ],
+  "code": [
+    "@dataclass",
+    "class Prompt:",
+    "    aircraft: str",
+    "    session: str",
+    "    tools: tuple[Tool, ...]",
+    "    expires: float",
+    "    value: bool = False"
+  ]
+}

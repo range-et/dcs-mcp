@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "AxisRecording",
+  "kind": "class",
+  "intent": "Driver-reported values for one axis, recorded in two phases.",
+  "contract": "Deterministic typed unit for AxisRecording.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from typing import Literal",
+    "from pydantic import Field"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/models/_prelude"
+  ],
+  "code": [
+    "class AxisRecording(StrictModel):",
+    "    \"\"\"Driver-reported values for one axis, recorded in two phases.",
+    "",
+    "    ``rest``: hands off (self-centering axes) or held still (throttles, sliders).",
+    "    ``sweep``: the control moved slowly through its whole physical travel.",
+    "    \"\"\"",
+    "",
+    "    schema_version: Literal[1]",
+    "    device: Label",
+    "    axis: Label",
+    "    logical_min: AxisValue",
+    "    logical_max: AxisValue",
+    "    self_centering: bool",
+    "    rest: tuple[int, ...] = Field(default=(), max_length=MAX_SAMPLES)",
+    "    sweep: tuple[int, ...] = Field(min_length=1, max_length=MAX_SAMPLES)"
+  ]
+}

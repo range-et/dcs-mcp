@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "AgentLimits",
+  "kind": "class",
+  "intent": "Structured domain/adapter class AgentLimits.",
+  "contract": "Deterministic typed unit for AgentLimits.",
+  "locked": false,
+  "order": 9,
+  "imports": [
+    "from typing import Literal",
+    "from pydantic import Field"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class AgentLimits(StrictModel):",
+    "    max_steps: int = Field(default=250, ge=1, le=2000)",
+    "    max_seconds: float = Field(default=1800, gt=0, le=7200)",
+    "    max_response_tokens: int = Field(default=4096, ge=512, le=16000)",
+    "    reasoning_effort: Literal[\"none\", \"low\", \"medium\", \"high\"] | None = None"
+  ]
+}

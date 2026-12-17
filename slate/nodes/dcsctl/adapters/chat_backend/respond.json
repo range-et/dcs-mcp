@@ -1,0 +1,79 @@
+{
+  "slate": 3,
+  "name": "respond",
+  "intent": "Route user messages through slash commands or sim_assistant with request-linked trace recording (#60), live progress callback, and optional debug footer.",
+  "contract": "Keep <42 lines. settings = store.settings(); route = 'chat'. Inside try: if stop.is_set(): raise InterruptedError('Request cancelled.'). key = credentials.load(store.path.parent) or api_key.strip(). If settings.router == 'relay': route = 'relay'; result = _relay_reply(store, chat, text, stop). Else: (if on_progress: on_progress('Checking command…')); slashed = slash_commands.reply(store, chat, text, stop); route = 'slash' if slashed is not None else 'assistant'; result = slashed if slashed is not None else sim_assistant.reply(store, chat, text, key, stop, on_progress=on_progress). Catch InterruptedError: raise. Catch (DcsctlError, ValueError, OSError) as exc: (if not settings.debug_execution: raise); result = f'Blocked: {exc}'. low = text.strip().lower(). If not low.startswith(('/feedback', '/debrief')): ac, sess = 'offline', 'offline'; (if settings.dcs_dir: (try: st = bridge_status(Path(settings.dcs_dir)); ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'; except (DcsctlError, OSError, ValueError): ac, sess = 'offline', 'offline')); trace_store.record_trace(store, chat, ac, sess, route, text, result). If settings.debug_execution: return result + '\\n[Debug] ' + detected_module(settings.dcs_dir). Return result. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — use real ChatStore(tmp_path)! In Unit Check, write ONLY: def test_respond(tmp_path): store = ChatStore(tmp_path); cid = store.new_chat(); assert respond(store, cid, '/cancel', threading.Event()) == 'Cancelled.'",
+  "context": [
+    "dcsctl/adapters/chat_backend/_relay_reply",
+    "dcsctl/adapters/chat_backend/detected_module"
+  ],
+  "check": [
+    "def test_respond(tmp_path):",
+    "    import threading",
+    "    store = ChatStore(tmp_path)",
+    "    cid = store.new_chat()",
+    "    assert respond(store, cid, '/cancel', threading.Event()) == 'Cancelled.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/chat_backend/respond",
+    "state": "passed",
+    "timestamp": 1796750455231,
+    "sourceHash": "sha256:6948c599ed761b73cee85347f5d1069bed470047631a925c3929f51c74407092",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import threading",
+    "from collections.abc import Callable",
+    "from pathlib import Path",
+    "from dcsctl.adapters import credentials",
+    "from dcsctl.adapters import sim_assistant",
+    "from dcsctl.adapters import slash_commands",
+    "from dcsctl.adapters import trace_store",
+    "from dcsctl.adapters.chat_store import ChatStore",
+    "from dcsctl.adapters.dcs_runtime import bridge_status"
+  ],
+  "code": [
+    "def respond(store: ChatStore, chat: str, text: str, stop: threading.Event, api_key: str = \"\", *, on_progress: Callable[[str], None] | None = None) -> str:",
+    "    settings = store.settings()",
+    "    route = 'chat'",
+    "    try:",
+    "        if stop.is_set():",
+    "            raise InterruptedError('Request cancelled.')",
+    "        key = credentials.load(store.path.parent) or api_key.strip()",
+    "        if settings.router == 'relay':",
+    "            route = 'relay'",
+    "            result = _relay_reply(store, chat, text, stop)",
+    "        else:",
+    "            if on_progress:",
+    "                on_progress('Checking command…')",
+    "            slashed = slash_commands.reply(store, chat, text, stop)",
+    "            route = 'slash' if slashed is not None else 'assistant'",
+    "            result = slashed if slashed is not None else sim_assistant.reply(store, chat, text, key, stop, on_progress=on_progress)",
+    "    except InterruptedError:",
+    "        raise",
+    "    except (DcsctlError, ValueError, OSError) as exc:",
+    "        if not settings.debug_execution:",
+    "            raise",
+    "        result = f'Blocked: {exc}'",
+    "    low = text.strip().lower()",
+    "    if not low.startswith(('/feedback', '/debrief')):",
+    "        ac, sess = 'offline', 'offline'",
+    "        if settings.dcs_dir:",
+    "            try:",
+    "                st = bridge_status(Path(settings.dcs_dir))",
+    "                ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'",
+    "            except (DcsctlError, OSError, ValueError):",
+    "                ac, sess = 'offline', 'offline'",
+    "        trace_store.record_trace(store, chat, ac, sess, route, text, result)",
+    "    if settings.debug_execution:",
+    "        return result + '\\n[Debug] ' + detected_module(settings.dcs_dir)",
+    "    return result"
+  ]
+}

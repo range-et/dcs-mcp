@@ -1,0 +1,52 @@
+{
+  "slate": 3,
+  "name": "format_debrief",
+  "intent": "Format a concise flight debrief grouping request-linked traces by outcome and explicit pilot feedback verdicts (#60).",
+  "contract": "Keep <35 lines. If not traces: return 'No recorded requests in this chat yet.'. counts: dict[str, int] = {}; (for t in traces: oc = str(t.get('outcome', 'ok')); counts[oc] = counts.get(oc, 0) + 1). summary = ', '.join(f'{k}={v}' for k, v in sorted(counts.items())). lines = [f'Debrief: {len(traces)} request(s) ({summary}), {len(feedbacks)} pilot feedback item(s).']. If feedbacks: lines.append('Pilot feedback:'); (for fb in feedbacks[-15:]: note = f\" — {fb['note']}\" if fb.get('note') else ''; lines.append(f\"- [{fb['verdict']}] {fb['request_id']} ({fb.get('aircraft', 'offline')}): '{fb.get('utterance', '')[:50]}'{note}\")). lines.append('Recent requests:'); (for t in traces[-10:]: lines.append(f\"- {t['id']} [{t.get('route', 'chat')}/{t.get('outcome', 'ok')}] ({t.get('aircraft', 'offline')}): '{str(t.get('utterance', ''))[:50]}'\")). Return '\\n'.join(lines). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fd(): assert '1 request(s)' in format_debrief([{'id': 'r1', 'outcome': 'ok', 'route': 'slash', 'aircraft': 'F-15C', 'utterance': '/gear up'}], [{'request_id': 'r1', 'verdict': 'worked', 'aircraft': 'F-15C', 'utterance': '/gear up', 'note': 'clean'}])",
+  "check": [
+    "def test_format_debrief():",
+    "    assert '1 request(s)' in format_debrief([{'id': 'r1', 'outcome': 'ok', 'route': 'slash', 'aircraft': 'F-15C', 'utterance': '/gear up'}], [{'request_id': 'r1', 'verdict': 'worked', 'aircraft': 'F-15C', 'utterance': '/gear up', 'note': 'clean'}])"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/trace_record/format_debrief",
+    "state": "passed",
+    "timestamp": 1796750007248,
+    "sourceHash": "sha256:9eef817bfbba1f1af7b61de260c464e34558d36725d6c0364edd48c4c2aaa34d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Any"
+  ],
+  "code": [
+    "def format_debrief(traces: list[dict[str, Any]], feedbacks: list[dict[str, Any]]) -> str:",
+    "    if not traces:",
+    "        return 'No recorded requests in this chat yet.'",
+    "",
+    "    counts: dict[str, int] = {}",
+    "    for t in traces:",
+    "        oc = str(t.get('outcome', 'ok'))",
+    "        counts[oc] = counts.get(oc, 0) + 1",
+    "",
+    "    summary = ', '.join(f'{k}={v}' for k, v in sorted(counts.items()))",
+    "    lines = [f'Debrief: {len(traces)} request(s) ({summary}), {len(feedbacks)} pilot feedback item(s).']",
+    "",
+    "    if feedbacks:",
+    "        lines.append('Pilot feedback:')",
+    "        for fb in feedbacks[-15:]:",
+    "            note = f\" — {fb['note']}\" if fb.get('note') else ''",
+    "            lines.append(f\"- [{fb['verdict']}] {fb['request_id']} ({fb.get('aircraft', 'offline')}): '{fb.get('utterance', '')[:50]}'{note}\")",
+    "",
+    "    lines.append('Recent requests:')",
+    "    for t in traces[-10:]:",
+    "        lines.append(f\"- {t['id']} [{t.get('route', 'chat')}/{t.get('outcome', 'ok')}] ({t.get('aircraft', 'offline')}): '{str(t.get('utterance', ''))[:50]}'\")",
+    "",
+    "    return '\\n'.join(lines)"
+  ]
+}

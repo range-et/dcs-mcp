@@ -1,0 +1,66 @@
+{
+  "slate": 3,
+  "name": "get_workflow",
+  "intent": "Hydrate a manual-grounded aircraft workflow with installed command IDs, physical keybinds, and telemetry checkpoints in one call.",
+  "contract": "Keep <35 lines. If not workflow.strip(): raise InvalidInputError('Workflow name or topic is required.'). Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): pre = find_workflow_spec(workflow, aircraft); (if pre is None: raise InvalidInputError('Specify an aircraft (e.g. F-15C, F-14B, P-51D) or valid workflow topic.') from None); ac, sess, live = pre.aircraft_family, 'offline', False. spec = find_workflow_spec(workflow, ac). If spec is None: avail = ', '.join(w.workflow_id for w in list_workflow_specs(ac)) or 'none'; raise InvalidInputError(f\"No workflow matching '{workflow}' for {ac}. Available: {avail}.\"). hydrated_steps, flat_commands = _hydrate_workflow_steps(control_entries(profile, ac), spec.steps). Return {'aircraft': ac, 'session': sess, 'live': live, 'workflow_id': spec.workflow_id, 'aircraft_family': spec.aircraft_family, 'title': spec.title, 'summary': spec.summary, 'tool_protocol': spec.tool_protocol, 'steps': hydrated_steps, 'commands': flat_commands}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_gw(tmp_path): assert get_workflow(tmp_path, 'lock on an enemy', 'F-15C')['workflow_id'] == 'radar_lock'",
+  "context": [
+    "dcsctl/adapters/dcs_tools/_hydrate_workflow_steps",
+    "dcsctl/adapters/dcs_tools/control_entries",
+    "dcsctl/adapters/dcs_tools/resolve_aircraft"
+  ],
+  "check": [
+    "def test_get_workflow(tmp_path):",
+    "    assert get_workflow(tmp_path, 'lock on an enemy', 'F-15C')['workflow_id'] == 'radar_lock'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/get_workflow",
+    "state": "passed",
+    "timestamp": 1796663029188,
+    "sourceHash": "sha256:c2530bfa0607acb26b6a782692715f0d65e5487cc60508c25d386864e67fb9bd",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.workflows import find_workflow_spec",
+    "from dcsctl.core.workflows import list_workflow_specs"
+  ],
+  "code": [
+    "def get_workflow(profile: Path, workflow: str, aircraft: str = \"\") -> dict[str, Any]:",
+    "    if not workflow.strip():",
+    "        raise InvalidInputError('Workflow name or topic is required.')",
+    "    try:",
+    "        ctx = resolve_aircraft(profile, aircraft)",
+    "        ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live'])",
+    "    except (DcsctlError, OSError):",
+    "        pre = find_workflow_spec(workflow, aircraft)",
+    "        if pre is None:",
+    "            raise InvalidInputError('Specify an aircraft (e.g. F-15C, F-14B, P-51D) or valid workflow topic.') from None",
+    "        ac, sess, live = pre.aircraft_family, 'offline', False",
+    "    spec = find_workflow_spec(workflow, ac)",
+    "    if spec is None:",
+    "        avail = ', '.join(w.workflow_id for w in list_workflow_specs(ac)) or 'none'",
+    "        raise InvalidInputError(f\"No workflow matching '{workflow}' for {ac}. Available: {avail}.\")",
+    "    hydrated_steps, flat_commands = _hydrate_workflow_steps(control_entries(profile, ac), spec.steps)",
+    "    return {",
+    "        'aircraft': ac,",
+    "        'session': sess,",
+    "        'live': live,",
+    "        'workflow_id': spec.workflow_id,",
+    "        'aircraft_family': spec.aircraft_family,",
+    "        'title': spec.title,",
+    "        'summary': spec.summary,",
+    "        'tool_protocol': spec.tool_protocol,",
+    "        'steps': hydrated_steps,",
+    "        'commands': flat_commands",
+    "    }"
+  ]
+}

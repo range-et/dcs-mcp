@@ -1,0 +1,73 @@
+{
+  "slate": 3,
+  "name": "_hydrate_workflow_steps",
+  "intent": "Resolve each workflow step's control_queries against ControlEntry inventory (always surfacing a bound physical key/HOTAS match when available) and return (hydrated_steps, flat_commands).",
+  "contract": "Keep <40 lines. seen_ids: set[str] = set(); flat_commands: list[dict[str, Any]] = []; hydrated_steps: list[dict[str, Any]] = []. For step in steps: resolved: list[dict[str, Any]] = []; step_seen: set[str] = set(); (for q in step.control_queries: matches = search_entries(entries, q, limit=2); (if not any(m.bindings for m in matches): matches = [*matches[:1], *search_entries(entries, q, limit=1, only_bound=True)]); (for entry in matches: row = {'id': entry.control_id, 'label': entry.label, 'source': entry.source, 'interface': entry.interface, 'bindings': list(entry.bindings), 'value_hint': entry.value_hint, 'unavailable': entry.unavailable}; (if entry.control_id not in step_seen: step_seen.add(entry.control_id); resolved.append(row)); (if entry.control_id not in seen_ids: seen_ids.add(entry.control_id); flat_commands.append(row)))); hydrated_steps.append({'phase': step.phase, 'instruction': step.instruction, 'control_queries': list(step.control_queries), 'resolved_controls': resolved, 'telemetry_checks': list(step.telemetry_checks)}). Return hydrated_steps, flat_commands. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_h(): assert _hydrate_workflow_steps((), ()) == ([], [])",
+  "context": [
+    "dcsctl/core/control_index/ControlEntry",
+    "dcsctl/core/control_index/search_entries"
+  ],
+  "check": [
+    "def test__hydrate_workflow_steps():",
+    "    assert _hydrate_workflow_steps((), ()) == ([], [])"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/_hydrate_workflow_steps",
+    "state": "passed",
+    "timestamp": 1796664916534,
+    "sourceHash": "sha256:d0646a51d79ca5f573a68e7beab67273462ef9e83f487a9081165cc1ad3fcaf9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Any"
+  ],
+  "code": [
+    "def _hydrate_workflow_steps(entries: tuple[ControlEntry, ...], steps: tuple[Any, ...]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:",
+    "    seen_ids: set[str] = set()",
+    "    flat_commands: list[dict[str, Any]] = []",
+    "    hydrated_steps: list[dict[str, Any]] = []",
+    "",
+    "    for step in steps:",
+    "        resolved: list[dict[str, Any]] = []",
+    "        step_seen: set[str] = set()",
+    "",
+    "        for q in step.control_queries:",
+    "            matches = search_entries(entries, q, limit=2)",
+    "            if not any(m.bindings for m in matches):",
+    "                matches = [*matches[:1], *search_entries(entries, q, limit=1, only_bound=True)]",
+    "",
+    "            for entry in matches:",
+    "                row = {",
+    "                    'id': entry.control_id,",
+    "                    'label': entry.label,",
+    "                    'source': entry.source,",
+    "                    'interface': entry.interface,",
+    "                    'bindings': list(entry.bindings),",
+    "                    'value_hint': entry.value_hint,",
+    "                    'unavailable': entry.unavailable",
+    "                }",
+    "                if entry.control_id not in step_seen:",
+    "                    step_seen.add(entry.control_id)",
+    "                    resolved.append(row)",
+    "                if entry.control_id not in seen_ids:",
+    "                    seen_ids.add(entry.control_id)",
+    "                    flat_commands.append(row)",
+    "",
+    "        hydrated_steps.append({",
+    "            'phase': step.phase,",
+    "            'instruction': step.instruction,",
+    "            'control_queries': list(step.control_queries),",
+    "            'resolved_controls': resolved,",
+    "            'telemetry_checks': list(step.telemetry_checks)",
+    "        })",
+    "",
+    "    return hydrated_steps, flat_commands"
+  ]
+}

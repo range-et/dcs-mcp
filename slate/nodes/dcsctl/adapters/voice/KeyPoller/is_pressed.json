@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "is_pressed",
+  "classOwner": "dcsctl/adapters/voice/KeyPoller",
+  "intent": "Return whether a Windows virtual-key code is currently held down.",
+  "contract": "Protocol method is_pressed on KeyPoller.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "code": [
+    "def is_pressed(self, vk_code: int) -> bool: ..."
+  ]
+}

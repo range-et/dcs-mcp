@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/PttEdgeTracker",
+  "intent": "Initialize PttEdgeTracker with a KeyPoller and released state.",
+  "contract": "Deterministic typed method __init__ on PttEdgeTracker.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/adapters/voice/KeyPoller",
+    "dcsctl/adapters/voice/WindowsKeyPoller"
+  ],
+  "code": [
+    "def __init__(self, poller: KeyPoller | None = None) -> None:",
+    "    self.poller: KeyPoller = poller or WindowsKeyPoller()",
+    "    self._held = False"
+  ]
+}

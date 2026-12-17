@@ -83,9 +83,34 @@ def create_server(store: ChatStore) -> FastMCP:
         return dcs_tools.identity(profile())
 
     @server.tool()
-    def search_commands(query: str = "", offset: int = 0) -> dict[str, Any]:
-        """Browse installed command IDs, descriptions, argument schemas and availability."""
+    def search_commands(query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
+        """Browse installed command IDs, keybinds, argument schemas and availability (live or offline)."""
+        if aircraft:
+            return dcs_tools.list_commands(profile(), query, offset, aircraft)
         return dcs_tools.list_commands(profile(), query, offset)
+
+    @server.tool()
+    def search_bindings(
+        query: str = "", aircraft: str = "", only_bound: bool = False, limit: int = 25
+    ) -> dict[str, Any]:
+        """Search merged DCS controls and physical keyboard/HOTAS keybinds offline or live."""
+        return dcs_tools.search_bindings(profile(), query, aircraft, only_bound, limit)
+
+    @server.tool()
+    def dump_controls(aircraft: str, output_path: str = "") -> dict[str, Any]:
+        """Dump the complete merged control + physical keybind inventory for an aircraft."""
+        destination = Path(output_path) if output_path.strip() else None
+        return dcs_tools.dump_controls(profile(), aircraft, destination)
+
+    @server.tool()
+    def list_workflows(aircraft: str = "") -> dict[str, Any]:
+        """List read-only manual-grounded aircraft workflows (cold start, takeoff, landing, radar lock, etc.)."""
+        return dcs_tools.list_workflows(profile(), aircraft)
+
+    @server.tool()
+    def get_workflow(workflow: str, aircraft: str = "") -> dict[str, Any]:
+        """Read one workflow protocol hydrated with installed command IDs, physical keybinds, and telemetry checks."""
+        return dcs_tools.get_workflow(profile(), workflow, aircraft)
 
     @server.tool()
     def search_telemetry(query: str = "", offset: int = 0) -> dict[str, Any]:

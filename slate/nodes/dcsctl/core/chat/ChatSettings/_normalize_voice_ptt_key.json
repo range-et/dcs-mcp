@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "_normalize_voice_ptt_key",
+  "classOwner": "dcsctl/core/chat/ChatSettings",
+  "intent": "Normalize voice_ptt_key on ChatSettings before validation.",
+  "contract": "Deterministic typed unit for _normalize_voice_ptt_key.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from pydantic import field_validator"
+  ],
+  "uses": [
+    "dcsctl/core/voice/normalize_ptt_key"
+  ],
+  "code": [
+    "@field_validator(\"voice_ptt_key\", mode=\"before\")",
+    "@classmethod",
+    "def _normalize_voice_ptt_key(cls, value: object) -> str:",
+    "    return normalize_ptt_key(value)"
+  ]
+}

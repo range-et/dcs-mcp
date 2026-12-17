@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "SpeechTranscriber",
+  "kind": "class",
+  "intent": "Minimal offline speech-to-text protocol.",
+  "contract": "Deterministic typed protocol for SpeechTranscriber.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from typing import Protocol"
+  ],
+  "code": [
+    "class SpeechTranscriber(Protocol):",
+    "    \"\"\"Minimal offline speech-to-text interface.\"\"\""
+  ]
+}

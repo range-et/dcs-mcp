@@ -390,3 +390,50 @@ def test_axis_refuses_invalid_or_unavailable_dispatch(lua: Any, wire: str, chang
     lua.execute(change)
     assert "failed" in lua.globals().request(f"1 1234-10000-0 2 11 {wire}\n")
     assert len(lua.globals().commands) == 0
+
+
+def test_catalogue_exports_formatted_keyboard_and_hotas_combos(lua: Any) -> None:
+    cockpit_ready(lua, "F-14B", "Catapult Salute", 1.0)
+    lua.execute("""
+      binding.combos = {
+        Keyboard = {{key='U', reformers={'LShift'}}},
+        ['Radiomaster TX16S Joystick {BB74-11}'] = {{key='JOY_BTN5'}}
+      }
+    """)
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
+    tsv = lua.globals().files["test/dcsctl\\catalog-F-14B.tsv"]
+    assert "LShift+U; TX16S: JOY_BTN5" in tsv
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+
+
+def test_highlight_unhighlight_and_tactical_in_single_player(lua: Any) -> None:
+    lua.execute("""
+      mission_calls = {}
+      net = {
+        dostring_in = function(env, code)
+          table.insert(mission_calls, {env=env, code=code})
+          if code:find('a_cockpit_highlight') or code:find('a_cockpit_remove_highlight') then
+            return ''
+          end
+          return (
+            'CONTACT\\tBandit-1\\tMiG-29A\\t1\\t10000.0\\t5000.0\\t0.0\\t200.0\\t0.0\\t0.0\\n'
+            .. 'AIRBASE\\tKutaisi\\t2\\t5000.0\\t50.0\\t0.0'
+          )
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "highlight 1 PNT_BATTERY" in lua.globals().request(
+        "1 1234-10000-0 1 10 highlight 1_PNT_BATTERY\n"
+    )
+    assert "unhighlight 1" in lua.globals().request("1 1234-10000-0 2 11 unhighlight 1\n")
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 3 12 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "CONTACT\tBandit-1\tMiG-29A" in tsv
+    assert "AIRBASE\tKutaisi" in tsv
+
+    # Reject invalid highlight IDs, bad element names, and multiplayer.
+    assert "rejected: highlight" in lua.globals().request("1 1234-10000-0 4 13 highlight 0_BAD\n")
+    assert "rejected: unhighlight" in lua.globals().request("1 1234-10000-0 5 14 unhighlight 100\n")
+    lua.globals().multiplayer = True
+    assert "rejected: tactical" in lua.globals().request("1 1234-10000-0 6 15 tactical\n")

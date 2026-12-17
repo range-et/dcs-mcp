@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "start",
+  "classOwner": "dcsctl/adapters/voice/AudioCapture",
+  "intent": "Start capturing microphone audio.",
+  "contract": "Protocol method start on AudioCapture.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "code": [
+    "def start(self) -> None: ..."
+  ]
+}

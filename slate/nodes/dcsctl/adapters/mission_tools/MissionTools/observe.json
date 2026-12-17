@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "observe",
+  "classOwner": "dcsctl/adapters/mission_tools/MissionTools",
+  "intent": "Method observe on dcsctl/adapters/mission_tools/MissionTools.",
+  "contract": "Deterministic typed unit for observe.",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "from typing import Any",
+    "from dcsctl.adapters import flight_observation"
+  ],
+  "code": [
+    "def observe(self) -> dict[str, Any]:",
+    "    return self._route(flight_observation.snapshot(self.profile))"
+  ]
+}

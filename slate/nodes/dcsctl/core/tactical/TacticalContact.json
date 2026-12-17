@@ -1,0 +1,25 @@
+{
+  "slate": 3,
+  "name": "TacticalContact",
+  "kind": "class",
+  "intent": "Immutable radar-detected contact from DCS Controller.getDetectedTargets.",
+  "contract": "Immutable StrictModel for TacticalContact.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class TacticalContact(StrictModel):",
+    "    name: str",
+    "    type_name: str",
+    "    coalition: int",
+    "    x: float",
+    "    y: float",
+    "    z: float",
+    "    vx: float = 0.0",
+    "    vy: float = 0.0",
+    "    vz: float = 0.0"
+  ]
+}

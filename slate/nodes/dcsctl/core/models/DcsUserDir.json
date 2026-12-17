@@ -1,0 +1,22 @@
+{
+  "slate": 3,
+  "name": "DcsUserDir",
+  "kind": "class",
+  "intent": "A DCS Saved Games directory such as ``DCS`` or ``DCS.openbeta``.",
+  "contract": "Deterministic typed unit for DcsUserDir.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class DcsUserDir(StrictModel):",
+    "    \"\"\"A DCS Saved Games directory such as ``DCS`` or ``DCS.openbeta``.\"\"\"",
+    "",
+    "    name: str",
+    "    path: str",
+    "    has_input_config: bool",
+    "    input_profiles: tuple[str, ...]",
+    "    \"\"\"Subdirectory names under ``Config/Input`` (for example aircraft profiles).\"\"\""
+  ]
+}

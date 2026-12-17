@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "reset",
+  "classOwner": "dcsctl/adapters/voice/PttEdgeTracker",
+  "intent": "Reset held state to released.",
+  "contract": "Deterministic typed method reset on PttEdgeTracker.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "code": [
+    "def reset(self) -> None:",
+    "    self._held = False"
+  ]
+}

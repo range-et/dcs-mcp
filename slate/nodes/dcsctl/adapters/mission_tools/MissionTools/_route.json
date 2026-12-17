@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "_route",
+  "classOwner": "dcsctl/adapters/mission_tools/MissionTools",
+  "intent": "Method _route on dcsctl/adapters/mission_tools/MissionTools.",
+  "contract": "Deterministic typed unit for _route.",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import json",
+    "from typing import Any",
+    "from dcsctl.adapters import flight_observation"
+  ],
+  "code": [
+    "def _route(self, observation: dict[str, Any]) -> dict[str, Any]:",
+    "    if self.owner_path.exists():",
+    "        owner = json.loads(self.owner_path.read_text(encoding=\"utf-8\"))",
+    "        return flight_observation.with_mission_route(observation, owner.get(\"briefing\", {}))",
+    "    return observation"
+  ]
+}

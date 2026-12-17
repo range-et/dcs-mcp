@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "poll_ptt",
+  "classOwner": "dcsctl/adapters/voice/VoiceController",
+  "intent": "Delegate global PTT edge detection to PttEdgeTracker.",
+  "contract": "Deterministic typed method poll_ptt on VoiceController.",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "code": [
+    "def poll_ptt(self, ptt_key: str) -> Literal[\"start\", \"stop\", \"none\"]:",
+    "    return self.ptt.poll(ptt_key)"
+  ]
+}

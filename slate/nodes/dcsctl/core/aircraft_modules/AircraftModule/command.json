@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "command",
+  "classOwner": "dcsctl/core/aircraft_modules/AircraftModule",
+  "intent": "Method command on dcsctl/core/aircraft_modules/AircraftModule.",
+  "contract": "Deterministic typed unit for command.",
+  "locked": false,
+  "order": 0,
+  "code": [
+    "def command(self, semantic: str) -> str | None:",
+    "    return dict(self.native).get(semantic)"
+  ]
+}

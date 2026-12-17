@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure secret redaction, outcome classification, and request-linked debrief formatting.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Pure secret redaction, outcome classification, and request-linked debrief formatting.\"\"\""
+  ]
+}

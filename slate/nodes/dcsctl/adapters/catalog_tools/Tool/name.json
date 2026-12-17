@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "name",
+  "classOwner": "dcsctl/adapters/catalog_tools/Tool",
+  "intent": "Method name on dcsctl/adapters/catalog_tools/Tool.",
+  "contract": "Deterministic typed unit for name.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "@property",
+    "def name(self) -> str:",
+    "    label = re.sub(r\"[^a-z0-9]+\", \"_\", self.label.lower()).strip(\"_\")[:40]",
+    "    return self.alias or f\"{self.source}_{label}_{self.interface}\""
+  ]
+}

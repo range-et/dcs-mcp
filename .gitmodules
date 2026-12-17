@@ -1,3 +1,6 @@
 [submodule "design-tokens"]
 	path = design-tokens
 	url = https://github.com/range-et/monad_system.git
+[submodule "vendor/slate"]
+	path = slate-tool
+	url = https://github.com/range-et/slate.git

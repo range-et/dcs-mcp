@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "words",
+  "intent": "Atomic helper words in dcsctl/adapters/dcs_tools.",
+  "contract": "Deterministic typed unit for words.",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def words(text: str) -> list[str]:",
+    "    return [",
+    "        w[:-1] if len(w) > 3 and w.endswith(\"s\") else w",
+    "        for w in re.findall(r\"[a-z0-9]+\", text.lower())",
+    "    ]"
+  ]
+}

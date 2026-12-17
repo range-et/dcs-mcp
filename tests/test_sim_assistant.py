@@ -103,6 +103,10 @@ def test_tool_failures_limits_and_cancellation(
     ("name", "arguments"),
     [
         ("search_commands", {"query": "gear"}),
+        ("search_commands", {"query": "salute", "offset": 0, "aircraft": "F-14B"}),
+        ("list_workflows", {"aircraft": "F-15C"}),
+        ("get_workflow", {"workflow": "radar_lock", "aircraft": "F-15C"}),
+        ("search_bindings", {"query": "salute", "aircraft": "F-14B", "only_bound": True}),
         ("search_telemetry", {"query": "fuel", "offset": 0}),
         ("read_telemetry", {"identifiers": ["FUEL"]}),
         ("simulator_status", {}),
@@ -111,7 +115,15 @@ def test_tool_failures_limits_and_cancellation(
 def test_read_tool_dispatch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, arguments: dict[str, Any]
 ) -> None:
-    for target in ("identity", "list_commands", "telemetry_fields", "observe"):
+    for target in (
+        "identity",
+        "list_workflows",
+        "get_workflow",
+        "list_commands",
+        "search_bindings",
+        "telemetry_fields",
+        "observe",
+    ):
         monkeypatch.setattr(dcs_tools, target, lambda *_a: {"observed": True})
     assert agent.call(tmp_path, name, arguments) == {"observed": True}
 
@@ -120,6 +132,9 @@ def test_read_tool_dispatch(
     ("name", "arguments"),
     [
         ("search_commands", {"query": 1}),
+        ("list_workflows", {"aircraft": 1}),
+        ("get_workflow", {"workflow": ""}),
+        ("search_bindings", {"query": 1}),
         ("search_telemetry", {"query": "fuel", "offset": True}),
         ("read_telemetry", {"identifiers": "FUEL"}),
         ("read_telemetry", {"identifiers": [1]}),
@@ -130,7 +145,7 @@ def test_read_tool_dispatch(
 def test_read_tools_refuse_unknown_arguments(
     tmp_path: Path, name: str, arguments: dict[str, Any]
 ) -> None:
-    with pytest.raises(ValueError, match=r"Search|identifiers|Unknown"):
+    with pytest.raises(ValueError, match=r"Search|identifiers|Unknown|Aircraft|Workflow"):
         agent.call(tmp_path, name, arguments)
 
 
@@ -183,7 +198,11 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
         result = await session.list_tools()
         assert {t.name for t in result.tools} == {
             "simulator_status",
+            "list_workflows",
+            "get_workflow",
             "search_commands",
+            "search_bindings",
+            "dump_controls",
             "search_telemetry",
             "read_telemetry",
             "execute_command",
@@ -210,13 +229,28 @@ async def test_mcp_tools_share_the_chat_service(
 ) -> None:
     store = ChatStore(tmp_path)
     server = mcp_server.create_server(store)
-    for target in ("identity", "list_commands", "telemetry_fields", "observe"):
+    for target in (
+        "identity",
+        "list_workflows",
+        "get_workflow",
+        "list_commands",
+        "search_bindings",
+        "dump_controls",
+        "telemetry_fields",
+        "observe",
+    ):
         monkeypatch.setattr(dcs_tools, target, lambda *_a: {"observed": "true"})
     monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "sent")
     monkeypatch.setattr(slash_commands, "reply", lambda *_a: "choose an option")
     cases: list[tuple[str, dict[str, Any]]] = [
         ("simulator_status", {}),
+        ("list_workflows", {"aircraft": "F-15C"}),
+        ("get_workflow", {"workflow": "radar_lock", "aircraft": "F-15C"}),
         ("search_commands", {}),
+        ("search_commands", {"query": "salute", "aircraft": "F-14B"}),
+        ("search_bindings", {"query": "salute", "aircraft": "F-14B"}),
+        ("dump_controls", {"aircraft": "F-14B"}),
+        ("dump_controls", {"aircraft": "F-14B", "output_path": str(tmp_path / "dump.json")}),
         ("search_telemetry", {}),
         ("read_telemetry", {"identifiers": ["FUEL"]}),
         ("execute_command", {"command_id": "a", "aircraft": "a", "session": "a"}),
@@ -382,3 +416,123 @@ def test_local_tool_history_and_answer(tmp_path: Path, monkeypatch: pytest.Monke
             agent, "_complete", lambda *_a, value=value: invocation("answer", {"message": value})
         )
         assert "limit" in agent.reply(store, store.new_chat(), "hello", "key", threading.Event())
+
+
+def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import email.message  # noqa: PLC0415
+    import urllib.error  # noqa: PLC0415
+
+    store = ChatStore(tmp_path)
+    chat = store.new_chat()
+    for code, expected in (
+        (401, "HTTP 401"),
+        (402, "HTTP 402"),
+        (503, "HTTP 503"),
+    ):
+        err = urllib.error.HTTPError(
+            "https://openrouter.ai", code, "err", email.message.Message(), None
+        )
+        monkeypatch.setattr(agent, "_complete", MagicMock(side_effect=err))
+        assert expected in agent.reply(store, chat, "help", "key", threading.Event())
+
+    # Local HTTP failure escalates to cloud when a key is present.
+    store.save_settings(ChatSettings(local_interpreter="lfm"))
+    http_err = urllib.error.HTTPError(
+        "http://127.0.0.1:8001", 500, "err", email.message.Message(), None
+    )
+    monkeypatch.setattr(
+        agent,
+        "_complete",
+        lambda _m, _k, _msgs, local=False: (
+            (_ for _ in ()).throw(http_err) if local else {"content": "Recovered on cloud."}
+        ),
+    )
+    assert agent.reply(store, chat, "help", "key", threading.Event()) == "Recovered on cloud."
+    store.save_settings(ChatSettings(local_interpreter="none"))
+
+    # Parallel read-only tool calls succeed; parallel execute_command is refused.
+    progress: list[str] = []
+    parallel_reads = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "id": "c1",
+                "type": "function",
+                "function": {"name": "search_bindings", "arguments": json.dumps({"query": "apu"})},
+            },
+            {
+                "id": "c2",
+                "type": "function",
+                "function": {
+                    "name": "search_bindings",
+                    "arguments": json.dumps({"query": "crank"}),
+                },
+            },
+        ],
+    }
+    seq = iter([parallel_reads, {"content": "Startup steps ready."}])
+    monkeypatch.setattr(agent, "_complete", lambda *_a: next(seq))
+    monkeypatch.setattr(
+        dcs_tools,
+        "search_bindings",
+        lambda *_a: {"aircraft": "F-14B", "session": "offline", "count": 0, "controls": []},
+    )
+    assert (
+        agent.reply(
+            store, chat, "F-14 startup", "key", threading.Event(), on_progress=progress.append
+        )
+        == "Startup steps ready."
+    )
+    assert any("Asking OpenRouter" in p for p in progress)
+    assert any("Running search_bindings" in p for p in progress)
+
+    parallel_exec = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "id": "e1",
+                "type": "function",
+                "function": {
+                    "name": "execute_command",
+                    "arguments": json.dumps({"command_id": "a", "value": None}),
+                },
+            },
+            {
+                "id": "e2",
+                "type": "function",
+                "function": {
+                    "name": "execute_command",
+                    "arguments": json.dumps({"command_id": "b", "value": None}),
+                },
+            },
+        ],
+    }
+    monkeypatch.setattr(agent, "_complete", lambda *_a: parallel_exec)
+    assert "No command sent" in agent.reply(store, chat, "gear", "key", threading.Event())
+
+    # Semantic guard blocks wrong-mode dispatch ('flaps copmbat' -> 'Flaps Up').
+    bad_flaps = iter(
+        [
+            invocation("search_commands", {"query": "flaps"}),
+            invocation("execute_command", {"command_id": "flaps_up", "value": None}),
+            {"content": "Combat flaps are not available on this aircraft."},
+        ]
+    )
+    monkeypatch.setattr(agent, "_complete", lambda *_a: next(bad_flaps))
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-15C",
+            "session": "s1",
+            "commands": [
+                {"id": "flaps_up", "label": "Flaps Up", "interface": "bind", "unavailable": ""}
+            ],
+        },
+    )
+    execute_mock = MagicMock(return_value="sent")
+    monkeypatch.setattr(dcs_tools, "execute", execute_mock)
+    assert "Combat flaps" in agent.reply(store, chat, "flaps copmbat", "key", threading.Event())
+    execute_mock.assert_not_called()

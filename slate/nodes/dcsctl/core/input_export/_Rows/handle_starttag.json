@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "handle_starttag",
+  "classOwner": "dcsctl/core/input_export/_Rows",
+  "intent": "Method handle_starttag on dcsctl/core/input_export/_Rows.",
+  "contract": "Deterministic typed unit for handle_starttag.",
+  "locked": false,
+  "order": 1,
+  "code": [
+    "def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:",
+    "    if tag == \"tr\":",
+    "        self.row = []",
+    "    if tag == \"td\":",
+    "        self.cell = \"\""
+  ]
+}

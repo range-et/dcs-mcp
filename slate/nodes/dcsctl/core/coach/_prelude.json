@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure dual-mode step-gated workflow coach state machine and safe telemetry check evaluator.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Pure dual-mode step-gated workflow coach state machine and safe telemetry evaluator.\"\"\"",
+    "",
+    "CoachMode = Literal[\"coach\", \"agent\"]",
+    "_CHECK_RE = re.compile(r\"^([A-Za-z0-9_.]+)\\s*(>=|<=|>|<|==)\\s*(-?\\d+(?:\\.\\d+)?)$\")"
+  ]
+}

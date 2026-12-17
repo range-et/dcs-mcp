@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "WorkflowLookup",
+  "kind": "class",
+  "intent": "Typed arguments for looking up a read-only workflow protocol or listing available aircraft workflows.",
+  "contract": "StrictModel for workflow and optional aircraft name.",
+  "context": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "code": [
+    "class WorkflowLookup(StrictModel):",
+    "    workflow: str = \"\"",
+    "    aircraft: str = \"\""
+  ]
+}

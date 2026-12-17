@@ -31,6 +31,7 @@ dcs-mcp = "dcsctl.adapters.mcp_server:main"
 
 [project.optional-dependencies]
 needle = ["cactus-compute>=4.2.7,<5"]
+voice = ["faster-whisper>=1.1,<2", "sounddevice>=0.5,<1"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -50,10 +51,58 @@ dev = [
 ]
 
 [tool.ruff]
-extend-exclude = ["design-tokens"]
+extend-exclude = ["design-tokens", "slate-tool"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+
+[tool.ruff.format]
+exclude = [
+  "src/dcsctl/__init__.py",
+  "src/dcsctl/adapters/__init__.py",
+  "src/dcsctl/adapters/catalog_tools.py",
+  "src/dcsctl/adapters/chat_backend.py",
+  "src/dcsctl/adapters/coach.py",
+  "src/dcsctl/adapters/command_completion.py",
+  "src/dcsctl/adapters/credentials.py",
+  "src/dcsctl/adapters/dcs_tools.py",
+  "src/dcsctl/adapters/flight_observation.py",
+  "src/dcsctl/adapters/flight_step.py",
+  "src/dcsctl/adapters/highlight.py",
+  "src/dcsctl/adapters/mission_agent.py",
+  "src/dcsctl/adapters/mission_catalog.py",
+  "src/dcsctl/adapters/mission_tools.py",
+  "src/dcsctl/adapters/sim_assistant.py",
+  "src/dcsctl/adapters/slash_commands.py",
+  "src/dcsctl/adapters/tactical.py",
+  "src/dcsctl/adapters/trace_store.py",
+  "src/dcsctl/adapters/tts.py",
+  "src/dcsctl/adapters/voice.py",
+  "src/dcsctl/core/__init__.py",
+  "src/dcsctl/core/aircraft_modules.py",
+  "src/dcsctl/core/bios_catalog.py",
+  "src/dcsctl/core/capabilities.py",
+  "src/dcsctl/core/chat.py",
+  "src/dcsctl/core/clickable.py",
+  "src/dcsctl/core/coach.py",
+  "src/dcsctl/core/control_index.py",
+  "src/dcsctl/core/dcsbios.py",
+  "src/dcsctl/core/errors.py",
+  "src/dcsctl/core/input_export.py",
+  "src/dcsctl/core/lifecycle.py",
+  "src/dcsctl/core/lua_data.py",
+  "src/dcsctl/core/mission.py",
+  "src/dcsctl/core/mission_context.py",
+  "src/dcsctl/core/models.py",
+  "src/dcsctl/core/natural_commands.py",
+  "src/dcsctl/core/semantic_guard.py",
+  "src/dcsctl/core/tactical.py",
+  "src/dcsctl/core/trace_record.py",
+  "src/dcsctl/core/trackir.py",
+  "src/dcsctl/core/tts.py",
+  "src/dcsctl/core/voice.py",
+  "src/dcsctl/core/workflows.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PT", "S", "TID", "RUF", "N", "PL"]
@@ -71,7 +120,20 @@ ban-relative-imports = "all"
 "dcsctl.cli".msg = "Only the entry point imports the CLI."
 
 [tool.ruff.lint.per-file-ignores]
-"src/dcsctl/adapters/**" = ["TID251"]
+"src/dcsctl/__init__.py" = ["I001", "E501"]
+"src/dcsctl/core/**" = ["I001", "E501"]
+"src/dcsctl/core/control_index.py" = ["I001", "E501", "RUF005"]
+"src/dcsctl/adapters/**" = ["TID251", "I001", "E501"]
+"src/dcsctl/adapters/catalog_tools.py" = ["TID251", "I001", "E501", "SIM105"]
+"src/dcsctl/adapters/chat_backend.py" = ["TID251", "I001", "E501", "PLR0913"]
+"src/dcsctl/adapters/command_completion.py" = ["TID251", "I001", "E501", "RUF005"]
+"src/dcsctl/adapters/dcs_tools.py" = ["TID251", "I001", "E501", "PLR0912", "PLR0913", "PLR0917", "RUF059"]
+"src/dcsctl/adapters/mission_tools.py" = ["TID251", "I001", "E501", "PLR0911"]
+"src/dcsctl/adapters/sim_assistant.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S310", "SIM102"]
+"src/dcsctl/adapters/slash_commands.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912"]
+"src/dcsctl/adapters/trace_store.py" = ["TID251", "I001", "E501", "PLR0913", "PLR0917"]
+"src/dcsctl/adapters/tts.py" = ["TID251", "I001", "E501", "S603", "S607"]
+"src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/cli.py" = ["TID251"]
 "src/dcsctl/__main__.py" = ["TID251"]
 "tests/**" = ["S101", "TID251", "PLR0913"]

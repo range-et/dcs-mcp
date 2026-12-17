@@ -1,0 +1,42 @@
+{
+  "slate": 3,
+  "name": "_inline_value_match",
+  "intent": "Resolve single-word (/throttle 0.5) or multi-word (/throttle both 70%) inline slash commands with trailing values (#53, #59).",
+  "contract": "Keep <20 lines. rhead, _, rval = query.rpartition(' '). by_r = _choose(tools, rhead) or tuple(t for t in tools if dcs_tools.matches(t.label, rhead)). If len(by_r) == 1 and by_r[0].value_schema: return (by_r[0], rval). by_h = _choose(tools, head) or tuple(t for t in tools if dcs_tools.matches(t.label, head)). If len(by_h) == 1 and by_h[0].value_schema: return (by_h[0], tail). Return None. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ivm(): t = Tool('axis', 'a', 'axis', 'Throttle Both', 'Axis', '{\"type\": \"number\"}'); assert _inline_value_match((t,), 'throttle both 70%', 'throttle', 'both 70%') == (t, '70%')",
+  "context": [
+    "dcsctl/adapters/slash_commands/_choose"
+  ],
+  "check": [
+    "def test__inline_value_match():",
+    "    t = Tool('axis', 'a', 'axis', 'Throttle Both', 'Axis', '{\"type\": \"number\"}')",
+    "    assert _inline_value_match((t,), 'throttle both 70%', 'throttle', 'both 70%') == (t, '70%')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_inline_value_match",
+    "state": "passed",
+    "timestamp": 1796751047549,
+    "sourceHash": "sha256:a387853ecbbace4f672d281eea81dc90d0be76c9e442f58f644d184b2e1bcd4e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from dcsctl.adapters import dcs_tools"
+  ],
+  "code": [
+    "def _inline_value_match(tools: tuple[Tool, ...], query: str, head: str, tail: str) -> tuple[Tool, str] | None:",
+    "    rhead, _, rval = query.rpartition(' ')",
+    "    by_r = _choose(tools, rhead) or tuple(t for t in tools if dcs_tools.matches(t.label, rhead))",
+    "    if len(by_r) == 1 and by_r[0].value_schema:",
+    "        return (by_r[0], rval)",
+    "    by_h = _choose(tools, head) or tuple(t for t in tools if dcs_tools.matches(t.label, head))",
+    "    if len(by_h) == 1 and by_h[0].value_schema:",
+    "        return (by_h[0], tail)",
+    "    return None"
+  ]
+}

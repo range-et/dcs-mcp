@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "control",
+  "classOwner": "dcsctl/core/bios_catalog/BiosCatalog",
+  "intent": "Method control on dcsctl/core/bios_catalog/BiosCatalog.",
+  "contract": "Deterministic typed unit for control.",
+  "locked": false,
+  "order": 0,
+  "uses": [
+    "dcsctl/core/bios_catalog/BiosControl"
+  ],
+  "code": [
+    "def control(self, identifier: str) -> BiosControl | None:",
+    "    return next((c for c in self.controls if c.identifier == identifier), None)"
+  ]
+}

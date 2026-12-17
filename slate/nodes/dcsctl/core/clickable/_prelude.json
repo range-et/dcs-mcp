@@ -1,0 +1,29 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure clickable-cockpit switch catalog parsing, search, and highlight wire validation.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Pure clickable-cockpit switch parsing, search, and 3D highlight wire validation.\"\"\"",
+    "",
+    "ELEMENT_RE = re.compile(r\"^[A-Za-z0-9_-]{1,64}$\")",
+    "_ENTRY_RE = re.compile(",
+    "    r'elements\\s*\\[\\s*\"([A-Za-z0-9_-]{1,64})\"\\s*\\]\\s*=\\s*[A-Za-z0-9_\\.]+\\s*\\(\\s*_{1,2}\\(\\s*\"([^\"]{1,160})\"\\s*\\)'",
+    ")",
+    "CLICKABLE_MOD_DIRS: dict[str, str] = {",
+    "    \"FA-18C_hornet\": \"FA-18C\",",
+    "    \"F-14B\": \"F14\",",
+    "    \"F-14A-135-GR\": \"F14\",",
+    "    \"F-14BU\": \"F14BU\",",
+    "    \"P-51D\": \"P-51D\",",
+    "    \"P-51D-30-NA\": \"P-51D\",",
+    "    \"TF-51D\": \"TF-51D\",",
+    "}"
+  ]
+}

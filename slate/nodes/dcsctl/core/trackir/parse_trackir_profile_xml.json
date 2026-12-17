@@ -1,0 +1,60 @@
+{
+  "slate": 3,
+  "name": "parse_trackir_profile_xml",
+  "intent": "Parse TrackIR 5 profile XML <Hotkey> blocks safely without executing DTD/entities into TrackIRHotkey models.",
+  "contract": "Keep <35 lines. Do NOT define nested def or lambda. up = xml_text.upper(); if '<!DOCTYPE' in up or '<!ENTITY' in up: raise ValueError('Unsafe XML entity declaration rejected.'). items: list[TrackIRHotkey] = []. For m in re.finditer(r'<Hotkey>(.*?)</Hotkey>', xml_text, re.DOTALL): block = m.group(1); nm = re.search(r'<Name>\\s*(.*?)\\s*</Name>', block); ky = re.search(r'<Key>\\s*(-?\\d+)\\s*</Key>', block); en = re.search(r'<Enable>\\s*(\\d+)\\s*</Enable>', block); tr = re.search(r'<Trap>\\s*(\\d+)\\s*</Trap>', block); dv = re.search(r'<IsDevice>\\s*(\\d+)\\s*</IsDevice>', block); bt = re.search(r'<ButtonID>\\s*(-?\\d+)\\s*</ButtonID>', block); (if not nm: continue); is_dev = bool(dv and dv.group(1) == '1'); btn = int(bt.group(1)) if bt else 0; key_num = int(ky.group(1)) if ky else 0; combo = f'JOY_BTN{btn + 1}' if is_dev else vk_to_dcs_key(key_num); items.append(TrackIRHotkey(action=nm.group(1), combo=combo, enabled=(not en or en.group(1) == '1'), trap=(not tr or tr.group(1) == '1'))). Return tuple(items). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_pt(): res = parse_trackir_profile_xml('<Profile><Hotkey><Name>Center</Name><Key>112</Key><Enable>1</Enable><Trap>0</Trap><IsDevice>0</IsDevice><ButtonID>0</ButtonID></Hotkey></Profile>'); assert res[0].combo == 'F1' and not res[0].trap",
+  "context": [
+    "dcsctl/core/trackir/TrackIRHotkey",
+    "dcsctl/core/trackir/vk_to_dcs_key"
+  ],
+  "check": [
+    "def test_parse_trackir_profile_xml():",
+    "    res = parse_trackir_profile_xml('<Profile><Hotkey><Name>Center</Name><Key>112</Key><Enable>1</Enable><Trap>0</Trap><IsDevice>0</IsDevice><ButtonID>0</ButtonID></Hotkey></Profile>')",
+    "    assert res[0].combo == 'F1' and not res[0].trap"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/trackir/parse_trackir_profile_xml",
+    "state": "passed",
+    "timestamp": 1796750016845,
+    "sourceHash": "sha256:404bf6dda0326e667cd99131d3354bccc18abc97455ba0839373262e02b9c7ab",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def parse_trackir_profile_xml(xml_text: str) -> tuple[TrackIRHotkey, ...]:",
+    "    up = xml_text.upper()",
+    "    if '<!DOCTYPE' in up or '<!ENTITY' in up:",
+    "        raise ValueError('Unsafe XML entity declaration rejected.')",
+    "    items: list[TrackIRHotkey] = []",
+    "    for m in re.finditer(r'<Hotkey>(.*?)</Hotkey>', xml_text, re.DOTALL):",
+    "        block = m.group(1)",
+    "        nm = re.search(r'<Name>\\s*(.*?)\\s*</Name>', block)",
+    "        if not nm:",
+    "            continue",
+    "        ky = re.search(r'<Key>\\s*(-?\\d+)\\s*</Key>', block)",
+    "        en = re.search(r'<Enable>\\s*(\\d+)\\s*</Enable>', block)",
+    "        tr = re.search(r'<Trap>\\s*(\\d+)\\s*</Trap>', block)",
+    "        dv = re.search(r'<IsDevice>\\s*(\\d+)\\s*</IsDevice>', block)",
+    "        bt = re.search(r'<ButtonID>\\s*(-?\\d+)\\s*</ButtonID>', block)",
+    "        is_dev = bool(dv and dv.group(1) == '1')",
+    "        btn = int(bt.group(1)) if bt else 0",
+    "        key_num = int(ky.group(1)) if ky else 0",
+    "        combo = f'JOY_BTN{btn + 1}' if is_dev else vk_to_dcs_key(key_num)",
+    "        items.append(TrackIRHotkey(",
+    "            action=nm.group(1),",
+    "            combo=combo,",
+    "            enabled=(not en or en.group(1) == '1'),",
+    "            trap=(not tr or tr.group(1) == '1')",
+    "        ))",
+    "    return tuple(items)"
+  ]
+}

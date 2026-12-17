@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "ptt_vk_code",
+  "intent": "Resolve a configured PTT key name to its Windows virtual-key code or None.",
+  "contract": "Deterministic typed unit for ptt_vk_code.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "code": [
+    "def ptt_vk_code(key_name: str) -> int | None:",
+    "    \"\"\"Return the Windows virtual-key code for a configured PTT key name, or None.\"\"\"",
+    "    return PTT_KEYS.get(key_name.strip())"
+  ]
+}

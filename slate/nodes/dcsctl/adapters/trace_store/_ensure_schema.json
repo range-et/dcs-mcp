@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "_ensure_schema",
+  "intent": "Ensure bounded traces and feedback tables exist in ChatStore SQLite DB (#60).",
+  "contract": "Keep <18 lines. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL);'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()",
+  "check": [
+    "def test__ensure_schema(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    _ensure_schema(s)",
+    "    assert s.path.is_file()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/trace_store/_ensure_schema",
+    "state": "passed",
+    "timestamp": 1796750169421,
+    "sourceHash": "sha256:72f704638243a8b162e74f7ccc11fde712f828ff1de37ba9036ad3f2460fcb79",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "code": [
+    "def _ensure_schema(store: ChatStore) -> None:",
+    "    with store.connect() as db:",
+    "        db.executescript(",
+    "            'CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); '",
+    "            'CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL);'",
+    "        )"
+  ]
+}

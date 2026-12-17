@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "handle_endtag",
+  "classOwner": "dcsctl/core/input_export/_Rows",
+  "intent": "Method handle_endtag on dcsctl/core/input_export/_Rows.",
+  "contract": "Deterministic typed unit for handle_endtag.",
+  "locked": false,
+  "order": 3,
+  "code": [
+    "def handle_endtag(self, tag: str) -> None:",
+    "    if tag == \"td\" and self.cell is not None:",
+    "        self.row.append(self.cell.strip())",
+    "        self.cell = None",
+    "    if tag == \"tr\" and len(self.row) == 4:",
+    "        self.rows.append(self.row)"
+  ]
+}

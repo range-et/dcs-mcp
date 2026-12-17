@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/VoiceController",
+  "intent": "Run offline transcription, clean output, and always reset controller state to idle.",
+  "contract": "Deterministic typed method transcribe on VoiceController.",
+  "locked": false,
+  "order": 3,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/voice/clean_transcript"
+  ],
+  "code": [
+    "def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:",
+    "    try:",
+    "        raw = self.transcriber.transcribe(pcm16, model)",
+    "        return clean_transcript(raw)",
+    "    finally:",
+    "        self.state = \"idle\""
+  ]
+}

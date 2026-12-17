@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "_Rows",
+  "kind": "class",
+  "intent": "Structured domain/adapter class _Rows.",
+  "contract": "Deterministic typed unit for _Rows.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from html.parser import HTMLParser"
+  ],
+  "code": [
+    "class _Rows(HTMLParser):",
+    "    pass"
+  ]
+}

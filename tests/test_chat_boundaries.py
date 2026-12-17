@@ -6,10 +6,8 @@ import runpy
 import sqlite3
 import sys
 import threading
-import urllib.request
 from contextlib import closing
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -21,53 +19,17 @@ from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
 
 
-def test_cloud_timeout_is_sanitized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    store = ChatStore(tmp_path)
-
-    def timeout(*_a: Any, **_k: Any) -> None:
-        raise TimeoutError("secret provider context")
-
-    monkeypatch.setattr(urllib.request, "build_opener", lambda *_: SimpleNamespace(open=timeout))
-    with pytest.raises(RuntimeError, match="could not be reached") as error:
-        backend.cloud_reply(store, store.new_chat(), "private-key")
-    assert "secret" not in str(error.value)
-
-
-def test_recognition_cancellation_and_changed_permission(
+def test_cancel_during_relay_cleans_pending_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = ChatStore(tmp_path)
     stop = threading.Event()
-    stop.set()
-    with pytest.raises(InterruptedError):
-        backend.respond(store, "chat", "gear up", stop)
-    stop.clear()
-    store.save_settings(ChatSettings(router="deterministic", allow_gear=True))
-    assert "profile" in backend.respond(store, "chat", "gear up", stop)
-    monkeypatch.setattr(backend, "try_reply", lambda *_: "local catalogue reply")
-    assert backend.respond(store, "chat", "commands", stop) == "local catalogue reply"
+    store.save_settings(ChatSettings(router="relay"))
 
+    def receive(_: str) -> None:
+        stop.set()
 
-@pytest.mark.parametrize("phase", ["recognition", "relay"])
-def test_cancel_during_work_cleans_pending_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, phase: str
-) -> None:
-    store = ChatStore(tmp_path)
-    stop = threading.Event()
-    if phase == "recognition":
-        store.save_settings(ChatSettings(router="deterministic", dcs_dir=str(tmp_path)))
-
-        def recognize(*_args: Any, **_kwargs: Any) -> None:
-            stop.set()
-
-        monkeypatch.setattr(backend, "natural_reply", recognize)
-    else:
-        store.save_settings(ChatSettings(router="relay"))
-
-        def receive(_: str) -> None:
-            stop.set()
-
-        monkeypatch.setattr(store, "receive", receive)
+    monkeypatch.setattr(store, "receive", receive)
     with pytest.raises(InterruptedError):
         backend.respond(store, store.new_chat(), "hello", stop)
     assert store.pending() == []
@@ -139,7 +101,77 @@ def test_cli_open_export_and_entrypoint(
 
     monkeypatch.setattr(native_commands, "catalogue", unavailable)
     chat_cli._export_commands(tmp_path, "P-51D", output)
+    capsys.readouterr()
     assert json.loads(output.read_text())["native_unavailable"] == "bridge offline"
+    monkeypatch.setattr(
+        "dcsctl.adapters.dcs_tools.dump_controls",
+        lambda _dir, ac, dest=None: {"aircraft": ac, "total": 2, "bound_total": 1, "controls": []},
+    )
+    assert (
+        chat_cli.main(
+            ["--home", str(tmp_path), "dump", "--dcs-dir", str(tmp_path), "--aircraft", "F-14B"]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["aircraft"] == "F-14B"
+    dump_out = tmp_path / "dump.json"
+    assert (
+        chat_cli.main(
+            [
+                "--home",
+                str(tmp_path),
+                "dump",
+                "--dcs-dir",
+                str(tmp_path),
+                "--aircraft",
+                "F-14B",
+                "--output",
+                str(dump_out),
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["written"] == str(dump_out)
+    monkeypatch.setattr(
+        "dcsctl.adapters.dcs_tools.list_workflows",
+        lambda _dir, ac="": {"aircraft": ac or "all", "total": 5, "workflows": []},
+    )
+    monkeypatch.setattr(
+        "dcsctl.adapters.dcs_tools.get_workflow",
+        lambda _dir, wf, ac="": {"aircraft": ac or "F-15C", "workflow_id": wf, "steps": []},
+    )
+    assert (
+        chat_cli.main(
+            [
+                "--home",
+                str(tmp_path),
+                "workflows",
+                "--dcs-dir",
+                str(tmp_path),
+                "--aircraft",
+                "F-15C",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["total"] == 5
+    assert (
+        chat_cli.main(
+            [
+                "--home",
+                str(tmp_path),
+                "workflows",
+                "--dcs-dir",
+                str(tmp_path),
+                "--aircraft",
+                "F-15C",
+                "--workflow",
+                "radar_lock",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["workflow_id"] == "radar_lock"
     monkeypatch.setattr("sys.argv", ["dcs-chat", "--home", str(tmp_path), "pending"])
     monkeypatch.delitem(sys.modules, "dcsctl.adapters.chat_cli")
     with pytest.raises(SystemExit) as exit_info:

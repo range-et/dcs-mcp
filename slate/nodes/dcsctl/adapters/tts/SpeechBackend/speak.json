@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "speak",
+  "classOwner": "dcsctl/adapters/tts/SpeechBackend",
+  "intent": "Speak a sanitized short cockpit phrase synchronously.",
+  "contract": "Protocol method speak on SpeechBackend.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "code": [
+    "def speak(self, text: str) -> None: ..."
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "Capability",
+  "kind": "class",
+  "intent": "Structured domain/adapter class Capability.",
+  "contract": "Deterministic typed unit for Capability.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/capabilities/CapabilityStatus",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class Capability(StrictModel):",
+    "    id: str",
+    "    status: CapabilityStatus",
+    "    platforms: tuple[str, ...]",
+    "    phase: int",
+    "    summary: str"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "slate": 3,
+  "name": "TacticalEvent",
+  "kind": "class",
+  "intent": "Immutable combat event (SHOT, HIT, DEAD) from DCS world.addEventHandler.",
+  "contract": "Immutable StrictModel for TacticalEvent.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class TacticalEvent(StrictModel):",
+    "    event_id: int",
+    "    kind: str",
+    "    model_time_s: float",
+    "    initiator: str",
+    "    target: str",
+    "    weapon: str"
+  ]
+}

@@ -1,0 +1,374 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Unit tests for unified Backseater + autonomous flyer Slate modules (Phases 1-4)."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tkinter as tk
+from concurrent.futures import Future
+from pathlib import Path
+from tkinter import messagebox, scrolledtext, ttk
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from dcsctl.adapters import chat_ui, dcs_runtime, flight_observation, slash_commands
+from dcsctl.adapters import coach as coach_adapter
+from dcsctl.adapters import highlight as highlight_adapter
+from dcsctl.adapters import tactical as tactical_adapter
+from dcsctl.adapters import tts as tts_adapter
+from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.core.clickable import (
+    ClickableSwitch,
+    find_clickable_switch,
+    parse_clickabledata,
+    validate_highlight_target,
+)
+from dcsctl.core.coach import (
+    CoachState,
+    advance_coach_state,
+    evaluate_telemetry_check,
+    step_verified,
+)
+from dcsctl.core.errors import DcsctlError, InvalidInputError
+from dcsctl.core.tactical import (
+    TacticalAirbase,
+    TacticalContact,
+    compute_bra,
+    format_gci_picture,
+    nearest_friendly_divert,
+    parse_tactical_tsv,
+)
+from dcsctl.core.tts import enqueue_utterance, sanitize_for_speech
+from dcsctl.core.workflows import WorkflowSpec, WorkflowStep
+
+
+def test_clickable_parsing_search_and_highlight_adapter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample = (
+        'elements["PNT_404"] = default_3_position_tumb('
+        '_("Battery Switch, ON/OFF/ORIDE"), devices.ELEC, 3001, 404)\n'
+        'elements["PNT_404"] = default_3_position_tumb('
+        '_("Duplicate ignored"), devices.ELEC, 3001, 404)\n'
+        'elements["PNT_49"] = default_2_position_tumb('
+        '_("Master Arm Switch, ARM/SAFE"), devices.SMS, 3003, 49)\n'
+    )
+    switches = parse_clickabledata(sample)
+    assert len(switches) == 2
+    assert switches[0].element_name == "PNT_404"
+    assert find_clickable_switch(switches, "   ") == ()
+    assert find_clickable_switch(switches, "battery switch")[0].element_name == "PNT_404"
+    assert find_clickable_switch(switches, "nonexistent") == ()
+
+    assert validate_highlight_target(1, "PNT_404") == "1_PNT_404"
+    with pytest.raises(InvalidInputError, match="between 1 and 99"):
+        validate_highlight_target(0, "PNT_404")
+    with pytest.raises(InvalidInputError, match="Invalid cockpit element"):
+        validate_highlight_target(1, "bad;os.execute()")
+
+    assert highlight_adapter.load_aircraft_clickable(tmp_path, "F-15C") == ()
+    assert highlight_adapter.load_aircraft_clickable(tmp_path, "FA-18C_hornet") == ()
+    target = (
+        tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
+    )
+    target.parent.mkdir(parents=True)
+    target.write_text(sample, encoding="utf-8")
+    loaded = highlight_adapter.load_aircraft_clickable(tmp_path, "FA-18C_hornet")
+    assert len(loaded) == 2
+
+    calls: list[tuple[Path, str]] = []
+
+    def fake_send(profile: Path, line: str) -> int:
+        calls.append((profile, line))
+        return len(calls)
+
+    monkeypatch.setattr(dcs_runtime, "send_request", fake_send)
+    assert highlight_adapter.send_highlight(tmp_path, 2, "PNT_49") == 1
+    assert highlight_adapter.clear_highlight(tmp_path, 2) == 2
+    assert calls == [(tmp_path, "highlight 2_PNT_49"), (tmp_path, "unhighlight 2")]
+    with pytest.raises(InvalidInputError, match="between 1 and 99"):
+        highlight_adapter.clear_highlight(tmp_path, 100)
+
+
+def test_tactical_tsv_bra_gci_divert_and_adapter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(InvalidInputError, match="Empty"):
+        parse_tactical_tsv("   ")
+    with pytest.raises(InvalidInputError, match="Invalid tactical"):
+        parse_tactical_tsv("2\tsess\t10.0\n")
+
+    tsv = (
+        "1\tsess-1\t42.5\n"
+        "CONTACT\tMiG-1\tMiG-29A\t1\t20000.0\t3048.0\t0.0\t200.0\t0.0\t0.0\n"
+        "CONTACT\tClose-1\tSu-27\t1\t0.0\t1524.0\t3000.0\t0.0\t0.0\t0.0\n"
+        "CONTACT\tWing-1\tF-15C\t2\t100.0\t1000.0\t100.0\t0.0\t0.0\t0.0\n"
+        "AIRBASE\tKutaisi\t2\t18520.0\t50.0\t0.0\n"
+        "EVENT\t1\t40.0\tPlayer\tMiG-1\tAIM-120C\n"
+        "EVENT\t8\t42.0\tPlayer\tMiG-1\tAIM-120C\n"
+        "IGNORED\trow\n"
+    )
+    snap = parse_tactical_tsv(tsv)
+    assert snap.session == "sess-1"
+    assert len(snap.contacts) == 3
+    assert len(snap.airbases) == 1
+    assert [e.kind for e in snap.events] == ["SHOT", "DEAD"]
+
+    bra = compute_bra(0.0, 0.0, 0.0, 18520.0, 3048.0, 0.0)
+    assert bra["bearing_deg"] == 0.0
+    assert bra["range_nm"] == 10.0
+    assert bra["clock"] == 12
+
+    picture = format_gci_picture(
+        snap.contacts, own_coalition=2, own_x=0.0, own_z=0.0, own_heading_deg=0.0
+    )
+    assert "Alpha (Su-27): 3 o'clock" in picture
+    assert "Bravo (MiG-29A): BRA 000" in picture
+    friendly_only = (
+        TacticalContact(name="W", type_name="F-15C", coalition=2, x=0.0, y=0.0, z=0.0),
+    )
+    assert "Picture clean" in format_gci_picture(
+        friendly_only, own_coalition=2, own_x=0.0, own_z=0.0, own_heading_deg=0.0
+    )
+
+    assert nearest_friendly_divert((), 0.0, 0.0, 0.0) is None
+    ab = (TacticalAirbase(name="Kutaisi", coalition=2, x=18520.0, y=50.0, z=0.0),)
+    divert_nose = nearest_friendly_divert(ab, 0.0, 0.0, 0.0, fuel_kg=100.0)
+    assert divert_nose is not None
+    assert divert_nose["turn"] == "on nose"
+    assert divert_nose["has_enough_fuel"] is True
+    divert_right = nearest_friendly_divert(ab, 0.0, 0.0, 300.0, fuel_kg=10.0)
+    assert divert_right is not None
+    assert divert_right["turn"] == "right"
+    assert divert_right["has_enough_fuel"] is False
+    divert_left = nearest_friendly_divert(ab, 0.0, 0.0, 60.0)
+    assert divert_left is not None
+    assert divert_left["turn"] == "left"
+    assert divert_left["has_enough_fuel"] is None
+
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(dcs_runtime, "bridge_status", lambda _p: {"request_seq": "1"})
+    with pytest.raises(DcsctlError, match="not written"):
+        tactical_adapter.fetch_tactical_snapshot(tmp_path)
+    out = tmp_path / "dcsctl" / "tactical.tsv"
+    out.parent.mkdir(parents=True)
+    out.write_text(tsv, encoding="utf-8")
+    fetched = tactical_adapter.fetch_tactical_snapshot(tmp_path)
+    assert fetched.session == "sess-1"
+
+
+def test_coach_evaluator_state_machine_and_adapter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert evaluate_telemetry_check("gear > 0.9", {"gear": 1.0}) is True
+    assert evaluate_telemetry_check("gear >= 0.9", {"gear": 0.9}) is True
+    assert evaluate_telemetry_check("ias < 250", {"ias": 200}) is True
+    assert evaluate_telemetry_check("ias <= 250", {"ias": 250}) is True
+    assert evaluate_telemetry_check("mode == 1", {"mode": 1}) is True
+    assert evaluate_telemetry_check("missing > 1", {}) is False
+    assert evaluate_telemetry_check("bad > 1", {"bad": "nope"}) is False
+    assert evaluate_telemetry_check("MASTER_ARM", {"MASTER_ARM": True}) is True
+
+    wf = WorkflowSpec(
+        workflow_id="cold_start",
+        aircraft_family="FA-18C",
+        title="FA-18C Cold Start",
+        summary="Start jet",
+        tool_protocol="p",
+        steps=(
+            WorkflowStep(
+                phase="1. Battery",
+                instruction="Turn battery ON",
+                control_queries=("battery switch",),
+                telemetry_checks=("battery == 1",),
+            ),
+            WorkflowStep(
+                phase="2. APU",
+                instruction="Turn APU ON",
+                control_queries=("apu",),
+                telemetry_checks=(),
+            ),
+        ),
+    )
+    assert step_verified(wf.steps[1], {"apu": 1}) is False
+
+    state = CoachState(workflow_id="cold_start", aircraft_family="FA-18C", total_steps=2)
+    same, msg = advance_coach_state(state, wf, {"battery": 0})
+    assert same.step_index == 0
+    assert "Turn battery ON" in msg
+
+    step2, msg2 = advance_coach_state(state, wf, {"battery": 1})
+    assert step2.step_index == 1
+    assert "Verified 1. Battery" in msg2
+
+    done, msg3 = advance_coach_state(step2, wf, {}, force=True)
+    assert done.completed is True
+    assert "all 2 steps verified" in msg3
+
+    again, msg4 = advance_coach_state(done, wf, {})
+    assert again.completed is True
+    assert "already complete" in msg4
+
+    sent: list[tuple[str, Any]] = []
+
+    def fake_hi(_p: Path, _i: int, elem: str) -> int:
+        sent.append(("hi", elem))
+        return 1
+
+    def fake_clr(_p: Path, hid: int) -> int:
+        sent.append(("clr", hid))
+        return 2
+
+    monkeypatch.setattr(coach_adapter, "send_highlight", fake_hi)
+    monkeypatch.setattr(coach_adapter, "clear_highlight", fake_clr)
+    switches = (ClickableSwitch(element_name="PNT_404", hint="Battery Switch"),)
+    assert coach_adapter.highlight_for_step(tmp_path, wf.steps[0], switches) == "PNT_404"
+    assert coach_adapter.highlight_for_step(tmp_path, wf.steps[1], switches) == ""
+    assert sent == [("hi", "PNT_404"), ("clr", 1)]
+
+
+def test_tts_core_adapter_and_chat_ui_integration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cleaned = sanitize_for_speech("Gear down.\n[Debug] Aircraft: F-15C\n**Ready**")
+    assert cleaned == "Gear down. Ready"
+    assert sanitize_for_speech("[Debug] only debug") == ""
+
+    q = enqueue_utterance((), "[Debug] ignored", "routine")
+    assert q == ()
+    q = enqueue_utterance(q, "Routine 1", "routine")
+    q = enqueue_utterance(q, "Missile launch!", "urgent")
+    assert [u.text for u in q] == ["Missile launch!", "Routine 1"]
+
+    sapi = tts_adapter.WindowsSapiBackend()
+    monkeypatch.setattr(sys, "platform", "linux")
+    sapi.speak("hello")
+    monkeypatch.setattr(sys, "platform", "win32")
+    sapi.speak("   ")
+    ran: list[dict[str, Any]] = []
+
+    def fake_run(cmd: list[str], **kw: Any) -> None:
+        ran.append({"cmd": cmd, "kw": kw})
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    sapi.speak("Splash one")
+    assert ran[0]["kw"]["env"]["DCSCTL_TTS_TEXT"] == "Splash one"
+
+    spoken: list[str] = []
+
+    class FakeBackend:
+        def speak(self, text: str) -> None:
+            spoken.append(text)
+
+    sq = tts_adapter.SpeechQueue(backend=FakeBackend())
+    assert sq.speak_next() == ""
+    sq.enqueue("Routine call")
+    sq.enqueue("Missile 3 o'clock!", priority="urgent")
+    assert sq.speak_next() == "Missile 3 o'clock!"
+    sq.set_muted(True)
+    assert sq.enqueue("Ignored while muted") == 0
+    assert sq.speak_next() == ""
+    sq.set_muted(False)
+    assert spoken == ["Missile 3 o'clock!"]
+
+
+def test_chat_ui_tts_readback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spoken: list[str] = []
+
+    class FakeBackend:
+        def speak(self, text: str) -> None:
+            spoken.append(text)
+
+    sq = tts_adapter.SpeechQueue(backend=FakeBackend())
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
+    monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
+    for name in ("Tk", "Toplevel", "Listbox"):
+        monkeypatch.setattr(tk, name, MagicMock())
+    monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
+    monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
+    widgets = ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton")
+    for name in (*widgets, "Style"):
+        monkeypatch.setattr(ttk, name, MagicMock())
+    monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())
+    monkeypatch.setattr(messagebox, "askyesno", lambda *_a, **_k: True)
+    monkeypatch.setattr(messagebox, "showerror", MagicMock())
+    monkeypatch.setattr(messagebox, "showinfo", MagicMock())
+    monkeypatch.setattr(chat_ui, "ThreadPoolExecutor", MagicMock())
+
+    win = chat_ui.ChatWindow(ChatStore(tmp_path), None, speech=sq)
+    win._toggle_tts()
+    assert win.store.settings().voice_tts_enabled is True
+    assert sq.muted is False
+    win._deliver_transcript("Quiet.")
+    assert getattr(sq, "muted") is True  # noqa: B009
+    win._deliver_transcript("Resume!")
+    assert getattr(sq, "muted") is False  # noqa: B009
+    task: Future[str] = Future()
+    task.set_result("Gear is down.\n[Debug] F-15C")
+    win.jobs = [(task, win.active, None)]
+    win._poll()
+    assert sq.speak_next() == "Gear is down."
+    win._close()
+    assert sq.muted is True
+
+
+def test_backseater_slash_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import types  # noqa: PLC0415
+
+    from dcsctl.core.tactical import TacticalSnapshot  # noqa: PLC0415
+
+    assert "Usage:" in (
+        slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "where", "") or ""
+    )
+    monkeypatch.setattr(
+        dcs_runtime, "find_install", lambda: types.SimpleNamespace(path=str(tmp_path))
+    )
+    assert "no clickable" in (
+        slash_commands._backseater_slash(tmp_path, "F-15C", "where", "battery") or ""
+    )
+    sample = 'elements["pnt_404"] = default_3_position_tumb(_("Battery Switch"), 1, 2, 3)\n'
+    target = (
+        tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
+    )
+    target.parent.mkdir(parents=True)
+    target.write_text(sample, encoding="utf-8")
+    assert "No 3D switch" in (
+        slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "where", "flaps") or ""
+    )
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    boxed = slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "where", "battery")
+    assert boxed is not None
+    assert "pnt_404" in boxed
+    assert slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "unhighlight", "") == (
+        "Cleared 3D cockpit highlight."
+    )
+    assert slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "other", "") is None
+
+    snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        contacts=(
+            TacticalContact(
+                name="B1", type_name="MiG-29A", coalition=1, x=18520.0, y=3000.0, z=0.0
+            ),
+        ),
+        airbases=(TacticalAirbase(name="Kutaisi", coalition=2, x=9260.0, y=50.0, z=0.0),),
+    )
+    monkeypatch.setattr(tactical_adapter, "fetch_tactical_snapshot", lambda _p: snap)
+    obs_stub = {"fields": {"self.Position.x": 0.0, "self.Position.z": 0.0, "self.Heading": 0.0}}
+    monkeypatch.setattr(flight_observation, "snapshot", lambda _p: obs_stub)
+    pic = slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "picture", "")
+    assert pic is not None
+    assert "Alpha (MiG-29A)" in pic
+    div = slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "divert", "")
+    assert div is not None
+    assert "Kutaisi" in div
+    empty_snap = TacticalSnapshot(session="s1", model_time_s=10.0)
+    monkeypatch.setattr(tactical_adapter, "fetch_tactical_snapshot", lambda _p: empty_snap)
+    assert "No friendly airbases" in (
+        slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "divert", "") or ""
+    )

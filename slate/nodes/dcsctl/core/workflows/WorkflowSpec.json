@@ -1,0 +1,24 @@
+{
+  "slate": 3,
+  "name": "WorkflowSpec",
+  "kind": "class",
+  "intent": "Declarative aircraft workflow protocol pairing manual guidance with control discovery queries and telemetry gates.",
+  "contract": "Immutable StrictModel holding workflow metadata and ordered WorkflowStep items.",
+  "context": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "code": [
+    "class WorkflowSpec(StrictModel):",
+    "    workflow_id: str",
+    "    aircraft_family: str",
+    "    title: str",
+    "    summary: str",
+    "    tags: tuple[str, ...] = ()",
+    "    tool_protocol: str",
+    "    steps: tuple[WorkflowStep, ...]"
+  ]
+}

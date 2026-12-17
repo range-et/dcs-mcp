@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/core/errors/DcsctlError",
+  "intent": "Method __init__ on dcsctl/core/errors/DcsctlError.",
+  "contract": "Deterministic typed unit for __init__.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from collections.abc import Sequence"
+  ],
+  "code": [
+    "def __init__(self, message: str, details: Sequence[str] = ()) -> None:",
+    "    super().__init__(message)",
+    "    self.message = message",
+    "    self.details = tuple(details)"
+  ]
+}

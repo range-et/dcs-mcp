@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Adapter requesting and reading tactical.tsv from the dcsctl bridge hook.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Adapter requesting and reading tactical.tsv from the dcsctl bridge hook.\"\"\"",
+    "",
+    "MAX_TACTICAL_BYTES = 262_144"
+  ]
+}

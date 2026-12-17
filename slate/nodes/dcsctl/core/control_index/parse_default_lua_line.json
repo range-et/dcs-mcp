@@ -1,0 +1,64 @@
+{
+  "slate": 3,
+  "name": "parse_default_lua_line",
+  "intent": "Parse one non-comment DCS default.lua line into (normalized_command_name, formatted_combos_tuple).",
+  "contract": "Keep <28 lines. stripped = line.strip(); if stripped.startswith('--') or 'combos' not in stripped or 'name' not in stripped: return ('', ()). name_match = re.search(r\"name\\s*=\\s*(?:_\\()?['\\\"]([^'\\\"]+)['\\\"]\", stripped); c_idx = stripped.find('combos'); n_idx = stripped.find('name'); if not name_match or c_idx >= n_idx: return ('', ()). combos_part = stripped[c_idx:n_idx]; key_matches = list(re.finditer(r\"key\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]\", combos_part)); if not key_matches: return ('', ()). unique: list[str] = []. For i, m in enumerate(key_matches): k = m.group(1).strip(); (if not k: continue); end = key_matches[i + 1].start() if i + 1 < len(key_matches) else len(combos_part); seg = combos_part[m.end():end]; rm = re.search(r'reformers\\s*=\\s*\\{([^}]*)\\}', seg); refs = [r.strip().strip(\"'\\\"\") for r in rm.group(1).split(',') if r.strip()] if rm else []; cb = format_combo(k, refs, 'Keyboard'); (if cb not in unique: unique.append(cb)). Return ((' '.join(name_match.group(1).lower().split()), tuple(unique)) if unique else ('', ())). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_pdl(): assert parse_default_lua_line(\"{combos = {{key = 'G', reformers = {'LCtrl'}}}, name = _('Gear Up')}\") == ('gear up', ('LCtrl+G',))",
+  "context": [
+    "dcsctl/core/control_index/format_combo"
+  ],
+  "check": [
+    "def test_parse_default_lua_line():",
+    "    assert parse_default_lua_line(\"{combos = {{key = 'G', reformers = {'LCtrl'}}}, name = _('Gear Up')}\") == ('gear up', ('LCtrl+G',))"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/control_index/parse_default_lua_line",
+    "state": "passed",
+    "timestamp": 1796751227694,
+    "sourceHash": "sha256:ba77f6f5c0a6d47d974cc42c8436e30c1a2d698febff427259091e6dfd5a44df",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def parse_default_lua_line(line: str) -> tuple[str, tuple[str, ...]]:",
+    "    stripped = line.strip()",
+    "    if stripped.startswith('--') or 'combos' not in stripped or 'name' not in stripped:",
+    "        return ('', ())",
+    "",
+    "    name_match = re.search(r\"name\\s*=\\s*(?:_\\()?['\\\"]([^'\\\"]+)['\\\"]\", stripped)",
+    "    c_idx = stripped.find('combos')",
+    "    n_idx = stripped.find('name')",
+    "",
+    "    if not name_match or c_idx >= n_idx:",
+    "        return ('', ())",
+    "",
+    "    combos_part = stripped[c_idx:n_idx]",
+    "    key_matches = list(re.finditer(r\"key\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]\", combos_part))",
+    "",
+    "    if not key_matches:",
+    "        return ('', ())",
+    "",
+    "    unique: list[str] = []",
+    "    for i, m in enumerate(key_matches):",
+    "        k = m.group(1).strip()",
+    "        if not k:",
+    "            continue",
+    "        end = key_matches[i + 1].start() if i + 1 < len(key_matches) else len(combos_part)",
+    "        seg = combos_part[m.end():end]",
+    "        rm = re.search(r'reformers\\s*=\\s*\\{([^}]*)\\}', seg)",
+    "        refs = [r.strip().strip(\"'\\\"\") for r in rm.group(1).split(',') if r.strip()] if rm else []",
+    "        cb = format_combo(k, refs, 'Keyboard')",
+    "        if cb not in unique:",
+    "            unique.append(cb)",
+    "",
+    "    return ((' '.join(name_match.group(1).lower().split()), tuple(unique))) if unique else ('', ())"
+  ]
+}

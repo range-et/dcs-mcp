@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "commands",
+  "intent": "Atomic helper commands in dcsctl/adapters/dcs_tools.",
+  "contract": "Deterministic typed unit for commands.",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "from pathlib import Path",
+    "from dcsctl.adapters import catalog_tools"
+  ],
+  "code": [
+    "def commands(profile: Path, aircraft: str) -> tuple[catalog_tools.Tool, ...]:",
+    "    return catalog_tools.inventory(profile, aircraft)"
+  ]
+}

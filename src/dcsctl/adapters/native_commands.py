@@ -22,6 +22,7 @@ class Binding:
     description: str
     category: str
     unavailable: str = ""
+    combos: str = ""
 
 
 def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:
@@ -44,7 +45,7 @@ def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Bi
     result = []
     for line in lines[1:]:
         fields = line.split("\t")
-        if len(fields) != 4 or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", fields[0]):
+        if len(fields) not in (4, 5) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", fields[0]):
             raise InvalidInputError("Malformed native catalogue row.")
         result.append(Binding(*fields))
     if not result:

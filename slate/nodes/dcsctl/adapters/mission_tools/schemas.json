@@ -1,0 +1,28 @@
+{
+  "slate": 3,
+  "name": "schemas",
+  "intent": "Atomic helper schemas in dcsctl/adapters/mission_tools.",
+  "contract": "Deterministic typed unit for schemas.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/adapters/mission_tools/_prelude"
+  ],
+  "code": [
+    "def schemas() -> list[dict[str, Any]]:",
+    "    return [",
+    "        {",
+    "            \"type\": \"function\",",
+    "            \"function\": {",
+    "                \"name\": name,",
+    "                \"description\": desc,",
+    "                \"parameters\": model.model_json_schema(),",
+    "            },",
+    "        }",
+    "        for name, (model, desc) in TOOLS.items()",
+    "    ]"
+  ]
+}

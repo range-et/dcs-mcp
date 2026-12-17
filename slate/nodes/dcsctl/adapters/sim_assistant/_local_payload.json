@@ -1,0 +1,73 @@
+{
+  "slate": 3,
+  "name": "_local_payload",
+  "intent": "Build constrained JSON tool-selection payload for local LFM with all tools available from turn 1.",
+  "contract": "Keep <45 lines. Do NOT define or overwrite SYSTEM inside this function (read the module-level SYSTEM constant already defined in _prelude!). definitions = [tool['function'] for tool in schemas()]. schema = {'oneOf': [{'type': 'object', 'properties': {'name': {'const': t['name']}, 'arguments': t['parameters']}, 'required': ['name', 'arguments'], 'additionalProperties': False} for t in definitions]}. sys_prompt = SYSTEM + '\\nChoose exactly one tool as JSON with name and arguments. Tool definitions: ' + json.dumps(definitions). transcript: list[dict[str, Any]] = [{'role': 'system', 'content': sys_prompt}]. For message in messages[1:]: append {'role': 'user', 'content': 'Tool result: ' + message['content']} if message['role'] == 'tool' else ({'role': 'assistant', 'content': json.dumps(message['tool_calls'])} if message.get('tool_calls') else message). Return {'model': 'lfm', 'messages': transcript, 'temperature': 0, 'max_tokens': 900, 'response_format': {'type': 'json_object', 'schema': schema}}. CRITICAL: Write ZERO import statements in Implementation and Unit Check! NEVER assign to a variable named SYSTEM inside _local_payload.",
+  "context": [
+    "dcsctl/adapters/sim_assistant/schemas"
+  ],
+  "cases": [
+    {
+      "code": "assert len(_local_payload([{'role': 'system', 'content': 's'}, {'role': 'user', 'content': 'hi'}])['messages']) == 2 and 'Joker' in _local_payload([{'role': 'system', 'content': 's'}])['messages'][0]['content']"
+    }
+  ],
+  "check": [
+    "def test__local_payload():",
+    "    # Case \"case_1\"",
+    "    payload1 = _local_payload([{'role': 'system', 'content': 's'}, {'role': 'user', 'content': 'hi'}])",
+    "    assert len(payload1['messages']) == 2",
+    "    payload2 = _local_payload([{'role': 'system', 'content': 's'}])",
+    "    assert 'Joker' in payload2['messages'][0]['content']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_local_payload",
+    "state": "passed",
+    "timestamp": 1796633205105,
+    "sourceHash": "sha256:944fc5d221ad0882b0b79e2667407f13ac0b04c5ba55609e92b687fe88d51f6c",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import json",
+    "from typing import Any"
+  ],
+  "code": [
+    "def _local_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:",
+    "    definitions = [tool['function'] for tool in schemas()]",
+    "    schema = {",
+    "        'oneOf': [",
+    "            {",
+    "                'type': 'object',",
+    "                'properties': {",
+    "                    'name': {'const': t['name']},",
+    "                    'arguments': t['parameters']",
+    "                },",
+    "                'required': ['name', 'arguments'],",
+    "                'additionalProperties': False",
+    "            } for t in definitions",
+    "        ]",
+    "    }",
+    "    sys_prompt = SYSTEM + '\\nChoose exactly one tool as JSON with name and arguments. Tool definitions: ' + json.dumps(definitions)",
+    "    transcript: list[dict[str, Any]] = [{'role': 'system', 'content': sys_prompt}]",
+    "    for msg in messages[1:]:",
+    "        if msg['role'] == 'tool':",
+    "            transcript.append({'role': 'user', 'content': 'Tool result: ' + msg['content']})",
+    "        elif msg.get('tool_calls'):",
+    "            transcript.append({'role': 'assistant', 'content': json.dumps(msg['tool_calls'])})",
+    "        else:",
+    "            transcript.append(msg)",
+    "    return {",
+    "        'model': 'lfm',",
+    "        'messages': transcript,",
+    "        'temperature': 0,",
+    "        'max_tokens': 900,",
+    "        'response_format': {'type': 'json_object', 'schema': schema}",
+    "    }"
+  ]
+}

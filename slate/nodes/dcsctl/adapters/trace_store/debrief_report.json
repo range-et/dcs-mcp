@@ -1,0 +1,47 @@
+{
+  "slate": 3,
+  "name": "debrief_report",
+  "intent": "Query request traces and linked pilot feedback for a chat and format a debrief report (#60).",
+  "contract": "Keep <25 lines. Call _ensure_schema(store). With store.connect() as db: tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]; fb_rows = [dict(r) for r in db.execute('SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance FROM feedback f LEFT JOIN traces t ON t.id = f.request_id WHERE f.chat=? ORDER BY f.seq', (chat,)).fetchall()]. Return format_debrief(tr_rows, fb_rows). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_dr(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert 'No recorded' in debrief_report(s, c)",
+  "context": [
+    "dcsctl/adapters/trace_store/_ensure_schema"
+  ],
+  "check": [
+    "def test_debrief_report(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    c = s.new_chat()",
+    "    assert 'No recorded' in debrief_report(s, c)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/trace_store/debrief_report",
+    "state": "passed",
+    "timestamp": 1796750190878,
+    "sourceHash": "sha256:0af208646349502bdbbde4bbbe9d97870fc3b1510666d63645d9a22c7c2aed21",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from dcsctl.adapters.chat_store import ChatStore",
+    "from dcsctl.core.trace_record import format_debrief"
+  ],
+  "code": [
+    "def debrief_report(store: ChatStore, chat: str) -> str:",
+    "    _ensure_schema(store)",
+    "    with store.connect() as db:",
+    "        tr_rows = [dict(r) for r in db.execute(",
+    "            'SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)",
+    "        ).fetchall()]",
+    "        fb_rows = [dict(r) for r in db.execute(",
+    "            'SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance '",
+    "            'FROM feedback f LEFT JOIN traces t ON t.id = f.request_id '",
+    "            'WHERE f.chat=? ORDER BY f.seq', (chat,)",
+    "        ).fetchall()]",
+    "    return format_debrief(tr_rows, fb_rows)"
+  ]
+}

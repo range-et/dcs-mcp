@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "step_verified",
+  "intent": "Return True when a WorkflowStep has declarative telemetry checks and every check passes.",
+  "contract": "Deterministic typed unit for step_verified.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/workflows/WorkflowStep",
+    "dcsctl/core/coach/evaluate_telemetry_check"
+  ],
+  "code": [
+    "def step_verified(",
+    "    step: WorkflowStep, telemetry: dict[str, float | int | str | bool]",
+    ") -> bool:",
+    "    if not step.telemetry_checks:",
+    "        return False",
+    "    return all(evaluate_telemetry_check(chk, telemetry) for chk in step.telemetry_checks)"
+  ]
+}

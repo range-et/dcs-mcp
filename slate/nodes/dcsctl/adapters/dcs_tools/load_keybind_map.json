@@ -1,0 +1,78 @@
+{
+  "slate": 3,
+  "name": "load_keybind_map",
+  "intent": "Merge default DCS keyboard bindings, user .diff.lua HOTAS/keyboard overrides, and cached TSV combos for an aircraft.",
+  "contract": "Keep <50 lines. merged: dict[str, list[str]] = {}. Define def append_unique(cmd: str, combos: tuple[str, ...] | list[str]) -> None: (key = ' '.join(cmd.lower().split()); if key and combos: bucket = merged.setdefault(key, []); bucket.extend(c for c in combos if c and c not in bucket)). 1) Try: root = Path(dcs_runtime.find_install().path); (for p in _default_lua_paths(root, aircraft): for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items(): append_unique(cmd, cb)); except (DcsctlError, OSError): pass. 2) input_root = profile / 'Config/Input'; prefix = aircraft.split('-', 1)[0].lower(); if input_root.is_dir(): for subdir in input_root.iterdir(): if subdir.is_dir() and (subdir.name == 'Default' or subdir.name.lower() == aircraft.lower() or subdir.name.lower().startswith(prefix)): for diff_file in [*subdir.glob('*.diff.lua'), *subdir.glob('*/*.diff.lua')]: (try: doc = lua_data.parse(diff_file.read_text(encoding='utf-8', errors='replace')); (if isinstance(doc.value, dict): dev = diff_file.stem.removesuffix('.diff').split('{', 1)[0].strip(); for cmd, cb in parse_diff_lua_bindings({str(k): v for k, v in doc.value.items()}, dev).items(): append_unique(cmd, cb)); except (DcsctlError, OSError, UnicodeError, ValueError): pass). 3) Try: (for b in catalog_tools.cached_bindings(profile, aircraft): if b.combos: append_unique(b.description, [c for c in b.combos.split('; ') if c])); except (DcsctlError, OSError): pass. Return {k: tuple(v) for k, v in merged.items() if v}. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_load_keybind_map(tmp_path): assert isinstance(load_keybind_map(tmp_path, 'UnknownAC'), dict)",
+  "context": [
+    "dcsctl/adapters/dcs_tools/_default_lua_paths"
+  ],
+  "check": [
+    "def test_load_keybind_map(tmp_path):",
+    "    assert isinstance(load_keybind_map(tmp_path, 'UnknownAC'), dict)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/load_keybind_map",
+    "state": "passed",
+    "timestamp": 1796633000765,
+    "sourceHash": "sha256:eac18aaed3898b92d4f5fa76b873db82246e5701077ae3f7f1013d1279de84af",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from dcsctl.adapters import catalog_tools",
+    "from dcsctl.adapters import dcs_runtime",
+    "from dcsctl.core import lua_data",
+    "from dcsctl.core.control_index import parse_default_lua_bindings",
+    "from dcsctl.core.control_index import parse_diff_lua_bindings",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "code": [
+    "def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]:",
+    "    merged: dict[str, list[str]] = {}",
+    "",
+    "    def append_unique(cmd: str, combos: tuple[str, ...] | list[str]) -> None:",
+    "        key = ' '.join(cmd.lower().split())",
+    "        if key and combos:",
+    "            bucket = merged.setdefault(key, [])",
+    "            bucket.extend(c for c in combos if c and c not in bucket)",
+    "",
+    "    try:",
+    "        root = Path(dcs_runtime.find_install().path)",
+    "        for p in _default_lua_paths(root, aircraft):",
+    "            for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():",
+    "                append_unique(cmd, cb)",
+    "    except (DcsctlError, OSError):",
+    "        pass",
+    "",
+    "    input_root = profile / 'Config/Input'",
+    "    prefix = aircraft.split('-', 1)[0].lower()",
+    "    if input_root.is_dir():",
+    "        for subdir in input_root.iterdir():",
+    "            if subdir.is_dir() and (subdir.name == 'Default' or subdir.name.lower() == aircraft.lower() or subdir.name.lower().startswith(prefix)):",
+    "                for diff_file in [*subdir.glob('*.diff.lua'), *subdir.glob('*/*.diff.lua')]:",
+    "                    try:",
+    "                        doc = lua_data.parse(diff_file.read_text(encoding='utf-8', errors='replace'))",
+    "                        if isinstance(doc.value, dict):",
+    "                            dev = diff_file.stem.removesuffix('.diff').split('{', 1)[0].strip()",
+    "                            for cmd, cb in parse_diff_lua_bindings({str(k): v for k, v in doc.value.items()}, dev).items():",
+    "                                append_unique(cmd, cb)",
+    "                    except (DcsctlError, OSError, UnicodeError, ValueError):",
+    "                        pass",
+    "",
+    "    try:",
+    "        for b in catalog_tools.cached_bindings(profile, aircraft):",
+    "            if b.combos:",
+    "                append_unique(b.description, [c for c in b.combos.split('; ') if c])",
+    "    except (DcsctlError, OSError):",
+    "        pass",
+    "",
+    "    return {k: tuple(v) for k, v in merged.items() if v}"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Offline CPU voice capture, Faster-Whisper STT, and global Windows PTT polling.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "from dcsctl.core.voice import CHANNELS, MAX_RECORD_BYTES, MIN_RECORD_BYTES, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES, SILENCE_RMS_THRESHOLD, VoiceModel, VoiceState"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Offline CPU voice capture, Faster-Whisper STT, and global Windows PTT polling.\"\"\"",
+    "",
+    "VOICE_INSTALL_HINT = (",
+    "    \"Voice extras are not installed. Run `uv sync --extra voice` to enable offline STT.\"",
+    ")"
+  ]
+}

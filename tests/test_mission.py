@@ -640,7 +640,7 @@ def test_chat_and_terminal_mission_paths(
     )
     stop.set()
     with pytest.raises(InterruptedError):
-        chat_backend._respond(service.store, "chat", "hello", stop)
+        chat_backend.respond(service.store, "chat", "hello", stop)
     main = MagicMock(return_value=7)
     monkeypatch.setattr(mission_cli, "main", main)
     assert chat_cli.main(["mission", "tools"]) == 7

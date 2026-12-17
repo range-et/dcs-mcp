@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "sanitize_for_speech",
+  "intent": "Strip [Debug] lines, markdown formatting, and excess length for concise cockpit TTS.",
+  "contract": "Deterministic typed unit for sanitize_for_speech.",
+  "locked": false,
+  "order": 1,
+  "imports": [],
+  "code": [
+    "def sanitize_for_speech(text: str) -> str:",
+    "    lines = [",
+    "        line.strip()",
+    "        for line in text.splitlines()",
+    "        if line.strip() and not line.strip().startswith(\"[Debug]\")",
+    "    ]",
+    "    joined = \" \".join(lines)",
+    "    cleaned = re.sub(r\"[`*_#]+\", \"\", joined)",
+    "    cleaned = re.sub(r\"\\s+\", \" \", cleaned).strip()",
+    "    return cleaned[:MAX_SPOKEN_CHARS]"
+  ]
+}

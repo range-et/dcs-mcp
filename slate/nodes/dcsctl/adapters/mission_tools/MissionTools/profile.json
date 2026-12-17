@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "profile",
+  "classOwner": "dcsctl/adapters/mission_tools/MissionTools",
+  "intent": "Method profile on dcsctl/adapters/mission_tools/MissionTools.",
+  "contract": "Deterministic typed unit for profile.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from pathlib import Path"
+  ],
+  "uses": [
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "code": [
+    "@property",
+    "def profile(self) -> Path:",
+    "    value = self.store.settings().dcs_dir",
+    "    if not value:",
+    "        raise InvalidInputError(\"Configure a DCS profile first.\")",
+    "    return Path(value)"
+  ]
+}

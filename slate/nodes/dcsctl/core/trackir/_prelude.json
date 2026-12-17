@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Read-only TrackIR 5 profile hotkey discovery and modifier-aware DCS binding conflict checks.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Read-only TrackIR 5 hotkey discovery and modifier-aware DCS binding conflict checks.\"\"\""
+  ]
+}

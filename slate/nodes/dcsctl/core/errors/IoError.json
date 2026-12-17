@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "IoError",
+  "kind": "class",
+  "intent": "Structured domain/adapter class IoError.",
+  "contract": "Deterministic typed unit for IoError.",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/core/errors/ErrorCode"
+  ],
+  "code": [
+    "class IoError(DcsctlError):",
+    "    code = ErrorCode.IO_ERROR"
+  ]
+}

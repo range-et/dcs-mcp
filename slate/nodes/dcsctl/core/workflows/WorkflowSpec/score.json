@@ -1,0 +1,57 @@
+{
+  "slate": 3,
+  "name": "score",
+  "classOwner": "dcsctl/core/workflows/WorkflowSpec",
+  "intent": "Score this WorkflowSpec against primary and synonym-expanded workflow query tokens.",
+  "contract": "Keep <30 lines. If not primary and not expanded: return 1.0. id_words = set(re.findall(r'[a-z0-9]+', self.workflow_id.lower())); title_words = set(re.findall(r'[a-z0-9]+', (self.title + ' ' + ' '.join(self.tags)).lower())); sum_words = set(re.findall(r'[a-z0-9]+', self.summary.lower())). pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in id_words): pts += 6.0; elif any(w.startswith(tok) for w in title_words): pts += 4.0; elif any(w.startswith(tok) for w in sum_words): pts += 1.5. For tok in (expanded - primary): if any(w.startswith(tok) for w in (id_words | title_words)): pts += 2.0. Return pts. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, instantiate WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-15C', title='Radar Lock', summary='Lock target', tags=('bvr',), tool_protocol='p', steps=()) and assert spec.score({'radar'}, {'radar'}) > spec.score({'zzz'}, {'zzz'}).",
+  "check": [
+    "def test_score():",
+    "    spec = WorkflowSpec(",
+    "        workflow_id='radar_lock',",
+    "        aircraft_family='F-15C',",
+    "        title='Radar Lock',",
+    "        summary='Lock target',",
+    "        tags=('bvr',),",
+    "        tool_protocol='p',",
+    "        steps=()",
+    "    )",
+    "    assert spec.score({'radar'}, {'radar'}) > spec.score({'zzz'}, {'zzz'})"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/workflows/WorkflowSpec/score",
+    "state": "passed",
+    "timestamp": 1796662517652,
+    "sourceHash": "sha256:6b851b63339d0dc4943e2f42cbc7c5891e280503bcb27ec7068cf75cd6ed9e80",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def score(self, primary: set[str], expanded: set[str]) -> float:",
+    "    if not primary and not expanded:",
+    "        return 1.0",
+    "    id_words = set(re.findall(r'[a-z0-9]+', self.workflow_id.lower()))",
+    "    title_words = set(re.findall(r'[a-z0-9]+', (self.title + ' ' + ' '.join(self.tags)).lower()))",
+    "    sum_words = set(re.findall(r'[a-z0-9]+', self.summary.lower()))",
+    "    pts = 0.0",
+    "    for tok in primary:",
+    "        if any(w.startswith(tok) for w in id_words):",
+    "            pts += 6.0",
+    "        elif any(w.startswith(tok) for w in title_words):",
+    "            pts += 4.0",
+    "        elif any(w.startswith(tok) for w in sum_words):",
+    "            pts += 1.5",
+    "    for tok in (expanded - primary):",
+    "        if any(w.startswith(tok) for w in (id_words | title_words)):",
+    "            pts += 2.0",
+    "    return pts"
+  ]
+}

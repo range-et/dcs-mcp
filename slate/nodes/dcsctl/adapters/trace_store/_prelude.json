@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Bounded SQLite request-linked trace and explicit pilot feedback persistence (#60).",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Bounded SQLite request-linked trace and explicit pilot feedback persistence.\"\"\""
+  ]
+}

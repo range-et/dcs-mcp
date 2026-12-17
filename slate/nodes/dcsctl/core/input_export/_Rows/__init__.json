@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/core/input_export/_Rows",
+  "intent": "Method __init__ on dcsctl/core/input_export/_Rows.",
+  "contract": "Deterministic typed unit for __init__.",
+  "locked": false,
+  "order": 0,
+  "code": [
+    "def __init__(self) -> None:",
+    "    super().__init__(convert_charrefs=True)",
+    "    self.rows: list[list[str]] = []",
+    "    self.row: list[str] = []",
+    "    self.cell: str | None = None"
+  ]
+}

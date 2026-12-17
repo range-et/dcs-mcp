@@ -1,0 +1,100 @@
+{
+  "slate": 3,
+  "name": "expand_query_tokens",
+  "intent": "Split a query into primary keywords and synonym-expanded tokens for DCS controls.",
+  "contract": "Find r'[a-z0-9]+' in query.lower(), drop {'the','a','an','and','or','my','for','to','in','on','of','is','what','whats','where','how','show','give','me','please','key','keys','keybind','keybinds','binding','bindings','command','commands','control','controls'}. Put remaining in primary. Start expanded = set(primary), add tok[:-1] for tok in primary if len(tok)>3 and tok.endswith('s'), and expand groups ({'nav','navigation','position','exterior'}, {'cat','catapult','launch','launchbar','salute','hook','strut','kneel'}, {'startup','start','crank','apu','battery','power'}, {'chaff','flare','cms','countermeasure','dispense'}, {'airbrake','speedbrake','brake'}, {'radar','wcs','awg','tid','ddd','lock'}): if expanded intersects a group, union that group into expanded. Return (primary, expanded).",
+  "cases": [
+    {
+      "code": "assert 'position' in expand_query_tokens('what is my nav lights keybind')[1]"
+    },
+    {
+      "code": "assert expand_query_tokens('what is my nav lights keybind')[0] == {'nav', 'lights'}"
+    }
+  ],
+  "check": [
+    "def test_expand_query_tokens():",
+    "    # Case 1: Check 'position' is in expanded tokens",
+    "    expanded_tokens = expand_query_tokens('what is my nav lights keybind')[1]",
+    "    assert 'position' in expanded_tokens",
+    "",
+    "    # Case 2: Check primary tokens are {'nav', 'lights'}",
+    "    primary_tokens = expand_query_tokens('what is my nav lights keybind')[0]",
+    "    assert primary_tokens == {'nav', 'lights'}",
+    "",
+    "    # Additional sanity checks",
+    "    # Test with empty query",
+    "    assert expand_query_tokens('') == (set(), set())",
+    "",
+    "    # Test with only stop words",
+    "    assert expand_query_tokens('the a an and or') == (set(), set())",
+    "",
+    "    # Test plural handling",
+    "    result = expand_query_tokens('navs and lights')",
+    "    assert 'nav' in result[1]  # 'navs' -> 'nav' added",
+    "    assert 'lights' in result[0]",
+    "",
+    "    # Test group expansion",
+    "    result = expand_query_tokens('radar lock')",
+    "    assert 'wcs' in result[1]  # 'radar' and 'lock' are in same group",
+    "    assert 'awg' in result[1]"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/control_index/expand_query_tokens",
+    "state": "passed",
+    "timestamp": 1796630395149,
+    "sourceHash": "sha256:635ad06af40a5d26e0dcd1a152e453b790b7e3409efee17d35efc6dd2dc149f6",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:",
+    "    # Extract tokens matching r'[a-z0-9]+' from lowercased query",
+    "    tokens = re.findall(r'[a-z0-9]+', query.lower())",
+    "",
+    "    # Define stop words to drop",
+    "    stop_words = {",
+    "        'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of',",
+    "        'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please',",
+    "        'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings',",
+    "        'command', 'commands', 'control', 'controls'",
+    "    }",
+    "",
+    "    # Primary tokens: tokens not in stop_words",
+    "    primary = [t for t in tokens if t not in stop_words]",
+    "    primary_set = set(primary)",
+    "",
+    "    # Start expanded with primary",
+    "    expanded = set(primary_set)",
+    "",
+    "    # Add singular forms for plural tokens (len > 3 and ends with 's')",
+    "    for tok in primary:",
+    "        if len(tok) > 3 and tok.endswith('s'):",
+    "            expanded.add(tok[:-1])",
+    "",
+    "    # Define synonym groups",
+    "    groups = (",
+    "        {'nav', 'navigation', 'position', 'exterior'},",
+    "        {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},",
+    "        {'startup', 'start', 'crank', 'apu', 'battery', 'power'},",
+    "        {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'},",
+    "        {'airbrake', 'speedbrake', 'brake'},",
+    "        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock'}",
+    "    )",
+    "",
+    "    # Expand with intersected groups",
+    "    for group in groups:",
+    "        if expanded & group:",
+    "            expanded |= group",
+    "",
+    "    return (primary_set, expanded)"
+  ]
+}

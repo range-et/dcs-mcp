@@ -1,0 +1,26 @@
+{
+  "slate": 3,
+  "name": "Tool",
+  "kind": "class",
+  "intent": "Structured domain/adapter class Tool.",
+  "contract": "Deterministic typed unit for Tool.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from dataclasses import dataclass",
+    "from typing import Literal"
+  ],
+  "code": [
+    "@dataclass(frozen=True)",
+    "class Tool:",
+    "    source: Literal[\"native\", \"axis\", \"bios\", \"jester\"]",
+    "    identifier: str",
+    "    interface: str",
+    "    label: str",
+    "    category: str",
+    "    value_schema: str = \"\"",
+    "    fixed: str | int | None = None",
+    "    unavailable: str = \"\"",
+    "    alias: str = \"\""
+  ]
+}

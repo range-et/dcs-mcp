@@ -1,0 +1,64 @@
+{
+  "slate": 3,
+  "name": "resolve_toggle_decision",
+  "intent": "Decide whether a toggle-only control should fire for an on/off request given optional live BIOS state.",
+  "contract": "Find lowercase words; desired = 1 if 'on' without 'off', 0 if 'off' without 'on', else None. If desired in (0, 1) and observed_state in (0, 1): return (False, f'{control_label}: already {\"ON\" if desired else \"OFF\"} (observed).') when equal, else (True, f'Toggling {control_label} to {\"ON\" if desired else \"OFF\"}.'). If desired in (0, 1) and observed_state is None: return (True, f'{control_label}: toggle-only control (state unverified).'). Else return (True, ''). In Unit Check, target and context symbols are already in scope: NEVER import from your_module/test_module, and keep Unit Check to 3 concise assertions.",
+  "cases": [
+    {
+      "code": "assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', 1)[0] is False"
+    },
+    {
+      "code": "assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', 0)[0] is True"
+    },
+    {
+      "code": "assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', None)[0] is True"
+    }
+  ],
+  "check": [
+    "def test_resolve_toggle_decision():",
+    "    assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', 1)[0] is False",
+    "    assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', 0)[0] is True",
+    "    assert resolve_toggle_decision('nav lights on', 'Toggle navigation lights', None)[0] is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/resolve_toggle_decision",
+    "state": "passed",
+    "timestamp": 1796630908551,
+    "sourceHash": "sha256:ffb701ec8e86cade7eb520df709b292499fef1bd79c848459291faa1e767bed3",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def resolve_toggle_decision(user_text: str, control_label: str, observed_state: int | None) -> tuple[bool, str]:",
+    "    text_lower = user_text.lower()",
+    "    has_on = bool(re.search(r'\\bon\\b', text_lower))",
+    "    has_off = bool(re.search(r'\\boff\\b', text_lower))",
+    "",
+    "    if has_on and not has_off:",
+    "        desired = 1",
+    "    elif has_off and not has_on:",
+    "        desired = 0",
+    "    else:",
+    "        desired = None",
+    "",
+    "    if desired in (0, 1):",
+    "        if observed_state in (0, 1):",
+    "            if desired == observed_state:",
+    "                return (False, f'{control_label}: already {\"ON\" if desired else \"OFF\"} (observed).')",
+    "            else:",
+    "                return (True, f'Toggling {control_label} to {\"ON\" if desired else \"OFF\"}.')",
+    "        else:",
+    "            return (True, f'{control_label}: toggle-only control (state unverified).')",
+    "    else:",
+    "        return (True, '')"
+  ]
+}

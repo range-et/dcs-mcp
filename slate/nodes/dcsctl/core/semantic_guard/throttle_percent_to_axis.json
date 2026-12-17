@@ -1,0 +1,74 @@
+{
+  "slate": 3,
+  "name": "throttle_percent_to_axis",
+  "intent": "Map 0..100 throttle percentage linearly to DCS inverted axis (+1.0 idle to -1.0 max).",
+  "contract": "Reject bool, NaN, inf, or percent outside 0.0 <= percent <= 100.0 with ValueError (never clamp). Return round(1.0 - 2.0 * (float(percent) / 100.0), 6). In Unit Check, target and context symbols are already in scope: NEVER import from your_module/test_module, and keep Unit Check to 3 concise assertions.",
+  "cases": [
+    {
+      "inputs": [
+        0
+      ],
+      "expected": 1,
+      "approx": 0.000001
+    },
+    {
+      "inputs": [
+        70
+      ],
+      "expected": -0.4,
+      "approx": 0.000001
+    },
+    {
+      "inputs": [
+        100
+      ],
+      "expected": -1,
+      "approx": 0.000001
+    },
+    {
+      "inputs": [
+        105
+      ],
+      "error": "ValueError"
+    },
+    {
+      "inputs": [
+        -1
+      ],
+      "error": "ValueError"
+    }
+  ],
+  "check": [
+    "def test_throttle_percent_to_axis():",
+    "    assert throttle_percent_to_axis(0) == pytest.approx(1.0, abs=1e-6)",
+    "    assert throttle_percent_to_axis(70) == pytest.approx(-0.4, abs=1e-6)",
+    "    assert throttle_percent_to_axis(100) == pytest.approx(-1.0, abs=1e-6)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/throttle_percent_to_axis",
+    "state": "passed",
+    "timestamp": 1796630907308,
+    "sourceHash": "sha256:a3b7db01de4473997da34c6596ea62f2c340d833b66de55ad47fdce02cff3fe9",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import math"
+  ],
+  "code": [
+    "def throttle_percent_to_axis(percent: float) -> float:",
+    "    if isinstance(percent, bool):",
+    "        raise ValueError(\"percent must not be a boolean\")",
+    "    if math.isnan(percent) or math.isinf(percent):",
+    "        raise ValueError(\"percent must be finite\")",
+    "    if percent < 0.0 or percent > 100.0:",
+    "        raise ValueError(\"percent must be in range [0.0, 100.0]\")",
+    "    return round(1.0 - 2.0 * (float(percent) / 100.0), 6)"
+  ]
+}

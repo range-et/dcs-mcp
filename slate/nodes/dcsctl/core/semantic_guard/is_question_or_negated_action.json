@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "is_question_or_negated_action",
+  "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution.",
+  "contract": "Keep <25 lines. text = user_text.strip().lower(). Return 'question' if text.endswith('?') or text.startswith(('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are my ', 'is my ', 'do i have ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me')). Return 'negated' if any(p in text for p in ('do not ', \"don't \", 'dont ', 'never ', 'cancel ')). Else return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_iq(): assert is_question_or_negated_action('are my flaps up') == 'question' and is_question_or_negated_action('do not lower gear') == 'negated'",
+  "check": [
+    "def test_is_question_or_negated_action():",
+    "    assert is_question_or_negated_action('are my flaps up') == 'question'",
+    "    assert is_question_or_negated_action('do not lower gear') == 'negated'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/is_question_or_negated_action",
+    "state": "passed",
+    "timestamp": 1796750004510,
+    "sourceHash": "sha256:66db1be339ad19e6d5a5d4abbd6810ecee8639ccb3d46e526be99fbc87f482b0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "code": [
+    "def is_question_or_negated_action(user_text: str) -> str:",
+    "    text = user_text.strip().lower()",
+    "    if text.endswith('?'):",
+    "        return 'question'",
+    "    question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are my ', 'is my ', 'do i have ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me')",
+    "    if any(text.startswith(p) for p in question_prefixes):",
+    "        return 'question'",
+    "    negated_patterns = ('do not ', \"don't \", 'dont ', 'never ', 'cancel ')",
+    "    if any(p in text for p in negated_patterns):",
+    "        return 'negated'",
+    "    return ''"
+  ]
+}

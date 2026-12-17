@@ -1,0 +1,55 @@
+{
+  "slate": 3,
+  "name": "search_bindings",
+  "intent": "Search aircraft controls and physical keyboard/HOTAS bindings offline or in-cockpit with synonym ranking.",
+  "contract": "Write ZERO import statements (resolve_aircraft, control_entries, search_entries, Path, Any are already in scope). Call ctx = resolve_aircraft(profile, aircraft), entries = control_entries(profile, ctx['aircraft']), found = search_entries(entries, query, limit=limit, only_bound=only_bound), and return {'aircraft': ctx['aircraft'], 'session': ctx['session'], 'live': ctx['live'], 'total': len(entries), 'matched': len(found), 'controls': [e.model_dump(mode='json') for e in found]}. In Unit Check: write ZERO import statements; call search_bindings(tmp_path, 'gear', aircraft='F-15C') and assert res['aircraft'] == 'F-15C'.",
+  "context": [
+    "dcsctl/adapters/dcs_tools/resolve_aircraft",
+    "dcsctl/adapters/dcs_tools/control_entries",
+    "dcsctl/core/control_index/search_entries"
+  ],
+  "check": [
+    "def test_search_bindings(tmp_path):",
+    "    from pathlib import Path",
+    "    res = search_bindings(tmp_path, 'gear', aircraft='F-15C')",
+    "    assert res['aircraft'] == 'F-15C'",
+    "    assert 'session' in res",
+    "    assert 'live' in res",
+    "    assert 'total' in res",
+    "    assert 'matched' in res",
+    "    assert 'controls' in res",
+    "    assert isinstance(res['controls'], list)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/search_bindings",
+    "state": "passed",
+    "timestamp": 1796631608139,
+    "sourceHash": "sha256:fa1a8591eb416cca0d720a1afefdaa6f4774f9398d0a3a40bfc8b7b1229c1143",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any"
+  ],
+  "code": [
+    "def search_bindings(profile: Path, query: str = \"\", aircraft: str = \"\", only_bound: bool = False, limit: int = 25) -> dict[str, Any]:",
+    "    ctx = resolve_aircraft(profile, aircraft)",
+    "    entries = control_entries(profile, ctx['aircraft'])",
+    "    found = search_entries(entries, query, limit=limit, only_bound=only_bound)",
+    "    return {",
+    "        'aircraft': ctx['aircraft'],",
+    "        'session': ctx['session'],",
+    "        'live': ctx['live'],",
+    "        'total': len(entries),",
+    "        'matched': len(found),",
+    "        'controls': [e.model_dump(mode='json') for e in found]",
+    "    }"
+  ]
+}

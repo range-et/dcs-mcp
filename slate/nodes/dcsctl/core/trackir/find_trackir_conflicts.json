@@ -1,0 +1,55 @@
+{
+  "slate": 3,
+  "name": "find_trackir_conflicts",
+  "intent": "Detect modifier-aware collisions between enabled TrackIR hotkeys and DCS bindings while ignoring DCS's TrackIR head-tracking axis category (#16).",
+  "contract": "Keep <40 lines. Do NOT define nested def or lambda. active = [h for h in hotkeys if h.enabled and h.combo.strip()]. hk_sets = [(h, frozenset(p.strip().lower() for p in h.combo.split('+') if p.strip())) for h in active]. seen: set[tuple[str, str, str]] = set(); out: list[TrackIRConflict] = []. For e in entries: (if 'trackir' in e.category.lower() or 'trackir' in e.identifier.lower(): continue); (for raw_b in e.bindings: _dev, sep, key_part = raw_b.partition(': '); b_clean = key_part.strip() if sep else raw_b.strip(); is_joy_bind = bool(sep); b_tokens = frozenset(p.strip().lower() for p in b_clean.split('+') if p.strip()); (for h, h_tokens in hk_sets: hk_is_joy = h.combo.upper().startswith('JOY_'); (if is_joy_bind == hk_is_joy and b_tokens == h_tokens: dedup = (h.action, h.combo, e.label.lower()); (if dedup not in seen: seen.add(dedup); out.append(TrackIRConflict(hotkey_action=h.action, combo=h.combo, trap=h.trap, control_label=e.label, control_category=e.category, severity=('trapped' if h.trap else 'shared'))))))). Return tuple(out). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check, and prefix unused unpacked _dev with underscore! In Unit Check, write ONLY: def test_ftc(): e1 = ControlEntry(control_id='a', aircraft='F-15C', source='binding', identifier='ship', interface='keybind', label='Ship View', category='View', bindings=('F9',)); e2 = ControlEntry(control_id='b', aircraft='F-15C', source='binding', identifier='cat', interface='keybind', label='Cat Camera', category='View', bindings=('RCtrl+F9',)); h = (TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True),); assert len(find_trackir_conflicts((e1, e2), h)) == 1",
+  "context": [
+    "dcsctl/core/control_index/ControlEntry",
+    "dcsctl/core/trackir/TrackIRConflict",
+    "dcsctl/core/trackir/TrackIRHotkey"
+  ],
+  "check": [
+    "def test_find_trackir_conflicts():",
+    "    e1 = ControlEntry(control_id='a', aircraft='F-15C', source='binding', identifier='ship', interface='keybind', label='Ship View', category='View', bindings=('F9',))",
+    "    e2 = ControlEntry(control_id='b', aircraft='F-15C', source='binding', identifier='cat', interface='keybind', label='Cat Camera', category='View', bindings=('RCtrl+F9',))",
+    "    h = (TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True),)",
+    "    assert len(find_trackir_conflicts((e1, e2), h)) == 1"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/trackir/find_trackir_conflicts",
+    "state": "passed",
+    "timestamp": 1796750524739,
+    "sourceHash": "sha256:3a7636cacc2c7be6b08c9a446cbc04bebfd779e94407b976d984f2a09e6a5e5d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "code": [
+    "def find_trackir_conflicts(entries: tuple[ControlEntry, ...], hotkeys: tuple[TrackIRHotkey, ...]) -> tuple[TrackIRConflict, ...]:",
+    "    active = [h for h in hotkeys if h.enabled and h.combo.strip()]",
+    "    hk_sets = [(h, frozenset(p.strip().lower() for p in h.combo.split('+') if p.strip())) for h in active]",
+    "    seen: set[tuple[str, str, str]] = set()",
+    "    out: list[TrackIRConflict] = []",
+    "    for e in entries:",
+    "        if 'trackir' in e.category.lower() or 'trackir' in e.identifier.lower():",
+    "            continue",
+    "        for raw_b in e.bindings:",
+    "            _dev, sep, key_part = raw_b.partition(': ')",
+    "            b_clean = key_part.strip() if sep else raw_b.strip()",
+    "            is_joy_bind = bool(sep)",
+    "            b_tokens = frozenset(p.strip().lower() for p in b_clean.split('+') if p.strip())",
+    "            for h, h_tokens in hk_sets:",
+    "                hk_is_joy = h.combo.upper().startswith('JOY_')",
+    "                if is_joy_bind == hk_is_joy and b_tokens == h_tokens:",
+    "                    dedup = (h.action, h.combo, e.label.lower())",
+    "                    if dedup not in seen:",
+    "                        seen.add(dedup)",
+    "                        out.append(TrackIRConflict(hotkey_action=h.action, combo=h.combo, trap=h.trap, control_label=e.label, control_category=e.category, severity=('trapped' if h.trap else 'shared')))",
+    "    return tuple(out)"
+  ]
+}

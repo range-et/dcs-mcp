@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "ExportMemory",
+  "kind": "class",
+  "intent": "The receiver's copy of the exported memory, updated packet by packet.",
+  "contract": "Deterministic typed unit for ExportMemory.",
+  "locked": false,
+  "order": 1,
+  "code": [
+    "class ExportMemory:",
+    "    \"\"\"The receiver's copy of the exported memory, updated packet by packet.\"\"\""
+  ]
+}

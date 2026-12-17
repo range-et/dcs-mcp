@@ -17,13 +17,15 @@ from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosInput, BiosOu
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError
 
-AIRCRAFT = frozenset({"P-51D", "P-51D-30-NA", "TF-51D", "F-14A-135-GR", "F-14B", "F-14BU"})
+AIRCRAFT = frozenset(
+    {"P-51D", "P-51D-30-NA", "TF-51D", "F-14A-135-GR", "F-14B", "F-14BU", "FA-18C_hornet"}
+)
 INTERFACES = frozenset({"set_state", "variable_step", "fixed_step", "action", "set_string"})
 
 
 def _load(dcs_dir: Path, aircraft: str) -> BiosCatalog:
     if aircraft not in AIRCRAFT:
-        raise InvalidInputError("Aircraft is not in the P-51/TF-51/F-14 command allowlist.")
+        raise InvalidInputError("Aircraft is not in the P-51/TF-51/F-14/FA-18C command allowlist.")
     return bios.load_catalog(bios.definitions(dcs_dir), aircraft)
 
 

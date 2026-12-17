@@ -62,6 +62,7 @@ native_profiles['TF-51D'] = 'TF-51D'
 native_profiles['F-14B'] = 'F-14'
 native_profiles['F-14A-135-GR'] = 'F-14'
 native_profiles['F-14BU'] = 'F-14BU'
+native_profiles['FA-18C_hornet'] = 'FA-18C_hornet'
 local release = nil
 local flight_step = nil
 local function field(v)
@@ -74,10 +75,20 @@ end
 local function reviewed_device_binding(c, aircraft)
   local p51 = aircraft == 'P-51D' or aircraft == 'P-51D-30-NA' or aircraft == 'TF-51D'
   local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
+  local fa18 = aircraft == 'FA-18C_hornet'
   local name = c.name
   local known = ((p51 or f14) and (name == 'Flaps Up' or name == 'Flaps Down'))
     or (p51 and (name == 'Landing Gear Up' or name == 'Landing Gear Down'))
-    or (f14 and (name == 'Gears Up' or name == 'Gears Down'))
+    or (f14 and (name == 'Gears Up' or name == 'Gears Down'
+      or name == 'Catapult Salute' or name == 'Nose strut kneel'
+      or name == 'Nose strut extend' or name == 'Toggle Auto Throttle'
+      or name == 'Auto Start'))
+    or (fa18 and (name == 'FLAP Switch - AUTO' or name == 'FLAP Switch - HALF'
+      or name == 'FLAP Switch - FULL' or name == 'Master Arm Switch - ARM'
+      or name == 'Master Arm Switch - SAFE' or name == 'Arresting Hook Handle - Up'
+      or name == 'Arresting Hook Handle - Down' or name == 'HOOK BYPASS Switch - CARRIER'
+      or name == 'Anti Skid Switch - ON' or name == 'Anti Skid Switch - OFF'
+      or name == 'Catapult Salute'))
   return known and finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
     and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
     and finite(c.down) and c.down >= 3000 and c.down <= 3999
@@ -99,6 +110,31 @@ local function binding_reason(c, aircraft)
   -- Keep the verified gear adapter as the only route to these commands.
   if c.down == 68 or c.down == 430 or c.down == 431 then return 'use gear up or gear down' end
   return ''
+end
+local function format_combos(c)
+  if type(c.combos) ~= 'table' then return '' end
+  local devices, out = {}, {}
+  for dev, list in pairs(c.combos) do
+    if type(dev) == 'string' and type(list) == 'table' then table.insert(devices, dev) end
+  end
+  table.sort(devices)
+  for _, dev in ipairs(devices) do
+    local clean = dev:gsub('%s*{[^}]*}', ''):gsub('^Radiomaster%s+', ''):gsub('(%S)%s+Joystick$', '%1')
+    local prefix = (clean == '' or clean:lower() == 'keyboard') and '' or (clean .. ': ')
+    for _, item in ipairs(c.combos[dev]) do
+      if type(item) == 'table' and type(item.key) == 'string' and item.key ~= '' then
+        local parts = {}
+        if type(item.reformers) == 'table' then
+          for _, r in ipairs(item.reformers) do
+            if type(r) == 'string' and r ~= '' then table.insert(parts, r) end
+          end
+        end
+        table.insert(parts, item.key)
+        out[#out + 1] = field(prefix .. table.concat(parts, '+'))
+      end
+    end
+  end
+  return table.concat(out, '; ')
 end
 local function export_catalogue(aircraft)
   if not native_profiles[aircraft] then error('unsupported catalogue aircraft') end
@@ -122,7 +158,8 @@ local function export_catalogue(aircraft)
   for _, c in ipairs(commands) do
     if type(c.hash) == 'string' and #c.hash <= 160 and c.hash:match('^[%w_%.%-]+$') then
       catalog[c.hash] = c
-      f:write(field(c.hash),'\t',field(c.name),'\t',field(c.category),'\t',binding_reason(c, aircraft),'\n')
+      f:write(field(c.hash),'\t',field(c.name),'\t',field(c.category),'\t',
+        binding_reason(c, aircraft),'\t',format_combos(c),'\n')
     end
   end
   for _, c in ipairs(input.getProfileAxisCommands(profile)) do
@@ -132,7 +169,7 @@ local function export_catalogue(aircraft)
     end
     catalog['axis_' .. c.hash] = {axis=true,action=c.action,reason=reason}
     f:write('axis_',field(c.hash),'\t',field(c.name),'\t',field(c.category),
-      '\t',reason,'\n')
+      '\t',reason,'\t',format_combos(c),'\n')
   end
   -- Documented global flight axes are available without a physical joystick.
   -- Read in the installed Scripts/Export.lua: values are -1..1, thrust is inverted.
@@ -142,7 +179,7 @@ local function export_catalogue(aircraft)
     local hash = 'axis_a' .. action .. 'cdnil'
     if not catalog[hash] then
       catalog[hash] = {axis=true,action=action,reason=''}
-      f:write(hash,'\t',name,'\tDocumented flight axis\t\n')
+      f:write(hash,'\t',name,'\tDocumented flight axis\t\t\n')
     end
   end
   f:close()
@@ -420,6 +457,101 @@ local function poll()
       -- A one-shot toggle, never a held control and never retried by the hook.
       Export.LoSetCommand(175)
       state.last = "navlights accepted"
+    end
+  elseif cmd == "highlight" then
+    local hid, elem = arg:match("^(%d+)_([A-Za-z0-9_%-]+)$")
+    hid = tonumber(hid)
+    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in
+        or not hid or hid < 1 or hid > 99 or not elem or #elem > 64 then
+      state.last = "rejected: highlight unavailable"
+    else
+      local ok = pcall(net.dostring_in, "mission",
+        'a_cockpit_highlight(' .. tostring(hid) .. ', "' .. elem .. '", 0)')
+      state.last = ok and ("highlight " .. tostring(hid) .. " " .. elem) or "rejected: highlight failed"
+    end
+  elseif cmd == "unhighlight" then
+    local hid = tonumber(arg:match("^(%d+)$"))
+    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in
+        or not hid or hid < 1 or hid > 99 then
+      state.last = "rejected: unhighlight unavailable"
+    else
+      local ok = pcall(net.dostring_in, "mission",
+        'a_cockpit_remove_highlight(' .. tostring(hid) .. ')')
+      state.last = ok and ("unhighlight " .. tostring(hid)) or "rejected: unhighlight failed"
+    end
+  elseif cmd == "tactical" and arg == "" then
+    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in then
+      state.last = "rejected: tactical unavailable"
+    else
+      local script = [[
+        _G._dcsctl_events = _G._dcsctl_events or {}
+        if not _G._dcsctl_ev_installed and world and world.addEventHandler then
+          _G._dcsctl_ev_installed = true
+          world.addEventHandler({onEvent=function(self, e)
+            if not e or not world.event then return end
+            local id = e.id
+            if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
+              local ev = _G._dcsctl_events
+              local init = e.initiator and e.initiator.getName and e.initiator:getName() or ""
+              local tgt = e.target and e.target.getName and e.target:getName() or ""
+              local wpn = e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
+              ev[#ev+1] = string.format("%d\t%.1f\t%s\t%s\t%s", id, e.time or 0, init, tgt, wpn)
+              if #ev > 50 then table.remove(ev, 1) end
+            end
+          end})
+        end
+        local lines = {}
+        local player = world and world.getPlayer and world.getPlayer()
+        local side = player and player.getCoalition and player:getCoalition() or 2
+        if coalition and coalition.getGroups then
+          local seen = {}
+          for _, grp in ipairs(coalition.getGroups(side) or {}) do
+            local ctrl = grp and grp.getController and grp:getController()
+            if ctrl and ctrl.getDetectedTargets then
+              for _, det in ipairs(ctrl:getDetectedTargets() or {}) do
+                local obj = det and det.object
+                if obj and obj.isExist and obj:isExist() and obj.getName and not seen[obj:getName()] then
+                  seen[obj:getName()] = true
+                  local p = obj.getPoint and obj:getPoint() or {x=0,y=0,z=0}
+                  local v = obj.getVelocity and obj:getVelocity() or {x=0,y=0,z=0}
+                  local c = obj.getCoalition and obj:getCoalition() or 0
+                  local tn = obj.getTypeName and obj:getTypeName() or ""
+                  lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
+                    obj:getName(), tn, c, p.x or 0, p.y or 0, p.z or 0, v.x or 0, v.y or 0, v.z or 0)
+                end
+              end
+            end
+          end
+        end
+        if world and world.getAirbases then
+          for _, ab in ipairs(world.getAirbases() or {}) do
+            if ab and ab.getCoalition and ab:getCoalition() == side then
+              local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
+              local nm = ab.getName and ab:getName() or ""
+              lines[#lines+1] = string.format("AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f", nm, side, p.x or 0, p.y or 0, p.z or 0)
+            end
+          end
+        end
+        for _, ev in ipairs(_G._dcsctl_events or {}) do
+          lines[#lines+1] = "EVENT\t" .. ev
+        end
+        return table.concat(lines, "\n")
+      ]]
+      local ok, out = pcall(net.dostring_in, "server", script)
+      if ok and type(out) == "string" then
+        local tf = io.open(dir .. "tactical.tsv.tmp", "w")
+        if tf then
+          tf:write("1\t", state.session, "\t", string.format("%.1f", api.getModelTime()), "\n", out, "\n")
+          tf:close()
+          os.remove(dir .. "tactical.tsv")
+          os.rename(dir .. "tactical.tsv.tmp", dir .. "tactical.tsv")
+          state.last = "tactical ready"
+        else
+          state.last = "rejected: tactical write failed"
+        end
+      else
+        state.last = "rejected: tactical failed"
+      end
     end
   else
     state.last = "rejected: unknown request"

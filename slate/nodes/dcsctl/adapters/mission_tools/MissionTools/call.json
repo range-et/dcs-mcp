@@ -1,0 +1,67 @@
+{
+  "slate": 3,
+  "name": "call",
+  "classOwner": "dcsctl/adapters/mission_tools/MissionTools",
+  "intent": "Validate and dispatch a typed mission tool call including get_workflow.",
+  "contract": "Keep <45 lines. If name not in TOOLS: raise InvalidInputError('Unknown mission tool.'). args = TOOLS[name][0].model_validate(arguments). If self.stop.is_set() and name != 'mission_stop': raise InterruptedError('Mission request cancelled.'). If isinstance(args, contracts.MissionStart): return self.start(args.mission) if name == 'mission_start' else mission_catalog.briefing(Path(args.mission)). If isinstance(args, contracts.MissionPause): return self.pause(args.paused). If isinstance(args, contracts.CommandSearch): return dcs_tools.list_commands(self.profile, args.query, args.offset). If isinstance(args, contracts.WorkflowLookup): return dcs_tools.get_workflow(self.profile, args.workflow, args.aircraft) if args.workflow.strip() else dcs_tools.list_workflows(self.profile, args.aircraft). If isinstance(args, contracts.MissionCommand): return dcs_tools.execute(self.store.settings(), args.command_id, args.value, args.aircraft, args.session, self.stop). If isinstance(args, contracts.MissionWait): (if self.stop.wait(args.seconds): raise InterruptedError('Wait cancelled.'); return self.observe()). If isinstance(args, contracts.FlightStep): result = flight_step.execute(self.store.settings(), args, self.stop); result['observation'] = self._route(result['observation']); return result. If isinstance(args, contracts.MissionFinish): return {**args.model_dump(), 'verification': 'agent_claim_only'}. If name == 'mission_stop': return self.close(). Return self.observe(). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (ChatStore and MissionTools are already in global scope)! In Unit Check, write ONLY: def test_mc(tmp_path): mt = MissionTools(ChatStore(tmp_path)); pytest.raises(InvalidInputError, mt.call, 'unknown_xyz', {})",
+  "check": [
+    "def test_mc(tmp_path):",
+    "    mt = MissionTools(ChatStore(tmp_path))",
+    "    pytest.raises(InvalidInputError, mt.call, 'unknown_xyz', {})"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/mission_tools/MissionTools/call",
+    "state": "passed",
+    "timestamp": 1796663207408,
+    "sourceHash": "sha256:840449ee943cd16b77f066de8cd8e80ea19a5e6e83887882737fe3d684d5e64c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import dcs_tools",
+    "from dcsctl.adapters import flight_step",
+    "from dcsctl.adapters import mission_catalog",
+    "from dcsctl.adapters.chat_store import ChatStore",
+    "from dcsctl.core import mission as contracts"
+  ],
+  "code": [
+    "def call(self, name: str, arguments: dict[str, Any]) -> Any:",
+    "    if name not in TOOLS:",
+    "        raise InvalidInputError('Unknown mission tool.')",
+    "    args = TOOLS[name][0].model_validate(arguments)",
+    "    if self.stop.is_set() and name != 'mission_stop':",
+    "        raise InterruptedError('Mission request cancelled.')",
+    "    if isinstance(args, contracts.MissionStart):",
+    "        return self.start(args.mission) if name == 'mission_start' else mission_catalog.briefing(Path(args.mission))",
+    "    if isinstance(args, contracts.MissionPause):",
+    "        return self.pause(args.paused)",
+    "    if isinstance(args, contracts.CommandSearch):",
+    "        return dcs_tools.list_commands(self.profile, args.query, args.offset)",
+    "    if isinstance(args, contracts.WorkflowLookup):",
+    "        return dcs_tools.get_workflow(self.profile, args.workflow, args.aircraft) if args.workflow.strip() else dcs_tools.list_workflows(self.profile, args.aircraft)",
+    "    if isinstance(args, contracts.MissionCommand):",
+    "        return dcs_tools.execute(self.store.settings(), args.command_id, args.value, args.aircraft, args.session, self.stop)",
+    "    if isinstance(args, contracts.MissionWait):",
+    "        if self.stop.wait(args.seconds):",
+    "            raise InterruptedError('Wait cancelled.')",
+    "        return self.observe()",
+    "    if isinstance(args, contracts.FlightStep):",
+    "        result = flight_step.execute(self.store.settings(), args, self.stop)",
+    "        result['observation'] = self._route(result['observation'])",
+    "        return result",
+    "    if isinstance(args, contracts.MissionFinish):",
+    "        return {**args.model_dump(), 'verification': 'agent_claim_only'}",
+    "    if name == 'mission_stop':",
+    "        return self.close()",
+    "    return self.observe()"
+  ]
+}

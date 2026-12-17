@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "Recorder",
+  "kind": "class",
+  "intent": "Structured domain/adapter class Recorder.",
+  "contract": "Deterministic typed unit for Recorder.",
+  "locked": false,
+  "order": 1,
+  "code": [
+    "class Recorder:",
+    "    pass"
+  ]
+}

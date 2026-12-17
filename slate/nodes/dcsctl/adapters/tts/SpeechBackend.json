@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "SpeechBackend",
+  "kind": "class",
+  "intent": "Minimal synchronous offline TTS playback protocol.",
+  "contract": "Deterministic typed protocol for SpeechBackend.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from typing import Protocol"
+  ],
+  "code": [
+    "class SpeechBackend(Protocol):",
+    "    \"\"\"Minimal synchronous offline TTS playback interface.\"\"\""
+  ]
+}

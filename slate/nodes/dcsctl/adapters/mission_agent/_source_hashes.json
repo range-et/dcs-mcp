@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "_source_hashes",
+  "intent": "Atomic helper _source_hashes in dcsctl/adapters/mission_agent.",
+  "contract": "Deterministic typed unit for _source_hashes.",
+  "locked": false,
+  "order": 5,
+  "imports": [
+    "import hashlib",
+    "from pathlib import Path"
+  ],
+  "code": [
+    "def _source_hashes() -> dict[str, str]:",
+    "    package = Path(__file__).resolve().parent.parent",
+    "    return {",
+    "        str(p.relative_to(package)): hashlib.sha256(p.read_bytes()).hexdigest()",
+    "        for p in package.rglob(\"*\")",
+    "        if p.suffix in (\".py\", \".lua\")",
+    "    }"
+  ]
+}

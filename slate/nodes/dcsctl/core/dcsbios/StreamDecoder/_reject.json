@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "_reject",
+  "classOwner": "dcsctl/core/dcsbios/StreamDecoder",
+  "intent": "Method _reject on dcsctl/core/dcsbios/StreamDecoder.",
+  "contract": "Deterministic typed unit for _reject.",
+  "locked": false,
+  "order": 5,
+  "code": [
+    "def _reject(self) -> bool:",
+    "    self.rejected_frames += 1",
+    "    self._frame.clear()",
+    "    self._synced = False",
+    "    return True"
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "slate": 3,
+  "name": "cached_bindings",
+  "intent": "Read cached catalog-<aircraft>.tsv (4 or 5 columns including optional combos) for offline discovery.",
+  "contract": "Return [] if (profile / 'dcsctl' / f'catalog-{aircraft}.tsv') is not a file. Reject data > 2_000_000 chars or header != ['1', session, aircraft] (len != 3 or header[0] != '1' or header[2] != aircraft) with InvalidInputError('Invalid cached aircraft catalogue'). Parse each remaining line split by '\\t': require len(fields) in (4, 5) and re.fullmatch(r'[A-Za-z0-9_.-]{1,160}', fields[0]) else raise InvalidInputError('Invalid cached control'), and append native_commands.Binding(*fields). In Unit Check, target and context symbols are already in scope: NEVER import from your_module/test_module, and keep Unit Check to 3 concise assertions.",
+  "context": [
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "check": [
+    "def test_cached_bindings(tmp_path):",
+    "    profile = tmp_path / \"profile\"",
+    "    profile.mkdir()",
+    "    dcsctl = profile / \"dcsctl\"",
+    "    dcsctl.mkdir()",
+    "",
+    "    # Valid catalog",
+    "    (dcsctl / \"catalog-A10.tsv\").write_text(\"1\\ttest_session\\tA10\\nctrl1\\ttype1\\tcmd1\\tval1\\nctrl2\\ttype2\\tcmd2\\tval2\\textra\")",
+    "    result = cached_bindings(profile, \"A10\")",
+    "    assert len(result) == 2",
+    "",
+    "    # Missing file",
+    "    assert cached_bindings(profile, \"F16\") == []",
+    "",
+    "    # Invalid header",
+    "    (dcsctl / \"catalog-F16.tsv\").write_text(\"0\\ttest_session\\tF16\\nctrl1\\ttype1\\tcmd1\\tval1\")",
+    "    try:",
+    "        cached_bindings(profile, \"F16\")",
+    "        assert False",
+    "    except InvalidInputError:",
+    "        pass"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/catalog_tools/cached_bindings",
+    "state": "passed",
+    "timestamp": 1796631040398,
+    "sourceHash": "sha256:39ed5a5a905d94df3fa86de6f47344955b68aebfe45322259baa7b5322782670",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from pathlib import Path",
+    "from dcsctl.adapters import native_commands"
+  ],
+  "code": [
+    "def cached_bindings(profile: Path, aircraft: str) -> list[native_commands.Binding]:",
+    "    path = profile / 'dcsctl' / f'catalog-{aircraft}.tsv'",
+    "    if not path.is_file():",
+    "        return []",
+    "",
+    "    content = path.read_text()",
+    "    if len(content) > 2_000_000:",
+    "        raise InvalidInputError('Invalid cached aircraft catalogue')",
+    "",
+    "    lines = content.splitlines()",
+    "    if not lines:",
+    "        raise InvalidInputError('Invalid cached aircraft catalogue')",
+    "",
+    "    header = lines[0].split('\\t')",
+    "    if len(header) != 3 or header[0] != '1' or header[2] != aircraft:",
+    "        raise InvalidInputError('Invalid cached aircraft catalogue')",
+    "",
+    "    bindings = []",
+    "    for line in lines[1:]:",
+    "        fields = line.split('\\t')",
+    "        if len(fields) not in (4, 5):",
+    "            raise InvalidInputError('Invalid cached control')",
+    "        if not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}', fields[0]):",
+    "            raise InvalidInputError('Invalid cached control')",
+    "        bindings.append(native_commands.Binding(*fields))",
+    "",
+    "    return bindings"
+  ]
+}

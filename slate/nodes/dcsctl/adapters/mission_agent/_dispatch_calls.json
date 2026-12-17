@@ -1,0 +1,67 @@
+{
+  "slate": 3,
+  "name": "_dispatch_calls",
+  "intent": "Execute one mission step or batch of read-only discovery calls (including get_workflow), recording requests and results.",
+  "contract": "Keep <35 lines. readonly = {'search_commands', 'get_workflow', 'flight_observe', 'mission_briefing'}. rejected = len(parsed) > 1 and any(name not in readonly for _, name, _ in parsed). finished: dict[str, Any] | None = None. For ident, name, arguments in parsed: recorder.append('tool_request', {'step': step, 'name': name, 'arguments': arguments}); (try: (if rejected: raise InvalidInputError('Batch not sent. Use one mission-changing tool per reply.')); value = tools.call(name, arguments); except (DcsctlError, OSError, ValueError) as exc: value = {'error': str(exc), 'retry': 'Never assume an uncertain action was not sent.'}); recorder.append('tool_result', {'step': step, 'name': name, 'result': value}); messages.append({'role': 'tool', 'tool_call_id': ident, 'content': json.dumps(value)}); (if name == 'finish' and isinstance(value, dict) and 'outcome' in value: finished = value). Return finished. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_dc(tmp_path): rec = Recorder(tmp_path / 'log.jsonl'); mt = mission_tools.MissionTools(ChatStore(tmp_path)); msgs = []; out = _dispatch_calls(mt, rec, 0, [('c1', 'finish', {'outcome': 'completed', 'summary': 'ok'})], msgs); assert out['outcome'] == 'completed'",
+  "context": [
+    "dcsctl/adapters/mission_agent/Recorder"
+  ],
+  "check": [
+    "def test__dispatch_calls(tmp_path):",
+    "    from dcsctl.adapters import mission_tools",
+    "    from dcsctl.adapters.chat_store import ChatStore",
+    "    from dcsctl.core.errors import DcsctlError, InvalidInputError",
+    "    from dcsctl.core.errors import InvalidInputError as IIE",
+    "    import json",
+    "    from typing import Any",
+    "",
+    "    rec = Recorder(tmp_path / 'log.jsonl')",
+    "    mt = mission_tools.MissionTools(ChatStore(tmp_path))",
+    "    msgs = []",
+    "    out = _dispatch_calls(mt, rec, 0, [('c1', 'finish', {'outcome': 'completed', 'summary': 'ok'})], msgs)",
+    "    assert out['outcome'] == 'completed'",
+    "    assert len(msgs) == 1",
+    "    assert msgs[0]['role'] == 'tool'",
+    "    assert msgs[0]['tool_call_id'] == 'c1'",
+    "    assert json.loads(msgs[0]['content'])['outcome'] == 'completed'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/mission_agent/_dispatch_calls",
+    "state": "passed",
+    "timestamp": 1796663046130,
+    "sourceHash": "sha256:07b9e313f1ad425eceb62e2e754b2052f1205470d316acb5b7d3507040276858",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import json",
+    "from typing import Any",
+    "from dcsctl.adapters import mission_tools",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "code": [
+    "def _dispatch_calls(tools: mission_tools.MissionTools, recorder: Recorder, step: int, parsed: list[tuple[str, str, dict[str, Any]]], messages: list[dict[str, Any]]) -> dict[str, Any] | None:",
+    "    readonly = {'search_commands', 'get_workflow', 'flight_observe', 'mission_briefing'}",
+    "    rejected = len(parsed) > 1 and any(name not in readonly for _, name, _ in parsed)",
+    "    finished = None",
+    "    for ident, name, arguments in parsed:",
+    "        recorder.append('tool_request', {'step': step, 'name': name, 'arguments': arguments})",
+    "        try:",
+    "            if rejected:",
+    "                raise InvalidInputError('Batch not sent. Use one mission-changing tool per reply.')",
+    "            value = tools.call(name, arguments)",
+    "        except (DcsctlError, OSError, ValueError) as exc:",
+    "            value = {'error': str(exc), 'retry': 'Never assume an uncertain action was not sent.'}",
+    "        recorder.append('tool_result', {'step': step, 'name': name, 'result': value})",
+    "        messages.append({'role': 'tool', 'tool_call_id': ident, 'content': json.dumps(value)})",
+    "        if name == 'finish' and isinstance(value, dict) and 'outcome' in value:",
+    "            finished = value",
+    "    return finished"
+  ]
+}

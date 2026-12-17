@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "classify_trace_outcome",
+  "intent": "Classify a Joker reply string into 'blocked', 'unavailable', 'clarification', or 'ok' for request-linked tracing (#60).",
+  "contract": "Keep <22 lines. low = reply_text.strip().lower(). If low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low: return 'blocked'. If 'not observed' in low or 'not configured' in low or 'unavailable' in low or 'http 401' in low or 'http 402' in low: return 'unavailable'. If 'please choose' in low or 'reply with' in low or 'available:' in low: return 'clarification'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_cto(): assert classify_trace_outcome('Blocked: stale') == 'blocked' and classify_trace_outcome('Gear down sent') == 'ok'",
+  "check": [
+    "def test_classify_trace_outcome():",
+    "    assert classify_trace_outcome('Blocked: stale') == 'blocked'",
+    "    assert classify_trace_outcome('Gear down sent') == 'ok'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/trace_record/classify_trace_outcome",
+    "state": "passed",
+    "timestamp": 1796750004050,
+    "sourceHash": "sha256:29d1f094341d16e03ad48468dbbf09b2983a1279ad1bd40ee2730561ef5e6931",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "code": [
+    "def classify_trace_outcome(reply_text: str) -> str:",
+    "    low = reply_text.strip().lower()",
+    "    if low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low:",
+    "        return 'blocked'",
+    "    if 'not observed' in low or 'not configured' in low or 'unavailable' in low or 'http 401' in low or 'http 402' in low:",
+    "        return 'unavailable'",
+    "    if 'please choose' in low or 'reply with' in low or 'available:' in low:",
+    "        return 'clarification'",
+    "    return 'ok'"
+  ]
+}

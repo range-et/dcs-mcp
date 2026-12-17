@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "KeyPoller",
+  "kind": "class",
+  "intent": "Minimal non-intrusive global key state poller protocol.",
+  "contract": "Deterministic typed protocol for KeyPoller.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from typing import Protocol"
+  ],
+  "code": [
+    "class KeyPoller(Protocol):",
+    "    \"\"\"Minimal non-intrusive global key state poller.\"\"\""
+  ]
+}

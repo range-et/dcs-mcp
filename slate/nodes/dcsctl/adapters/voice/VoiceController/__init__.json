@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/VoiceController",
+  "intent": "Initialize VoiceController with optional injected capture, transcriber, and key poller.",
+  "contract": "Deterministic typed method __init__ on VoiceController.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/adapters/voice/AudioCapture",
+    "dcsctl/adapters/voice/SpeechTranscriber",
+    "dcsctl/adapters/voice/KeyPoller",
+    "dcsctl/adapters/voice/SoundDeviceCapture",
+    "dcsctl/adapters/voice/FasterWhisperTranscriber",
+    "dcsctl/adapters/voice/PttEdgeTracker"
+  ],
+  "code": [
+    "def __init__(",
+    "    self,",
+    "    capture: AudioCapture | None = None,",
+    "    transcriber: SpeechTranscriber | None = None,",
+    "    poller: KeyPoller | None = None,",
+    ") -> None:",
+    "    self.capture: AudioCapture = capture or SoundDeviceCapture()",
+    "    self.transcriber: SpeechTranscriber = transcriber or FasterWhisperTranscriber()",
+    "    self.ptt = PttEdgeTracker(poller)",
+    "    self.poller: KeyPoller = self.ptt.poller",
+    "    self.state: VoiceState = \"idle\""
+  ]
+}
