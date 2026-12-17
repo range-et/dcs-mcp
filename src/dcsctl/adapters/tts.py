@@ -66,11 +66,12 @@ class SpeechQueue:
     """Thread-safe priority speech queue with quiet/resume mute control."""
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/__init__
-    # intent: Initialize SpeechQueue with an optional injected SpeechBackend.
+    # intent: Initialize SpeechQueue with an optional injected SpeechBackend and serialized playback lock.
     # contract: Deterministic typed method __init__ on SpeechQueue.
     def __init__(self, backend: SpeechBackend | None = None) -> None:
         self.backend: SpeechBackend = backend or WindowsSapiBackend()
         self._lock = threading.Lock()
+        self._play_lock = threading.Lock()
         self._items: tuple[SpeechUtterance, ...] = ()
         self.muted = False
 
@@ -85,15 +86,16 @@ class SpeechQueue:
             return len(self._items)
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/speak_next
-    # intent: Pop and speak the highest-priority queued utterance via the configured SpeechBackend.
+    # intent: Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend.
     # contract: Deterministic typed method speak_next on SpeechQueue.
     def speak_next(self) -> str:
-        with self._lock:
-            if self.muted or not self._items:
-                return ""
-            head, self._items = self._items[0], self._items[1:]
-        self.backend.speak(head.text)
-        return head.text
+        with self._play_lock:
+            with self._lock:
+                if self.muted or not self._items:
+                    return ""
+                head, self._items = self._items[0], self._items[1:]
+            self.backend.speak(head.text)
+            return head.text
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/set_muted
     # intent: Mute (clearing pending items) or resume speech playback.

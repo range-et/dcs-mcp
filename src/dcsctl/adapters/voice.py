@@ -287,12 +287,16 @@ class VoiceController:
         return True
 
     # slate: nodes/dcsctl/adapters/voice/VoiceController/stop_listening
-    # intent: Stop capture, reject too-short or silent audio, and transition to transcribing or idle.
+    # intent: Stop capture (resetting state to idle on error), reject too-short or silent audio, and transition to transcribing or idle.
     # contract: Deterministic typed method stop_listening on VoiceController.
     def stop_listening(self) -> bytes:
         if self.state != "listening":
             return b""
-        pcm16 = self.capture.stop()
+        try:
+            pcm16 = self.capture.stop()
+        except Exception:
+            self.state = "idle"
+            raise
         if len(pcm16) < MIN_RECORD_BYTES or compute_rms_pcm16(pcm16) < SILENCE_RMS_THRESHOLD:
             self.state = "idle"
             return b""

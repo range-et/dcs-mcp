@@ -90,7 +90,7 @@
     "            if on_progress:",
     "                on_progress(f'Running {tname}…')",
     "            done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live)",
-    "            if tname in ('read_telemetry', 'simulator_status') and not res.get('unavailable') and (res.get('fields') or res.get('aircraft') or res.get('observed')):",
+    "            if tname == 'read_telemetry' and not res.get('unavailable') and isinstance(res.get('observed') or res.get('fields'), dict) and any((not isinstance(v, dict) and v is not None) or (isinstance(v, dict) and not v.get('unavailable') and v.get('value') is not None) for v in (res.get('observed') or res.get('fields') or {}).values()):",
     "                observed_live = True",
     "            if done is not None:",
     "                return done",

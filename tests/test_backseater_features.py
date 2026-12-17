@@ -101,6 +101,7 @@ def test_tactical_tsv_bra_gci_divert_and_adapter(
 
     tsv = (
         "1\tsess-1\t42.5\n"
+        "PLAYER\t2\n"
         "CONTACT\tMiG-1\tMiG-29A\t1\t20000.0\t3048.0\t0.0\t200.0\t0.0\t0.0\n"
         "CONTACT\tClose-1\tSu-27\t1\t0.0\t1524.0\t3000.0\t0.0\t0.0\t0.0\n"
         "CONTACT\tWing-1\tF-15C\t2\t100.0\t1000.0\t100.0\t0.0\t0.0\t0.0\n"
@@ -147,15 +148,43 @@ def test_tactical_tsv_bra_gci_divert_and_adapter(
     assert divert_left["turn"] == "left"
     assert divert_left["has_enough_fuel"] is None
 
+
+def test_tactical_fetch_adapter_errors_and_freshness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tsv = (
+        "1\tsess-1\t42.5\n"
+        "PLAYER\t2\n"
+        "CONTACT\tMiG-1\tMiG-29A\t1\t20000.0\t3048.0\t0.0\t200.0\t0.0\t0.0\n"
+    )
     monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
-    monkeypatch.setattr(dcs_runtime, "bridge_status", lambda _p: {"request_seq": "1"})
+    monkeypatch.setattr(dcs_runtime, "wait_for", lambda *_a, **_k: False)
+    monkeypatch.setattr(
+        dcs_runtime, "bridge_status", lambda _p: {"request_seq": "1", "session": "sess-1"}
+    )
+    with pytest.raises(DcsctlError, match="Timed out"):
+        tactical_adapter.fetch_tactical_snapshot(tmp_path)
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", lambda *_a, **_k: True)
+    with pytest.raises(DcsctlError, match="rejected by hook"):
+        tactical_adapter.fetch_tactical_snapshot(tmp_path)
+
+    monkeypatch.setattr(
+        dcs_runtime,
+        "bridge_status",
+        lambda _p: {"request_seq": "1", "session": "sess-1", "last": "tactical ready"},
+    )
     with pytest.raises(DcsctlError, match="not written"):
         tactical_adapter.fetch_tactical_snapshot(tmp_path)
     out = tmp_path / "dcsctl" / "tactical.tsv"
     out.parent.mkdir(parents=True)
+    out.write_text(tsv.replace("sess-1", "old-sess"), encoding="utf-8")
+    with pytest.raises(DcsctlError, match="Stale tactical"):
+        tactical_adapter.fetch_tactical_snapshot(tmp_path)
     out.write_text(tsv, encoding="utf-8")
     fetched = tactical_adapter.fetch_tactical_snapshot(tmp_path)
     assert fetched.session == "sess-1"
+    assert fetched.own_coalition == 2
 
 
 def test_coach_evaluator_state_machine_and_adapter(
@@ -413,3 +442,105 @@ def test_reply_backseater_dispatch_and_hornet_default_lua_paths(
     paths = dcs_tools._default_lua_paths(tmp_path, "FA-18C_hornet")
     assert match_lua in paths
     assert other_lua not in paths
+
+
+def test_greptile_regressions_coach_slash_voice_error_and_diff_removals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import types  # noqa: PLC0415
+
+    from dcsctl.adapters import dcs_tools  # noqa: PLC0415
+    from dcsctl.adapters import voice as voice_adapter  # noqa: PLC0415
+    from dcsctl.core.control_index import parse_diff_lua_removals  # noqa: PLC0415
+
+    # 1. VoiceController.stop_listening resets state to idle on capture error (#11).
+    class BrokenCapture:
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> bytes:
+            raise OSError("mic unplugged")
+
+    ctrl = voice_adapter.VoiceController(capture=BrokenCapture())
+    assert ctrl.start_listening() is True
+    with pytest.raises(OSError, match="mic unplugged"):
+        ctrl.stop_listening()
+    assert getattr(ctrl, "state") == "idle"  # noqa: B009
+
+    # 2. parse_diff_lua_removals + load_keybind_map aircraft isolation (#4, #5).
+    rem = parse_diff_lua_removals(
+        {
+            "keyDiffs": {
+                "bad": "skip",
+                "no_name": {"name": "", "removed": [{"key": "G"}]},
+                "bad_item": {"name": "Gear", "removed": ["not-dict", {"key": ""}]},
+                "ok": {
+                    "name": "Landing Gear Up",
+                    "removed": {
+                        "1": {"key": "G", "reformers": {"1": "LCtrl"}},
+                        "2": {"key": "G", "reformers": ["LCtrl"]},
+                    },
+                },
+            },
+            "axisDiffs": "ignore",
+        },
+        "Keyboard",
+    )
+    assert rem == {"landing gear up": ("LCtrl+G",)}
+
+    # Isolated Config/Input dirs: F-14B diff must NOT bleed into F-15C; removal drops default key.
+    f15_default = tmp_path / "Mods" / "aircraft" / "F-15C" / "Input" / "F-15C" / "keyboard"
+    f15_default.mkdir(parents=True)
+    (f15_default / "default.lua").write_text(
+        "return { keyCommands = { { combos = {{key = 'G'}}, name = _('Landing Gear Up') } } }\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        dcs_runtime, "find_install", lambda: types.SimpleNamespace(path=str(tmp_path))
+    )
+    for ac_dir, content in (
+        (
+            "F-15C",
+            "return { keyDiffs = { ['d1'] = { name = 'Landing Gear Up', "
+            "removed = { [1] = { key = 'G' } }, added = { [1] = { key = 'H' } } }, "
+            "['d3'] = { name = 'Unmapped Control', removed = { [1] = { key = 'X' } } } } }\n",
+        ),
+        (
+            "F-14B",
+            "return { keyDiffs = { ['d2'] = { name = 'Catapult Salute', "
+            "added = { [1] = { key = 'U' } } } } }\n",
+        ),
+    ):
+        d = tmp_path / "Config" / "Input" / ac_dir / "keyboard"
+        d.mkdir(parents=True)
+        (d / "Keyboard.diff.lua").write_text(content, encoding="utf-8")
+
+    keymap = dcs_tools.load_keybind_map(tmp_path, "F-15C")
+    assert keymap["landing gear up"] == ("H",)
+    assert "catapult salute" not in keymap
+    assert dcs_tools.load_keybind_map(tmp_path, "MiG-29A") == {}
+
+    # 3. /coach start -> next -> force -> complete -> stop (#8).
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    obs = {"fields": {"engine.RPM.right": 0.0, "engine.RPM.left": 0.0}}
+    monkeypatch.setattr(flight_observation, "snapshot", lambda _p: obs)
+    assert "No active coach" in (
+        slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "next") or ""
+    )
+    assert "No workflow matching" in (
+        slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "nonexistent_xyz") or ""
+    )
+    started = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "cold_start")
+    assert started is not None
+    assert "Coach started" in started
+    still = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "next")
+    assert still is not None
+    assert "Step 1/" in still
+    adv = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "force")
+    assert adv is not None
+    assert "Verified" in adv
+    done = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "force")
+    assert done is not None
+    assert "complete" in done
+    stopped = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "stop")
+    assert stopped == "Coach session stopped and 3D highlight cleared."

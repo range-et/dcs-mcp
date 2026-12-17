@@ -4,7 +4,7 @@ import threading
 from typing import Any
 from dataclasses import dataclass
 import time
-from dcsctl.adapters import dcs_tools, mission_tools, dcs_runtime as runtime, flight_observation, highlight, tactical, trace_store
+from dcsctl.adapters import dcs_tools, mission_tools, dcs_runtime as runtime, flight_observation, highlight, tactical, coach, trace_store
 from dcsctl.adapters.chat_store import ChatStore
 import json
 from pathlib import Path
@@ -12,15 +12,18 @@ from dcsctl.core.errors import InvalidInputError
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.core.clickable import find_clickable_switch
 from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert
+from dcsctl.core.coach import CoachState, advance_coach_state
+from dcsctl.core.workflows import find_workflow_spec
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_prelude
-# intent: Catalogue-derived command prompts, scoped to a chat and aircraft session.
+# intent: Catalogue-derived command prompts and active coach sessions, scoped to a chat and aircraft session.
 # contract: Deterministic typed unit for _prelude.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Catalogue-derived command prompts, scoped to a chat and aircraft session."""
+"""Catalogue-derived command prompts and active coach sessions."""
 
 _pending: dict[tuple[str, str], Any] = {}
+_coach_sessions: dict[str, tuple[Any, Any]] = {}
 _lock = threading.Lock()
 
 
@@ -165,9 +168,11 @@ def _pending_reply(  # noqa: PLR0913, PLR0917
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
-# intent: Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /picture, and /divert.
+# intent: Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /coach, /picture, and /divert.
 # contract: Deterministic typed helper for _backseater_slash.
 def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str) -> str | None:
+    if head == "coach":
+        return _coach_slash(profile, aircraft, tail)
     if head in ("where", "highlight"):
         if not tail:
             return "Usage: /where <switch name> (e.g. /where battery switch)"
@@ -191,13 +196,55 @@ def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str) -> str
     own_z = float(obs.get("self.Position.z", 0.0) or 0.0)
     own_hdg = float(obs.get("self.Heading", 0.0) or 0.0) * 57.2957795 % 360.0
     if head == "picture":
-        return format_gci_picture(snap.contacts, 2, own_x, own_z, own_hdg)
+        return format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
     fuel = obs.get("engine.fuel_internal")
     fuel_kg = float(fuel) if fuel is not None else None
     info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
     if info is None:
         return "No friendly airbases reported in current tactical snapshot."
     return f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."
+
+
+# slate: nodes/dcsctl/adapters/slash_commands/_coach_slash
+# intent: Handle /coach <workflow>|next|force|stop commands with live telemetry checks and 3D switch highlights.
+# contract: Deterministic typed helper for _coach_slash.
+def _coach_slash(profile: Path, aircraft: str, tail: str) -> str:
+    arg = tail.strip()
+    key = str(profile.resolve())
+    if arg.lower() == "stop":
+        with _lock:
+            _coach_sessions.pop(key, None)
+        highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
+        return "Coach session stopped and 3D highlight cleared."
+    if arg.lower() in ("", "next", "check", "force"):
+        with _lock:
+            entry = _coach_sessions.get(key)
+        if entry is None:
+            return "No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start)."
+        state, wf = entry
+        telemetry = flight_observation.snapshot(profile).get("fields", {})
+        nxt, msg = advance_coach_state(state, wf, telemetry, force=(arg.lower() == "force"))
+        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+        if nxt.completed:
+            highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
+            with _lock:
+                _coach_sessions.pop(key, None)
+            return msg
+        boxed = coach.highlight_for_step(profile, wf.steps[nxt.step_index], switches)
+        nxt = nxt.model_copy(update={"active_highlight": boxed})
+        with _lock:
+            _coach_sessions[key] = (nxt, wf)
+        return msg
+    wf = find_workflow_spec(arg, aircraft)
+    if wf is None:
+        return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures."
+    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+    boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
+    state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
+    with _lock:
+        _coach_sessions[key] = (state, wf)
+    first = wf.steps[0]
+    return f"Coach started: {wf.title}. Step 1/{len(wf.steps)} ({first.phase}): {first.instruction}"
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_bindings_reply

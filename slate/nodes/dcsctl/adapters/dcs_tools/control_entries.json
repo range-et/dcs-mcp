@@ -46,7 +46,7 @@
     "        binds = keymap.get(raw) or keymap.get(alt) or canon_map.get(c1) or canon_map.get(c2) or ()",
     "        seen_names.update({raw, alt})",
     "        hint = t.value_schema if t.value_schema else 'toggle/press'",
-    "        unavail = '' if gear_state(t) is None else t.unavailable",
+    "        unavail = '' if gear_state(t) else t.unavailable",
     "        entries.append(ControlEntry(",
     "            control_id=command_id(t), aircraft=aircraft, source=t.source,",
     "            identifier=t.identifier, interface=t.interface, label=t.label,",

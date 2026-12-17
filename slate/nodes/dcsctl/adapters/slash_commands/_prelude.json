@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "Catalogue-derived command prompts, scoped to a chat and aircraft session.",
+  "intent": "Catalogue-derived command prompts and active coach sessions, scoped to a chat and aircraft session.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
@@ -11,9 +11,10 @@
   ],
   "code": [
     "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Catalogue-derived command prompts, scoped to a chat and aircraft session.\"\"\"",
+    "\"\"\"Catalogue-derived command prompts and active coach sessions.\"\"\"",
     "",
     "_pending: dict[tuple[str, str], Any] = {}",
+    "_coach_sessions: dict[str, tuple[Any, Any]] = {}",
     "_lock = threading.Lock()"
   ]
 }

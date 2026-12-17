@@ -503,6 +503,7 @@ local function poll()
         local lines = {}
         local player = world and world.getPlayer and world.getPlayer()
         local side = player and player.getCoalition and player:getCoalition() or 2
+        lines[#lines+1] = "PLAYER\t" .. tostring(side)
         if coalition and coalition.getGroups then
           local seen = {}
           for _, grp in ipairs(coalition.getGroups(side) or {}) do

@@ -43,6 +43,7 @@ class ChatWindow:
         self.root.minsize(540, 350)
         self.api_key = credentials.load(store.path.parent)
         self.pool = ThreadPoolExecutor(max_workers=2)
+        self.tts_pool = ThreadPoolExecutor(max_workers=1)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
         self.progress_message = ""
@@ -292,13 +293,18 @@ class ChatWindow:
         self.status.set("Transcribing voice…")
         self.voice_job = self.pool.submit(self.voice.transcribe, pcm16, model)
 
-    def _toggle_tts(self) -> None:
+    def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
         settings = self.store.settings()
-        enabled = not settings.voice_tts_enabled
         self.store.save_settings(settings.model_copy(update={"voice_tts_enabled": enabled}))
         self.speech.set_muted(not enabled)
         self.tts_label.set("TTS: On" if enabled else "TTS: Off")
-        self.status.set("TTS readback enabled." if enabled else "TTS readback muted.")
+        self.status.set(status_msg)
+
+    def _toggle_tts(self) -> None:
+        enabled = not self.store.settings().voice_tts_enabled
+        self._set_tts_enabled(
+            enabled, "TTS readback enabled." if enabled else "TTS readback muted."
+        )
 
     def _deliver_transcript(self, text: str) -> None:
         if not text:
@@ -306,14 +312,10 @@ class ChatWindow:
             return
         low = text.strip().lower().rstrip(".!?")
         if low in ("quiet", "/quiet"):
-            self.speech.set_muted(True)
-            self.tts_label.set("TTS: Off")
-            self.status.set("TTS muted (say 'resume' to unmute).")
+            self._set_tts_enabled(False, "TTS muted (say 'resume' to unmute).")
             return
         if low in ("resume", "/resume"):
-            self.speech.set_muted(False)
-            self.tts_label.set("TTS: On")
-            self.status.set("TTS resumed.")
+            self._set_tts_enabled(True, "TTS resumed.")
             return
         settings = self.store.settings()
         busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
@@ -368,7 +370,7 @@ class ChatWindow:
                     self.mailbox.write(native_id, text)
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
-                    self.pool.submit(self.speech.speak_next)
+                    self.tts_pool.submit(self.speech.speak_next)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
                 self.status.set(f"Could not save reply: {exc}")
@@ -599,6 +601,7 @@ class ChatWindow:
         self.speech.set_muted(True)
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.tts_pool.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
 

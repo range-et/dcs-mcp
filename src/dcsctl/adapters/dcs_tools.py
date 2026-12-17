@@ -17,7 +17,7 @@ from dcsctl.core.chat import ChatSettings
 from dcsctl.core.semantic_guard import check_command_semantics, throttle_percent_to_axis
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
-from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings
+from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.control_index import ControlEntry, search_entries, expand_query_tokens
 
@@ -267,7 +267,7 @@ def control_entries(profile: Path, aircraft: str) -> tuple[ControlEntry, ...]:
         binds = keymap.get(raw) or keymap.get(alt) or canon_map.get(c1) or canon_map.get(c2) or ()
         seen_names.update({raw, alt})
         hint = t.value_schema if t.value_schema else 'toggle/press'
-        unavail = '' if gear_state(t) is None else t.unavailable
+        unavail = '' if gear_state(t) else t.unavailable
         entries.append(ControlEntry(
             control_id=command_id(t), aircraft=aircraft, source=t.source,
             identifier=t.identifier, interface=t.interface, label=t.label,
@@ -454,16 +454,17 @@ def list_workflows(profile: Path, aircraft: str = "") -> dict[str, Any]:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/load_keybind_map
-# intent: Merge default DCS keyboard bindings, user .diff.lua HOTAS/keyboard overrides, and cached TSV combos for an aircraft.
-# contract: Keep <50 lines. merged: dict[str, list[str]] = {}. Define def append_unique(cmd: str, combos: tuple[str, ...] | list[str]) -> None: (key = ' '.join(cmd.lower().split()); if key and combos: bucket = merged.setdefault(key, []); bucket.extend(c for c in combos if c and c not in bucket)). 1) Try: root = Path(dcs_runtime.find_install().path); (for p in _default_lua_paths(root, aircraft): for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items(): append_unique(cmd, cb)); except (DcsctlError, OSError): pass. 2) input_root = profile / 'Config/Input'; prefix = aircraft.split('-', 1)[0].lower(); if input_root.is_dir(): for subdir in input_root.iterdir(): if subdir.is_dir() and (subdir.name == 'Default' or subdir.name.lower() == aircraft.lower() or subdir.name.lower().startswith(prefix)): for diff_file in [*subdir.glob('*.diff.lua'), *subdir.glob('*/*.diff.lua')]: (try: doc = lua_data.parse(diff_file.read_text(encoding='utf-8', errors='replace')); (if isinstance(doc.value, dict): dev = diff_file.stem.removesuffix('.diff').split('{', 1)[0].strip(); for cmd, cb in parse_diff_lua_bindings({str(k): v for k, v in doc.value.items()}, dev).items(): append_unique(cmd, cb)); except (DcsctlError, OSError, UnicodeError, ValueError): pass). 3) Try: (for b in catalog_tools.cached_bindings(profile, aircraft): if b.combos: append_unique(b.description, [c for c in b.combos.split('; ') if c])); except (DcsctlError, OSError): pass. Return {k: tuple(v) for k, v in merged.items() if v}. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_load_keybind_map(tmp_path): assert isinstance(load_keybind_map(tmp_path, 'UnknownAC'), dict)
+# intent: Merge default DCS keyboard bindings, user .diff.lua removals and overrides (strictly scoped to the requested aircraft), and cached TSV combos.
+# contract: Deterministic typed unit for load_keybind_map.
 def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]:
     merged: dict[str, list[str]] = {}
+    removed_combos: set[tuple[str, str]] = set()
 
     def append_unique(cmd: str, combos: tuple[str, ...] | list[str]) -> None:
         key = ' '.join(cmd.lower().split())
         if key and combos:
             bucket = merged.setdefault(key, [])
-            bucket.extend(c for c in combos if c and c not in bucket)
+            bucket.extend(c for c in combos if c and c not in bucket and (key, c) not in removed_combos)
 
     try:
         root = Path(dcs_runtime.find_install().path)
@@ -473,17 +474,32 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
     except (DcsctlError, OSError):
         pass
 
+    low = aircraft.lower()
+    allowed_dirs = {'default', low, low.replace('-', ''), low.split('_', 1)[0]}
+    if aircraft.upper().startswith('F-14'):
+        allowed_dirs |= {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}
+    if '18' in low or 'hornet' in low:
+        allowed_dirs |= {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}
+    if aircraft.upper().startswith('MIG-29'):
+        allowed_dirs |= {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}
     input_root = profile / 'Config/Input'
-    prefix = aircraft.split('-', 1)[0].lower()
     if input_root.is_dir():
         for subdir in input_root.iterdir():
-            if subdir.is_dir() and (subdir.name == 'Default' or subdir.name.lower() == aircraft.lower() or subdir.name.lower().startswith(prefix)):
+            if subdir.is_dir() and subdir.name.lower() in allowed_dirs:
                 for diff_file in [*subdir.glob('*.diff.lua'), *subdir.glob('*/*.diff.lua')]:
                     try:
                         doc = lua_data.parse(diff_file.read_text(encoding='utf-8', errors='replace'))
                         if isinstance(doc.value, dict):
+                            raw = {str(k): v for k, v in doc.value.items()}
                             dev = diff_file.stem.removesuffix('.diff').split('{', 1)[0].strip()
-                            for cmd, cb in parse_diff_lua_bindings({str(k): v for k, v in doc.value.items()}, dev).items():
+                            for cmd, rem in parse_diff_lua_removals(raw, dev).items():
+                                for c in rem:
+                                    removed_combos.add((cmd, c))
+                                if cmd in merged:
+                                    merged[cmd] = [x for x in merged[cmd] if x not in rem]
+                            for cmd, cb in parse_diff_lua_bindings(raw, dev).items():
+                                for c in cb:
+                                    removed_combos.discard((cmd, c))
                                 append_unique(cmd, cb)
                     except (DcsctlError, OSError, UnicodeError, ValueError):
                         pass
