@@ -544,3 +544,61 @@ def test_greptile_regressions_coach_slash_voice_error_and_diff_removals(
     assert "complete" in done
     stopped = slash_commands._backseater_slash(tmp_path, "F-14B", "coach", "stop")
     assert stopped == "Coach session stopped and 3D highlight cleared."
+
+
+def test_coach_bios_merge_and_session_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import types  # noqa: PLC0415
+
+    from dcsctl.adapters import dcs_tools  # noqa: PLC0415
+
+    monkeypatch.setattr(
+        dcs_runtime, "find_install", lambda: types.SimpleNamespace(path=str(tmp_path))
+    )
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    obs = {"fields": {"engine.RPM.right": 65.0, "engine.RPM.left": 65.0}}
+    monkeypatch.setattr(flight_observation, "snapshot", lambda _p: obs)
+    ck1 = (str(tmp_path), "c1")
+    ck2 = (str(tmp_path), "c2")
+    assert "Coach started" in (
+        slash_commands._backseater_slash(
+            tmp_path, "FA-18C_hornet", "coach", "cold_start", chat_key=ck1, session="s1"
+        )
+        or ""
+    )
+    assert "No active coach" in (
+        slash_commands._backseater_slash(
+            tmp_path, "FA-18C_hornet", "coach", "next", chat_key=ck2, session="s1"
+        )
+        or ""
+    )
+    monkeypatch.setattr(
+        dcs_tools, "observe", lambda _p, _k: (_ for _ in ()).throw(DcsctlError("bios off"))
+    )
+    assert "Step 1/" in (
+        slash_commands._backseater_slash(
+            tmp_path, "FA-18C_hornet", "coach", "next", chat_key=ck1, session="s1"
+        )
+        or ""
+    )
+    monkeypatch.setattr(
+        dcs_tools,
+        "observe",
+        lambda _p, keys: {
+            "observed": {k: {"value": 1, "unavailable": False} for k in keys}
+            | {"IGNORED": {"unavailable": True}}
+        },
+    )
+    assert "Verified" in (
+        slash_commands._backseater_slash(
+            tmp_path, "FA-18C_hornet", "coach", "next", chat_key=ck1, session="s1"
+        )
+        or ""
+    )
+    assert "Coach session expired" in (
+        slash_commands._backseater_slash(
+            tmp_path, "F-14B", "coach", "next", chat_key=ck1, session="s2"
+        )
+        or ""
+    )

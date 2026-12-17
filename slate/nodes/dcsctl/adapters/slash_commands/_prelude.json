@@ -14,7 +14,7 @@
     "\"\"\"Catalogue-derived command prompts and active coach sessions.\"\"\"",
     "",
     "_pending: dict[tuple[str, str], Any] = {}",
-    "_coach_sessions: dict[str, tuple[Any, Any]] = {}",
+    "_coach_sessions: dict[tuple[str, str], tuple[Any, Any, str, str]] = {}",
     "_lock = threading.Lock()"
   ]
 }

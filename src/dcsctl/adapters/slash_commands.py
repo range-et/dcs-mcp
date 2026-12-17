@@ -8,11 +8,13 @@ from dcsctl.adapters import dcs_tools, mission_tools, dcs_runtime as runtime, fl
 from dcsctl.adapters.chat_store import ChatStore
 import json
 from pathlib import Path
+import re
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.core.clickable import find_clickable_switch
 from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert
 from dcsctl.core.coach import CoachState, advance_coach_state
+from dcsctl.core.errors import DcsctlError
 from dcsctl.core.workflows import find_workflow_spec
 
 
@@ -23,7 +25,7 @@ from dcsctl.core.workflows import find_workflow_spec
 """Catalogue-derived command prompts and active coach sessions."""
 
 _pending: dict[tuple[str, str], Any] = {}
-_coach_sessions: dict[str, tuple[Any, Any]] = {}
+_coach_sessions: dict[tuple[str, str], tuple[Any, Any, str, str]] = {}
 _lock = threading.Lock()
 
 
@@ -170,9 +172,9 @@ def _pending_reply(  # noqa: PLR0913, PLR0917
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
 # intent: Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /coach, /picture, and /divert.
 # contract: Deterministic typed helper for _backseater_slash.
-def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str) -> str | None:
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "") -> str | None:  # noqa: PLR0913
     if head == "coach":
-        return _coach_slash(profile, aircraft, tail)
+        return _coach_slash(profile, chat_key, aircraft, session, tail)
     if head in ("where", "highlight"):
         if not tail:
             return "Usage: /where <switch name> (e.g. /where battery switch)"
@@ -206,34 +208,47 @@ def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str) -> str
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_coach_slash
-# intent: Handle /coach <workflow>|next|force|stop commands with live telemetry checks and 3D switch highlights.
+# intent: Handle /coach <workflow>|next|force|stop commands scoped by chat, aircraft, and DCS session with flight + DCS-BIOS telemetry.
 # contract: Deterministic typed helper for _coach_slash.
-def _coach_slash(profile: Path, aircraft: str, tail: str) -> str:
+def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str) -> str:
     arg = tail.strip()
-    key = str(profile.resolve())
     if arg.lower() == "stop":
         with _lock:
-            _coach_sessions.pop(key, None)
+            _coach_sessions.pop(chat_key, None)
         highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
         return "Coach session stopped and 3D highlight cleared."
     if arg.lower() in ("", "next", "check", "force"):
         with _lock:
-            entry = _coach_sessions.get(key)
+            entry = _coach_sessions.get(chat_key)
         if entry is None:
             return "No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start)."
-        state, wf = entry
-        telemetry = flight_observation.snapshot(profile).get("fields", {})
+        state, wf, saved_ac, saved_sess = entry
+        if saved_ac != aircraft or saved_sess != session:
+            with _lock:
+                _coach_sessions.pop(chat_key, None)
+            highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
+            return f"Coach session expired (was {saved_ac}/{saved_sess}, now {aircraft}/{session}). Restart with /coach <workflow>."
+        telemetry = dict(flight_observation.snapshot(profile).get("fields", {}))
+        bios_keys = [m.group(1) for chk in wf.steps[state.step_index].telemetry_checks if (m := re.match(r"^([A-Z][A-Z0-9_]+)", chk.strip()))]
+        if bios_keys:
+            try:
+                obs = dcs_tools.observe(profile, bios_keys).get("observed", {})
+                for k, v in obs.items():
+                    if isinstance(v, dict) and not v.get("unavailable") and v.get("value") is not None:
+                        telemetry[k] = v["value"]
+            except (DcsctlError, OSError, ValueError):
+                pass
         nxt, msg = advance_coach_state(state, wf, telemetry, force=(arg.lower() == "force"))
         switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
         if nxt.completed:
             highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
             with _lock:
-                _coach_sessions.pop(key, None)
+                _coach_sessions.pop(chat_key, None)
             return msg
         boxed = coach.highlight_for_step(profile, wf.steps[nxt.step_index], switches)
         nxt = nxt.model_copy(update={"active_highlight": boxed})
         with _lock:
-            _coach_sessions[key] = (nxt, wf)
+            _coach_sessions[chat_key] = (nxt, wf, aircraft, session)
         return msg
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
@@ -242,7 +257,7 @@ def _coach_slash(profile: Path, aircraft: str, tail: str) -> str:
     boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
     state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
     with _lock:
-        _coach_sessions[key] = (state, wf)
+        _coach_sessions[chat_key] = (state, wf, aircraft, session)
     first = wf.steps[0]
     return f"Coach started: {wf.title}. Step 1/{len(wf.steps)} ({first.phase}): {first.instruction}"
 
@@ -410,7 +425,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
         return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2)
     if head == 'read':
         return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2)
-    backseater = _backseater_slash(profile, state['aircraft'], head, tail)
+    backseater = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'])
     if backseater is not None:
         return backseater
     if head in ('commands', 'help'):

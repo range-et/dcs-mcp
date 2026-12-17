@@ -16,9 +16,9 @@
     "dcsctl/core/tactical/nearest_friendly_divert"
   ],
   "code": [
-    "def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str) -> str | None:",
+    "def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = (\"\", \"\"), session: str = \"\") -> str | None:  # noqa: PLR0913",
     "    if head == \"coach\":",
-    "        return _coach_slash(profile, aircraft, tail)",
+    "        return _coach_slash(profile, chat_key, aircraft, session, tail)",
     "    if head in (\"where\", \"highlight\"):",
     "        if not tail:",
     "            return \"Usage: /where <switch name> (e.g. /where battery switch)\"",

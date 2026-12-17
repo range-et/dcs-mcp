@@ -79,7 +79,7 @@
     "        return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2)",
     "    if head == 'read':",
     "        return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2)",
-    "    backseater = _backseater_slash(profile, state['aircraft'], head, tail)",
+    "    backseater = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'])",
     "    if backseater is not None:",
     "        return backseater",
     "    if head in ('commands', 'help'):",
