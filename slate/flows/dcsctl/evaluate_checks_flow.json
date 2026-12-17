@@ -1,0 +1,83 @@
+{
+  "slate": 3,
+  "name": "evaluate_checks_flow",
+  "inputs": [
+    {
+      "name": "checks",
+      "annotation": "list[str]"
+    },
+    {
+      "name": "telemetry",
+      "annotation": "dict[str, float | int | str | bool]"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "results",
+      "annotation": "list[bool]"
+    }
+  ],
+  "instances": [],
+  "wires": [
+    {
+      "from": "input:checks",
+      "to": "eval_each.in:checks"
+    },
+    {
+      "from": "input:telemetry",
+      "to": "eval_each.in:telemetry"
+    },
+    {
+      "from": "eval_each.out",
+      "to": "output:results"
+    }
+  ],
+  "regions": [
+    {
+      "id": "eval_each",
+      "kind": "foreach",
+      "label": "Evaluate each telemetry check",
+      "bodyFlow": "dcsctl/core/coach/evaluate_telemetry_check",
+      "collectionPort": "checks",
+      "itemPort": "expr"
+    }
+  ],
+  "cases": [
+    {
+      "id": "all_pass",
+      "inputs": {
+        "checks": [
+          "gear > 0.9",
+          "ias < 250"
+        ],
+        "telemetry": {
+          "gear": 1,
+          "ias": 180
+        }
+      },
+      "description": "Every telemetry check passes against ownship state",
+      "expected": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "mixed_pass",
+      "inputs": {
+        "checks": [
+          "gear > 0.9",
+          "battery == 1"
+        ],
+        "telemetry": {
+          "gear": 1,
+          "battery": 0
+        }
+      },
+      "description": "Returns per-check booleans when one check fails",
+      "expected": [
+        true,
+        false
+      ]
+    }
+  ]
+}

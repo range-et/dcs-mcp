@@ -120,7 +120,7 @@ ban-relative-imports = "all"
 "dcsctl.cli".msg = "Only the entry point imports the CLI."
 
 [tool.ruff.lint.per-file-ignores]
-"src/dcsctl/__init__.py" = ["I001", "E501"]
+"src/dcsctl/__init__.py" = ["I001", "E501", "SIM108"]
 "src/dcsctl/core/**" = ["I001", "E501"]
 "src/dcsctl/core/control_index.py" = ["I001", "E501", "RUF005"]
 "src/dcsctl/adapters/**" = ["TID251", "I001", "E501"]
