@@ -602,3 +602,52 @@ def test_coach_bios_merge_and_session_isolation(
         )
         or ""
     )
+
+    # Bounded TTL & 100-entry cap on _coach_sessions.
+    slash_commands._coach_sessions.clear()
+    slash_commands._coach_sessions[(str(tmp_path), "expired")] = (
+        None,
+        None,
+        "FA-18C_hornet",
+        "s1",
+        0.0,
+    )
+    assert "No active coach" in (
+        slash_commands._backseater_slash(
+            tmp_path,
+            "FA-18C_hornet",
+            "coach",
+            "next",
+            chat_key=(str(tmp_path), "expired"),
+            session="s1",
+        )
+        or ""
+    )
+    slash_commands._coach_sessions[(str(tmp_path), "expired2")] = (
+        None,
+        None,
+        "FA-18C_hornet",
+        "s1",
+        0.0,
+    )
+    for idx in range(100):
+        slash_commands._coach_sessions[(str(tmp_path), f"fill-{idx}")] = (
+            None,
+            None,
+            "FA-18C_hornet",
+            "s1",
+            1e15,
+        )
+    assert "Coach started" in (
+        slash_commands._backseater_slash(
+            tmp_path,
+            "FA-18C_hornet",
+            "coach",
+            "cold_start",
+            chat_key=(str(tmp_path), "newest"),
+            session="s1",
+        )
+        or ""
+    )
+    assert len(slash_commands._coach_sessions) == 100
+    slash_commands._coach_sessions.clear()

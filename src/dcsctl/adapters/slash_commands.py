@@ -19,13 +19,13 @@ from dcsctl.core.workflows import find_workflow_spec
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_prelude
-# intent: Catalogue-derived command prompts and active coach sessions, scoped to a chat and aircraft session.
+# intent: Catalogue-derived command prompts and bounded active coach sessions, scoped to a chat and aircraft session.
 # contract: Deterministic typed unit for _prelude.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Catalogue-derived command prompts and active coach sessions."""
+"""Catalogue-derived command prompts and bounded active coach sessions."""
 
 _pending: dict[tuple[str, str], Any] = {}
-_coach_sessions: dict[tuple[str, str], tuple[Any, Any, str, str]] = {}
+_coach_sessions: dict[tuple[str, str], tuple[Any, Any, str, str, float]] = {}
 _lock = threading.Lock()
 
 
@@ -208,10 +208,11 @@ def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, cha
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_coach_slash
-# intent: Handle /coach <workflow>|next|force|stop commands scoped by chat, aircraft, and DCS session with flight + DCS-BIOS telemetry.
+# intent: Handle /coach <workflow>|next|force|stop commands scoped by chat, aircraft, and DCS session with bounded TTL cache and flight + DCS-BIOS telemetry.
 # contract: Deterministic typed helper for _coach_slash.
 def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str) -> str:
     arg = tail.strip()
+    now = time.monotonic()
     if arg.lower() == "stop":
         with _lock:
             _coach_sessions.pop(chat_key, None)
@@ -219,10 +220,12 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         return "Coach session stopped and 3D highlight cleared."
     if arg.lower() in ("", "next", "check", "force"):
         with _lock:
+            for old in [k for k, v in _coach_sessions.items() if v[4] < now]:
+                del _coach_sessions[old]
             entry = _coach_sessions.get(chat_key)
         if entry is None:
             return "No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start)."
-        state, wf, saved_ac, saved_sess = entry
+        state, wf, saved_ac, saved_sess, _exp = entry
         if saved_ac != aircraft or saved_sess != session:
             with _lock:
                 _coach_sessions.pop(chat_key, None)
@@ -248,7 +251,7 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         boxed = coach.highlight_for_step(profile, wf.steps[nxt.step_index], switches)
         nxt = nxt.model_copy(update={"active_highlight": boxed})
         with _lock:
-            _coach_sessions[chat_key] = (nxt, wf, aircraft, session)
+            _coach_sessions[chat_key] = (nxt, wf, aircraft, session, now + 3600)
         return msg
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
@@ -257,7 +260,11 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
     boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
     state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
     with _lock:
-        _coach_sessions[chat_key] = (state, wf, aircraft, session)
+        for old in [k for k, v in _coach_sessions.items() if v[4] < now]:
+            del _coach_sessions[old]
+        if len(_coach_sessions) >= 100:
+            del _coach_sessions[next(iter(_coach_sessions))]
+        _coach_sessions[chat_key] = (state, wf, aircraft, session, now + 3600)
     first = wf.steps[0]
     return f"Coach started: {wf.title}. Step 1/{len(wf.steps)} ({first.phase}): {first.instruction}"
 
