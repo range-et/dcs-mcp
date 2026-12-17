@@ -29,3 +29,22 @@ Use issue #50's feature backlog and required acceptance evidence. Consolidate ea
 feature and its feedback before moving on; distinguish implemented, tested with
 mocks, tested with actual models, and accepted in DCS. Preserve existing work and
 historical evidence without presenting superseded scope as current requirements.
+
+# Slate v3 Stub -> Forge Workflow
+
+All non-`library` Python modules under `src/dcsctl/` are compiled from Slate v3
+nodes under `slate/nodes/` using the vendored `slate-tool/` submodule (`slate/slate.json`).
+
+- **Never hand-write full implementations directly into `src/dcsctl/`** for
+  Slate-managed modules, and **do not bypass Slate's LLM offload** by hand-writing
+  routine node bodies in JSON when forging new nodes.
+- **Architect with stubs, forge with Qwen:** Author typed stubs (`...` / `pass`),
+  `intent`, `contract`, `uses`, and blind `check` / `cases` in `slate/nodes/`,
+  then run Slate's batch forge (`slate-tool/vscode-extension/out/batch_forge.js`)
+  against the model configured in `slate/slate.json` (`qwen/qwen3-coder-next` via
+  `OPENROUTER_API_KEY`) to generate and unit-verify the implementations.
+- **Compile and gate every change:**
+  1. `node slate-tool/scripts/compile-slate.js . src`
+  2. `node slate-tool/vscode-extension/out/cli/slate_verify_ci.js --workspace .`
+  3. `uv run ruff format --check .`, `uv run ruff check src tests`, `uv run mypy`,
+     and `uv run pytest` (100% branch coverage).
