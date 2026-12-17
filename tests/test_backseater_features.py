@@ -368,3 +368,10 @@ def test_backseater_slash_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert "No friendly airbases" in (
         slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "divert", "") or ""
     )
+
+
+def test_compiled_slate_voice_pipeline_flow() -> None:
+    import dcsctl  # noqa: PLC0415
+
+    assert dcsctl.voice_pipeline("  Gear down.\n**Ready** ") == "Gear down. Ready"
+    assert dcsctl.voice_pipeline("[BLANK_AUDIO]") == ""

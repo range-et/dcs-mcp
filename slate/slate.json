@@ -1,5 +1,6 @@
 {
   "slate": 3,
+  "slateToolVersion": "0.2.0",
   "name": "dcsctl",
   "language": "python",
   "compile": {
@@ -53,5 +54,18 @@
     "inputBudgetTokens": 1400,
     "outputTokens": 2500,
     "contextWindow": 8192
+  },
+  "forge": {
+    "policy": {
+      "reviewer": {
+        "enabled": true,
+        "provider": "openrouter",
+        "endpoint": "https://openrouter.ai/api/v1",
+        "model": "typesafe/jev-1.14",
+        "apiKeyEnv": "OPENROUTER_API_KEY",
+        "when": "tie",
+        "minConfidence": 0.7
+      }
+    }
   }
 }
