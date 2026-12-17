@@ -383,3 +383,33 @@ def test_compiled_slate_voice_pipeline_flow() -> None:
     ]
     assert dcsctl.format_voice_branch(True, "Gear down.\n[Debug] F-15C\n**OK**") == "Gear down. OK"
     assert dcsctl.format_voice_branch(False, "[BLANK_AUDIO]") == ""
+
+
+def test_reply_backseater_dispatch_and_hornet_default_lua_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading  # noqa: PLC0415
+
+    from dcsctl.adapters import dcs_tools  # noqa: PLC0415
+    from dcsctl.core.chat import ChatSettings  # noqa: PLC0415
+
+    store = ChatStore(tmp_path)
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path)))
+    cid = store.new_chat()
+    monkeypatch.setattr(
+        dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "s1"}
+    )
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    assert slash_commands.reply(store, cid, "/unhighlight", threading.Event()) == (
+        "Cleared 3D cockpit highlight."
+    )
+
+    match_lua = tmp_path / "Mods" / "aircraft" / "FA-18C" / "Input" / "keyboard" / "default.lua"
+    other_lua = tmp_path / "Mods" / "aircraft" / "A-10A" / "Input" / "keyboard" / "default.lua"
+    match_lua.parent.mkdir(parents=True)
+    other_lua.parent.mkdir(parents=True)
+    match_lua.write_text("", encoding="utf-8")
+    other_lua.write_text("", encoding="utf-8")
+    paths = dcs_tools._default_lua_paths(tmp_path, "FA-18C_hornet")
+    assert match_lua in paths
+    assert other_lua not in paths
