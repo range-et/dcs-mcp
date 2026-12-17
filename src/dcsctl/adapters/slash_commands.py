@@ -220,10 +220,13 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         return "Coach session stopped and 3D highlight cleared."
     if arg.lower() in ("", "next", "check", "force"):
         with _lock:
+            expired_own = _coach_sessions.get(chat_key) if (chat_key in _coach_sessions and _coach_sessions[chat_key][4] < now) else None
             for old in [k for k, v in _coach_sessions.items() if v[4] < now]:
                 del _coach_sessions[old]
             entry = _coach_sessions.get(chat_key)
         if entry is None:
+            if expired_own is not None and expired_own[2] == aircraft and expired_own[3] == session:
+                highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
             return "No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start)."
         state, wf, saved_ac, saved_sess, _exp = entry
         if saved_ac != aircraft or saved_sess != session:
@@ -262,7 +265,7 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
     with _lock:
         for old in [k for k, v in _coach_sessions.items() if v[4] < now]:
             del _coach_sessions[old]
-        if len(_coach_sessions) >= 100:
+        if chat_key not in _coach_sessions and len(_coach_sessions) >= 100:
             del _coach_sessions[next(iter(_coach_sessions))]
         _coach_sessions[chat_key] = (state, wf, aircraft, session, now + 3600)
     first = wf.steps[0]

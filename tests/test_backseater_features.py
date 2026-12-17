@@ -650,4 +650,17 @@ def test_coach_bios_merge_and_session_isolation(
         or ""
     )
     assert len(slash_commands._coach_sessions) == 100
+    # Restarting an existing key at cap=100 must NOT evict another chat's session.
+    assert "Coach started" in (
+        slash_commands._backseater_slash(
+            tmp_path,
+            "FA-18C_hornet",
+            "coach",
+            "cold_start",
+            chat_key=(str(tmp_path), "newest"),
+            session="s1",
+        )
+        or ""
+    )
+    assert len(slash_commands._coach_sessions) == 100
     slash_commands._coach_sessions.clear()
