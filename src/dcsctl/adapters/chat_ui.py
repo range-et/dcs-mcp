@@ -120,9 +120,7 @@ class ChatWindow:
         self.mic_button.pack(side="right", padx=(6, 0))
         self.mic_button.bind("<ButtonPress-1>", lambda _event: self._voice_start())
         self.mic_button.bind("<ButtonRelease-1>", lambda _event: self._voice_stop())
-        self.tts_button = ttk.Button(
-            bottom, textvariable=self.tts_label, command=self._toggle_tts
-        )
+        self.tts_button = ttk.Button(bottom, textvariable=self.tts_label, command=self._toggle_tts)
         self.tts_button.pack(side="right", padx=(6, 0))
         ttk.Label(main, textvariable=self.status, wraplength=460).pack(
             side="bottom", fill="x", pady=6

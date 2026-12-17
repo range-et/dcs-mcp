@@ -11,6 +11,7 @@ from pydantic import JsonValue
 
 from dcsctl.adapters import dcs_tools, mission_tools, slash_commands
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.core.errors import InvalidInputError
 
 
 def create_server(store: ChatStore) -> FastMCP:
@@ -99,7 +100,23 @@ def create_server(store: ChatStore) -> FastMCP:
     @server.tool()
     def dump_controls(aircraft: str, output_path: str = "") -> dict[str, Any]:
         """Dump the complete merged control + physical keybind inventory for an aircraft."""
-        destination = Path(output_path) if output_path.strip() else None
+        destination: Path | None = None
+        if output_path.strip():
+            if not store.settings().commands_enabled:
+                raise InvalidInputError(
+                    "Writing control dumps requires cockpit commands opt-in; omit output_path for read-only output."
+                )
+            export_root = (store.path.parent / "exports").resolve()
+            candidate = (export_root / Path(output_path.strip()).name).resolve()
+            if (
+                Path(output_path.strip()).is_absolute()
+                or ".." in Path(output_path.strip()).parts
+                or not candidate.is_relative_to(export_root)
+            ):
+                raise InvalidInputError(
+                    "output_path must be a relative filename inside the dcsctl exports directory."
+                )
+            destination = candidate
         return dcs_tools.dump_controls(profile(), aircraft, destination)
 
     @server.tool()

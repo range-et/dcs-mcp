@@ -71,9 +71,7 @@ def test_clickable_parsing_search_and_highlight_adapter(
 
     assert highlight_adapter.load_aircraft_clickable(tmp_path, "F-15C") == ()
     assert highlight_adapter.load_aircraft_clickable(tmp_path, "FA-18C_hornet") == ()
-    target = (
-        tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
-    )
+    target = tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
     target.parent.mkdir(parents=True)
     target.write_text(sample, encoding="utf-8")
     loaded = highlight_adapter.load_aircraft_clickable(tmp_path, "FA-18C_hornet")
@@ -331,9 +329,7 @@ def test_backseater_slash_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         slash_commands._backseater_slash(tmp_path, "F-15C", "where", "battery") or ""
     )
     sample = 'elements["pnt_404"] = default_3_position_tumb(_("Battery Switch"), 1, 2, 3)\n'
-    target = (
-        tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
-    )
+    target = tmp_path / "Mods" / "aircraft" / "FA-18C" / "Cockpit" / "Scripts" / "clickabledata.lua"
     target.parent.mkdir(parents=True)
     target.write_text(sample, encoding="utf-8")
     assert "No 3D switch" in (

@@ -119,8 +119,8 @@ local function format_combos(c)
   end
   table.sort(devices)
   for _, dev in ipairs(devices) do
-    local clean = dev:gsub('%s*{[^}]*}', ''):gsub('^Radiomaster%s+', ''):gsub('(%S)%s+Joystick$', '%1')
-    local prefix = (clean == '' or clean:lower() == 'keyboard') and '' or (clean .. ': ')
+    local dev_label = dev:gsub('%s*{[^}]*}', ''):gsub('^Radiomaster%s+', ''):gsub('(%S)%s+Joystick$', '%1')
+    local prefix = (dev_label == '' or dev_label:lower() == 'keyboard') and '' or (dev_label .. ': ')
     for _, item in ipairs(c.combos[dev]) do
       if type(item) == 'table' and type(item.key) == 'string' and item.key ~= '' then
         local parts = {}
@@ -528,7 +528,10 @@ local function poll()
             if ab and ab.getCoalition and ab:getCoalition() == side then
               local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
               local nm = ab.getName and ab:getName() or ""
-              lines[#lines+1] = string.format("AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f", nm, side, p.x or 0, p.y or 0, p.z or 0)
+              lines[#lines+1] = string.format(
+                "AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f",
+                nm, side, p.x or 0, p.y or 0, p.z or 0
+              )
             end
           end
         end

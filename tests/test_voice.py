@@ -179,12 +179,24 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
             ]
             return segs, None
 
+    class FakeArray:
+        def astype(self, _dtype: object) -> FakeArray:
+            return self
+
+        def __truediv__(self, _other: float) -> FakeArray:
+            return self
+
+    fake_np = types.SimpleNamespace(
+        int16="int16",
+        float32="float32",
+        frombuffer=lambda _buf, dtype=None: FakeArray(),
+    )
     fake_fw = types.SimpleNamespace(WhisperModel=FakeModel)
 
     def fake_import(name: str) -> Any:
         if name == "faster_whisper":
             return fake_fw
-        return importlib.import_module(name) if name != "numpy" else __import__("numpy")
+        return fake_np
 
     monkeypatch.setattr(importlib, "import_module", fake_import)
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
@@ -203,9 +215,7 @@ def test_windows_key_poller(monkeypatch: pytest.MonkeyPatch) -> None:
     assert poller.is_pressed(0x77) is False
 
     fake_user32 = types.SimpleNamespace(GetAsyncKeyState=lambda vk: 0x8000 if vk == 0x77 else 0)
-    monkeypatch.setattr(
-        ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False
-    )
+    monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False)
     assert poller.is_pressed(0x77) is True
     assert poller.is_pressed(0x78) is False
 
