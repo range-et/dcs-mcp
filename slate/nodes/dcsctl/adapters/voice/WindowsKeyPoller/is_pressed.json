@@ -12,7 +12,8 @@
   ],
   "code": [
     "def is_pressed(self, vk_code: int) -> bool:",
-    "    if sys.platform != \"win32\":",
+    "    platform: str = sys.platform",
+    "    if platform != \"win32\":",
     "        return False",
     "    user32 = getattr(ctypes, \"windll\", None)",
     "    if user32 is None:",

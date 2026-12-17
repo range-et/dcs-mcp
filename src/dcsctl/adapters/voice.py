@@ -207,7 +207,8 @@ class WindowsKeyPoller:
     # intent: Check whether a virtual-key code is pressed on Windows via GetAsyncKeyState.
     # contract: Deterministic typed method is_pressed on WindowsKeyPoller.
     def is_pressed(self, vk_code: int) -> bool:
-        if sys.platform != "win32":
+        platform: str = sys.platform
+        if platform != "win32":
             return False
         user32 = getattr(ctypes, "windll", None)
         if user32 is None:

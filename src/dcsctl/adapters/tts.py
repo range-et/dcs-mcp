@@ -45,7 +45,8 @@ class WindowsSapiBackend:
     # intent: Invoke Windows System.Speech with text passed via DCSCTL_TTS_TEXT env var.
     # contract: Deterministic typed method speak on WindowsSapiBackend.
     def speak(self, text: str) -> None:
-        if sys.platform != "win32" or not text.strip():
+        platform: str = sys.platform
+        if platform != "win32" or not text.strip():
             return
         env = {**os.environ, "DCSCTL_TTS_TEXT": text}
         subprocess.run(

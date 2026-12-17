@@ -250,7 +250,6 @@ async def test_mcp_tools_share_the_chat_service(
         ("search_commands", {"query": "salute", "aircraft": "F-14B"}),
         ("search_bindings", {"query": "salute", "aircraft": "F-14B"}),
         ("dump_controls", {"aircraft": "F-14B"}),
-        ("dump_controls", {"aircraft": "F-14B", "output_path": str(tmp_path / "dump.json")}),
         ("search_telemetry", {}),
         ("read_telemetry", {"identifiers": ["FUEL"]}),
         ("execute_command", {"command_id": "a", "aircraft": "a", "session": "a"}),
@@ -258,6 +257,14 @@ async def test_mcp_tools_share_the_chat_service(
     ]
     for name, args in cases:
         assert await server.call_tool(name, args)
+    with pytest.raises(Exception, match="opt-in"):
+        await server.call_tool("dump_controls", {"aircraft": "F-14B", "output_path": "dump.json"})
+    store.save_settings(ChatSettings(cockpit_commands=True))
+    with pytest.raises(Exception, match="relative filename"):
+        await server.call_tool("dump_controls", {"aircraft": "F-14B", "output_path": "../bad.json"})
+    assert await server.call_tool(
+        "dump_controls", {"aircraft": "F-14B", "output_path": "dump.json"}
+    )
     monkeypatch.setattr(slash_commands, "reply", lambda *_a: None)
     assert await server.call_tool("command_prompt", {"text": "hi", "conversation_id": "a"})
 
