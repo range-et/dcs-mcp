@@ -1,0 +1,44 @@
+{
+  "slate": 3,
+  "name": "_value",
+  "intent": "Parse slash command value text against JSON value_schema, preserving throttle percentage strings.",
+  "contract": "Keep <20 lines. schema = json.loads(tool.value_schema). If schema['type'] == 'string': return text. stripped = text.strip(). If stripped.endswith('%') and 'throttle' in tool.label.lower(): return stripped. Try: return json.loads(text). Except ValueError as exc: raise InvalidInputError('Enter a value in the displayed range, or /cancel.') from exc. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, test Tool('axis', 'a', 'axis', 'Throttle Both', 'Axis', '{\"type\": \"number\"}') with '70%' -> '70%' and '0.4' -> 0.4.",
+  "check": [
+    "def test__value():",
+    "    tool = Tool('axis', 'a', 'axis', 'Throttle Both', 'Axis', '{\"type\": \"number\"}')",
+    "    assert _value('70%', tool) == '70%'",
+    "    assert _value('0.4', tool) == pytest.approx(0.4)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_value",
+    "state": "passed",
+    "timestamp": 1796632645425,
+    "sourceHash": "sha256:5d913513c7090303a6957667ab5a7b89dd359b45b6ab25ca4cd112b16e71eae2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import json",
+    "from typing import Any",
+    "from dcsctl.core.errors import InvalidInputError"
+  ],
+  "code": [
+    "def _value(text: str, tool: Tool) -> Any:",
+    "    schema = json.loads(tool.value_schema)",
+    "    if schema['type'] == 'string':",
+    "        return text",
+    "    stripped = text.strip()",
+    "    if stripped.endswith('%') and 'throttle' in tool.label.lower():",
+    "        return stripped",
+    "    try:",
+    "        return json.loads(text)",
+    "    except ValueError as exc:",
+    "        raise InvalidInputError('Enter a value in the displayed range, or /cancel.') from exc"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "slate": 3,
+  "name": "format_combo",
+  "intent": "Format a DCS key or button name, modifier reformers, and device name into a concise binding label.",
+  "contract": "Keep <20 lines. key = key.strip(); if not key: return ''. refs = [r.strip() for r in reformers if r.strip()]; combo = '+'.join([*refs, key]). dev = re.sub(r'\\s*\\{[^}]*\\}', '', device).strip().replace('Radiomaster ', '', 1).strip(). If dev.endswith(' Joystick'): dev = dev[:-9].strip(). If not dev or dev.lower() == 'keyboard': return combo. Return f'{dev}: {combo}'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fc(): assert format_combo('G', ('LCtrl',), 'Keyboard') == 'LCtrl+G' and format_combo('JOY_BTN1', (), 'Radiomaster TX16S Joystick {1}') == 'TX16S: JOY_BTN1'",
+  "check": [
+    "def test_format_combo():",
+    "    assert format_combo('G', ('LCtrl',), 'Keyboard') == 'LCtrl+G'",
+    "    assert format_combo('JOY_BTN1', (), 'Radiomaster TX16S Joystick {1}') == 'TX16S: JOY_BTN1'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/control_index/format_combo",
+    "state": "passed",
+    "timestamp": 1796751221320,
+    "sourceHash": "sha256:3a84e2bae8c07bdfae219c7b0b48f66479968b4ad29da125fd0d0090e22d5cf4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def format_combo(key: str, reformers: list[str] | tuple[str, ...] = (), device: str = \"Keyboard\") -> str:",
+    "    key = key.strip()",
+    "    if not key:",
+    "        return ''",
+    "    refs = [r.strip() for r in reformers if r.strip()]",
+    "    combo = '+'.join([*refs, key])",
+    "    dev = re.sub(r'\\s*\\{[^}]*\\}', '', device).strip().replace('Radiomaster ', '', 1).strip()",
+    "    if dev.endswith(' Joystick'):",
+    "        dev = dev[:-9].strip()",
+    "    if not dev or dev.lower() == 'keyboard':",
+    "        return combo",
+    "    return f'{dev}: {combo}'"
+  ]
+}

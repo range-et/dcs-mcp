@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Validated action payload resolved from an installed aircraft control.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Validated action payload resolved from an installed aircraft control.\"\"\""
+  ]
+}

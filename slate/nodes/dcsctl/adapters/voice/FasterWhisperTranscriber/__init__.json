@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
+  "intent": "Initialize model cache lock and empty cached WhisperModel slot.",
+  "contract": "Deterministic typed method __init__ on FasterWhisperTranscriber.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import threading",
+    "from typing import Any"
+  ],
+  "code": [
+    "def __init__(self) -> None:",
+    "    self._lock = threading.Lock()",
+    "    self._loaded_name: VoiceModel | None = None",
+    "    self._model: Any = None"
+  ]
+}

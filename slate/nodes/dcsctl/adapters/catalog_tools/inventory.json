@@ -1,0 +1,65 @@
+{
+  "slate": 3,
+  "name": "inventory",
+  "intent": "Build deduplicated aircraft Tool inventory live or offline whenever status.txt, cached TSV, or DCS-BIOS JSON exists.",
+  "contract": "Keep <45 lines. has_status = (profile / 'dcsctl/status.txt').is_file(); has_cache = (profile / 'dcsctl' / f'catalog-{aircraft}.tsv').is_file(); has_bios = (profile / 'Scripts/DCS-BIOS/doc/json').is_dir(). If not (has_status or has_cache or has_bios): return (). tools: list[Tool] = list(_native_tools(profile, aircraft)). If aircraft in catalog_actions.AIRCRAFT and (has_status or has_bios): try: cat = bios.load_catalog(bios.definitions(profile), aircraft); (for ctrl in cat.controls: tools.extend(_bios_control_tools(ctrl))); except (DcsctlError, OSError): pass. If aircraft in native_commands.F14: try: tools.extend(_jester_tools(aircraft)); except (DcsctlError, OSError): pass. unique = list(dict.fromkeys(tools)); counts = Counter(t.name for t in unique). Return tuple(replace(t, alias=f'{t.name[:50]}_{idx:05d}') if counts[t.name] > 1 else t for idx, t in enumerate(unique)). CRITICAL: Write ZERO import statements in Implementation and Unit Check! Note: cat.controls is the tuple of BiosControl items, and replace(t, alias=...) sets Tool.alias (NEVER replace name=...). In Unit Check, write def test_inventory(tmp_path): assert inventory(tmp_path, 'F-15C') == ()",
+  "context": [
+    "dcsctl/adapters/catalog_tools/Tool",
+    "dcsctl/adapters/catalog_tools/_bios_control_tools",
+    "dcsctl/adapters/catalog_tools/_jester_tools",
+    "dcsctl/adapters/catalog_tools/_native_tools"
+  ],
+  "check": [
+    "def test_inventory(tmp_path):",
+    "    assert inventory(tmp_path, 'F-15C') == ()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/catalog_tools/inventory",
+    "state": "passed",
+    "timestamp": 1796633004862,
+    "sourceHash": "sha256:3844b1aab997e314198af764a8532c18cf69cf089959bc76b0e4abc541a74f42",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections import Counter",
+    "from dataclasses import replace",
+    "from pathlib import Path",
+    "from dcsctl.adapters import bios",
+    "from dcsctl.adapters import catalog_actions",
+    "from dcsctl.adapters import native_commands"
+  ],
+  "code": [
+    "def inventory(profile: Path, aircraft: str) -> tuple[Tool, ...]:",
+    "    has_status = (profile / 'dcsctl/status.txt').is_file()",
+    "    has_cache = (profile / 'dcsctl' / f'catalog-{aircraft}.tsv').is_file()",
+    "    has_bios = (profile / 'Scripts/DCS-BIOS/doc/json').is_dir()",
+    "    if not (has_status or has_cache or has_bios):",
+    "        return ()",
+    "    tools: list[Tool] = list(_native_tools(profile, aircraft))",
+    "    if aircraft in catalog_actions.AIRCRAFT and (has_status or has_bios):",
+    "        try:",
+    "            cat = bios.load_catalog(bios.definitions(profile), aircraft)",
+    "            for ctrl in cat.controls:",
+    "                tools.extend(_bios_control_tools(ctrl))",
+    "        except (DcsctlError, OSError):",
+    "            pass",
+    "    if aircraft in native_commands.F14:",
+    "        try:",
+    "            tools.extend(_jester_tools(aircraft))",
+    "        except (DcsctlError, OSError):",
+    "            pass",
+    "    unique = list(dict.fromkeys(tools))",
+    "    counts = Counter(t.name for t in unique)",
+    "    return tuple(",
+    "        replace(t, alias=f'{t.name[:50]}_{idx:05d}') if counts[t.name] > 1 else t",
+    "        for idx, t in enumerate(unique)",
+    "    )"
+  ]
+}

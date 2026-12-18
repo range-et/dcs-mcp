@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "_migrate_local",
+  "classOwner": "dcsctl/core/chat/ChatSettings",
+  "intent": "Method _migrate_local on dcsctl/core/chat/ChatSettings.",
+  "contract": "Deterministic typed unit for _migrate_local.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from pydantic import field_validator"
+  ],
+  "code": [
+    "@field_validator(\"local_interpreter\", mode=\"before\")",
+    "@classmethod",
+    "def _migrate_local(cls, value: object) -> object:",
+    "    if value == \"needle\":",
+    "        return \"none\"",
+    "    return value"
+  ]
+}

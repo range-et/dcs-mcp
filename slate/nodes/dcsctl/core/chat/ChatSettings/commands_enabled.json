@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "commands_enabled",
+  "classOwner": "dcsctl/core/chat/ChatSettings",
+  "intent": "Method commands_enabled on dcsctl/core/chat/ChatSettings.",
+  "contract": "Deterministic typed unit for commands_enabled.",
+  "locked": false,
+  "order": 2,
+  "code": [
+    "@property",
+    "def commands_enabled(self) -> bool:",
+    "    return self.allow_commands if self.cockpit_commands is None else self.cockpit_commands"
+  ]
+}

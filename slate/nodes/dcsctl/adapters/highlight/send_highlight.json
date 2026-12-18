@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "send_highlight",
+  "intent": "Send a validated 3D cockpit switch highlight command through the dcsctl bridge hook.",
+  "contract": "Deterministic typed unit for send_highlight.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_runtime as runtime"
+  ],
+  "uses": [
+    "dcsctl/core/clickable/validate_highlight_target"
+  ],
+  "code": [
+    "def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:",
+    "    wire_arg = validate_highlight_target(highlight_id, element_name)",
+    "    return runtime.send_request(profile, f\"highlight {wire_arg}\")"
+  ]
+}

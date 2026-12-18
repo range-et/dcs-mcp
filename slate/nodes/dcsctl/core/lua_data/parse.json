@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "parse",
+  "intent": "Atomic helper parse in dcsctl/core/lua_data.",
+  "contract": "Deterministic typed unit for parse.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/lua_data/Document",
+    "dcsctl/core/lua_data/Parser"
+  ],
+  "code": [
+    "def parse(source: str) -> Document:",
+    "    return Parser(source).parse()"
+  ]
+}

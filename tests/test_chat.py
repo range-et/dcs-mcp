@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Synthetic chat persistence, relay and proposal boundaries; no model downloads."""
+"""Synthetic chat persistence, relay and mailbox boundaries; no model downloads."""
 
 import json
 import threading
@@ -9,11 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from dcsctl.adapters import chat_backend
-from dcsctl.adapters.chat_backend import NativeMailbox, respond
+from dcsctl.adapters.chat_backend import NativeMailbox, NoRedirect, respond
 from dcsctl.adapters.chat_cli import main
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.chat import ChatSettings, deterministic_proposal
+from dcsctl.core.chat import ChatSettings
 
 
 def test_history_settings_and_deletion(tmp_path: Path) -> None:
@@ -22,12 +21,18 @@ def test_history_settings_and_deletion(tmp_path: Path) -> None:
     store.append(chat, "user", "hello")
     for i in range(205):
         store.append(chat, "assistant", str(i))
-    store.save_settings(ChatSettings(router="deterministic", dcs_dir="profile"))
+    store.save_settings(
+        ChatSettings.model_validate(
+            {"router": "deterministic", "local_interpreter": "needle", "dcs_dir": "profile"}
+        )
+    )
     reopened = ChatStore(tmp_path)
     assert len(reopened.messages(chat)) == 200
     assert reopened.chats()[0]["title"] == "hello"
-    assert reopened.settings().router == "deterministic"
+    assert reopened.settings().router == "catalogue"
+    assert reopened.settings().local_interpreter == "none"
     assert "key" not in reopened.settings().model_dump()
+    assert NoRedirect().redirect_request(None, None, 302, "", None, "https://other.test") is None
     ident = reopened.enqueue(chat, "question")
     reopened.delete(chat)
     assert reopened.pending() == []
@@ -65,18 +70,9 @@ def test_queue_and_input_bounds(tmp_path: Path) -> None:
         store.enqueue(chat, "overflow")
 
 
-@pytest.mark.parametrize(
-    "text", ["don't raise landing gear", "gear up and fire", "gear", "gear up?"]
-)
-def test_routing_ambiguous_text_is_not_action(text: str) -> None:
-    assert deterministic_proposal(text) is None
-
-
-def test_local_proposal_and_cancel(tmp_path: Path) -> None:
+def test_cancel_before_dispatch(tmp_path: Path) -> None:
     store = ChatStore(tmp_path)
     chat = store.new_chat()
-    store.save_settings(ChatSettings(router="deterministic"))
-    assert "No cockpit action was sent" in respond(store, chat, "gear up", threading.Event())
     stop = threading.Event()
     stop.set()
     with pytest.raises(InterruptedError):
@@ -143,35 +139,8 @@ def test_native_claim_survives_restart_and_old_request_replay(tmp_path: Path) ->
     request = mailbox.folder / "native-request.txt"
     request.write_bytes(b"111-1\ngear up")
     assert mailbox.read() == ("111-1", "gear up")
-    # Crash before reply: restarting must not execute the uncertain request again.
     assert NativeMailbox(tmp_path).read() is None
     request.write_bytes(b"111-2\ngear down")
     assert NativeMailbox(tmp_path).read() == ("111-2", "gear down")
-    # Replacing the mailbox with an earlier consumed ID also must not replay it.
     request.write_bytes(b"111-1\ngear up")
     assert NativeMailbox(tmp_path).read() is None
-
-
-def test_needle_local_cloud_and_unavailable_routes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    store = ChatStore(tmp_path)
-    store.save_settings(ChatSettings(router="needle", backend="openrouter"))
-    chat = store.new_chat()
-    cloud: list[str] = []
-
-    def reply(_store: ChatStore, _chat: str, key: str) -> str:
-        cloud.append(key)
-        return "Cloud explanation"
-
-    monkeypatch.setattr(chat_backend, "cloud_reply", reply)
-    assert "needle" in respond(store, chat, "gear down", threading.Event(), "session-key")
-    assert cloud == []
-    assert (
-        respond(store, chat, "explain radar", threading.Event(), "session-key")
-        == "Cloud explanation"
-    )
-    assert cloud == ["session-key"]
-
-    assert "Proposal only" in respond(store, chat, "gear up", threading.Event(), "session-key")
-    assert cloud == ["session-key"]

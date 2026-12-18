@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "NotImplementedCapabilityError",
+  "kind": "class",
+  "intent": "Structured domain/adapter class NotImplementedCapabilityError.",
+  "contract": "Deterministic typed unit for NotImplementedCapabilityError.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/core/errors/ErrorCode"
+  ],
+  "code": [
+    "class NotImplementedCapabilityError(DcsctlError):",
+    "    code = ErrorCode.NOT_IMPLEMENTED"
+  ]
+}

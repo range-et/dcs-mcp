@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "speak_next",
+  "classOwner": "dcsctl/adapters/tts/SpeechQueue",
+  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend.",
+  "contract": "Deterministic typed method speak_next on SpeechQueue.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "code": [
+    "def speak_next(self) -> str:",
+    "    with self._play_lock:",
+    "        with self._lock:",
+    "            if self.muted or not self._items:",
+    "                return \"\"",
+    "            head, self._items = self._items[0], self._items[1:]",
+    "        self.backend.speak(head.text)",
+    "        return head.text"
+  ]
+}

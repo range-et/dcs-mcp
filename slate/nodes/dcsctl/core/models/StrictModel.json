@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "StrictModel",
+  "kind": "class",
+  "intent": "Structured domain/adapter class StrictModel.",
+  "contract": "Deterministic typed unit for StrictModel.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from pydantic import BaseModel",
+    "from pydantic import ConfigDict"
+  ],
+  "code": [
+    "class StrictModel(BaseModel):",
+    "    model_config = ConfigDict(strict=True, extra=\"forbid\", frozen=True, allow_inf_nan=False)"
+  ]
+}

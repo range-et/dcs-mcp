@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "SoundDeviceCapture",
+  "kind": "class",
+  "intent": "Bounded microphone recorder using PortAudio via sounddevice.",
+  "contract": "Deterministic typed adapter class SoundDeviceCapture.",
+  "locked": false,
+  "order": 5,
+  "imports": [],
+  "code": [
+    "class SoundDeviceCapture:",
+    "    \"\"\"Bounded microphone recorder using PortAudio via sounddevice.\"\"\""
+  ]
+}

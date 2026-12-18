@@ -10,7 +10,7 @@ import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from dcsctl import core
-from dcsctl.core.chat import ChatSettings, ChatText, Proposal, deterministic_proposal
+from dcsctl.core.chat import ChatSettings, ChatText
 
 jsonschema = importlib.import_module("jsonschema")
 
@@ -39,9 +39,9 @@ def test_all_boundary_models_publish_valid_json_schemas(model: type[BaseModel]) 
     [
         ChatSettings(),
         ChatSettings(cockpit_commands=True, debug_execution=True, local_interpreter="lfm"),
-        ChatSettings(backend="openrouter", router="needle", allow_commands=True),
-        Proposal(action="landing_gear", state="up"),
-        Proposal(action="landing_gear", state="down"),
+        ChatSettings.model_validate(
+            {"backend": "openrouter", "router": "needle", "allow_commands": True}
+        ),
     ],
 )
 def test_companion_model_json_roundtrip_and_schema_agree(value: BaseModel) -> None:
@@ -72,21 +72,6 @@ def test_settings_reject_unknown_coerced_and_unbounded_values(changes: dict[str,
         jsonschema.validate(changes, ChatSettings.model_json_schema())
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"action": "fire", "state": "up"},
-        {"action": "landing_gear", "state": 1},
-        {"action": "landing_gear", "state": "down", "execute": True},
-    ],
-)
-def test_proposal_cannot_gain_new_actions_or_authority(payload: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError):
-        Proposal.model_validate(payload)
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate(payload, Proposal.model_json_schema())
-
-
 def test_chat_text_bounds_and_frozen_settings() -> None:
     text = TypeAdapter(ChatText)
     assert text.validate_python("  hello  ") == "hello"
@@ -97,21 +82,3 @@ def test_chat_text_bounds_and_frozen_settings() -> None:
     settings = ChatSettings()
     with pytest.raises(ValidationError, match="frozen"):
         setattr(settings, "allow_commands", True)  # noqa: B010 - exercise runtime frozen validation
-
-
-@pytest.mark.parametrize(
-    ("phrase", "state"),
-    [
-        ("gear up", "up"),
-        ("landing gear up", "up"),
-        ("raise landing gear", "up"),
-        ("gear down", "down"),
-        ("landing gear down", "down"),
-        ("lower landing gear", "down"),
-    ],
-)
-def test_every_local_gear_alias_has_exact_semantics(phrase: str, state: str) -> None:
-    proposal = deterministic_proposal(phrase)
-    assert proposal is not None
-    assert proposal.action == "landing_gear"
-    assert proposal.state == state

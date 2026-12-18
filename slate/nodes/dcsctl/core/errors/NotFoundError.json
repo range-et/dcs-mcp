@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "NotFoundError",
+  "kind": "class",
+  "intent": "Structured domain/adapter class NotFoundError.",
+  "contract": "Deterministic typed unit for NotFoundError.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/core/errors/ErrorCode"
+  ],
+  "code": [
+    "class NotFoundError(DcsctlError):",
+    "    code = ErrorCode.NOT_FOUND"
+  ]
+}

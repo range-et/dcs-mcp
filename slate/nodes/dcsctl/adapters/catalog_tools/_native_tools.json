@@ -1,0 +1,71 @@
+{
+  "slate": 3,
+  "name": "_native_tools",
+  "intent": "Load live native bindings when status.txt exists, falling back to cached_bindings offline.",
+  "contract": "Binding fields are (identifier, description, category, unavailable, combos) — use binding.description (NOT binding.label). If (profile / 'dcsctl/status.txt').is_file(), try native_commands.catalogue(profile, aircraft) and fall back to cached_bindings(profile, aircraft) on (DcsctlError, OSError); otherwise call cached_bindings(profile, aircraft) directly. Rename 'Navigation lights'->'Toggle navigation lights', 'Anti-collision lights'->'Toggle anti-collision lights', 'Gear Light Near/Far/Off'->'Cycle landing light near/far/off'. Build Tool('axis' if binding.identifier.startswith('axis_') else 'native', binding.identifier, 'axis' if axis else 'bind', label, binding.category, json.dumps({'type': 'number', 'minimum': -1, 'maximum': 1}) if axis else '', unavailable=binding.unavailable). In Unit Check: do NOT import from dcsctl.adapters.errors; create tmp_path / 'dcsctl/catalog-F-15C.tsv' with '1\\ts1\\tF-15C\\nd1\\tNavigation lights\\tLights\\t\\n' and assert _native_tools(tmp_path, 'F-15C')[0].label == 'Toggle navigation lights'.",
+  "context": [
+    "dcsctl/adapters/catalog_tools/Tool",
+    "dcsctl/adapters/catalog_tools/cached_bindings",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "check": [
+    "def test__native_tools(tmp_path):",
+    "    (tmp_path / 'dcsctl').mkdir()",
+    "    (tmp_path / 'dcsctl' / 'catalog-F-15C.tsv').write_text('1\\ts1\\tF-15C\\nd1\\tNavigation lights\\tLights\\t\\n')",
+    "    tools = _native_tools(tmp_path, 'F-15C')",
+    "    assert len(tools) == 1",
+    "    assert tools[0].label == 'Toggle navigation lights'",
+    "    assert tools[0].identifier == 'd1'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/catalog_tools/_native_tools",
+    "state": "passed",
+    "timestamp": 1796631246650,
+    "sourceHash": "sha256:7675ef120d0e0ea6746ba6814098f5ee8e54d688894d4e6b7e004eaa9c46a3b3",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import json",
+    "from pathlib import Path",
+    "from dcsctl.adapters import native_commands"
+  ],
+  "code": [
+    "def _native_tools(profile: Path, aircraft: str) -> list[Tool]:",
+    "    status_file = profile / 'dcsctl' / 'status.txt'",
+    "    try:",
+    "        if status_file.is_file():",
+    "            bindings = native_commands.catalogue(profile, aircraft)",
+    "        else:",
+    "            bindings = cached_bindings(profile, aircraft)",
+    "    except (DcsctlError, OSError):",
+    "        bindings = cached_bindings(profile, aircraft)",
+    "",
+    "    label_map = {",
+    "        'Navigation lights': 'Toggle navigation lights',",
+    "        'Anti-collision lights': 'Toggle anti-collision lights',",
+    "        'Gear Light Near/Far/Off': 'Cycle landing light near/far/off'",
+    "    }",
+    "",
+    "    tools = []",
+    "    for binding in bindings:",
+    "        label = label_map.get(binding.description, binding.description)",
+    "        axis = binding.identifier.startswith('axis_')",
+    "        tools.append(Tool(",
+    "            'axis' if axis else 'native',",
+    "            binding.identifier,",
+    "            'axis' if axis else 'bind',",
+    "            label,",
+    "            binding.category,",
+    "            json.dumps({'type': 'number', 'minimum': -1, 'maximum': 1}) if axis else '',",
+    "            unavailable=binding.unavailable",
+    "        ))",
+    "    return tools"
+  ]
+}

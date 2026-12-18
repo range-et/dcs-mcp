@@ -1,0 +1,58 @@
+{
+  "slate": 3,
+  "name": "voice_pipeline",
+  "inputs": [
+    {
+      "name": "raw_text",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "spoken",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "clean",
+      "node": "dcsctl/core/voice/clean_transcript"
+    },
+    {
+      "id": "sanitize",
+      "node": "dcsctl/core/tts/sanitize_for_speech"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:raw_text",
+      "to": "clean.in:text"
+    },
+    {
+      "from": "clean.out",
+      "to": "sanitize.in:text"
+    },
+    {
+      "from": "sanitize.out",
+      "to": "output:spoken"
+    }
+  ],
+  "cases": [
+    {
+      "id": "normal_phrase",
+      "inputs": {
+        "raw_text": "  Gear down.  \n**Ready**"
+      },
+      "description": "Cleans STT whitespace and strips markdown before TTS",
+      "expected": "Gear down. Ready"
+    },
+    {
+      "id": "silence_token",
+      "inputs": {
+        "raw_text": "[BLANK_AUDIO]"
+      },
+      "description": "Drops Whisper silence hallucination tokens",
+      "expected": ""
+    }
+  ]
+}

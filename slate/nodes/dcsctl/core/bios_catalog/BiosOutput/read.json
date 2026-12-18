@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "read",
+  "classOwner": "dcsctl/core/bios_catalog/BiosOutput",
+  "intent": "Method read on dcsctl/core/bios_catalog/BiosOutput.",
+  "contract": "Deterministic typed unit for read.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/dcsbios/ExportMemory"
+  ],
+  "code": [
+    "def read(self, memory: ExportMemory) -> str | int | None:",
+    "    if self.type == \"string\":",
+    "        return memory.string((self.address, self.max_length))",
+    "    value = memory.u16(self.address, self.mask)",
+    "    return None if value is None else value >> self.shift_by"
+  ]
+}

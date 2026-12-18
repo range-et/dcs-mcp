@@ -1,0 +1,27 @@
+{
+  "slate": 3,
+  "name": "_menu",
+  "intent": "Atomic helper _menu in dcsctl/adapters/slash_commands.",
+  "contract": "Deterministic typed unit for _menu.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from dcsctl.adapters import dcs_tools"
+  ],
+  "uses": [
+    "dcsctl/adapters/slash_commands/Prompt"
+  ],
+  "code": [
+    "def _menu(prompt: Prompt) -> str:",
+    "    rows = []",
+    "    for index, tool in enumerate(prompt.tools, 1):",
+    "        reason = dcs_tools.describe(tool)[\"unavailable\"]",
+    "        suffix = f\" [unavailable: {reason}]\" if reason else \"\"",
+    "        rows.append(f\"{index}. {tool.label} ({tool.interface}){suffix}\")",
+    "    return (",
+    "        f\"{prompt.aircraft} — choose a number or option:\\n\"",
+    "        + \"\\n\".join(rows)",
+    "        + (\"\\n/cancel to cancel. Refine with /<control words> if more choices are needed.\")",
+    "    )"
+  ]
+}

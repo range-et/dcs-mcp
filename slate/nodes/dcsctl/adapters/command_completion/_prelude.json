@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Read-only completion suggestions derived from installed control labels.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import threading"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Read-only completion suggestions derived from installed control labels.\"\"\"",
+    "",
+    "_cache: dict[tuple[str, str, str], tuple[float, tuple[str, ...]]] = {}",
+    "_lock = threading.Lock()"
+  ]
+}

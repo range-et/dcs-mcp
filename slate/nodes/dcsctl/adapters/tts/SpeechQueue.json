@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "SpeechQueue",
+  "kind": "class",
+  "intent": "Thread-safe priority speech queue with quiet/resume mute control.",
+  "contract": "Deterministic typed adapter class SpeechQueue.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "code": [
+    "class SpeechQueue:",
+    "    \"\"\"Thread-safe priority speech queue with quiet/resume mute control.\"\"\""
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "handle_data",
+  "classOwner": "dcsctl/core/input_export/_Rows",
+  "intent": "Method handle_data on dcsctl/core/input_export/_Rows.",
+  "contract": "Deterministic typed unit for handle_data.",
+  "locked": false,
+  "order": 2,
+  "code": [
+    "def handle_data(self, data: str) -> None:",
+    "    if self.cell is not None:",
+    "        self.cell += data"
+  ]
+}

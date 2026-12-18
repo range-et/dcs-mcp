@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "at",
+  "classOwner": "dcsctl/core/lua_data/Document",
+  "intent": "Method at on dcsctl/core/lua_data/Document.",
+  "contract": "Deterministic typed unit for at.",
+  "locked": false,
+  "order": 0,
+  "uses": [
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "code": [
+    "def at(self, path: DataPath) -> LuaValue:",
+    "    current: LuaValue = self.value",
+    "    for key in path:",
+    "        if not isinstance(current, dict) or key not in current:",
+    "            raise InvalidInputError(\"Edit target does not exist.\")",
+    "        current = current[key]",
+    "    return current"
+  ]
+}

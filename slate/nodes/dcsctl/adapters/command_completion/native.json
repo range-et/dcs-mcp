@@ -1,0 +1,22 @@
+{
+  "slate": 3,
+  "name": "native",
+  "intent": "Atomic helper native in dcsctl/adapters/command_completion.",
+  "contract": "Deterministic typed unit for native.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import re",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "uses": [
+    "dcsctl/adapters/command_completion/suggest"
+  ],
+  "code": [
+    "def native(store: ChatStore, chat: str, request: str) -> str:",
+    "    ident, separator, prefix = request.partition(\"\\n\")",
+    "    if not separator or not re.fullmatch(r\"[0-9-]{1,64}\", ident):",
+    "        raise ValueError(\"Invalid completion request.\")",
+    "    return ident + \"\\n\" + \"\\n\".join(suggest(store, chat, prefix))"
+  ]
+}

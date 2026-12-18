@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "peek",
+  "classOwner": "dcsctl/core/lua_data/Parser",
+  "intent": "Method peek on dcsctl/core/lua_data/Parser.",
+  "contract": "Deterministic typed unit for peek.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/lua_data/Token"
+  ],
+  "code": [
+    "def peek(self) -> Token:",
+    "    return self.tokens[self.index]"
+  ]
+}

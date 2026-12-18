@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "VoiceController",
+  "kind": "class",
+  "intent": "Coordinates push-to-talk state, audio capture, and offline transcription.",
+  "contract": "Deterministic typed controller class VoiceController.",
+  "locked": false,
+  "order": 9,
+  "imports": [],
+  "code": [
+    "class VoiceController:",
+    "    \"\"\"Coordinates push-to-talk state, audio capture, and offline transcription.\"\"\""
+  ]
+}

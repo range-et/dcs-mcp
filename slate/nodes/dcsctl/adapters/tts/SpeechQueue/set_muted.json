@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "set_muted",
+  "classOwner": "dcsctl/adapters/tts/SpeechQueue",
+  "intent": "Mute (clearing pending items) or resume speech playback.",
+  "contract": "Deterministic typed method set_muted on SpeechQueue.",
+  "locked": false,
+  "order": 3,
+  "imports": [],
+  "code": [
+    "def set_muted(self, muted: bool) -> None:",
+    "    with self._lock:",
+    "        self.muted = muted",
+    "        if muted:",
+    "            self._items = ()"
+  ]
+}

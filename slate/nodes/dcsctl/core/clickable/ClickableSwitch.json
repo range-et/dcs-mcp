@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "ClickableSwitch",
+  "kind": "class",
+  "intent": "Immutable descriptor of one clickable 3D cockpit switch element.",
+  "contract": "Immutable StrictModel for ClickableSwitch.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class ClickableSwitch(StrictModel):",
+    "    element_name: str",
+    "    hint: str"
+  ]
+}

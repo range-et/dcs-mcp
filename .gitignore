@@ -7,6 +7,7 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.slate/
 .hypothesis/
 .coverage
 .coverage*.json

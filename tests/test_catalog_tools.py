@@ -3,10 +3,8 @@
 
 import importlib
 import json
-import math
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -20,13 +18,6 @@ from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.natural_commands import CatalogAction
 
 jsonschema = importlib.import_module("jsonschema")
-
-
-@pytest.fixture(autouse=True)
-def clear_model_caches() -> None:
-    ct._client.cache_clear()
-    ct._embedder.cache_clear()
-    ct._vector.cache_clear()
 
 
 def bounded(kind: str, minimum: float, maximum: float) -> str:
@@ -251,18 +242,14 @@ def test_inventory_deduplicates_and_assigns_global_aliases_before_retrieval(
     ]
     bindings += [bindings[0], native_commands.Binding("CANOPY", "Canopy", "Cockpit")]
     monkeypatch.setattr(native_commands, "catalogue", lambda *_args: bindings)
-    monkeypatch.setattr(ct, "_vector", lambda _text: (1.0, 0.0))
     tools = ct.inventory(installed, "F-15C")
     assert len(tools) == 21
     assert len({tool.name for tool in tools}) == len(tools)
     assert all(tool.name.startswith("native_radar_power_bind_") for tool in tools[:20])
     assert tools[-1].name == "native_canopy_bind"
     assert tools == ct.inventory(installed, "F-15C")
-    selected = ct.candidates(tools, "radar power")
-    assert len(selected) == 12
     by_identifier = {tool.identifier: tool.name for tool in tools}
-    assert all(tool.schema()["name"] == by_identifier[tool.identifier] for tool in selected)
-    assert ct.candidates((tools[19],), "radar power")[0].name == tools[19].name
+    assert all(tool.schema()["name"] == by_identifier[tool.identifier] for tool in tools)
 
 
 def test_missing_bridge_never_requests_catalogue(
@@ -318,136 +305,6 @@ def test_native_catalogue_failure_still_preserves_installed_bios_tools(
     assert {t.source for t in tools} == {"bios"}
 
 
-def test_local_model_factories_are_cached_and_tool_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    constructor = MagicMock()
-    importer = MagicMock(return_value=SimpleNamespace(Cactus=constructor))
-    monkeypatch.setattr(ct, "importlib", SimpleNamespace(import_module=importer))
-    monkeypatch.delenv("CACTUS_TELEMETRY", raising=False)
-    assert ct._embedder() is ct._embedder()
-    constructor.assert_called_once_with(tools=[], auto_date=False, stateless=True)
-    schemas = '[{"name":"test"}]'
-    assert ct._client(schemas) is ct._client(schemas)
-    assert constructor.call_count == 2
-    assert constructor.call_args.kwargs == {
-        "tools": [{"name": "test"}],
-        "auto_date": False,
-        "stateless": True,
-    }
-
-
-@pytest.mark.parametrize(
-    "values", [[], [0.0, 0.0], [True, 1], [float("nan")], [float("inf")], ["1"]]
-)
-def test_invalid_embeddings_are_rejected(
-    monkeypatch: pytest.MonkeyPatch, values: list[Any]
-) -> None:
-    monkeypatch.setattr(ct, "_embedder", lambda: SimpleNamespace(embed=lambda _text: values))
-    with pytest.raises(ValueError, match="embedding"):
-        ct._vector("request")
-
-
-def test_embeddings_are_unit_normalized_and_cached(monkeypatch: pytest.MonkeyPatch) -> None:
-    embed = MagicMock(return_value=[3.0, 4.0])
-    monkeypatch.setattr(ct, "_embedder", lambda: SimpleNamespace(embed=embed))
-    assert ct._vector("request") == (0.6, 0.8)
-    assert math.isclose(sum(v * v for v in ct._vector("request")), 1)
-    embed.assert_called_once_with("request")
-
-
-def test_semantic_candidates_find_related_nonliteral_control_and_exclude_unavailable(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    tools = tuple(
-        ct.Tool("native", f"B{i}", "bind", "Radar" if i == 19 else f"Other {i}", "Sensors")
-        for i in range(20)
-    )
-    unavailable = ct.Tool("native", "BLOCKED", "bind", "Radar", "Sensors", unavailable="device")
-    monkeypatch.setattr(
-        ct,
-        "_vector",
-        lambda text: (1.0, 0.0) if text in ("find targets", "Radar. Sensors") else (0.0, 1.0),
-    )
-    result = ct.candidates((*tools, unavailable), "find targets")
-    assert len(result) == 1  # The score gap removes unrelated controls before model selection.
-    assert result[0].identifier == "B19"
-    assert unavailable not in result
-
-
-@pytest.mark.parametrize("failure", [ImportError("offline"), ValueError("bad embedding")])
-def test_lexical_candidates_survive_model_failure(
-    monkeypatch: pytest.MonkeyPatch, failure: Exception
-) -> None:
-    tools = (
-        ct.Tool("native", "A", "bind", "Gear", "Flight"),
-        ct.Tool("native", "B", "bind", "Radar power", "Sensors"),
-    )
-    monkeypatch.setattr(ct, "_vector", MagicMock(side_effect=failure))
-    assert ct.candidates(tools, "please radar power", limit=1) == (tools[1],)
-
-
-def test_vector_dimension_mismatch_falls_back_to_lexical(monkeypatch: pytest.MonkeyPatch) -> None:
-    tool = ct.Tool("native", "A", "bind", "Radar", "Sensors")
-    monkeypatch.setattr(ct, "_vector", MagicMock(side_effect=[(1.0,), (1.0, 0.0)]))
-    assert ct.candidates((tool,), "Radar") == (tool,)
-
-
-@pytest.mark.parametrize(
-    ("values", "valid"),
-    [([1e308, 1e308], True), ([1e-300, 1e-300], True), ([1.7e308, 1.7e308], False)],
-)
-def test_embedding_norm_handles_finite_outliers_without_zero_vectors(
-    monkeypatch: pytest.MonkeyPatch,
-    values: list[float],
-    valid: bool,
-) -> None:
-    monkeypatch.setattr(ct, "_embedder", lambda: SimpleNamespace(embed=lambda _text: values))
-    if valid:
-        vector = ct._vector("extreme")
-        assert all(math.isfinite(value) for value in vector)
-        assert math.isclose(math.hypot(*vector), 1.0)
-    else:
-        with pytest.raises(ValueError, match="embedding"):
-            ct._vector("extreme")
-
-
-@pytest.mark.parametrize("semantic", [False, True])
-@pytest.mark.parametrize(
-    ("query", "desired", "opposite"),
-    [
-        ("turn radar on", "Radar On/Off", "Radar Display Zoom Out"),
-        ("enable autopilot", "Autopilot Engage", "Autopilot Disengage"),
-        ("disable autopilot", "Autopilot Disengage", "Autopilot Engage"),
-        ("open canopy", "Canopy Open", "Canopy Close"),
-        ("retract airbrake", "Airbrake Retract", "Airbrake Extend"),
-        ("raise flaps", "Flaps Up", "Flaps Down"),
-        ("lower flaps", "Flaps Down", "Flaps Up"),
-    ],
-)
-def test_query_direction_does_not_rank_opposite_or_unrelated_control_first(
-    monkeypatch: pytest.MonkeyPatch,
-    semantic: bool,
-    query: str,
-    desired: str,
-    opposite: str,
-) -> None:
-    wanted = ct.Tool("native", "WANTED", "bind", desired, "Flight")
-    wrong = ct.Tool("native", "WRONG", "bind", opposite, "Flight")
-    if semantic:
-        monkeypatch.setattr(ct, "_vector", lambda _text: (1.0, 0.0))
-    else:
-        monkeypatch.setattr(ct, "_vector", MagicMock(side_effect=ImportError("no model")))
-    assert ct.candidates((wrong, wanted), query)[0] == wanted
-
-
-def test_candidate_ties_remain_bounded_and_empty_catalogues_are_safe(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(ct, "_vector", lambda _text: (1.0, 0.0))
-    tools = tuple(ct.Tool("native", f"B{i}", "bind", f"Control {i}", "System") for i in range(20))
-    assert len(ct.candidates(tools, "please can you")) == 12
-    assert ct.candidates((), "radar") == ()
-
-
 def test_generated_text_schema_matches_single_line_ascii_validation(installed: Path) -> None:
     tool = next(t for t in ct.inventory(installed, "P-51D") if t.interface == "set_string")
     schema = tool.schema()["parameters"]
@@ -456,102 +313,6 @@ def test_generated_text_schema_matches_single_line_ascii_validation(installed: P
     for value in ("é", "x\ny", "x\n", "x" * 129, ""):
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({"value": value}, schema)
-
-
-def test_distinct_control_ids_with_colliding_tool_names_cannot_execute(
-    recognition: SimpleNamespace,
-) -> None:
-    other = ct.Tool("native", "OTHER_RADAR", "bind", recognition.tool.label, "Other panel")
-    assert other.name == recognition.tool.name
-    recognition.inventory.return_value = (recognition.tool, other)
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
-
-
-@pytest.fixture
-def recognition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    tool = ct.Tool("native", "RADAR", "bind", "Radar Power", "Sensors")
-    inventory = MagicMock(return_value=(tool,))
-    monkeypatch.setattr(ct, "inventory", inventory)
-    monkeypatch.setattr(ct, "candidates", lambda tools, _text: tools)
-    client = MagicMock()
-    factory = MagicMock(return_value=client)
-    monkeypatch.setattr(ct, "_client", factory)
-    result = {
-        "success": True,
-        "type": "call",
-        "confidence": 0.9,
-        "validation": {"ungrounded": []},
-        "suppressed_calls": [],
-        "function_calls": [{"name": tool.name, "arguments": {}}],
-    }
-    client.complete.return_value = result
-    return SimpleNamespace(
-        tool=tool,
-        inventory=inventory,
-        client=client,
-        factory=factory,
-        result=result,
-        profile=tmp_path,
-    )
-
-
-@pytest.mark.parametrize(
-    ("confidence", "uncertain"), [(0.1, True), (0.749, True), (0.75, False), (1.0, False)]
-)
-def test_model_only_proposes_installed_tool_and_keeps_raw_phrase(
-    recognition: SimpleNamespace, confidence: float, uncertain: bool
-) -> None:
-    recognition.result["confidence"] = confidence
-    phrase = "Could you bring up the radar?"
-    proposal = ct.recognize(recognition.profile, "F-15C", phrase)
-    assert proposal == (recognition.tool.proposal({}), uncertain)
-    recognition.client.complete.assert_called_once_with(phrase)
-    recognition.client.run.assert_not_called()
-    assert json.loads(recognition.factory.call_args.args[0]) == [recognition.tool.schema()]
-
-
-@pytest.mark.parametrize(
-    "update",
-    [
-        {"success": False},
-        {"success": 1},
-        {"type": "text"},
-        *[{"confidence": v} for v in (None, True, "1", 0.09, 1.1, float("nan"), float("inf"))],
-        {"suppressed_calls": [{}]},
-        {"validation": []},
-        {"validation": {"negation": True}},
-        {"function_calls": None},
-        {"function_calls": []},
-        {"function_calls": [None]},
-        {"function_calls": [{"name": "not_installed", "arguments": {}}]},
-    ],
-)
-def test_bad_model_outputs_never_become_catalogue_actions(
-    recognition: SimpleNamespace, update: dict[str, Any]
-) -> None:
-    recognition.result.update(update)
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
-
-
-def test_multiple_valid_calls_and_duplicate_selected_identities_are_rejected(
-    recognition: SimpleNamespace,
-) -> None:
-    recognition.result["function_calls"] *= 2
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
-    recognition.result["function_calls"] = recognition.result["function_calls"][:1]
-    recognition.inventory.return_value = (recognition.tool, recognition.tool)
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
-
-
-def test_empty_catalogue_and_nondictionary_reply_are_no_action(
-    recognition: SimpleNamespace,
-) -> None:
-    recognition.inventory.return_value = ()
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
-    recognition.client.complete.assert_not_called()
-    recognition.inventory.return_value = (recognition.tool,)
-    recognition.client.complete.return_value = "not a tool"
-    assert ct.recognize(recognition.profile, "F-15C", "radar") is None
 
 
 @pytest.mark.parametrize(

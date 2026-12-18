@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure offline TTS sanitization (stripping [Debug] lines) and priority speech queue logic.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Pure offline TTS sanitization (stripping [Debug] lines) and priority speech queue.\"\"\"",
+    "",
+    "SpeechPriority = Literal[\"urgent\", \"routine\"]",
+    "MAX_SPOKEN_CHARS = 320",
+    "MAX_SPEECH_QUEUE = 16"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "PttEdgeTracker",
+  "kind": "class",
+  "intent": "Tracks rising and falling edges for global push-to-talk key polling.",
+  "contract": "Deterministic typed adapter class PttEdgeTracker.",
+  "locked": false,
+  "order": 8,
+  "imports": [],
+  "code": [
+    "class PttEdgeTracker:",
+    "    \"\"\"Tracks rising and falling edges for global push-to-talk key polling.\"\"\""
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "slate": 3,
+  "name": "list_commands",
+  "intent": "List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.",
+  "contract": "Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): p, exp = expand_query_tokens(query); selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.",
+  "context": [
+    "dcsctl/adapters/dcs_tools/identity",
+    "dcsctl/adapters/dcs_tools/resolve_aircraft",
+    "dcsctl/adapters/dcs_tools/commands",
+    "dcsctl/adapters/dcs_tools/load_keybind_map",
+    "dcsctl/adapters/dcs_tools/matches",
+    "dcsctl/adapters/dcs_tools/words",
+    "dcsctl/adapters/dcs_tools/describe",
+    "dcsctl/core/control_index/expand_query_tokens",
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "check": [
+    "def test_list_commands(tmp_path):",
+    "    profile = tmp_path / \"profile\"",
+    "    profile.mkdir()",
+    "    (profile / \"status.txt\").write_text(\"aircraft: F-16\\nsession: offline\\n\")",
+    "",
+    "    result = list_commands(profile, aircraft=\"F-16\", offset=0)",
+    "    assert 'commands' in result and 'total' in result",
+    "    assert result['aircraft'] == \"F-16\""
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/list_commands",
+    "state": "passed",
+    "timestamp": 1796631790848,
+    "sourceHash": "sha256:d5e21da68d308539c6b280ccefe2324378f316f6ba72beedee4fdaf5be5aa6f8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any"
+  ],
+  "code": [
+    "def list_commands(profile: Path, query: str = \"\", offset: int = 0, aircraft: str = \"\") -> dict[str, Any]:",
+    "    if not 0 <= offset <= 20000:",
+    "        raise InvalidInputError('Invalid catalogue offset.')",
+    "",
+    "    if aircraft.strip():",
+    "        ctx = resolve_aircraft(profile, aircraft)",
+    "        ac, sess = ctx['aircraft'], ctx['session']",
+    "    else:",
+    "        state = identity(profile)",
+    "        ac, sess = state['aircraft'], state['session']",
+    "",
+    "    all_tools = commands(profile, ac)",
+    "    keymap = load_keybind_map(profile, ac)",
+    "",
+    "    selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]",
+    "",
+    "    if not selected and query.strip():",
+    "        p, exp = expand_query_tokens(query)",
+    "        selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]",
+    "",
+    "    items = [",
+    "        describe(t, keymap.get(' '.join(t.label.lower().split())) or",
+    "                 keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ())",
+    "        for t in selected",
+    "    ]",
+    "",
+    "    return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}"
+  ]
+}

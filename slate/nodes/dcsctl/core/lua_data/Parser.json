@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "Parser",
+  "kind": "class",
+  "intent": "Structured domain/adapter class Parser.",
+  "contract": "Deterministic typed unit for Parser.",
+  "locked": false,
+  "order": 4,
+  "code": [
+    "class Parser:",
+    "    pass"
+  ]
+}

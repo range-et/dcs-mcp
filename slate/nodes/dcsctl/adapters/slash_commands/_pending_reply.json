@@ -1,0 +1,42 @@
+{
+  "slate": 3,
+  "name": "_pending_reply",
+  "intent": "Atomic helper _pending_reply in dcsctl/adapters/slash_commands.",
+  "contract": "Deterministic typed unit for _pending_reply.",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import threading",
+    "import time",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "uses": [
+    "dcsctl/adapters/slash_commands/Prompt",
+    "dcsctl/adapters/slash_commands/_choose",
+    "dcsctl/adapters/slash_commands/_finish",
+    "dcsctl/adapters/slash_commands/_menu"
+  ],
+  "code": [
+    "def _pending_reply(  # noqa: PLR0913, PLR0917",
+    "    store: ChatStore,",
+    "    key: tuple[str, str],",
+    "    pending: Prompt,",
+    "    state: dict[str, str],",
+    "    text: str,",
+    "    stop: threading.Event,",
+    ") -> str:",
+    "    if pending.expires < time.monotonic() or (pending.aircraft, pending.session) != (",
+    "        state[\"aircraft\"],",
+    "        state[\"session\"],",
+    "    ):",
+    "        with _lock:",
+    "            _pending.pop(key, None)",
+    "        return \"Command expired or aircraft changed. Start the slash command again.\"",
+    "    if pending.value:",
+    "        return _finish(store, key, pending, pending.tools[0], text, stop)",
+    "    selected = _choose(pending.tools, text)",
+    "    if len(selected) == 1:",
+    "        return _finish(store, key, pending, selected[0], None, stop)",
+    "    return _menu(pending)"
+  ]
+}

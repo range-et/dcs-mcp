@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "CapabilityStatus",
+  "kind": "class",
+  "intent": "Structured domain/adapter class CapabilityStatus.",
+  "contract": "Deterministic typed unit for CapabilityStatus.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from enum import StrEnum"
+  ],
+  "code": [
+    "class CapabilityStatus(StrEnum):",
+    "    AVAILABLE = \"available\"",
+    "    NOT_IMPLEMENTED = \"not_implemented\""
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "take",
+  "classOwner": "dcsctl/core/lua_data/Parser",
+  "intent": "Method take on dcsctl/core/lua_data/Parser.",
+  "contract": "Deterministic typed unit for take.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/lua_data/Token"
+  ],
+  "code": [
+    "def take(self, expected: str | None = None) -> Token:",
+    "    token = self.peek()",
+    "    if token.kind == \"end\" or (expected is not None and token.text != expected):",
+    "        self._error(token.start, f\"Expected {expected or 'value'}\")",
+    "    self.index += 1",
+    "    return token"
+  ]
+}

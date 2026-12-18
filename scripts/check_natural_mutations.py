@@ -15,13 +15,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-NEEDLE = "src/dcsctl/adapters/needle_commands.py"
-LFM = "src/dcsctl/adapters/lfm_commands.py"
-MODULE = "src/dcsctl/adapters/module_commands.py"
-ROUTING = "src/dcsctl/adapters/command_routing.py"
-CLOUD = "src/dcsctl/adapters/cloud_commands.py"
+SIM_ASSISTANT = "src/dcsctl/adapters/sim_assistant.py"
+SEMANTIC_GUARD = "src/dcsctl/core/semantic_guard.py"
+TRACKIR = "src/dcsctl/core/trackir.py"
+TRACE_RECORD = "src/dcsctl/core/trace_record.py"
 CATALOGUE = "src/dcsctl/adapters/catalog_tools.py"
-DIALOGUE = "src/dcsctl/adapters/command_dialogue.py"
 MUTATIONS = [
     (
         "unknown-module-no-fallback",
@@ -42,187 +40,37 @@ MUTATIONS = [
         "return self.allow_gear",
     ),
     (
-        "lfm-text-not-action",
-        LFM,
-        "return None if isinstance(result, str) else result",
-        "return result",
-    ),
-    ("lfm-timeout", LFM, "timeout=TIMEOUT", "timeout=45"),
-    (
-        "lfm-before-cancel",
-        LFM,
-        "if stop.is_set():\n"
-        '        raise InterruptedError("Command cancelled before LFM interpretation.")',
-        'if False:\n        raise InterruptedError("Command cancelled before LFM interpretation.")',
+        "semantic-question-block",
+        SEMANTIC_GUARD,
+        "\n    if is_question_or_negated_action(user_text):",
+        "\n    if False:",
     ),
     (
-        "lfm-after-cancel",
-        LFM,
-        "if stop.is_set():\n"
-        '        raise InterruptedError("Command cancelled during LFM interpretation.")',
-        'if False:\n        raise InterruptedError("Command cancelled during LFM interpretation.")',
+        "semantic-opposite-direction",
+        SEMANTIC_GUARD,
+        "\n    if has_up and label_has_down:",
+        "\n    if False:",
     ),
     (
-        "deterministic-first",
-        ROUTING,
-        "intent = recognize_common(text)",
-        "intent = None",
+        "throttle-percent-range",
+        SEMANTIC_GUARD,
+        "\n    if percent < 0.0 or percent > 100.0:",
+        "\n    if False:",
     ),
     (
-        "optional-provider",
-        ROUTING,
-        "if intent is None and settings.uses_needle:",
-        "if intent is None:",
-    ),
-    (
-        "settings-recheck",
-        "src/dcsctl/adapters/chat_backend.py",
-        "if store.settings() != original:",
-        "if False:",
-    ),
-    (
-        "cloud-without-cactus",
-        CLOUD,
-        "text, use_embeddings=False",
-        "text, use_embeddings=True",
-    ),
-    ("needle-confidence", NEEDLE, "if confidence < 0.75:", "if confidence < 0.1:"),
-    (
-        "needle-success",
-        NEEDLE,
-        'result.get("success") is not True',
-        'result.get("success") is False',
-    ),
-    ("needle-suppressed", NEEDLE, 'or result.get("suppressed_calls")', "or False"),
-    ("needle-validation", NEEDLE, 'or any(result.get("validation", {}).values())', "or False"),
-    ("needle-duplicate", NEEDLE, "len(calls) != 1", "len(calls) < 1"),
-    ("gear-permission", MODULE, "if not settings.gear_enabled:", "if False:"),
-    ("command-permission", MODULE, "if not settings.commands_enabled:", "if False:"),
-    ("gear-session", MODULE, "if live_session(profile, aircraft) != session:", "if False:"),
-    (
-        "dispatch-cancellation",
-        ROUTING,
-        "if stop.is_set():\n"
-        '        raise InterruptedError("Command cancelled during local recognition.")',
-        'if False:\n        raise InterruptedError("Command cancelled during local recognition.")',
-    ),
-    ("conditional-command", ROUTING, "if CONDITIONAL.search(text):", "if False:"),
-    (
-        "throttle-direction",
-        MODULE,
-        'value = -1.0 if intent.setting in ("maximum", "full_afterburner") else 1.0',
-        'value = 1.0 if intent.setting in ("maximum", "full_afterburner") else -1.0',
-    ),
-    (
-        "nonafterburning-aircraft",
-        MODULE,
-        'if "afterburner" in intent.setting and aircraft not in AFTERBURNING:',
-        "if False:",
-    ),
-    (
-        "cloud-duplicate",
-        CLOUD,
-        'if len(calls) != 1 or calls[0].get("type") != "function":',
-        'if calls[0].get("type") != "function":',
-    ),
-    (
-        "cloud-unknown-default",
-        CLOUD,
-        'name = call["name"]',
-        'name = call["name"] if call["name"] in MODELS else "set_throttle"',
-    ),
-    (
-        "cloud-extra-arguments",
-        CLOUD,
-        "return MODELS[name].model_validate_json(arguments)",
-        "return MODELS[name].model_validate({k: v for k, v in json.loads(arguments).items() "
-        "if k in MODELS[name].model_fields})",
-    ),
-    (
-        "cloud-tool-type",
-        CLOUD,
-        'if len(calls) != 1 or calls[0].get("type") != "function":',
-        "if len(calls) != 1:",
-    ),
-    (
-        "cloud-before-cancellation",
-        CLOUD,
-        "if stop.is_set():\n"
-        '        raise InterruptedError("Command cancelled before cloud interpretation.")',
-        "if False:\n"
-        '        raise InterruptedError("Command cancelled before cloud interpretation.")',
-    ),
-    (
-        "cloud-after-cancellation",
-        CLOUD,
-        "if stop.is_set():\n"
-        '        raise InterruptedError("Command cancelled during cloud interpretation.")',
-        "if False:\n"
-        '        raise InterruptedError("Command cancelled during cloud interpretation.")',
+        "trace-secret-redaction",
+        TRACE_RECORD,
+        "    out = re.sub(r'sk-or-v1-[A-Za-z0-9_-]+', '[REDACTED_KEY]', text)",
+        "    out = text",
     ),
 ]
 
 CATALOGUE_MUTATIONS = [
-    ("catalogue-confidence", CATALOGUE, "confidence < 0.75", "confidence < 0.1"),
     (
-        "catalogue-numeric-bounds",
+        "catalogue-fixed-identity",
         CATALOGUE,
-        'if kind in ("number", "integer") and not spec["minimum"] <= value <= spec["maximum"]:',
+        "if checked != action:",
         "if False:",
-    ),
-    (
-        "catalogue-extra-arguments",
-        CATALOGUE,
-        "if set(arguments) != expected or self.unavailable:",
-        "if self.unavailable:",
-    ),
-    (
-        "catalogue-global-alias",
-        CATALOGUE,
-        "if names[tool.name] > 1 else tool",
-        "if names[tool.name] > 1000 else tool",
-    ),
-    ("catalogue-retrieval-limit", CATALOGUE, "ranked[:limit]", "ranked[:]"),
-    ("catalogue-direction", CATALOGUE, "score -= 0.8", "score += 0.8"),
-    ("catalogue-fixed-identity", CATALOGUE, "if checked != action:", "if False:"),
-    (
-        "catalogue-ambiguous-name",
-        CATALOGUE,
-        "if len(matches) != 1:\n        return None",
-        "if len(matches) < 1:\n        return None",
-    ),
-    (
-        "catalogue-unavailable",
-        CATALOGUE,
-        "if set(arguments) != expected or self.unavailable:",
-        "if set(arguments) != expected:",
-    ),
-    (
-        "dialogue-one-shot",
-        DIALOGUE,
-        "pending = _pending.pop(key, None)",
-        "pending = _pending.get(key, None)",
-    ),
-    (
-        "dialogue-expiry",
-        DIALOGUE,
-        "if time.monotonic() >= pending.expires:",
-        "if time.monotonic() > pending.expires:",
-    ),
-    (
-        "dialogue-session",
-        DIALOGUE,
-        'if (status.get("aircraft"), status.get("session")) '
-        "!= (pending.aircraft, pending.session):",
-        "if False:",
-    ),
-    ("dialogue-confirmation", DIALOGUE, "if not confirmation:", "if False:"),
-    ("dialogue-pause", DIALOGUE, 'if status.get("paused") == "true":', "if False:"),
-    (
-        "dialogue-chat-isolation",
-        DIALOGUE,
-        "return str(store.path.resolve()), chat",
-        'return str(store.path.resolve()), ""',
     ),
 ]
 
@@ -257,7 +105,12 @@ MISSION_MUTATIONS = [
         'if state.get("last") == "step completed" and state.get("paused") == "true":',
         'if state.get("last") == "step accepted":',
     ),
-    ("model-mutating-batch", MISSION_AGENT, "if rejected_batch:", "if False:"),
+    (
+        "model-mutating-batch",
+        MISSION_AGENT,
+        "\n            if rejected:",
+        "\n            if False:",
+    ),
     ("hook-step-duration", MISSION_HOOK, "or duration > 10", ""),
     ("hook-step-axis-range", MISSION_HOOK, "or seen[hash] or #axes >= 4", "or #axes >= 4"),
     (
@@ -291,8 +144,8 @@ GREPTILE_MUTATIONS = [
     (
         "browse-executes",
         "src/dcsctl/adapters/slash_commands.py",
-        'head not in ("commands", "help") and query',
-        "query",
+        '\n    if head not in ("commands", "help") and query',
+        "\n    if query",
     ),
     (
         "owner-file-only",
@@ -360,13 +213,12 @@ def main() -> int:
         for path in dict.fromkeys(m[1] for m in mutations)
     }
     test_files = [
-        "tests/test_natural_commands.py",
-        "tests/test_cloud_commands.py",
-        "tests/test_catalog_tools.py",
-        "tests/test_command_dialogue.py",
-        "tests/test_deterministic_routing.py",
-        "tests/test_lfm_commands.py",
         "tests/test_aircraft_modules.py",
+        "tests/test_chat.py",
+        "tests/test_controls_and_semantics.py",
+        "tests/test_sim_assistant.py",
+        "tests/test_catalog_tools.py",
+        "tests/test_unattended_gates.py",
     ]
     if args.campaign == "mission":
         test_files = [
@@ -422,7 +274,7 @@ def main() -> int:
             [
                 sys.executable,
                 "-c",
-                "from dcsctl.adapters import needle_commands; print(needle_commands.__file__)",
+                "from dcsctl.adapters import sim_assistant; print(sim_assistant.__file__)",
             ],
             cwd=isolated,
             env=environment,
@@ -430,7 +282,7 @@ def main() -> int:
             text=True,
             check=True,
         )
-        if Path(provenance.stdout.strip()).resolve() != (isolated / NEEDLE).resolve():
+        if Path(provenance.stdout.strip()).resolve() != (isolated / SIM_ASSISTANT).resolve():
             raise RuntimeError("Isolated module import provenance did not match")
         baseline = subprocess.run(  # noqa: S603 - fixed interpreter and pytest command
             command,

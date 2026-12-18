@@ -1,0 +1,24 @@
+{
+  "slate": 3,
+  "name": "feed",
+  "classOwner": "dcsctl/core/dcsbios/StreamDecoder",
+  "intent": "Return validated, complete frame bodies; preserve split sync/header/data.",
+  "contract": "Deterministic typed unit for feed.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/dcsbios/_prelude",
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "code": [
+    "def feed(self, chunk: bytes) -> list[bytes]:",
+    "    \"\"\"Return validated, complete frame bodies; preserve split sync/header/data.\"\"\"",
+    "    if len(chunk) > MAX_CHUNK_BYTES:",
+    "        raise InvalidInputError(\"DCS-BIOS receive chunk exceeds the size limit.\")",
+    "    self._buffer.extend(chunk)",
+    "    frames: list[bytes] = []",
+    "    while self._advance(frames):",
+    "        pass",
+    "    return frames"
+  ]
+}

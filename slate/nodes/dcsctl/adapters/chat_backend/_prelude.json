@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Unified Joker chat routing and cancellable supervised relay.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Unified Joker chat routing and cancellable supervised relay.\"\"\""
+  ]
+}

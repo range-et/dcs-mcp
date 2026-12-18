@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/mission_tools/MissionTools",
+  "intent": "Method __init__ on dcsctl/adapters/mission_tools/MissionTools.",
+  "contract": "Deterministic typed unit for __init__.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import threading",
+    "from typing import Any",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "code": [
+    "def __init__(self, store: ChatStore, stop: threading.Event | None = None) -> None:",
+    "    self.store = store",
+    "    self.stop = stop if stop is not None else threading.Event()",
+    "    self.owner_path = store.path.parent / \"mission-owner.json\"",
+    "    self._owner: dict[str, Any] | None = None"
+  ]
+}

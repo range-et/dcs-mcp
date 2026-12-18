@@ -10,7 +10,7 @@ from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
-from dcsctl.adapters import catalog_actions, dcs_runtime, hook_install, native_commands
+from dcsctl.adapters import catalog_actions, dcs_runtime, dcs_tools, hook_install, native_commands
 from dcsctl.adapters.chat_store import ChatStore, default_home
 from dcsctl.core.errors import DcsctlError
 
@@ -42,7 +42,7 @@ def _export_commands(dcs_dir: Path, aircraft: str, destination: Path | None) -> 
         print(output)
 
 
-def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912 - command entry dispatch
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - command entry dispatch
     supplied = list(sys.argv[1:] if argv is None else argv)
     if supplied and supplied[0] == "mission":
         from dcsctl.adapters.mission_cli import main as mission_main  # noqa: PLC0415
@@ -66,6 +66,21 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912 - command e
     catalog.add_argument("--dcs-dir", type=Path, required=True)
     catalog.add_argument("--aircraft", required=True)
     catalog.add_argument("--output", type=Path, help="save complete JSON catalogue locally")
+    dump = commands.add_parser(
+        "dump", help="dump merged controls and physical keyboard/HOTAS keybinds offline or live"
+    )
+    dump.add_argument("--dcs-dir", type=Path, required=True)
+    dump.add_argument("--aircraft", required=True)
+    dump.add_argument("--output", type=Path, help="save complete merged control+keybind JSON")
+    wf = commands.add_parser(
+        "workflows",
+        help="list or inspect manual-grounded aircraft workflows hydrated with keybinds",
+    )
+    wf.add_argument("--dcs-dir", type=Path, required=True)
+    wf.add_argument("--aircraft", default="")
+    wf.add_argument(
+        "--workflow", default="", help="workflow ID or topic (e.g. cold_start, radar_lock)"
+    )
     reply = commands.add_parser("reply", help="answer one exact pending request")
     reply.add_argument("id")
     reply.add_argument("--file", type=Path, required=True, help="UTF-8 reply text file (max 32 KB)")
@@ -92,6 +107,26 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912 - command e
                 raise ValueError("Native hook installation is supported on Windows only.")
         elif args.command == "commands":
             _export_commands(args.dcs_dir, args.aircraft, args.output)
+        elif args.command == "dump":
+            result = dcs_tools.dump_controls(args.dcs_dir, args.aircraft, args.output)
+            summary = (
+                {
+                    "written": str(args.output),
+                    "aircraft": result["aircraft"],
+                    "total": result["total"],
+                    "bound_total": result["bound_total"],
+                }
+                if args.output
+                else result
+            )
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        elif args.command == "workflows":
+            payload = (
+                dcs_tools.get_workflow(args.dcs_dir, args.workflow, args.aircraft)
+                if args.workflow.strip()
+                else dcs_tools.list_workflows(args.dcs_dir, args.aircraft)
+            )
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
         elif args.command == "pending":
             print(json.dumps(store.pending(), ensure_ascii=True))
         else:  # argparse restricts the remaining command to reply.

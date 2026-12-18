@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "SpeechUtterance",
+  "kind": "class",
+  "intent": "Immutable speech queue item with priority (urgent or routine).",
+  "contract": "Immutable StrictModel for SpeechUtterance.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class SpeechUtterance(StrictModel):",
+    "    text: str",
+    "    priority: SpeechPriority = \"routine\""
+  ]
+}

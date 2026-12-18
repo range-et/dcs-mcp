@@ -1,0 +1,27 @@
+{
+  "slate": 3,
+  "name": "observe",
+  "intent": "Atomic helper observe in dcsctl/adapters/dcs_tools.",
+  "contract": "Deterministic typed unit for observe.",
+  "locked": false,
+  "order": 10,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import bios"
+  ],
+  "uses": [
+    "dcsctl/adapters/dcs_tools/identity",
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "code": [
+    "def observe(profile: Path, identifiers: list[str]) -> dict[str, Any]:",
+    "    if not 1 <= len(identifiers) <= 30:",
+    "        raise InvalidInputError(\"Read between 1 and 30 telemetry fields at a time.\")",
+    "    state = identity(profile)",
+    "    snapshot = bios.snapshot(",
+    "        profile, state[\"aircraft\"], identifiers, seconds=2, transport=\"tcp\", wait_for_fields=True",
+    "    )",
+    "    return {**snapshot, \"simulator_status\": state}"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "module_for",
+  "intent": "Unknown aircraft never inherit another module's commands.",
+  "contract": "Deterministic typed unit for module_for.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/aircraft_modules/AircraftModule"
+  ],
+  "code": [
+    "def module_for(aircraft: str) -> AircraftModule | None:",
+    "    \"\"\"Unknown aircraft never inherit another module's commands.\"\"\"",
+    "    return next((module for module in MODULES if aircraft in module.aircraft), None)"
+  ]
+}

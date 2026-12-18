@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "BiosCatalog",
+  "kind": "class",
+  "intent": "Structured domain/adapter class BiosCatalog.",
+  "contract": "Deterministic typed unit for BiosCatalog.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/bios_catalog/BiosControl",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class BiosCatalog(StrictModel):",
+    "    aircraft: str",
+    "    modules: tuple[str, ...]",
+    "    controls: tuple[BiosControl, ...]",
+    "    definition_hashes: dict[str, str]"
+  ]
+}

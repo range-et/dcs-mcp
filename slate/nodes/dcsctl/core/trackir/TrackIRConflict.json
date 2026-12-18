@@ -1,0 +1,22 @@
+{
+  "slate": 3,
+  "name": "TrackIRConflict",
+  "kind": "class",
+  "intent": "One modifier-aware collision between an enabled TrackIR hotkey and a DCS binding.",
+  "contract": "Immutable StrictModel describing one TrackIR vs DCS binding conflict.",
+  "context": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "code": [
+    "class TrackIRConflict(StrictModel):",
+    "    hotkey_action: str",
+    "    combo: str",
+    "    trap: bool",
+    "    control_label: str",
+    "    control_category: str",
+    "    severity: str"
+  ]
+}

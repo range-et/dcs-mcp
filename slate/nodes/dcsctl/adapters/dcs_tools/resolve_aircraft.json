@@ -1,0 +1,63 @@
+{
+  "slate": 3,
+  "name": "resolve_aircraft",
+  "intent": "Resolve target aircraft and session live when in cockpit, or offline when specified or cached in status.txt/catalog-*.tsv.",
+  "contract": "Keep <35 lines. target = normalize_aircraft(aircraft). Try: state = identity(profile); (if state.get('aircraft') and (not target or state['aircraft'] == target): return {'aircraft': state['aircraft'], 'session': state['session'], 'live': True}); except (DcsctlError, OSError): pass. If target: return {'aircraft': target, 'session': 'offline', 'live': False}. Try: last = bridge_status(profile).get('aircraft', '').strip(); (if last: return {'aircraft': last, 'session': 'offline', 'live': False}); except (DcsctlError, OSError): pass. cached = sorted((profile / 'dcsctl').glob('catalog-*.tsv')) if (profile / 'dcsctl').is_dir() else []; if cached: return {'aircraft': cached[0].stem.removeprefix('catalog-'), 'session': 'offline', 'live': False}. Raise InvalidInputError('Specify an aircraft (e.g. F-14B, F-15C, P-51D) or enter a cockpit first.'). CRITICAL: Write ZERO import statements anywhere in Implementation or Unit Check! In Unit Check, write def test_resolve_aircraft(tmp_path): assert resolve_aircraft(tmp_path, 'f-14') == {'aircraft': 'F-14B', 'session': 'offline', 'live': False}",
+  "context": [
+    "dcsctl/adapters/dcs_tools/identity",
+    "dcsctl/adapters/dcs_tools/normalize_aircraft"
+  ],
+  "check": [
+    "def test_resolve_aircraft(tmp_path):",
+    "    # Mock catalog file to ensure deterministic behavior",
+    "    (tmp_path / 'dcsctl').mkdir()",
+    "    (tmp_path / 'dcsctl' / 'catalog-F-14B.tsv').touch()",
+    "    assert resolve_aircraft(tmp_path, 'f-14') == {'aircraft': 'F-14B', 'session': 'offline', 'live': False}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/resolve_aircraft",
+    "state": "passed",
+    "timestamp": 1796633045740,
+    "sourceHash": "sha256:1f5637e52150ff5e6b775a998cc3b72788ff517b3b67db4bc16b3eac98b89c6b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters.dcs_runtime import bridge_status",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "code": [
+    "def resolve_aircraft(profile: Path, aircraft: str = \"\") -> dict[str, Any]:",
+    "    target = normalize_aircraft(aircraft)",
+    "    try:",
+    "        state = identity(profile)",
+    "        if state.get('aircraft') and (not target or state['aircraft'] == target):",
+    "            return {'aircraft': state['aircraft'], 'session': state['session'], 'live': True}",
+    "    except (DcsctlError, OSError):",
+    "        pass",
+    "",
+    "    if target:",
+    "        return {'aircraft': target, 'session': 'offline', 'live': False}",
+    "",
+    "    try:",
+    "        last = bridge_status(profile).get('aircraft', '').strip()",
+    "        if last:",
+    "            return {'aircraft': last, 'session': 'offline', 'live': False}",
+    "    except (DcsctlError, OSError):",
+    "        pass",
+    "",
+    "    cached = sorted((profile / 'dcsctl').glob('catalog-*.tsv')) if (profile / 'dcsctl').is_dir() else []",
+    "    if cached:",
+    "        return {'aircraft': cached[0].stem.removeprefix('catalog-'), 'session': 'offline', 'live': False}",
+    "",
+    "    raise InvalidInputError('Specify an aircraft (e.g. F-14B, F-15C, P-51D) or enter a cockpit first.')"
+  ]
+}

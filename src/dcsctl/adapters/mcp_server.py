@@ -11,6 +11,7 @@ from pydantic import JsonValue
 
 from dcsctl.adapters import dcs_tools, mission_tools, slash_commands
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.core.errors import InvalidInputError
 
 
 def create_server(store: ChatStore) -> FastMCP:
@@ -83,9 +84,50 @@ def create_server(store: ChatStore) -> FastMCP:
         return dcs_tools.identity(profile())
 
     @server.tool()
-    def search_commands(query: str = "", offset: int = 0) -> dict[str, Any]:
-        """Browse installed command IDs, descriptions, argument schemas and availability."""
+    def search_commands(query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
+        """Browse installed command IDs, keybinds, argument schemas and availability (live or offline)."""
+        if aircraft:
+            return dcs_tools.list_commands(profile(), query, offset, aircraft)
         return dcs_tools.list_commands(profile(), query, offset)
+
+    @server.tool()
+    def search_bindings(
+        query: str = "", aircraft: str = "", only_bound: bool = False, limit: int = 25
+    ) -> dict[str, Any]:
+        """Search merged DCS controls and physical keyboard/HOTAS keybinds offline or live."""
+        return dcs_tools.search_bindings(profile(), query, aircraft, only_bound, limit)
+
+    @server.tool()
+    def dump_controls(aircraft: str, output_path: str = "") -> dict[str, Any]:
+        """Dump the complete merged control + physical keybind inventory for an aircraft."""
+        destination: Path | None = None
+        if output_path.strip():
+            if not store.settings().commands_enabled:
+                raise InvalidInputError(
+                    "Writing control dumps requires cockpit commands opt-in; omit output_path for read-only output."
+                )
+            export_root = (store.path.parent / "exports").resolve()
+            candidate = (export_root / Path(output_path.strip()).name).resolve()
+            if (
+                Path(output_path.strip()).is_absolute()
+                or ".." in Path(output_path.strip()).parts
+                or not candidate.is_relative_to(export_root)
+            ):
+                raise InvalidInputError(
+                    "output_path must be a relative filename inside the dcsctl exports directory."
+                )
+            destination = candidate
+        return dcs_tools.dump_controls(profile(), aircraft, destination)
+
+    @server.tool()
+    def list_workflows(aircraft: str = "") -> dict[str, Any]:
+        """List read-only manual-grounded aircraft workflows (cold start, takeoff, landing, radar lock, etc.)."""
+        return dcs_tools.list_workflows(profile(), aircraft)
+
+    @server.tool()
+    def get_workflow(workflow: str, aircraft: str = "") -> dict[str, Any]:
+        """Read one workflow protocol hydrated with installed command IDs, physical keybinds, and telemetry checks."""
+        return dcs_tools.get_workflow(profile(), workflow, aircraft)
 
     @server.tool()
     def search_telemetry(query: str = "", offset: int = 0) -> dict[str, Any]:

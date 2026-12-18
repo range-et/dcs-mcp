@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "oldest_update",
+  "classOwner": "dcsctl/core/dcsbios/ExportMemory",
+  "intent": "Method oldest_update on dcsctl/core/dcsbios/ExportMemory.",
+  "contract": "Deterministic typed unit for oldest_update.",
+  "locked": false,
+  "order": 2,
+  "code": [
+    "def oldest_update(self, address: int, length: int) -> float | None:",
+    "    if not self.observed(address, length):",
+    "        return None",
+    "    times = self._updated[address : address + length]",
+    "    return None if any(t is None for t in times) else min(t for t in times if t is not None)"
+  ]
+}

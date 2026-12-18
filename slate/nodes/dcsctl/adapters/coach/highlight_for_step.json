@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "highlight_for_step",
+  "intent": "Box the best-matching 3D cockpit switch for a WorkflowStep, or clear the box if non-clickable.",
+  "contract": "Deterministic typed unit for highlight_for_step.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from pathlib import Path"
+  ],
+  "uses": [
+    "dcsctl/core/clickable/ClickableSwitch",
+    "dcsctl/core/clickable/find_clickable_switch",
+    "dcsctl/core/workflows/WorkflowStep",
+    "dcsctl/adapters/highlight/send_highlight",
+    "dcsctl/adapters/highlight/clear_highlight"
+  ],
+  "code": [
+    "def highlight_for_step(",
+    "    profile: Path,",
+    "    step: WorkflowStep,",
+    "    switches: tuple[ClickableSwitch, ...],",
+    ") -> str:",
+    "    for query in step.control_queries:",
+    "        matches = find_clickable_switch(switches, query, limit=1)",
+    "        if matches:",
+    "            send_highlight(profile, COACH_HIGHLIGHT_ID, matches[0].element_name)",
+    "            return matches[0].element_name",
+    "    clear_highlight(profile, COACH_HIGHLIGHT_ID)",
+    "    return \"\""
+  ]
+}

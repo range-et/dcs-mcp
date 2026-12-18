@@ -1,0 +1,27 @@
+{
+  "slate": 3,
+  "name": "enqueue_utterance",
+  "intent": "Insert a sanitized utterance into a bounded speech queue with urgent preemption.",
+  "contract": "Deterministic typed unit for enqueue_utterance.",
+  "locked": false,
+  "order": 2,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/tts/SpeechUtterance",
+    "dcsctl/core/tts/sanitize_for_speech"
+  ],
+  "code": [
+    "def enqueue_utterance(",
+    "    queue: tuple[SpeechUtterance, ...],",
+    "    text: str,",
+    "    priority: SpeechPriority = \"routine\",",
+    ") -> tuple[SpeechUtterance, ...]:",
+    "    spoken = sanitize_for_speech(text)",
+    "    if not spoken:",
+    "        return queue",
+    "    item = SpeechUtterance(text=spoken, priority=priority)",
+    "    if priority == \"urgent\":",
+    "        return (item, *queue)[:MAX_SPEECH_QUEUE]",
+    "    return (*queue, item)[-MAX_SPEECH_QUEUE:]"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "ErrorCode",
+  "kind": "class",
+  "intent": "Structured domain/adapter class ErrorCode.",
+  "contract": "Deterministic typed unit for ErrorCode.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from enum import StrEnum"
+  ],
+  "code": [
+    "class ErrorCode(StrEnum):",
+    "    INVALID_INPUT = \"invalid_input\"",
+    "    NOT_FOUND = \"not_found\"",
+    "    IO_ERROR = \"io_error\"",
+    "    NOT_IMPLEMENTED = \"not_implemented\"",
+    "    UNSUPPORTED_PLATFORM = \"unsupported_platform\""
+  ]
+}

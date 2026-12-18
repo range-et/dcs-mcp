@@ -12,17 +12,25 @@ from tkinter import messagebox, scrolledtext, ttk
 
 from dcsctl.adapters import command_completion, credentials
 from dcsctl.adapters.app_icon import prepare_taskbar, set_window_icon
-from dcsctl.adapters.chat_backend import NativeMailbox, respond
+from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.adapters.module_commands import detected_module
+from dcsctl.adapters.tts import SpeechQueue
 from dcsctl.adapters.ui_tokens import FONT, THEMES
+from dcsctl.adapters.voice import VoiceController
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
+from dcsctl.core.voice import PTT_KEYS, VOICE_MODELS
 
 
 class ChatWindow:
-    def __init__(self, store: ChatStore, dcs_dir: Path | None) -> None:
+    def __init__(
+        self,
+        store: ChatStore,
+        dcs_dir: Path | None,
+        voice: VoiceController | None = None,
+        speech: SpeechQueue | None = None,
+    ) -> None:
         self.store = store
         store.save_settings(store.settings().model_copy(update={"router": "catalogue"}))
         if dcs_dir is not None:
@@ -35,13 +43,22 @@ class ChatWindow:
         self.root.minsize(540, 350)
         self.api_key = credentials.load(store.path.parent)
         self.pool = ThreadPoolExecutor(max_workers=2)
+        self.tts_pool = ThreadPoolExecutor(max_workers=1)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
+        self.progress_message = ""
         self.completion_job: Future[str] | None = None
         self.completion_request = ""
         self.native_completion_request = ""
         self.completion_source = ""
         self.suggestions: tuple[str, ...] = ()
+        self.voice = voice or VoiceController()
+        self.speech = speech or SpeechQueue()
+        self.voice_job: Future[str] | None = None
+        self.voice_label = tk.StringVar(value="Mic")
+        self.tts_label = tk.StringVar(
+            value="TTS: On" if store.settings().voice_tts_enabled else "TTS: Off"
+        )
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
         self.native_chat: str | None = None
@@ -60,6 +77,7 @@ class ChatWindow:
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         self.root.bind("<Escape>", lambda _event: self.root.iconify())
         self.root.after(400, self._poll)
+        self.root.after(80, self._poll_voice)
 
     def _layout(self) -> None:
         sidebar = ttk.Frame(self.root, padding=8)
@@ -74,7 +92,9 @@ class ChatWindow:
         main.pack(side="right", fill="both", expand=True)
         ttk.Label(main, text="Joker 2", font=(FONT, 15, "bold")).pack(anchor="w")
         ttk.Label(
-            main, text="/commands · /<control> · /telemetry <topic> · /cancel", wraplength=450
+            main,
+            text="/workflow · /bindings · /commands · /<control> · /telemetry <topic> · /cancel",
+            wraplength=450,
         ).pack(anchor="w", pady=(2, 8))
         self.transcript = scrolledtext.ScrolledText(
             main, wrap="word", state="disabled", font=(FONT, 10), padx=12, pady=12
@@ -97,6 +117,12 @@ class ChatWindow:
         )
         self.completion_label.pack(side="bottom", fill="x")
         ttk.Button(bottom, text="Send", command=self._send).pack(side="right", padx=(6, 0))
+        self.mic_button = ttk.Button(bottom, textvariable=self.voice_label)
+        self.mic_button.pack(side="right", padx=(6, 0))
+        self.mic_button.bind("<ButtonPress-1>", lambda _event: self._voice_start())
+        self.mic_button.bind("<ButtonRelease-1>", lambda _event: self._voice_stop())
+        self.tts_button = ttk.Button(bottom, textvariable=self.tts_label, command=self._toggle_tts)
+        self.tts_button.pack(side="right", padx=(6, 0))
         ttk.Label(main, textvariable=self.status, wraplength=460).pack(
             side="bottom", fill="x", pady=6
         )
@@ -142,26 +168,16 @@ class ChatWindow:
 
     def _ready_status(self) -> str:
         settings = self.store.settings()
-        if settings.router == "catalogue":
-            cloud = "OpenRouter ready" if self.api_key else "set OPENROUTER_API_KEY or save a key"
-            return f"Ready · /commands · /telemetry · {cloud}."
-        if settings.router != "relay":
-            local = (
-                " + LFM"
-                if settings.local_interpreter == "lfm"
-                else " + Needle"
-                if settings.uses_needle
-                else ""
-            )
-            cloud = (
-                " + OpenRouter fallback"
-                if settings.backend == "openrouter" and self.api_key.strip()
-                else ""
-            )
-            return f"Ready · deterministic commands{local}{cloud}."
-        if settings.backend == "openrouter":
-            return "Ready · OpenRouter (enter a session API key in Settings)."
-        return "Ready · supervised relay; the assistant must monitor pending requests."
+        if settings.router == "relay":
+            return "Ready · supervised relay; the assistant must monitor pending requests."
+        local = " · LFM" if settings.local_interpreter == "lfm" else ""
+        source = credentials.status(self.store.path.parent)["source"]
+        if self.api_key:
+            tag = f" ({source})" if source in ("environment", "saved") else ""
+            cloud = f"OpenRouter ready{tag}"
+        else:
+            cloud = "set OPENROUTER_API_KEY or save a key"
+        return f"Ready · /workflow · /commands · /bindings · /telemetry{local} · {cloud}."
 
     def _render(self) -> None:
         self.transcript.configure(state="normal")
@@ -214,9 +230,21 @@ class ChatWindow:
             self._refresh()
             self._render()
 
+    def _set_progress(self, message: str) -> None:
+        self.progress_message = message
+
     def _submit(self, chat: str, text: str, native_id: str | None = None) -> None:
         self.store.append(chat, "user", text)
-        future = self.pool.submit(respond, self.store, chat, text, self.stop, self.api_key)
+        self.progress_message = ""
+        future = self.pool.submit(
+            respond,
+            self.store,
+            chat,
+            text,
+            self.stop,
+            self.api_key,
+            on_progress=self._set_progress,
+        )
         self.jobs.append((future, chat, native_id))
         self.status.set("Pending · processing local command or chat…")
         self._refresh()
@@ -236,12 +264,102 @@ class ChatWindow:
         except (ValueError, OSError, sqlite3.Error) as exc:
             self.status.set(str(exc))
 
+    def _voice_start(self) -> None:
+        if self.voice_job is not None or self.voice.state != "idle":
+            return
+        try:
+            self.voice.start_listening()
+        except (DcsctlError, OSError, RuntimeError) as exc:
+            self.status.set(str(exc))
+            return
+        self.voice_label.set("Listening…")
+        self.status.set("Listening… release PTT to transcribe.")
+
+    def _voice_stop(self) -> None:
+        if self.voice.state != "listening":
+            return
+        try:
+            pcm16 = self.voice.stop_listening()
+        except (DcsctlError, OSError, RuntimeError) as exc:
+            self.voice_label.set("Mic")
+            self.status.set(str(exc))
+            return
+        if not pcm16:
+            self.voice_label.set("Mic")
+            self.status.set("No speech detected.")
+            return
+        model = self.store.settings().voice_model
+        self.voice_label.set("Transcribing…")
+        self.status.set("Transcribing voice…")
+        self.voice_job = self.pool.submit(self.voice.transcribe, pcm16, model)
+
+    def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
+        settings = self.store.settings()
+        self.store.save_settings(settings.model_copy(update={"voice_tts_enabled": enabled}))
+        self.speech.set_muted(not enabled)
+        self.tts_label.set("TTS: On" if enabled else "TTS: Off")
+        self.status.set(status_msg)
+
+    def _toggle_tts(self) -> None:
+        enabled = not self.store.settings().voice_tts_enabled
+        self._set_tts_enabled(
+            enabled, "TTS readback enabled." if enabled else "TTS readback muted."
+        )
+
+    def _deliver_transcript(self, text: str) -> None:
+        if not text:
+            self.status.set("No speech detected.")
+            return
+        low = text.strip().lower().rstrip(".!?")
+        if low in ("quiet", "/quiet"):
+            self._set_tts_enabled(False, "TTS muted (say 'resume' to unmute).")
+            return
+        if low in ("resume", "/resume"):
+            self._set_tts_enabled(True, "TTS resumed.")
+            return
+        settings = self.store.settings()
+        busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
+        if settings.voice_auto_send and not busy:
+            try:
+                self._submit(self.active, text)
+            except (ValueError, OSError, sqlite3.Error) as exc:
+                self.status.set(str(exc))
+            return
+        existing = self.entry.get().strip()
+        combined = f"{existing} {text}".strip() if existing else text
+        self.entry.delete(0, "end")
+        self.entry.insert(0, combined)
+        self.entry.focus_set()
+        self.status.set("Voice transcribed to input box; press Enter to send.")
+
+    def _poll_voice(self) -> None:
+        if self.voice_job is not None and self.voice_job.done():
+            job = self.voice_job
+            self.voice_job = None
+            self.voice_label.set("Mic")
+            try:
+                text = job.result()
+            except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
+                self.status.set(f"Voice unavailable: {exc}")
+            else:
+                self._deliver_transcript(text)
+        action = self.voice.poll_ptt(self.store.settings().voice_ptt_key)
+        if action == "start":
+            self._voice_start()
+        elif action == "stop":
+            self._voice_stop()
+        if not self.stop.is_set():
+            self.root.after(80, self._poll_voice)
+
     def _poll(self) -> None:
         self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
         for job in self.jobs[:]:
             future, chat, native_id = job
             if not future.done():
+                if self.progress_message:
+                    self.status.set(f"Pending · {self.progress_message}")
                 continue
+            self.progress_message = ""
             try:
                 text = future.result()
             except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
@@ -250,6 +368,9 @@ class ChatWindow:
                 self.store.append(chat, "assistant", text[:8000])
                 if native_id and self.mailbox:
                     self.mailbox.write(native_id, text)
+                if self.store.settings().voice_tts_enabled:
+                    self.speech.enqueue(text)
+                    self.tts_pool.submit(self.speech.speak_next)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
                 self.status.set(f"Could not save reply: {exc}")
@@ -326,7 +447,7 @@ class ChatWindow:
     def _settings(self) -> None:  # noqa: PLR0915 - explicit settings sections
         window = tk.Toplevel(self.root)
         window.title("Joker 2 settings")
-        window.geometry("550x740")
+        window.geometry("550x840")
         form = ttk.Frame(window, padding=16)
         form.pack(fill="both", expand=True)
         settings = self.store.settings()
@@ -340,14 +461,10 @@ class ChatWindow:
         ttk.Combobox(form, textvariable=router, values=("catalogue",), state="readonly").pack(
             fill="x", pady=5
         )
-        local_interpreter = tk.StringVar(
-            value="needle"
-            if settings.router == "needle" and settings.local_interpreter != "lfm"
-            else settings.local_interpreter
-        )
+        local_interpreter = tk.StringVar(value=settings.local_interpreter)
         ttk.Label(form, text="Local language model (cloud handles escalation)").pack(anchor="w")
         ttk.Combobox(
-            form, textvariable=local_interpreter, values=("none", "lfm", "needle"), state="readonly"
+            form, textvariable=local_interpreter, values=("none", "lfm"), state="readonly"
         ).pack(fill="x", pady=5)
         modules = ttk.LabelFrame(form, text="Aircraft modules · automatic")
         modules.pack(fill="x", pady=6)
@@ -359,7 +476,7 @@ class ChatWindow:
         ).pack(anchor="w")
         ttk.Label(
             modules,
-            text="The current aircraft selects its catalogue. Unsupported controls stay unavailable.",  # noqa: E501
+            text="The current aircraft selects its catalogue. Unsupported controls stay unavailable.",
             wraplength=490,
         ).pack(anchor="w")
         cockpit_commands = tk.BooleanVar(value=settings.commands_enabled and settings.gear_enabled)
@@ -378,9 +495,33 @@ class ChatWindow:
         ).pack(anchor="w")
         ttk.Label(
             debug,
-            text="Session, aircraft, freshness, pause, permissions and control validation always stay on.",  # noqa: E501
+            text="Session, aircraft, freshness, pause, permissions and control validation always stay on.",
             wraplength=490,
         ).pack(anchor="w")
+        voice_frame = ttk.LabelFrame(form, text="Voice · Push-to-Talk (offline CPU)")
+        voice_frame.pack(fill="x", pady=6)
+        voice_auto_send = tk.BooleanVar(value=settings.voice_auto_send)
+        ttk.Checkbutton(
+            voice_frame,
+            text="Auto-send voice transcript (uncheck to dictate into input box)",
+            variable=voice_auto_send,
+        ).pack(anchor="w")
+        voice_tts_enabled = tk.BooleanVar(value=settings.voice_tts_enabled)
+        ttk.Checkbutton(
+            voice_frame,
+            text="Speak concise replies via offline TTS (skips [Debug] lines)",
+            variable=voice_tts_enabled,
+        ).pack(anchor="w")
+        voice_ptt_key = tk.StringVar(value=settings.voice_ptt_key)
+        ttk.Label(voice_frame, text="Global PTT key (works while DCS has focus)").pack(anchor="w")
+        ttk.Combobox(
+            voice_frame, textvariable=voice_ptt_key, values=tuple(PTT_KEYS), state="readonly"
+        ).pack(fill="x", pady=3)
+        voice_model = tk.StringVar(value=settings.voice_model)
+        ttk.Label(voice_frame, text="Offline STT model (CPU int8)").pack(anchor="w")
+        ttk.Combobox(
+            voice_frame, textvariable=voice_model, values=VOICE_MODELS, state="readonly"
+        ).pack(fill="x", pady=3)
         fields: list[ttk.Entry] = []
         for label, value in (
             ("OpenRouter model", settings.cloud_model),
@@ -395,6 +536,19 @@ class ChatWindow:
             entry.insert(0, value)
             entry.pack(fill="x", pady=(0, 5))
             fields.append(entry)
+
+        key_state = credentials.status(self.store.path.parent)
+        ttk.Label(
+            form,
+            text=f"OpenRouter key source: {key_state['source']} (blank input preserves saved key)",
+            wraplength=490,
+        ).pack(anchor="w", pady=(0, 4))
+
+        def clear_saved_key() -> None:
+            credentials.clear(self.store.path.parent)
+            fields[1].delete(0, "end")
+            self.api_key = credentials.load(self.store.path.parent)
+            self.status.set(self._ready_status())
 
         def save() -> None:
             if any(native for _, _, native in self.jobs):
@@ -412,6 +566,10 @@ class ChatWindow:
                         "dcs_dir": fields[2].get().strip(),
                         "cockpit_commands": cockpit_commands.get(),
                         "debug_execution": debug_execution.get(),
+                        "voice_auto_send": voice_auto_send.get(),
+                        "voice_ptt_key": voice_ptt_key.get(),
+                        "voice_model": voice_model.get(),
+                        "voice_tts_enabled": voice_tts_enabled.get(),
                     }
                 )
                 self.store.save_settings(updated)
@@ -419,7 +577,7 @@ class ChatWindow:
             except (ValueError, OSError, sqlite3.Error) as exc:
                 messagebox.showerror("Cannot save settings", str(exc), parent=window)
                 return
-            self.api_key = fields[1].get()
+            self.api_key = credentials.load(self.store.path.parent)
             if not updated.dcs_dir:
                 self.mailbox = None
             else:
@@ -427,15 +585,23 @@ class ChatWindow:
                 # Keep the consumed request ID when changing only backend/model/key.
                 if not self.mailbox or self.mailbox.folder.resolve() != mailbox.folder.resolve():
                     self.mailbox = mailbox
+            self.speech.set_muted(not updated.voice_tts_enabled)
+            self.tts_label.set("TTS: On" if updated.voice_tts_enabled else "TTS: Off")
             self.status.set(self._ready_status())
             window.destroy()
 
-        ttk.Button(form, text="Save", command=save).pack(anchor="e", pady=6)
+        actions = ttk.Frame(form)
+        actions.pack(fill="x", pady=6)
+        ttk.Button(actions, text="Clear saved key", command=clear_saved_key).pack(side="left")
+        ttk.Button(actions, text="Save", command=save).pack(side="right")
 
     def _close(self) -> None:
         self.stop.set()
+        self.voice.close()
+        self.speech.set_muted(True)
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.tts_pool.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
 

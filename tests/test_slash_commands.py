@@ -21,6 +21,7 @@ from dcsctl.core.errors import InvalidInputError
 def setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[ChatStore, list[Tool], MagicMock]:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     store = ChatStore(tmp_path / "chat")
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True))
     folder = tmp_path / "dcsctl"
@@ -100,6 +101,11 @@ def test_values_numbers_cancel_and_unavailable(
         run(store, "banana")
     assert run(store, "0.4") == "sent"
     assert executor.call_args.args[2].value == 0.4
+    assert run(store, "/throttle 70%") == "sent"
+    assert executor.call_args.args[2].value == pytest.approx(-0.4)
+    assert "enter value" in str(run(store, "/throttle"))
+    assert run(store, "75%") == "sent"
+    assert executor.call_args.args[2].value == pytest.approx(-0.5)
     assert run(store, "/" + dcs_tools.command_id(tools[4]) + " -1") == "sent"
     assert run(store, "/" + dcs_tools.command_id(tools[5]) + " tower") == "sent"
     assert "takes no value" in str(run(store, "/" + dcs_tools.command_id(tools[3]) + " 1"))
@@ -222,22 +228,26 @@ def test_credentials_persist_and_environment_overrides(
 ) -> None:
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     assert credentials.load(tmp_path) == ""
+    assert credentials.status(tmp_path) == {"configured": False, "source": "missing"}
     credentials.save(tmp_path, "test-local-secret")
+    credentials.save(tmp_path, "   ")  # Blank save must preserve existing key.
     assert credentials.load(tmp_path) == "test-local-secret"
+    assert credentials.status(tmp_path) == {"configured": True, "source": "saved"}
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-env-secret")
     assert credentials.load(tmp_path) == "test-env-secret"
+    assert credentials.status(tmp_path) == {"configured": True, "source": "environment"}
     monkeypatch.delenv("OPENROUTER_API_KEY")
+    credentials.clear(tmp_path)
+    assert credentials.load(tmp_path) == ""
     (tmp_path / "providers.json").write_text('{"openrouter_api_key":2}')
     with pytest.raises(ValueError, match="provider configuration"):
         credentials.load(tmp_path)
 
 
 def test_chat_catalogue_route_never_uses_legacy_phrase_parser(
-    setup: tuple[ChatStore, list[Tool], MagicMock], monkeypatch: pytest.MonkeyPatch
+    setup: tuple[ChatStore, list[Tool], MagicMock],
 ) -> None:
     store, _, executor = setup
-    legacy = MagicMock(side_effect=AssertionError("legacy parser used"))
-    monkeypatch.setattr(chat_backend, "_respond", legacy)
     chat = store.new_chat()
     assert "not configured" in chat_backend.respond(store, chat, "flaps copmbat", threading.Event())
     executor.assert_not_called()
@@ -258,3 +268,28 @@ def test_browsing_one_control_requires_a_prompt_answer(
     executor.assert_not_called()
     assert run(store, "1") == "sent"
     executor.assert_called_once()
+
+
+def test_bindings_slash_command_works_offline(
+    setup: tuple[ChatStore, list[Tool], MagicMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, _, _ = setup
+    # Delete live status.txt to prove /bindings works completely offline.
+    (Path(store.settings().dcs_dir) / "dcsctl/status.txt").unlink()
+    monkeypatch.setattr(
+        dcs_tools,
+        "search_bindings",
+        lambda _p, query="", aircraft="", *_a: {
+            "aircraft": aircraft or "F-14B",
+            "count": 1 if query != "none" else 0,
+            "controls": (
+                [{"label": "Catapult Salute", "category": "Carrier", "bindings": ["LShift+U"]}]
+                if query != "none"
+                else []
+            ),
+        },
+    )
+    out = str(run(store, "/bindings F-14B salute"))
+    assert "Catapult Salute" in out
+    assert "LShift+U" in out
+    assert "no matching" in str(run(store, "/bindings none"))

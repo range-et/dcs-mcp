@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "WindowsKeyPoller",
+  "kind": "class",
+  "intent": "Non-intrusive global PTT key poller via Win32 GetAsyncKeyState.",
+  "contract": "Deterministic typed adapter class WindowsKeyPoller.",
+  "locked": false,
+  "order": 7,
+  "imports": [],
+  "code": [
+    "class WindowsKeyPoller:",
+    "    \"\"\"Non-intrusive global PTT key poller via Win32 GetAsyncKeyState.\"\"\""
+  ]
+}

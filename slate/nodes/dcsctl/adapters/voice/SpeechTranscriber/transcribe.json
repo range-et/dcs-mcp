@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/SpeechTranscriber",
+  "intent": "Transcribe raw PCM16 audio using the requested offline Whisper model.",
+  "contract": "Protocol method transcribe on SpeechTranscriber.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "code": [
+    "def transcribe(self, pcm16: bytes, model: VoiceModel) -> str: ..."
+  ]
+}

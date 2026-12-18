@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "AudioCapture",
+  "kind": "class",
+  "intent": "Minimal microphone capture protocol returning 16 kHz mono int16 PCM.",
+  "contract": "Deterministic typed protocol for AudioCapture.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from typing import Protocol"
+  ],
+  "code": [
+    "class AudioCapture(Protocol):",
+    "    \"\"\"Minimal microphone capture interface returning 16 kHz mono int16 PCM.\"\"\""
+  ]
+}

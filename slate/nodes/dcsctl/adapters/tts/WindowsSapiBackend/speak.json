@@ -1,0 +1,29 @@
+{
+  "slate": 3,
+  "name": "speak",
+  "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
+  "intent": "Invoke Windows System.Speech with text passed via DCSCTL_TTS_TEXT env var.",
+  "contract": "Deterministic typed method speak on WindowsSapiBackend.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import os",
+    "import subprocess",
+    "import sys"
+  ],
+  "code": [
+    "def speak(self, text: str) -> None:",
+    "    platform: str = sys.platform",
+    "    if platform != \"win32\" or not text.strip():",
+    "        return",
+    "    env = {**os.environ, \"DCSCTL_TTS_TEXT\": text}",
+    "    subprocess.run(",
+    "        [\"powershell\", \"-NoProfile\", \"-NonInteractive\", \"-Command\", _SAPI_SCRIPT],",
+    "        env=env,",
+    "        check=False,",
+    "        timeout=15,",
+    "        stdout=subprocess.DEVNULL,",
+    "        stderr=subprocess.DEVNULL,",
+    "    )"
+  ]
+}

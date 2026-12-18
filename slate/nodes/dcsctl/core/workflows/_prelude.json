@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Read-only manual-grounded aircraft workflow protocols with control search queries and telemetry checkpoints; never hardcoded actuator sequences.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"Read-only manual-grounded aircraft workflow protocols; models choose actions from telemetry.\"\"\"",
+    "",
+    "PROTOCOL_NOTE = (",
+    "    \"Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls. \"",
+    "    \"Observe telemetry_checks via flight_observe or read_telemetry before and after each action, \"",
+    "    \"and issue at most one mission-changing command per turn.\"",
+    ")"
+  ]
+}

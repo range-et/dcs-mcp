@@ -1,0 +1,75 @@
+{
+  "slate": 3,
+  "name": "suggest",
+  "intent": "Return up to 5 read-only slash command or prompt-option completion suggestions including workflows, bindings, TrackIR, feedback, and debrief.",
+  "contract": "Keep <40 lines. If not text or len(text) > 4000 or not store.settings().dcs_dir: return (). profile = Path(store.settings().dcs_dir); state = dcs_tools.identity(profile); key = (str(profile.resolve()), state['aircraft'], state['session']); prefix = text.lower(). If prefix.startswith('/'): Step A: run 'with _lock:\\n    cached = _cache.get(key)' and close that with-block! Step B (OUTSIDE _lock — NEVER nest two 'with _lock:' blocks!): if cached is None or cached[0] < time.monotonic(): tools = dcs_tools.commands(profile, state['aircraft']); choices = (*tuple('/' + name for name in names([tool.label for tool in tools])), '/workflow', '/workflows', '/bindings', '/trackir', '/feedback', '/debrief', '/commands', '/telemetry', '/read', '/status', '/cancel'); then run 'with _lock:\\n    _cache.clear()\\n    _cache[key] = (time.monotonic() + 30, choices)'; else: choices = cached[1]. Else: with slash_commands._lock: prompt = slash_commands._pending.get((str(store.path.resolve()), chat)); if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']): return (); choices = names([tool.label for tool in prompt.tools]). Return tuple(choice for choice in choices if choice.startswith(prefix) and choice != prefix)[:5]. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — pass a real ChatStore(tmp_path) (which passes Pydantic's isinstance(store, ChatStore) check)! In Unit Check, write ONLY: def test_s(tmp_path): assert suggest(ChatStore(tmp_path), 'a', '') == ()",
+  "context": [
+    "dcsctl/adapters/command_completion/names"
+  ],
+  "check": [
+    "def test_suggest():",
+    "    import pytest",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters.chat_store import ChatStore",
+    "",
+    "    def test_s(tmp_path):",
+    "        assert suggest(ChatStore(tmp_path), 'a', '') == ()",
+    "    test_s(Path(__file__).parent / '_tmp_test_suggest')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/command_completion/suggest",
+    "state": "passed",
+    "timestamp": 1796750380245,
+    "sourceHash": "sha256:eafc1c02838598a66bde5cde046d839d19c41276ff0def0f62cf261bd183d974",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import time",
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_tools",
+    "from dcsctl.adapters import slash_commands",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "code": [
+    "def suggest(store: ChatStore, chat: str, text: str) -> tuple[str, ...]:",
+    "    if not isinstance(text, str) or len(text) > 4000 or not store.settings().dcs_dir:",
+    "        return ()",
+    "    profile = Path(store.settings().dcs_dir)",
+    "    state = dcs_tools.identity(profile)",
+    "    key = (str(profile.resolve()), state['aircraft'], state['session'])",
+    "    prefix = text.lower()",
+    "    if prefix.startswith('/'):",
+    "        with slash_commands._lock:",
+    "            cached = _cache.get(key)",
+    "        if cached is None or cached[0] < time.monotonic():",
+    "            tools = dcs_tools.commands(profile, state['aircraft'])",
+    "            choices = (",
+    "                *tuple('/' + name for name in names([tool.label for tool in tools])),",
+    "                '/workflow', '/workflows', '/bindings', '/trackir',",
+    "                '/feedback', '/debrief', '/commands', '/telemetry',",
+    "                '/read', '/status', '/cancel'",
+    "            )",
+    "            with slash_commands._lock:",
+    "                _cache.clear()",
+    "                _cache[key] = (time.monotonic() + 30, choices)",
+    "            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]",
+    "        else:",
+    "            choices = cached[1]",
+    "            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]",
+    "    else:",
+    "        with slash_commands._lock:",
+    "            prompt = slash_commands._pending.get((str(store.path.resolve()), chat))",
+    "            if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']):",
+    "                return ()",
+    "            choices = names([tool.label for tool in prompt.tools])",
+    "            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]",
+    "_cache = {}"
+  ]
+}

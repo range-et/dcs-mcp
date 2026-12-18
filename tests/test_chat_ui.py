@@ -17,18 +17,17 @@ from dcsctl.core.chat import ChatSettings
 
 
 def test_ready_status_distinguishes_local_and_cloud(window: chat_ui.ChatWindow) -> None:
-    window.store.save_settings(ChatSettings(router="needle", backend="openrouter"))
-    assert window._ready_status() == ("Ready · deterministic commands + Needle.")
+    window.store.save_settings(ChatSettings(router="catalogue", backend="openrouter"))
+    assert "set OPENROUTER_API_KEY" in window._ready_status()
     window.api_key = "test-key"
-    assert (
-        window._ready_status() == "Ready · deterministic commands + Needle + OpenRouter fallback."
-    )
-    window.store.save_settings(ChatSettings(router="needle", backend="relay"))
-    assert "deterministic commands" in window._ready_status()
+    assert "OpenRouter ready" in window._ready_status()
+    window.store.save_settings(ChatSettings(router="relay", backend="relay"))
+    assert "supervised relay" in window._ready_status()
 
 
 @pytest.fixture
 def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindow:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
     for name in ("Tk", "Toplevel", "StringVar", "Listbox"):
@@ -97,6 +96,10 @@ def test_native_reply_does_not_switch_active_chat(
     window._poll_native()
     assert window.native_chat != active
     assert window.active == active
+    window._poll()
+    window.progress_message = "Running get_workflow…"
+    window._poll()
+    assert window.progress_message == "Running get_workflow…"
     task.set_result("native reply")
     window._poll()
     assert (window.mailbox.folder / "native-response.txt").read_text() == "123-456\nnative reply"
@@ -119,7 +122,7 @@ def test_settings_key_is_persisted_separately_from_chat(
         window.mailbox.folder.mkdir(parents=True)
         (window.mailbox.folder / "native-request.txt").write_bytes(b"123-456\nhello")
         assert window.mailbox.read() == ("123-456", "hello")
-    values = iter(["openrouter", "relay", "none"])
+    values = iter(["openrouter", "relay", "none", "F8", "base.en"])
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -168,7 +171,7 @@ def test_existing_history_profile_selection_and_desktop_launch(
 
 def test_legacy_openrouter_status(window: chat_ui.ChatWindow) -> None:
     window.store.save_settings(ChatSettings(router="relay", backend="openrouter"))
-    assert "OpenRouter" in window._ready_status()
+    assert "supervised relay" in window._ready_status()
 
 
 def test_empty_busy_and_failed_submission_leave_draft(
@@ -213,7 +216,9 @@ def test_poll_pending_and_reply_storage_failure(
 ) -> None:
     task: Future[str] = Future()
     window.jobs = [(task, window.active, None)]
+    window._set_progress("Running search_bindings…")
     window._poll()
+    window.status.set.assert_called_with("Pending · Running search_bindings…")  # type: ignore[attr-defined]
     assert len(window.jobs) == 1
     task.set_result("reply")
 
@@ -264,7 +269,9 @@ def test_settings_block_pending_and_reject_invalid_fields(
 
 
 def test_lfm_ready_status(window: chat_ui.ChatWindow) -> None:
-    window.store.save_settings(ChatSettings(router="deterministic", local_interpreter="lfm"))
+    window.store.save_settings(
+        ChatSettings.model_validate({"router": "deterministic", "local_interpreter": "lfm"})
+    )
     assert "LFM" in window._ready_status()
     assert "Needle" not in window._ready_status()
 
@@ -343,3 +350,31 @@ def test_shared_theme_applied_to_transcript(window: chat_ui.ChatWindow, theme: s
     cast(MagicMock, window.transcript.tag_configure).assert_any_call(
         "user", foreground=colors["strata-info"]
     )
+
+
+def test_settings_blank_key_preserves_saved_and_clear_removes_it(
+    window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import credentials  # noqa: PLC0415
+
+    credentials.save(window.store.path.parent, "persisted-secret")
+    window.api_key = credentials.load(window.store.path.parent)
+    assert "saved" in window._ready_status()
+    values = iter(["openrouter", "catalogue", "none", "F9", "tiny.en"])
+    monkeypatch.setattr(
+        tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
+    )
+    entries = [MagicMock() for _ in range(3)]
+    for entry, text in zip(entries, ["openrouter/free", "", ""], strict=True):
+        entry.get.return_value = text
+    monkeypatch.setattr(ttk, "Entry", MagicMock(side_effect=entries))
+    button = MagicMock()
+    monkeypatch.setattr(ttk, "Button", button)
+    window._settings()
+    clear_cmd = button.call_args_list[-2].kwargs["command"]
+    save_cmd = button.call_args_list[-1].kwargs["command"]
+    save_cmd()
+    assert window.api_key == "persisted-secret"
+    clear_cmd()
+    assert window.api_key == ""
+    assert credentials.load(window.store.path.parent) == ""

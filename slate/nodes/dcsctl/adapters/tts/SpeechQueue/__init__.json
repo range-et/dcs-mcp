@@ -1,0 +1,25 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/tts/SpeechQueue",
+  "intent": "Initialize SpeechQueue with an optional injected SpeechBackend and serialized playback lock.",
+  "contract": "Deterministic typed method __init__ on SpeechQueue.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import threading"
+  ],
+  "uses": [
+    "dcsctl/core/tts/SpeechUtterance",
+    "dcsctl/adapters/tts/SpeechBackend",
+    "dcsctl/adapters/tts/WindowsSapiBackend"
+  ],
+  "code": [
+    "def __init__(self, backend: SpeechBackend | None = None) -> None:",
+    "    self.backend: SpeechBackend = backend or WindowsSapiBackend()",
+    "    self._lock = threading.Lock()",
+    "    self._play_lock = threading.Lock()",
+    "    self._items: tuple[SpeechUtterance, ...] = ()",
+    "    self.muted = False"
+  ]
+}

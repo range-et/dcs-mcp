@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "WorkflowStep",
+  "kind": "class",
+  "intent": "One ordered procedural phase with text guidance, catalogue search queries, and telemetry verification cues.",
+  "contract": "Immutable StrictModel describing one read-only workflow phase.",
+  "context": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "code": [
+    "class WorkflowStep(StrictModel):",
+    "    phase: str",
+    "    instruction: str",
+    "    control_queries: tuple[str, ...] = ()",
+    "    telemetry_checks: tuple[str, ...] = ()"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "A bounded, simultaneous axis vector followed by pause; no flight policy.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "code": [
+    "# SPDX-License-Identifier: GPL-3.0-or-later",
+    "\"\"\"A bounded, simultaneous axis vector followed by pause; no flight policy.\"\"\""
+  ]
+}

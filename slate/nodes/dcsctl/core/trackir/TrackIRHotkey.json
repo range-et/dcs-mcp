@@ -1,0 +1,20 @@
+{
+  "slate": 3,
+  "name": "TrackIRHotkey",
+  "kind": "class",
+  "intent": "One read-only TrackIR hotkey binding (action, normalized DCS combo, enabled, trap).",
+  "contract": "Immutable StrictModel describing one TrackIR hotkey.",
+  "context": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "code": [
+    "class TrackIRHotkey(StrictModel):",
+    "    action: str",
+    "    combo: str",
+    "    enabled: bool = True",
+    "    trap: bool = True"
+  ]
+}

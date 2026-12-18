@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "CoachState",
+  "kind": "class",
+  "intent": "Immutable state of an active step-gated workflow session in coach or agent mode.",
+  "contract": "Immutable StrictModel for CoachState.",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "code": [
+    "class CoachState(StrictModel):",
+    "    workflow_id: str",
+    "    aircraft_family: str",
+    "    mode: CoachMode = \"coach\"",
+    "    step_index: int = 0",
+    "    total_steps: int = 0",
+    "    active_highlight: str = \"\"",
+    "    completed: bool = False"
+  ]
+}

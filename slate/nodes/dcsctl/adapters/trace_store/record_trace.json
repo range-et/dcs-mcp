@@ -1,0 +1,54 @@
+{
+  "slate": 3,
+  "name": "record_trace",
+  "intent": "Persist a bounded, secret-redacted request trace row in ChatStore and return its request_id (#60).",
+  "contract": "Keep <28 lines. Call _ensure_schema(store). req_id = 'r-' + uuid.uuid4().hex[:8]. safe_u = redact_secrets(utterance)[:1000]; safe_r = redact_secrets(reply_text)[:2000]; outcome = classify_trace_outcome(reply_text). With store.connect() as db: db.execute('INSERT INTO traces VALUES(?,?,?,?,?,?,?,?,?)', (req_id, chat, aircraft, session, route, safe_u, safe_r, outcome, time.time())); db.execute('DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY created DESC LIMIT 500)'). Return req_id. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_rt(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); rid = record_trace(s, c, 'F-15C', 's1', 'slash', 'key sk-or-v1-secret123456', 'ok'); assert rid.startswith('r-')",
+  "context": [
+    "dcsctl/adapters/trace_store/_ensure_schema"
+  ],
+  "check": [
+    "def test_rt(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    c = s.new_chat()",
+    "    rid = record_trace(s, c, 'F-15C', 's1', 'slash', 'key sk-or-v1-secret123456', 'ok')",
+    "    assert rid.startswith('r-')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/trace_store/record_trace",
+    "state": "passed",
+    "timestamp": 1796750191678,
+    "sourceHash": "sha256:ceb217ef68aa44fb98d154e7efb98e464a5b88d79ab8980765ec8bc6373dca1c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import time",
+    "import uuid",
+    "from dcsctl.adapters.chat_store import ChatStore",
+    "from dcsctl.core.trace_record import classify_trace_outcome",
+    "from dcsctl.core.trace_record import redact_secrets"
+  ],
+  "code": [
+    "def record_trace(store: ChatStore, chat: str, aircraft: str, session: str, route: str, utterance: str, reply_text: str) -> str:",
+    "    _ensure_schema(store)",
+    "    req_id = 'r-' + uuid.uuid4().hex[:8]",
+    "    safe_u = redact_secrets(utterance)[:1000]",
+    "    safe_r = redact_secrets(reply_text)[:2000]",
+    "    outcome = classify_trace_outcome(reply_text)",
+    "    with store.connect() as db:",
+    "        db.execute(",
+    "            'INSERT INTO traces VALUES(?,?,?,?,?,?,?,?,?)',",
+    "            (req_id, chat, aircraft, session, route, safe_u, safe_r, outcome, time.time())",
+    "        )",
+    "        db.execute(",
+    "            'DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY created DESC LIMIT 500)'",
+    "        )",
+    "    return req_id"
+  ]
+}

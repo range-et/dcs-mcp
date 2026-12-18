@@ -1,0 +1,27 @@
+{
+  "slate": 3,
+  "name": "schema",
+  "classOwner": "dcsctl/adapters/catalog_tools/Tool",
+  "intent": "Method schema on dcsctl/adapters/catalog_tools/Tool.",
+  "contract": "Deterministic typed unit for schema.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import json",
+    "from typing import Any"
+  ],
+  "code": [
+    "def schema(self) -> dict[str, Any]:",
+    "    properties = {\"value\": json.loads(self.value_schema)} if self.value_schema else {}",
+    "    return {",
+    "        \"name\": self.name,",
+    "        \"description\": f\"{self.label}. {self.category}.\",",
+    "        \"parameters\": {",
+    "            \"type\": \"object\",",
+    "            \"properties\": properties,",
+    "            \"required\": list(properties),",
+    "            \"additionalProperties\": False,",
+    "        },",
+    "    }"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "slate": 3,
+  "name": "parse_default_lua_bindings",
+  "intent": "Aggregate default keyboard combos by normalized command name across all lines of a DCS default.lua file.",
+  "contract": "Keep implementation under 20 lines. Call parse_default_lua_line(line) for each line in lua_text.splitlines(); when cmd is non-empty and combos is non-empty, merge preserving order without duplicates into result[cmd] as a tuple. In Unit Check, use pre-imported parse_default_lua_bindings directly (no imports from your_module) with 3 simple assertions.",
+  "context": [
+    "dcsctl/core/control_index/parse_default_lua_line"
+  ],
+  "cases": [
+    {
+      "code": "assert parse_default_lua_bindings(\"{combos = {{key = 'U', reformers = {'LShift'}}}, down = 1, name = _('Catapult Salute')}\\n-- {combos = {{key = 'X'}}, name = _('Ignored')}\") == {'catapult salute': ('LShift+U',)}"
+    }
+  ],
+  "check": [
+    "def test_parse_default_lua_bindings():",
+    "    assert parse_default_lua_bindings(\"{combos = {{key = 'U', reformers = {'LShift'}}}, down = 1, name = _('Catapult Salute')}\\n-- {combos = {{key = 'X'}}, name = _('Ignored')}\") == {'catapult salute': ('LShift+U',)}",
+    "    assert parse_default_lua_bindings(\"\") == {}",
+    "    assert parse_default_lua_bindings(\"-- just a comment\\n\") == {}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/control_index/parse_default_lua_bindings",
+    "state": "passed",
+    "timestamp": 1796630958311,
+    "sourceHash": "sha256:83b5084b242ccb19566e79e3f526433c6b4bd9f99a52e784def4cdd8680f2ddd",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "code": [
+    "def parse_default_lua_bindings(lua_text: str) -> dict[str, tuple[str, ...]]:",
+    "    result: dict[str, tuple[str, ...]] = {}",
+    "    for line in lua_text.splitlines():",
+    "        cmd, combos = parse_default_lua_line(line)",
+    "        if cmd and combos:",
+    "            if cmd in result:",
+    "                existing = list(result[cmd])",
+    "                for c in combos:",
+    "                    if c not in existing:",
+    "                        existing.append(c)",
+    "                result[cmd] = tuple(existing)",
+    "            else:",
+    "                result[cmd] = combos",
+    "    return result"
+  ]
+}

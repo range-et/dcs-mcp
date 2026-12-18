@@ -1,0 +1,26 @@
+{
+  "slate": 3,
+  "name": "identity",
+  "intent": "Atomic helper identity in dcsctl/adapters/dcs_tools.",
+  "contract": "Deterministic typed unit for identity.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import time",
+    "from pathlib import Path",
+    "from dcsctl.adapters.dcs_runtime import bridge_status",
+    "from dcsctl.adapters.dcs_runtime import status_mtime_ns"
+  ],
+  "uses": [
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "code": [
+    "def identity(profile: Path) -> dict[str, str]:",
+    "    state = bridge_status(profile)",
+    "    if time.time() - status_mtime_ns(profile) / 1e9 > 3:",
+    "        raise InvalidInputError(\"Simulator status is stale. Start DCS or wait for the bridge.\")",
+    "    if not state.get(\"aircraft\") or not state.get(\"session\"):",
+    "        raise InvalidInputError(\"Enter a cockpit before browsing aircraft commands or telemetry.\")",
+    "    return state"
+  ]
+}
