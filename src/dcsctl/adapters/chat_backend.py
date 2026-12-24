@@ -9,10 +9,12 @@ import threading
 from dcsctl.adapters.chat_store import ChatStore
 import re
 import sqlite3
+from dcsctl.core.hud_banner import HudTone
 from collections.abc import Callable
 from dcsctl.adapters import credentials, sim_assistant, slash_commands, trace_store
 from dcsctl.core.aircraft_modules import module_for
 from dcsctl.core.errors import DcsctlError
+from dcsctl.core.hud_banner import format_hud_wire
 
 
 # slate: nodes/dcsctl/adapters/chat_backend/_prelude
@@ -154,6 +156,18 @@ class NativeMailbox:
         temporary = self.folder / "native-response.tmp"
         temporary.write_text(f"{ident}\n{body}", encoding="utf-8", newline="\n")
         temporary.replace(self.folder / "native-response.txt")
+
+    # slate: nodes/dcsctl/adapters/chat_backend/NativeMailbox/write_hud
+    # intent: Atomically write a validated top-center HUD banner payload to hud-banner.txt for dcsctl-chat-hook.lua.
+    # contract: Keep <12 lines. Call wire = format_hud_wire(banner_id, ttl_seconds, tone, title, body). Ensure self.folder.mkdir(parents=True, exist_ok=True). Write wire (UTF-8, newline='\n') to temporary = self.folder / 'hud-banner.tmp' and call temporary.replace(self.folder / 'hud-banner.txt'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!
+    def write_hud(
+        self, banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str
+    ) -> None:
+        wire = format_hud_wire(banner_id, ttl_seconds, tone, title, body)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        temporary = self.folder / 'hud-banner.tmp'
+        temporary.write_text(wire, encoding='utf-8', newline='\n')
+        temporary.replace(self.folder / 'hud-banner.txt')
 
 
 # slate: nodes/dcsctl/adapters/chat_backend/respond

@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure formatting and wire-protocol constants for the DCS top-center passive HUD banner.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:e232e911707b862006d7c30c2899884788b09964570300e1a82ca36a16352fc5"
+}

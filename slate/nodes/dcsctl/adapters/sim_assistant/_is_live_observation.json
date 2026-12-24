@@ -1,0 +1,28 @@
+{
+  "slate": 3,
+  "name": "_is_live_observation",
+  "intent": "Return True when a read_telemetry tool result contains at least one fresh non-null observed value.",
+  "contract": "Keep <12 lines. If tname != 'read_telemetry' or res.get('unavailable'): return False. data = res.get('observed') or res.get('fields'). If not isinstance(data, dict): return False. Return any((not isinstance(v, dict) and v is not None) or (isinstance(v, dict) and not v.get('unavailable') and v.get('value') is not None) for v in data.values()). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_live(): assert _is_live_observation('read_telemetry', {'observed': {'F': {'value': 1}}}) and not _is_live_observation('search_commands', {})",
+  "check": [
+    "def test_live():",
+    "    assert _is_live_observation('read_telemetry', {'observed': {'F': {'value': 1}}}) and not _is_live_observation('search_commands', {})"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_is_live_observation",
+    "state": "passed",
+    "timestamp": 1798082953778,
+    "sourceHash": "sha256:c7b104d0cdd2741ef8ffabe3baed4e8b6b6e46f3ad1c49dfdd301703f505320e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "imports": [
+    "from typing import Any"
+  ],
+  "codeFile": "_is_live_observation.py",
+  "codeHash": "sha256:c7b104d0cdd2741ef8ffabe3baed4e8b6b6e46f3ad1c49dfdd301703f505320e"
+}

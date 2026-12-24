@@ -1,22 +1,22 @@
 {
   "slate": 3,
   "name": "schemas",
-  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 10 assistant tools including workflows.",
-  "contract": "Keep <56 lines. Annotate explicitly: definitions: list[tuple[str, str, dict[str, Any]]] = [('simulator_status', 'Read current aircraft/session and flight status.', {}), ('list_workflows', 'List manual-grounded aircraft workflows (cold start, carrier launch, takeoff, landing, radar lock).', {'aircraft': {'type': 'string'}}), ('get_workflow', 'Get a workflow protocol pre-hydrated with installed command IDs, physical keybinds, and telemetry checks in one call.', {'workflow': {'type': 'string'}, 'aircraft': {'type': 'string'}}), ('search_commands', 'Find installed aircraft commands, slash IDs, and keybinds.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}, 'aircraft': {'type': 'string'}}), ('search_bindings', 'Search physical keyboard/HOTAS keybinds and controls offline or live.', {'query': {'type': 'string'}, 'aircraft': {'type': 'string'}, 'only_bound': {'type': 'boolean'}}), ('search_telemetry', 'Discover DCS-BIOS output fields by description, ID or category.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}}), ('read_telemetry', 'Read fresh values for discovered DCS-BIOS field IDs.', {'identifiers': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 30}}), ('execute_command', 'Execute an explicitly requested command discovered in this turn.', {'command_id': {'type': 'string'}, 'value': {'type': ['string', 'number', 'null']}}), ('escalate', 'Request the stronger cloud model or clarification.', {'reason': {'type': 'string'}}), ('answer', 'Answer the user with grounded workflows, controls, keybinds, or telemetry.', {'message': {'type': 'string'}})]. optional_keys = {'offset', 'aircraft', 'only_bound'}. Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in optional_keys], 'additionalProperties': False}}} for n, d, p in definitions]. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Note aircraft is optional so required is [] for list_workflows and ['workflow'] for get_workflow. In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 10 and schemas()[1]['function']['parameters']['required'] == []",
+  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 11 assistant tools including workflows and tactical_picture.",
+  "contract": "Keep <56 lines. Annotate explicitly: definitions: list[tuple[str, str, dict[str, Any]]] = [('simulator_status', 'Read current aircraft/session and flight status.', {}), ('list_workflows', 'List manual-grounded aircraft workflows (cold start, carrier launch, takeoff, landing, radar lock).', {'aircraft': {'type': 'string'}}), ('get_workflow', 'Get a workflow protocol pre-hydrated with installed command IDs, physical keybinds, and telemetry checks in one call.', {'workflow': {'type': 'string'}, 'aircraft': {'type': 'string'}}), ('search_commands', 'Find installed aircraft commands, Jester/RIO radar controls, slash IDs, and keybinds.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}, 'aircraft': {'type': 'string'}}), ('search_bindings', 'Search physical keyboard/HOTAS keybinds and controls offline or live.', {'query': {'type': 'string'}, 'aircraft': {'type': 'string'}, 'only_bound': {'type': 'boolean'}}), ('search_telemetry', 'Discover DCS-BIOS output fields by description, ID or category.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}}), ('read_telemetry', 'Read fresh values for discovered DCS-BIOS field IDs.', {'identifiers': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 30}}), ('tactical_picture', 'Read live GCI hostile picture (BRA/clock) or nearest friendly divert airbase.', {'mode': {'type': 'string', 'enum': ['picture', 'divert']}}), ('execute_command', 'Execute an explicitly requested command discovered in this turn.', {'command_id': {'type': 'string'}, 'value': {'type': ['string', 'number', 'null']}}), ('escalate', 'Request the stronger cloud model or clarification.', {'reason': {'type': 'string'}}), ('answer', 'Answer the user concisely with grounded actions, tactical picture, workflows, or telemetry.', {'message': {'type': 'string'}})]. optional_keys = {'offset', 'aircraft', 'only_bound'}. Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in optional_keys], 'additionalProperties': False}}} for n, d, p in definitions]. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 11 and schemas()[7]['function']['name'] == 'tactical_picture'",
   "cases": [
     {
-      "code": "assert len(schemas()) == 10 and schemas()[2]['function']['name'] == 'get_workflow'"
+      "code": "assert len(schemas()) == 11 and schemas()[7]['function']['name'] == 'tactical_picture'"
     }
   ],
   "check": [
     "def test_schemas():",
-    "    assert len(schemas()) == 10 and schemas()[1]['function']['parameters']['required'] == []"
+    "    assert len(schemas()) == 11 and schemas()[7]['function']['name'] == 'tactical_picture'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/schemas",
     "state": "passed",
-    "timestamp": 1796663193342,
-    "sourceHash": "sha256:4aadacdc9d532c0703cfc68b277b81244353547c79cc2492f5e1ce43b97eee13",
+    "timestamp": 1798082691144,
+    "sourceHash": "sha256:5dd04704556604aaae42e7f8720cecb75b96fe4a8616c199f3fb68cb02e130aa",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -30,5 +30,5 @@
     "from typing import Any"
   ],
   "codeFile": "schemas.py",
-  "codeHash": "sha256:4aadacdc9d532c0703cfc68b277b81244353547c79cc2492f5e1ce43b97eee13"
+  "codeHash": "sha256:5dd04704556604aaae42e7f8720cecb75b96fe4a8616c199f3fb68cb02e130aa"
 }

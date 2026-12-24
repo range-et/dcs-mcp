@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "is_joy_button_pressed",
+  "classOwner": "dcsctl/adapters/voice/WindowsKeyPoller",
+  "intent": "Check whether a Windows WinMM joystick button (slot 0..15, button 1..32) is currently pressed.",
+  "contract": "Keep <18 lines. platform: str = sys.platform; if platform != 'win32': return False. windll = getattr(ctypes, 'windll', None); if windll is None: return False. If not (0 <= slot <= 15 and 1 <= button <= 32): return False. buf = (ctypes.c_uint32 * 13)(); buf[0] = 52; buf[1] = 0x80. If windll.winmm.joyGetPosEx(slot, ctypes.byref(buf)) != 0: return False. Return bool(buf[8] & (1 << (button - 1))). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!",
+  "check": [
+    "def test_is_joy_button_pressed(monkeypatch):",
+    "    poller = WindowsKeyPoller()",
+    "    monkeypatch.setattr(sys, 'platform', 'linux')",
+    "    assert poller.is_joy_button_pressed(0, 24) is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WindowsKeyPoller/is_joy_button_pressed",
+    "state": "stale",
+    "timestamp": 1798082686456,
+    "sourceHash": "sha256:2181bce64366573ad08797ab1d6a5cfd9754ea30359aa40f1bfe56e3f49fdb07",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import ctypes",
+    "import sys"
+  ],
+  "codeFile": "is_joy_button_pressed.py",
+  "codeHash": "sha256:8eb1f9cd56e3df23cc6f1481bdb261465fa2369fa9b8b0bc52a0b9f10b9148bc"
+}

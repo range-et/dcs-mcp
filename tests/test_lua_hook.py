@@ -437,3 +437,90 @@ def test_highlight_unhighlight_and_tactical_in_single_player(lua: Any) -> None:
     assert "rejected: unhighlight" in lua.globals().request("1 1234-10000-0 5 14 unhighlight 100\n")
     lua.globals().multiplayer = True
     assert "rejected: tactical" in lua.globals().request("1 1234-10000-0 6 15 tactical\n")
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "control_name"),
+    [
+        ("F-14B", "Radar - STT Lock Enemy Ahead"),
+        ("F-14B", "Radar - Break Lock"),
+        ("F-14B", "Radar - TWS Mode"),
+        ("F-14B", "Radar - Range 100"),
+        ("F-14B", "Nav - Set Steerpoint Home Base"),
+    ],
+)
+def test_f14_jester_direct_device_bindings_allowed_and_dispatched(
+    lua: Any, aircraft: str, control_name: str
+) -> None:
+    cockpit_ready(lua, aircraft, control_name, 1.0)
+    lua.execute("binding.cockpit_device_id = 62; binding.down = 3585")
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    tsv = lua.globals().files[f"test/dcsctl\\catalog-{aircraft}.tsv"]
+    assert f"device\t{control_name}\t\t\t" in tsv
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert lua.globals().device_calls[1][1] == 62
+    assert lua.globals().device_calls[1][2] == 3585
+    assert lua.globals().device_calls[1][3] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "control_name", "device_id", "action_id"),
+    [
+        ("F-14B", "Target designate fwd / PAL", 55, 3144),
+        ("FA-18C_hornet", "Throttle Designator Controller - Depress", 13, 3022),
+        ("FA-18C_hornet", "Undesignate/Nose Wheel Steer Switch", 13, 3001),
+        ("FA-18C_hornet", "Sensor Control Switch - Fwd", 13, 3011),
+    ],
+)
+def test_momentary_cockpit_device_bindings_press_and_release(
+    lua: Any, aircraft: str, control_name: str, device_id: int, action_id: int
+) -> None:
+    cockpit_ready(lua, aircraft, control_name, 1.0)
+    lua.execute(
+        f"binding.cockpit_device_id = {device_id}; binding.down = {action_id}; "
+        f"binding.up = {action_id}; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    assert len(lua.globals().device_calls) == 1
+    assert lua.globals().device_calls[1][3] == 1.0
+    lua.execute("now = now + 0.6; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 2
+    assert lua.globals().device_calls[2][1] == device_id
+    assert lua.globals().device_calls[2][2] == action_id
+    assert lua.globals().device_calls[2][3] == 0.0
+    assert "sent and released" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_safe_family_categories_unlock_string_category(lua: Any) -> None:
+    cockpit_ready(lua, "F-14B", "Gun rate toggle", 1.0)
+    lua.execute(
+        "binding.category = 'ACM Panel'; binding.cockpit_device_id = 55; binding.down = 3130"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+
+
+def test_safe_family_categories_unlock_table_category(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "UFC Option Select Pushbutton 1", 1.0)
+    lua.execute(
+        "binding.category = {'Instrument Panel', 'UFC'}; binding.cockpit_device_id = 25; "
+        "binding.down = 3010; binding.up = 3010; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+
+
+@pytest.mark.parametrize("dangerous", ["Eject", "Fuel Shutoff - Left - PULL", "Emergency Jettison"])
+def test_destructive_controls_stay_blocked_in_safe_categories(lua: Any, dangerous: str) -> None:
+    cockpit_ready(lua, "F-14B", dangerous, 1.0)
+    lua.execute(
+        "binding.category = 'ACM Panel'; binding.cockpit_device_id = 55; binding.down = 3138"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
+    assert "requires cockpit device" in lua.globals().files["test/dcsctl\\catalog-F-14B.tsv"]
+    assert "failed" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")

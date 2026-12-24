@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
+import time
 import tkinter as tk
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -20,7 +22,8 @@ from dcsctl.adapters.voice import VoiceController
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
-from dcsctl.core.voice import PTT_KEYS, VOICE_MODELS
+from dcsctl.core.hud_banner import HudTone, compact_hud_text, infer_hud_tone
+from dcsctl.core.voice import JOY_PTT_PRESETS, PTT_KEYS, VOICE_MODELS
 
 
 class ChatWindow:
@@ -61,6 +64,7 @@ class ChatWindow:
         )
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
+        self._hud_seq = 0
         self.native_chat: str | None = None
         self.chat_ids: list[str] = []
         self.active = ""
@@ -264,6 +268,13 @@ class ChatWindow:
         except (ValueError, OSError, sqlite3.Error) as exc:
             self.status.set(str(exc))
 
+    def _publish_hud(self, tone: HudTone, title: str, body: str, ttl: int = 8) -> None:
+        if not self.mailbox:
+            return
+        self._hud_seq += 1
+        with contextlib.suppress(OSError, ValueError):
+            self.mailbox.write_hud(f"{int(time.time())}-{self._hud_seq}", ttl, tone, title, body)
+
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
             return
@@ -274,6 +285,7 @@ class ChatWindow:
             return
         self.voice_label.set("Listening…")
         self.status.set("Listening… release PTT to transcribe.")
+        self._publish_hud("listening", "JOKER · MIC LIVE", "Listening... release PTT.", ttl=30)
 
     def _voice_stop(self) -> None:
         if self.voice.state != "listening":
@@ -287,10 +299,12 @@ class ChatWindow:
         if not pcm16:
             self.voice_label.set("Mic")
             self.status.set("No speech detected.")
+            self._publish_hud("warn", "JOKER · MIC", "No speech detected.", ttl=3)
             return
         model = self.store.settings().voice_model
         self.voice_label.set("Transcribing…")
         self.status.set("Transcribing voice…")
+        self._publish_hud("thinking", "JOKER · TRANSCRIBING", "Transcribing voice...", ttl=15)
         self.voice_job = self.pool.submit(self.voice.transcribe, pcm16, model)
 
     def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
@@ -321,6 +335,7 @@ class ChatWindow:
         busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
         if settings.voice_auto_send and not busy:
             try:
+                self._publish_hud("thinking", "YOU", text, ttl=20)
                 self._submit(self.active, text)
             except (ValueError, OSError, sqlite3.Error) as exc:
                 self.status.set(str(exc))
@@ -368,6 +383,7 @@ class ChatWindow:
                 self.store.append(chat, "assistant", text[:8000])
                 if native_id and self.mailbox:
                     self.mailbox.write(native_id, text)
+                self._publish_hud(infer_hud_tone(text), "JOKER", compact_hud_text(text), ttl=8)
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)
@@ -513,9 +529,12 @@ class ChatWindow:
             variable=voice_tts_enabled,
         ).pack(anchor="w")
         voice_ptt_key = tk.StringVar(value=settings.voice_ptt_key)
-        ttk.Label(voice_frame, text="Global PTT key (works while DCS has focus)").pack(anchor="w")
+        ttk.Label(voice_frame, text="Global PTT key / HOTAS button (works in DCS)").pack(anchor="w")
         ttk.Combobox(
-            voice_frame, textvariable=voice_ptt_key, values=tuple(PTT_KEYS), state="readonly"
+            voice_frame,
+            textvariable=voice_ptt_key,
+            values=(*PTT_KEYS, *JOY_PTT_PRESETS),
+            state="readonly",
         ).pack(fill="x", pady=3)
         voice_model = tk.StringVar(value=settings.voice_model)
         ttk.Label(voice_frame, text="Offline STT model (CPU int8)").pack(anchor="w")

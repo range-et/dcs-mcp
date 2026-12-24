@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "parse_joy_ptt",
+  "intent": "Parse a HOTAS joystick button PTT binding like 'Joy0:Btn24' into (slot, button) or None.",
+  "contract": "Keep <10 lines. match = _JOY_PTT_RE.fullmatch(key_name.strip()). If not match: return None. Return (int(match.group(1)), int(match.group(2))). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!",
+  "check": [
+    "def test_parse_joy_ptt():",
+    "    assert parse_joy_ptt('Joy0:Btn24') == (0, 24)",
+    "    assert parse_joy_ptt('Joy15:Btn32') == (15, 32)",
+    "    assert parse_joy_ptt('F8') is None and parse_joy_ptt('Joy16:Btn1') is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/parse_joy_ptt",
+    "state": "passed",
+    "timestamp": 1798082696400,
+    "sourceHash": "sha256:7c28dec69e1751e36986d5a1d6a2b64de651480013bc4454116fe861ca3f2598",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import re"
+  ],
+  "codeFile": "parse_joy_ptt.py",
+  "codeHash": "sha256:7c28dec69e1751e36986d5a1d6a2b64de651480013bc4454116fe861ca3f2598"
+}

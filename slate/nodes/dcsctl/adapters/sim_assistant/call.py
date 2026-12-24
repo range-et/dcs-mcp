@@ -15,7 +15,9 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         query, offset, ac = arguments.get('query'), arguments.get('offset', 0), arguments.get('aircraft', '')
         if not isinstance(query, str) or type(offset) is not int or not isinstance(ac, str):
             raise ValueError('Search needs a query and integer offset.')
-        return dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset)
+        if ac:
+            return dcs_tools.list_commands(profile, query, offset, ac)
+        return dcs_tools.list_commands(profile, query, offset)
     if name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}:
         query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False)
         if not isinstance(query, str) or not isinstance(ac, str) or not isinstance(ob, bool):
@@ -31,4 +33,9 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
             raise ValueError('Telemetry identifiers must be a list of strings.')
         return dcs_tools.observe(profile, ids)
+    if name == 'tactical_picture' and set(arguments) == {'mode'}:
+        mode = arguments['mode']
+        if not isinstance(mode, str) or mode not in ('picture', 'divert'):
+            raise ValueError('tactical_picture requires mode picture or divert.')
+        return dcs_tools.tactical_brief(profile, mode)
     raise ValueError('Unknown read tool or invalid arguments.')

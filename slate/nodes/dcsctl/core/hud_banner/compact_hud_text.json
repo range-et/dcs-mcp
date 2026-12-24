@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "compact_hud_text",
+  "intent": "Strip [Debug] lines and markdown formatting, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.",
+  "contract": "Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\\s+', ' ', ...).strip(). If max_chars <= 0: return ''. If len(cleaned) <= max_chars: return cleaned. If max_chars < 4: return cleaned[:max_chars]. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == ''",
+  "check": [
+    "def test_compact_hud_text():",
+    "    assert compact_hud_text('**Lock** sent.\\n[Debug] x') == 'Lock sent.'",
+    "    assert compact_hud_text('abcdefghij', max_chars=7) == 'abcd...'",
+    "    assert compact_hud_text('abc', max_chars=0) == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/hud_banner/compact_hud_text",
+    "state": "passed",
+    "timestamp": 1798082819884,
+    "sourceHash": "sha256:ce989579cb762e16155f1fd0a121a92f1d58e0fb2eaf3b3e48bc384d6d63f74e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import re"
+  ],
+  "codeFile": "compact_hud_text.py",
+  "codeHash": "sha256:ce989579cb762e16155f1fd0a121a92f1d58e0fb2eaf3b3e48bc384d6d63f74e"
+}

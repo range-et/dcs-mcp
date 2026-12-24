@@ -351,3 +351,46 @@ def test_native_install_independent_restore(
     hook_install.change(tmp_path, None, kind="chat")
     assert target.read_bytes() == b"prior chat"
     assert (tmp_path / "Scripts/Hooks/dcsctl-hook.lua").read_bytes() == b"bridge"
+
+
+def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_window, hud_label = g.widgets[8], g.widgets[9]
+    assert not hud_window.visible
+    assert list(hud_window.bounds.values()) == [580, 18, 760, 76]
+    assert not g.locked
+
+    # New HUD banner shows top-center without locking keyboard input.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = (
+        "200-1\n5\nok\nJOKER\nRadar - STT Lock Enemy Ahead: sent."
+    )
+    g.now = 11
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    assert hud_label.visible
+    assert hud_label.text == "JOKER\nRadar - STT Lock Enemy Ahead: sent."
+    assert not g.locked
+
+    # Auto-hides cleanly after TTL expires.
+    g.now = 17
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible
+    assert not hud_label.visible
+
+    # Explicit ttl=0 clears an active banner immediately.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-2\n20\nlistening\nMIC\nListening..."
+    g.now = 18
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-3\n0\nok\n\n"
+    g.now = 19
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible
+
+    # Simulation stop also hides any active banner.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-4\n20\nthinking\nYOU\nLock him up"
+    g.now = 20
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    g.callbacks.onSimulationStop()
+    assert not hud_window.visible

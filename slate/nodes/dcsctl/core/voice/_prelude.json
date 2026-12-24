@@ -2,12 +2,13 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "Pure voice push-to-talk key definitions, audio bounds, and silence token constants.",
+  "intent": "Pure voice push-to-talk key and HOTAS joystick button definitions, audio bounds, and silence token constants.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
+    "import re",
     "from typing import Literal"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:dd21ae4301e27218c190265b8ff2e58edcf2af99c7b703872294d455bb1d780c"
+  "codeHash": "sha256:d05fd0631c7e9bdb497c9bfc7463a5e562b6f31786d71ed4c43b0fae9920c7e4"
 }

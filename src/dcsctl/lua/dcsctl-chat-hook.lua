@@ -15,13 +15,16 @@ local strata = {
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
 local focusStatus, typingSkin, flightSkin, completionHint
+local hudWindow, hudLabel, hudSkins
 local completionText, completionId, completionChoice = '', '', ''
 local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
+local hudSeen, hudExpires = '', 0
 local api = DCS or Sim
 local dir = lfs.writedir() .. 'dcsctl\\chat\\'
 local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-response.txt'
+local hudPath = dir .. 'hud-banner.txt'
 local boot = tostring(os.time()) .. '-' .. tostring(math.floor(api.getRealTime() * 1000))
 local Input, Skin
 
@@ -43,6 +46,37 @@ end
 local function blur()
     release()
     if entry then entry:setFocused(false) end
+end
+
+local function hideHud()
+    hudExpires = 0
+    if hudWindow then hudWindow:setVisible(false) end
+    if hudLabel then hudLabel:setVisible(false) end
+end
+
+local function showHud(tone, title, body, ttl)
+    if not hudWindow or not hudLabel then return end
+    local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
+    if skin then hudLabel:setSkin(skin) end
+    local text = (title and #title > 0) and (title .. '\n' .. (body or '')) or (body or '')
+    hudLabel:setText(text:sub(1, 300))
+    hudLabel:setVisible(true)
+    hudWindow:setVisible(true)
+    hudExpires = api.getRealTime() + math.max(1, math.min(30, ttl or 8))
+end
+
+local function pollHud(now)
+    if hudExpires > 0 and now >= hudExpires then hideHud() end
+    local file = io.open(hudPath, 'rb')
+    if not file then return end
+    local wire = file:read(600) or ''
+    file:close()
+    local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
+    if not id or id == hudSeen then return end
+    hudSeen = id
+    local ttl = tonumber(ttlStr) or 0
+    if ttl <= 0 then hideHud(); return end
+    showHud(tone, title, body, ttl)
 end
 
 local function hide()
@@ -236,7 +270,41 @@ local function create()
         scrollToLatest()
         entry:setFocused(true)
     end))
-    require('dxgui').AddMouseCallback('down', guard(function(x, y)
+    local dxgui = require('dxgui')
+    local sw = 1920
+    if dxgui and type(dxgui.GetScreenSize) == 'function' then
+        local ok, w = pcall(dxgui.GetScreenSize)
+        if ok and type(w) == 'number' and w >= 800 then sw = w end
+    end
+    local hudW, hudH = 760, 76
+    local hudX = math.max(20, math.floor((sw - hudW) / 2))
+    hudWindow = Window.new(hudX, 18, hudW, hudH, '')
+    hudWindow:setSkin(Skin.windowSkinChatMin())
+    hudWindow:setDraggable(false)
+    hudWindow:setResizable(false)
+    hudWindow:setHasCursor(false)
+    hudWindow:setZOrder(111)
+    hudLabel = Static.new('')
+    hudLabel:setBounds(10, 6, hudW - 20, hudH - 12)
+    hudSkins = {}
+    local toneColors = {
+        listening = strata['strata-warning'],
+        thinking = strata['strata-info'],
+        ok = strata['strata-success'],
+        warn = strata['strata-warning'],
+        error = strata['strata-warning'],
+    }
+    for tone, color in pairs(toneColors) do
+        local s = Skin.staticSkin()
+        local st = s.skinData.states.released[1]
+        st.text.color = color
+        st.bkg = {center_center = strata['strata-bg']}
+        hudSkins[tone] = s
+    end
+    hudLabel:setSkin(hudSkins.ok)
+    hudWindow:insertWidget(hudLabel)
+    hideHud()
+    dxgui.AddMouseCallback('down', guard(function(x, y)
         if hidden then return end
         local wx, wy, ww, wh = window:getBounds()
         if x < wx or x > wx + ww or y < wy or y > wy + wh then blur() end
@@ -254,6 +322,7 @@ callbacks.onSimulationFrame = guard(function()
     if now < nextPoll then return end
     nextPoll = now + 0.25
     complete()
+    pollHud(now)
     if not pending then return end
     local file = io.open(responsePath, 'rb')
     if file then
@@ -263,6 +332,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
+            if hidden then showHud('ok', 'JOKER', text:sub(1, 220), 8) end
             pending = nil
         end
     end
@@ -274,6 +344,8 @@ callbacks.onSimulationFrame = guard(function()
 end)
 callbacks.onSimulationStop = guard(function()
     hide()
+    hideHud()
+    hudSeen = ''
     pending = nil
     os.remove(requestPath)
     os.remove(responsePath)

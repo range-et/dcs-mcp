@@ -72,28 +72,108 @@ end
 local function valid_action(n)
   return n == nil or (finite(n) and n > 0 and n <= 20000 and n == math.floor(n))
 end
+local f14_safe_categories = {
+  ['Jester AI']=true, ['ACM Panel']=true, ['AFCS Control Panel']=true,
+  ['Stick']=true, ['Throttle']=true, ['Left sidewall']=true, ['Right Sidewall']=true,
+  ['Gears, brakes, and hook']=true, ['Flight Control']=true, ['Lights']=true,
+  ['Radio']=true, ['TACAN']=true, ['HSD']=true, ['ILS']=true, ['RWR']=true,
+  ['VDI']=true, ['Navigation']=true, ['Electrical']=true, ['Engine Control Panel']=true,
+  ['Fuelsystem Control Panel']=true, ['Cockpit Mechanics']=true, ['Spoilers']=true,
+  ['Supercarrier']=true,
+}
+local fa18_safe_categories = {
+  ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Sensors']=true,
+  ['HUD']=true, ['Master Arm Panel']=true, ['Left Vertical Panel']=true,
+  ['Right Vertical Panel']=true, ['Left Console']=true, ['Right Console']=true,
+  ['Instrument Panel']=true, ['Left MDI']=true, ['Right MDI']=true,
+  ['AMPCD']=true, ['UFC']=true, ['Lights']=true, ['Exterior Lights']=true,
+  ['Interior Lights']=true, ['Landing Gear']=true, ['Flaps']=true,
+  ['Flight Control']=true, ['Autopilot']=true, ['Weapons']=true,
+  ['Countermeasures']=true,
+}
+local function has_safe_category(c, allowed)
+  local cat = c.category
+  if type(cat) == 'string' then return allowed[cat] == true end
+  if type(cat) == 'table' then
+    for _, item in ipairs(cat) do
+      if type(item) == 'string' and allowed[item] == true then return true end
+    end
+  end
+  return false
+end
+local function is_destructive_name(name)
+  if type(name) ~= 'string' then return true end
+  local low = name:lower()
+  return low:find('eject', 1, true) ~= nil
+    or low:find('jettison', 1, true) ~= nil
+    or low:find('shutoff', 1, true) ~= nil
+    or low:find('shut off', 1, true) ~= nil
+    or low:find('cutoff', 1, true) ~= nil
+    or low:find('cut off', 1, true) ~= nil
+    or low:find('fire ext', 1, true) ~= nil
+end
+local f14_oneshot = {
+  ['Flaps Up']=true, ['Flaps Down']=true, ['Gears Up']=true, ['Gears Down']=true,
+  ['Catapult Salute']=true, ['Nose strut kneel']=true, ['Nose strut extend']=true,
+  ['Toggle Auto Throttle']=true, ['Auto Start']=true,
+  ['Master arm on']=true, ['Master arm off']=true,
+  ['Master arm on and cover open']=true, ['Master arm off and cover close']=true,
+  ['Radar - STT Lock Enemy Ahead']=true, ['Radar - STT Lock Ahead']=true,
+  ['Radar - STT Lock Friendly Ahead']=true, ['Radar - Break Lock']=true,
+  ['Radar - Toggle PD-STT or P-STT']=true, ['Radar - TWS Mode']=true,
+  ['Radar - RWS Mode']=true, ['Radar - VSL High']=true, ['Radar - VSL Low']=true,
+  ['Radar - Range Auto']=true, ['Radar - Range 25']=true, ['Radar - Range 50']=true,
+  ['Radar - Range 100']=true, ['Radar - Range 200']=true, ['Radar - Range 400']=true,
+  ['Radar - Ground Stabilize']=true, ['Radar - Aircraft Stabilize']=true,
+  ['Radar - Collision Steering (CLSN)']=true,
+  ['Nav - Set Steerpoint SP 1']=true, ['Nav - Set Steerpoint SP 2']=true,
+  ['Nav - Set Steerpoint SP 3']=true, ['Nav - Set Steerpoint Fixed Point']=true,
+  ['Nav - Set Steerpoint Initial Point']=true, ['Nav - Set Steerpoint Surface Target']=true,
+  ['Nav - Set Steerpoint Home Base']=true, ['Nav - Set Steerpoint Man']=true,
+  ['Check']=true, ['Loud and Clear']=true,
+}
+local f14_momentary = {
+  ['Target designate fwd / PAL']=true, ['Target designate up / VSL HI']=true,
+  ['Target designate down / VSL LO']=true, ['PLM button']=true,
+}
+local fa18_oneshot = {
+  ['FLAP Switch - AUTO']=true, ['FLAP Switch - HALF']=true, ['FLAP Switch - FULL']=true,
+  ['Master Arm Switch - ARM']=true, ['Master Arm Switch - SAFE']=true,
+  ['Arresting Hook Handle - Up']=true, ['Arresting Hook Handle - Down']=true,
+  ['HOOK BYPASS Switch - CARRIER']=true, ['Anti Skid Switch - ON']=true,
+  ['Anti Skid Switch - OFF']=true, ['Catapult Salute']=true,
+}
+local fa18_momentary = {
+  ['Throttle Designator Controller - Depress']=true,
+  ['Undesignate/Nose Wheel Steer Switch']=true,
+  ['Sensor Control Switch - Fwd']=true, ['Sensor Control Switch - Aft']=true,
+  ['Sensor Control Switch - Left']=true, ['Sensor Control Switch - Right']=true,
+  ['Sensor Control Switch - Depress']=true, ['Cage/Uncage Button']=true,
+  ['Select AMRAAM']=true, ['Select Sparrow']=true,
+  ['Select Sidewinder']=true, ['Select Gun']=true,
+}
 local function reviewed_device_binding(c, aircraft)
   local p51 = aircraft == 'P-51D' or aircraft == 'P-51D-30-NA' or aircraft == 'TF-51D'
   local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
   local fa18 = aircraft == 'FA-18C_hornet'
   local name = c.name
-  local known = ((p51 or f14) and (name == 'Flaps Up' or name == 'Flaps Down'))
-    or (p51 and (name == 'Landing Gear Up' or name == 'Landing Gear Down'))
-    or (f14 and (name == 'Gears Up' or name == 'Gears Down'
-      or name == 'Catapult Salute' or name == 'Nose strut kneel'
-      or name == 'Nose strut extend' or name == 'Toggle Auto Throttle'
-      or name == 'Auto Start'))
-    or (fa18 and (name == 'FLAP Switch - AUTO' or name == 'FLAP Switch - HALF'
-      or name == 'FLAP Switch - FULL' or name == 'Master Arm Switch - ARM'
-      or name == 'Master Arm Switch - SAFE' or name == 'Arresting Hook Handle - Up'
-      or name == 'Arresting Hook Handle - Down' or name == 'HOOK BYPASS Switch - CARRIER'
-      or name == 'Anti Skid Switch - ON' or name == 'Anti Skid Switch - OFF'
-      or name == 'Catapult Salute'))
-  return known and finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
+  local base = finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
     and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
     and finite(c.down) and c.down >= 3000 and c.down <= 3999
-    and c.down == math.floor(c.down) and finite(c.value_down)
-    and not c.up and not c.pressed
+    and c.down == math.floor(c.down) and finite(c.value_down) and not c.pressed
+  if not base then return false end
+  local oneshot_ok = not c.up
+  local momentary_ok = finite(c.up) and c.up >= 3000 and c.up <= 3999
+    and c.up == math.floor(c.up) and finite(c.value_up)
+  local explicit_oneshot = (p51 and (name == 'Flaps Up' or name == 'Flaps Down'
+      or name == 'Landing Gear Up' or name == 'Landing Gear Down'))
+    or (f14 and f14_oneshot[name]) or (fa18 and fa18_oneshot[name])
+  if explicit_oneshot then return oneshot_ok end
+  if (f14 and f14_momentary[name]) or (fa18 and fa18_momentary[name]) then return momentary_ok end
+  if is_destructive_name(name) then return false end
+  local in_family = (f14 and has_safe_category(c, f14_safe_categories))
+    or (fa18 and has_safe_category(c, fa18_safe_categories))
+  return in_family and (oneshot_ok or momentary_ok)
 end
 local function binding_reason(c, aircraft)
   if c.disabled then return 'disabled binding' end
@@ -209,8 +289,11 @@ local function send_binding(hash)
     if not device or type(device.SetCommand) ~= 'function' then
       error('cockpit device input unavailable')
     end
+    if c.up then release = {device_id=c.cockpit_device_id,command=c.up,value=c.value_up,
+      session=state.session,aircraft=aircraft,at=api.getRealTime()+0.2,
+      hash=hash,seq=state.request_seq} end
     device:SetCommand(c.down, c.value_down)
-    state.last = 'bind ' .. hash .. ' sent'
+    state.last = 'bind ' .. hash .. (c.up and ' pending release' or ' sent')
     return
   end
   -- Register release BEFORE the press so an exception cannot leave it untracked.
@@ -241,7 +324,14 @@ local function release_binding()
     state.last = 'binding release abandoned: aircraft session changed'
     return
   end
-  local ok = pcall(Export.LoSetCommand,r.command,r.value)
+  local ok
+  if r.device_id then
+    local dev = Export.GetDevice and Export.GetDevice(r.device_id)
+    ok = dev and type(dev.SetCommand) == 'function'
+      and pcall(function() dev:SetCommand(r.command, r.value) end)
+  else
+    ok = pcall(Export.LoSetCommand,r.command,r.value)
+  end
   if state.request_seq == r.seq then
     state.last = ok and ('bind ' .. r.hash .. ' sent and released') or 'binding release failed'
   end

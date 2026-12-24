@@ -38,6 +38,16 @@ PTT_KEYS: dict[str, int | None] = {
     "Mouse5": 0x06,
 }
 
+# Common HOTAS / TX16S joystick button PTT presets (WinMM slot 0..15, button 1..32).
+JOY_PTT_PRESETS: tuple[str, ...] = (
+    "Joy0:Btn24",
+    "Joy0:Btn25",
+    "Joy0:Btn1",
+    "Joy0:Btn2",
+)
+
+_JOY_PTT_RE = re.compile(r"^Joy([0-9]|1[0-5]):Btn([1-9]|[12][0-9]|3[0-2])$")
+
 _SILENCE_TOKENS = frozenset(
     {
         "[blank_audio]",

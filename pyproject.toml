@@ -88,6 +88,7 @@ exclude = [
   "src/dcsctl/core/control_index.py",
   "src/dcsctl/core/dcsbios.py",
   "src/dcsctl/core/errors.py",
+  "src/dcsctl/core/hud_banner.py",
   "src/dcsctl/core/input_export.py",
   "src/dcsctl/core/lifecycle.py",
   "src/dcsctl/core/lua_data.py",

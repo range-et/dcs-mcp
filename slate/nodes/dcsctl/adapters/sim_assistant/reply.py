@@ -36,14 +36,8 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         calls = message.get('tool_calls')
         if not calls:
             ans = message.get('content')
-            if not isinstance(ans, str) or not ans.strip():
-                return 'No answer returned.'
-            ungrounded = check_live_state_grounding(text, ans, observed_live)
-            return ungrounded if ungrounded else ans[:8000]
-        if not isinstance(calls, list) or not (1 <= len(calls) <= 8):
-            return 'The assistant returned an invalid tool request. No command sent.'
-        readonly = {'simulator_status', 'list_workflows', 'get_workflow', 'search_commands', 'search_bindings', 'search_telemetry', 'read_telemetry'}
-        if not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in readonly for c in calls)):
+            return (check_live_state_grounding(text, ans, observed_live) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
+        if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)):
             return 'The assistant returned an invalid tool request. No command sent.'
         messages.append(message)
         for item in calls:
@@ -51,7 +45,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             if on_progress:
                 on_progress(f'Running {tname}…')
             done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live)
-            if tname == 'read_telemetry' and not res.get('unavailable') and isinstance(res.get('observed') or res.get('fields'), dict) and any((not isinstance(v, dict) and v is not None) or (isinstance(v, dict) and not v.get('unavailable') and v.get('value') is not None) for v in (res.get('observed') or res.get('fields') or {}).values()):
+            if _is_live_observation(tname, res):
                 observed_live = True
             if done is not None:
                 return done

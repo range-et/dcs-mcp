@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "tactical_brief",
+  "intent": "Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase for assistant and voice queries.",
+  "contract": "Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. fuel = obs.get('engine.fuel_internal'); fuel_kg = float(fuel) if fuel is not None else None; info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\"; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!",
+  "check": [
+    "def test_tactical_brief(tmp_path):",
+    "    assert pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/tactical_brief",
+    "state": "passed",
+    "timestamp": 1798082695084,
+    "sourceHash": "sha256:7a7f2606981b2b61196e0d4ab260752d30da25e8f15748e25e24013f0ad97bd3",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import flight_observation, tactical",
+    "from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert"
+  ],
+  "codeFile": "tactical_brief.py",
+  "codeHash": "sha256:7a7f2606981b2b61196e0d4ab260752d30da25e8f15748e25e24013f0ad97bd3"
+}

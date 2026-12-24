@@ -10,7 +10,7 @@ import importlib
 import ctypes
 import sys
 from dcsctl.core.errors import DcsctlError
-from dcsctl.core.voice import ptt_vk_code, compute_rms_pcm16, clean_transcript
+from dcsctl.core.voice import ptt_vk_code, parse_joy_ptt, compute_rms_pcm16, clean_transcript
 
 
 # slate: nodes/dcsctl/adapters/voice/_prelude
@@ -215,6 +215,25 @@ class WindowsKeyPoller:
             return False
         return bool(user32.user32.GetAsyncKeyState(vk_code) & 0x8000)
 
+    # slate: nodes/dcsctl/adapters/voice/WindowsKeyPoller/is_joy_button_pressed
+    # intent: Check whether a Windows WinMM joystick button (slot 0..15, button 1..32) is currently pressed.
+    # contract: Keep <18 lines. platform: str = sys.platform; if platform != 'win32': return False. windll = getattr(ctypes, 'windll', None); if windll is None: return False. If not (0 <= slot <= 15 and 1 <= button <= 32): return False. buf = (ctypes.c_uint32 * 13)(); buf[0] = 52; buf[1] = 0x80. If windll.winmm.joyGetPosEx(slot, ctypes.byref(buf)) != 0: return False. Return bool(buf[8] & (1 << (button - 1))). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!
+    def is_joy_button_pressed(self, slot: int, button: int) -> bool:
+        platform: str = sys.platform
+        if platform != 'win32':
+            return False
+        windll = getattr(ctypes, 'windll', None)
+        if windll is None:
+            return False
+        if not (0 <= slot <= 15 and 1 <= button <= 32):
+            return False
+        buf = (ctypes.c_uint32 * 13)()
+        buf[0] = 52
+        buf[1] = 0x80
+        if windll.winmm.joyGetPosEx(slot, ctypes.byref(buf)) != 0:
+            return False
+        return bool(buf[8] & (1 << (button - 1)))
+
 
 # slate: nodes/dcsctl/adapters/voice/PttEdgeTracker
 # intent: Tracks rising and falling edges for global push-to-talk key polling.
@@ -230,23 +249,28 @@ class PttEdgeTracker:
         self._held = False
 
     # slate: nodes/dcsctl/adapters/voice/PttEdgeTracker/poll
-    # intent: Poll configured PTT key and return start, stop, or none on edge transitions.
-    # contract: Deterministic typed method poll on PttEdgeTracker.
+    # intent: Poll configured keyboard/mouse or HOTAS joystick PTT binding and return start, stop, or none on edge transitions.
+    # contract: Keep <24 lines. joy = parse_joy_ptt(ptt_key). If joy is not None: joy_fn = getattr(self.poller, 'is_joy_button_pressed', None); pressed = bool(joy_fn(joy[0], joy[1])) if callable(joy_fn) else False. Else: vk = ptt_vk_code(ptt_key); (if vk is None: if self._held: self._held = False; return 'stop'; return 'none'); pressed = self.poller.is_pressed(vk). If pressed and not self._held: self._held = True; return 'start'. If not pressed and self._held: self._held = False; return 'stop'. Return 'none'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!
     def poll(self, ptt_key: str) -> Literal["start", "stop", "none"]:
-        vk = ptt_vk_code(ptt_key)
-        if vk is None:
-            if self._held:
-                self._held = False
-                return "stop"
-            return "none"
-        pressed = self.poller.is_pressed(vk)
+        joy = parse_joy_ptt(ptt_key)
+        if joy is not None:
+            joy_fn = getattr(self.poller, 'is_joy_button_pressed', None)
+            pressed = bool(joy_fn(joy[0], joy[1])) if callable(joy_fn) else False
+        else:
+            vk = ptt_vk_code(ptt_key)
+            if vk is None:
+                if self._held:
+                    self._held = False
+                    return 'stop'
+                return 'none'
+            pressed = self.poller.is_pressed(vk)
         if pressed and not self._held:
             self._held = True
-            return "start"
+            return 'start'
         if not pressed and self._held:
             self._held = False
-            return "stop"
-        return "none"
+            return 'stop'
+        return 'none'
 
     # slate: nodes/dcsctl/adapters/voice/PttEdgeTracker/reset
     # intent: Reset held state to released.
