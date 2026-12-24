@@ -6,18 +6,9 @@
   "contract": "Immutable StrictModel for CoachState.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class CoachState(StrictModel):",
-    "    workflow_id: str",
-    "    aircraft_family: str",
-    "    mode: CoachMode = \"coach\"",
-    "    step_index: int = 0",
-    "    total_steps: int = 0",
-    "    active_highlight: str = \"\"",
-    "    completed: bool = False"
-  ]
+  "codeFile": "CoachState.py",
+  "codeHash": "sha256:8cac27c1d7df0d111532988031d39e6d57cbed146f42c48c0fb2e61ea3c91c59"
 }

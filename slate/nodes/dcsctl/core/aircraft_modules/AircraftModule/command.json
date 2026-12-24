@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for command.",
   "locked": false,
   "order": 0,
-  "code": [
-    "def command(self, semantic: str) -> str | None:",
-    "    return dict(self.native).get(semantic)"
-  ]
+  "codeFile": "command.py",
+  "codeHash": "sha256:2e423953d22fb374633a21a4a4d900abb9c125ac2b6a86531ec7455e5e5e5f05"
 }

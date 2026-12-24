@@ -6,9 +6,6 @@
   "contract": "Deterministic typed unit for buffered_bytes.",
   "locked": false,
   "order": 1,
-  "code": [
-    "@property",
-    "def buffered_bytes(self) -> int:",
-    "    return len(self._buffer) + len(self._frame)"
-  ]
+  "codeFile": "buffered_bytes.py",
+  "codeHash": "sha256:de6c3b289c1f66a8cd90ef0251e523bf21ab98a8c479f4258e55150638f356ba"
 }

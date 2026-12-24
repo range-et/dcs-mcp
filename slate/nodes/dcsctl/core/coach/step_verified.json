@@ -5,17 +5,10 @@
   "contract": "Deterministic typed unit for step_verified.",
   "locked": false,
   "order": 2,
-  "imports": [],
   "uses": [
     "dcsctl/core/workflows/WorkflowStep",
     "dcsctl/core/coach/evaluate_telemetry_check"
   ],
-  "code": [
-    "def step_verified(",
-    "    step: WorkflowStep, telemetry: dict[str, float | int | str | bool]",
-    ") -> bool:",
-    "    if not step.telemetry_checks:",
-    "        return False",
-    "    return all(evaluate_telemetry_check(chk, telemetry) for chk in step.telemetry_checks)"
-  ]
+  "codeFile": "step_verified.py",
+  "codeHash": "sha256:61faf40fac2afe4e40b16ba4ed2d7bf557d70b4dcf75112e4527f98d1553e231"
 }

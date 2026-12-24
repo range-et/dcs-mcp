@@ -6,19 +6,6 @@
   "contract": "Deterministic typed method stop on SoundDeviceCapture.",
   "locked": false,
   "order": 3,
-  "imports": [],
-  "code": [
-    "def stop(self) -> bytes:",
-    "    stream = self._stream",
-    "    self._stream = None",
-    "    if stream is not None:",
-    "        try:",
-    "            stream.stop()",
-    "        finally:",
-    "            stream.close()",
-    "    with self._lock:",
-    "        data = bytes(self._buffer)",
-    "        self._buffer.clear()",
-    "    return data"
-  ]
+  "codeFile": "stop.py",
+  "codeHash": "sha256:dba2850489d769291a69f68b736d1b5095a38df2a246bc9651b11535cec878f3"
 }

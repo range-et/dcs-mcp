@@ -6,9 +6,6 @@
   "contract": "Deterministic typed unit for commands_enabled.",
   "locked": false,
   "order": 2,
-  "code": [
-    "@property",
-    "def commands_enabled(self) -> bool:",
-    "    return self.allow_commands if self.cockpit_commands is None else self.cockpit_commands"
-  ]
+  "codeFile": "commands_enabled.py",
+  "codeHash": "sha256:ba82bee814fcfb7ce8bdf4263e9206c27f4fcf75955155a1190253d0616785ea"
 }

@@ -10,11 +10,6 @@
   "describedBy": "human",
   "locked": false,
   "order": 1,
-  "code": [
-    "class TrackIRHotkey(StrictModel):",
-    "    action: str",
-    "    combo: str",
-    "    enabled: bool = True",
-    "    trap: bool = True"
-  ]
+  "codeFile": "TrackIRHotkey.py",
+  "codeHash": "sha256:60f3e4b06b81f673708442dfc2eace0ac2484fd505381fd468387717e776024b"
 }

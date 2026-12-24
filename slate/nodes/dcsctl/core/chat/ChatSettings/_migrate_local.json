@@ -9,12 +9,6 @@
   "imports": [
     "from pydantic import field_validator"
   ],
-  "code": [
-    "@field_validator(\"local_interpreter\", mode=\"before\")",
-    "@classmethod",
-    "def _migrate_local(cls, value: object) -> object:",
-    "    if value == \"needle\":",
-    "        return \"none\"",
-    "    return value"
-  ]
+  "codeFile": "_migrate_local.py",
+  "codeHash": "sha256:b152732a26b740ad35bbd98488d259983c41d3fab80b796622344ab90d38c903"
 }

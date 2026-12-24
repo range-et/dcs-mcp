@@ -6,9 +6,6 @@
   "contract": "Deterministic typed adapter class FasterWhisperTranscriber.",
   "locked": false,
   "order": 6,
-  "imports": [],
-  "code": [
-    "class FasterWhisperTranscriber:",
-    "    \"\"\"Lazy-loaded CPU int8 Faster-Whisper transcriber (zero GPU usage).\"\"\""
-  ]
+  "codeFile": "FasterWhisperTranscriber.py",
+  "codeHash": "sha256:e869d9ed0ee0e37e0ab16faf718f6f219a55d67765a14dfd9773ccc26687a9c5"
 }

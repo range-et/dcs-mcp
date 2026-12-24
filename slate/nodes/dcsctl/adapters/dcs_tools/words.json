@@ -8,11 +8,6 @@
   "imports": [
     "import re"
   ],
-  "code": [
-    "def words(text: str) -> list[str]:",
-    "    return [",
-    "        w[:-1] if len(w) > 3 and w.endswith(\"s\") else w",
-    "        for w in re.findall(r\"[a-z0-9]+\", text.lower())",
-    "    ]"
-  ]
+  "codeFile": "words.py",
+  "codeHash": "sha256:225397257825641a3f83f29d77d8cdfccba1acfef1efdbc69dbb18e56edac7a2"
 }

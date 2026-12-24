@@ -10,10 +10,6 @@
     "import threading",
     "from pathlib import Path"
   ],
-  "code": [
-    "def __init__(self, path: Path, secret: str = \"\") -> None:",
-    "    path.parent.mkdir(parents=True, exist_ok=True)",
-    "    self.path, self.secret = path, secret",
-    "    self.lock = threading.Lock()"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:4c92f1a6b687eb8884a042bf34a4eb8454783a44c1751a0d7ad570bf0629b362"
 }

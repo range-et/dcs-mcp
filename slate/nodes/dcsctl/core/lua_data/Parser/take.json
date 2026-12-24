@@ -9,12 +9,6 @@
   "uses": [
     "dcsctl/core/lua_data/Token"
   ],
-  "code": [
-    "def take(self, expected: str | None = None) -> Token:",
-    "    token = self.peek()",
-    "    if token.kind == \"end\" or (expected is not None and token.text != expected):",
-    "        self._error(token.start, f\"Expected {expected or 'value'}\")",
-    "    self.index += 1",
-    "    return token"
-  ]
+  "codeFile": "take.py",
+  "codeHash": "sha256:ecafff5f8459e54e4d74d2f15680241c970d9c80e464838938260132a019d517"
 }

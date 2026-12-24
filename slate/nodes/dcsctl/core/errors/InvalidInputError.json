@@ -10,8 +10,6 @@
     "dcsctl/core/errors/DcsctlError",
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class InvalidInputError(DcsctlError):",
-    "    code = ErrorCode.INVALID_INPUT"
-  ]
+  "codeFile": "InvalidInputError.py",
+  "codeHash": "sha256:2616ad568a574ca814da8c19ae8e860d77e0b073eb56cc88d603b1c0df3a8176"
 }

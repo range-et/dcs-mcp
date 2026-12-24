@@ -9,8 +9,6 @@
     "dcsctl/core/lua_data/Document",
     "dcsctl/core/lua_data/Parser"
   ],
-  "code": [
-    "def parse(source: str) -> Document:",
-    "    return Parser(source).parse()"
-  ]
+  "codeFile": "parse.py",
+  "codeHash": "sha256:fa9ec6265afaf8f11b23b4fa352d15ae4f93c07e7c7a09bfd988168f9b3b4880"
 }

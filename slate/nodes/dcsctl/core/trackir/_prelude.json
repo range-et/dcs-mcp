@@ -5,8 +5,6 @@
   "intent": "Read-only TrackIR 5 profile hotkey discovery and modifier-aware DCS binding conflict checks.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Read-only TrackIR 5 hotkey discovery and modifier-aware DCS binding conflict checks.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:9f3dd40d991823388cebf83a690db99cfea85662f00e269c52328fcd87c509f4"
 }

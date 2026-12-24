@@ -9,12 +9,6 @@
   "imports": [
     "from enum import StrEnum"
   ],
-  "code": [
-    "class ErrorCode(StrEnum):",
-    "    INVALID_INPUT = \"invalid_input\"",
-    "    NOT_FOUND = \"not_found\"",
-    "    IO_ERROR = \"io_error\"",
-    "    NOT_IMPLEMENTED = \"not_implemented\"",
-    "    UNSUPPORTED_PLATFORM = \"unsupported_platform\""
-  ]
+  "codeFile": "ErrorCode.py",
+  "codeHash": "sha256:790fab7ed8cad6cc54a71079e2953d1c1f27bb053775043a0ad97c3f867fb03c"
 }

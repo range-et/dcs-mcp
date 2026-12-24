@@ -5,8 +5,6 @@
   "intent": "One catalogue/observation/execution boundary shared by chat and MCP.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"One catalogue/observation/execution boundary shared by chat and MCP.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:3bac9f48411257878c7a52071d47baeb6cb57abed79783e7c9f02a8006de04b3"
 }

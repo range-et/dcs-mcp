@@ -8,16 +8,6 @@
   "imports": [
     "import importlib.util"
   ],
-  "code": [
-    "def voice_dependency_error() -> str | None:",
-    "    \"\"\"Return an install hint if optional voice packages are missing, else None.\"\"\"",
-    "    missing = [",
-    "        pkg",
-    "        for pkg in (\"sounddevice\", \"faster_whisper\")",
-    "        if importlib.util.find_spec(pkg) is None",
-    "    ]",
-    "    if missing:",
-    "        return f\"{VOICE_INSTALL_HINT} (missing: {', '.join(missing)})\"",
-    "    return None"
-  ]
+  "codeFile": "voice_dependency_error.py",
+  "codeHash": "sha256:2d37a360d266bad58bf3e0dbb911a43ce70a70e2ac9d47f630f352c58c8e284b"
 }

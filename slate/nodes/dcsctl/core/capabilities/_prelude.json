@@ -5,14 +5,6 @@
   "intent": "What dcsctl can do today, stated honestly.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"What dcsctl can do today, stated honestly.",
-    "",
-    "A capability marked ``not_implemented`` fails with a stable error instead of guessing.",
-    "Phases refer to docs/ROADMAP.md.",
-    "\"\"\"",
-    "",
-    "ANY_PLATFORM = \"any\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:4afaa67294214afb7b0426698d4e205b1da0a90c20565ce440d1f2daf1dced7e"
 }

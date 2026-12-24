@@ -9,9 +9,6 @@
   "imports": [
     "from enum import StrEnum"
   ],
-  "code": [
-    "class CapabilityStatus(StrEnum):",
-    "    AVAILABLE = \"available\"",
-    "    NOT_IMPLEMENTED = \"not_implemented\""
-  ]
+  "codeFile": "CapabilityStatus.py",
+  "codeHash": "sha256:ead8acfc80bd945433f1481651e20e8d7b34afd6d6622bd772bf50730c1851a6"
 }

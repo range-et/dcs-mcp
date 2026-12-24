@@ -9,9 +9,6 @@
   "imports": [
     "from pathlib import Path"
   ],
-  "code": [
-    "def __init__(self, dcs_dir: Path) -> None:",
-    "    self.folder = dcs_dir / \"dcsctl/chat\"",
-    "    self.seen = \"\""
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:8ae56696ec43198c8abd60342002c87f4a52b806558cfbf61b215b9babef4abc"
 }

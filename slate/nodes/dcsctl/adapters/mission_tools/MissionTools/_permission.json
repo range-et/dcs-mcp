@@ -9,9 +9,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def _permission(self) -> None:",
-    "    if not self.store.settings().commands_enabled or self.stop.is_set():",
-    "        raise InvalidInputError(\"Mission commands are disabled or cancelled.\")"
-  ]
+  "codeFile": "_permission.py",
+  "codeHash": "sha256:d87a64cd86e14d472c7b937e60524d16bb9d02bd1a09733edcb79ddf0ecea1cd"
 }

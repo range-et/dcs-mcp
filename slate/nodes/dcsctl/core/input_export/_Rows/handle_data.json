@@ -6,9 +6,6 @@
   "contract": "Deterministic typed unit for handle_data.",
   "locked": false,
   "order": 2,
-  "code": [
-    "def handle_data(self, data: str) -> None:",
-    "    if self.cell is not None:",
-    "        self.cell += data"
-  ]
+  "codeFile": "handle_data.py",
+  "codeHash": "sha256:29a9352d14b12d0a166dae62bfc57880da5a89db9df4c72cf7166e7bfe5360a7"
 }

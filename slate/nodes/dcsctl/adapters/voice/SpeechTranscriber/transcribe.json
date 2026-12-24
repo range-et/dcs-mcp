@@ -6,8 +6,6 @@
   "contract": "Protocol method transcribe on SpeechTranscriber.",
   "locked": false,
   "order": 0,
-  "imports": [],
-  "code": [
-    "def transcribe(self, pcm16: bytes, model: VoiceModel) -> str: ..."
-  ]
+  "codeFile": "transcribe.py",
+  "codeHash": "sha256:6d23373848dee54a87060a245e29aef28064a0351e30ed9e93eeced20664da67"
 }

@@ -40,17 +40,6 @@
     "from typing import Any",
     "from dcsctl.adapters import catalog_tools"
   ],
-  "code": [
-    "def describe(tool: catalog_tools.Tool, bindings: tuple[str, ...] = ()) -> dict[str, Any]:",
-    "    return {",
-    "        'id': command_id(tool),",
-    "        'label': tool.label,",
-    "        'category': tool.category,",
-    "        'source': tool.source,",
-    "        'interface': tool.interface,",
-    "        'arguments': tool.schema()['parameters'],",
-    "        'bindings': list(bindings),",
-    "        'unavailable': '' if gear_state(tool) else tool.unavailable",
-    "    }"
-  ]
+  "codeFile": "describe.py",
+  "codeHash": "sha256:389b89f8c235643be1c8ee1d00367aca7d76fef8f2da193b39bf5a584a43658e"
 }

@@ -9,8 +9,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class MissionPause(StrictModel):",
-    "    paused: bool"
-  ]
+  "codeFile": "MissionPause.py",
+  "codeHash": "sha256:56f608f3c8db78ef8ad097d9b3cd25183c46879ab03c31e0014f9faf6cff7158"
 }

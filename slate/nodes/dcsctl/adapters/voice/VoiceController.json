@@ -6,9 +6,6 @@
   "contract": "Deterministic typed controller class VoiceController.",
   "locked": false,
   "order": 9,
-  "imports": [],
-  "code": [
-    "class VoiceController:",
-    "    \"\"\"Coordinates push-to-talk state, audio capture, and offline transcription.\"\"\""
-  ]
+  "codeFile": "VoiceController.py",
+  "codeHash": "sha256:bb0feac68cecfde8f7d941e74423829f9364795a079bc91d1f8d658ad6343683"
 }

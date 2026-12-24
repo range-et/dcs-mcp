@@ -61,14 +61,6 @@
   "imports": [
     "import math"
   ],
-  "code": [
-    "def throttle_percent_to_axis(percent: float) -> float:",
-    "    if isinstance(percent, bool):",
-    "        raise ValueError(\"percent must not be a boolean\")",
-    "    if math.isnan(percent) or math.isinf(percent):",
-    "        raise ValueError(\"percent must be finite\")",
-    "    if percent < 0.0 or percent > 100.0:",
-    "        raise ValueError(\"percent must be in range [0.0, 100.0]\")",
-    "    return round(1.0 - 2.0 * (float(percent) / 100.0), 6)"
-  ]
+  "codeFile": "throttle_percent_to_axis.py",
+  "codeHash": "sha256:a3b7db01de4473997da34c6596ea62f2c340d833b66de55ad47fdce02cff3fe9"
 }

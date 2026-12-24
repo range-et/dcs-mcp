@@ -12,8 +12,6 @@
   "uses": [
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class DcsctlError(Exception):",
-    "    code: ClassVar[ErrorCode]"
-  ]
+  "codeFile": "DcsctlError.py",
+  "codeHash": "sha256:51698b8c40d111ea65b3821e78d7373f004f07defa50892f5c3f857a41d0b690"
 }

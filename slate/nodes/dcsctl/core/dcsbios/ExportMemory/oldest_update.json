@@ -6,11 +6,6 @@
   "contract": "Deterministic typed unit for oldest_update.",
   "locked": false,
   "order": 2,
-  "code": [
-    "def oldest_update(self, address: int, length: int) -> float | None:",
-    "    if not self.observed(address, length):",
-    "        return None",
-    "    times = self._updated[address : address + length]",
-    "    return None if any(t is None for t in times) else min(t for t in times if t is not None)"
-  ]
+  "codeFile": "oldest_update.py",
+  "codeHash": "sha256:d30d72d2d834799ef26b062b6c2274845741bc1acbf9bd5ca2a61e6e5f9cb7a3"
 }

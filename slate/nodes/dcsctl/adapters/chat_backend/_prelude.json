@@ -5,8 +5,6 @@
   "intent": "Unified Joker chat routing and cancellable supervised relay.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Unified Joker chat routing and cancellable supervised relay.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:62ce588a5ddc9790749b97bf45214c757c9e67736cfa794e85fac3a3a4aaca6d"
 }

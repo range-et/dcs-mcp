@@ -34,10 +34,7 @@ def evaluate_checks_flow(checks: list[str], telemetry: dict[str, float | int | s
 
 # slate: flows/dcsctl/format_voice_branch
 def format_voice_branch(for_tts: bool, text: str) -> str:
-    if for_tts:
-        v_route_voice = sanitize_for_speech(text=text)
-    else:
-        v_route_voice = clean_transcript(text=text)
+    v_route_voice = sanitize_for_speech(text=text) if for_tts else clean_transcript(text=text)
     return v_route_voice
 
 

@@ -5,14 +5,6 @@
   "contract": "Deterministic typed unit for parse_bridge_status.",
   "locked": false,
   "order": 3,
-  "code": [
-    "def parse_bridge_status(text: str) -> dict[str, str]:",
-    "    \"\"\"``key=value`` lines written by the bridge hook; malformed lines are ignored.\"\"\"",
-    "    result: dict[str, str] = {}",
-    "    for line in text.splitlines():",
-    "        key, sep, value = line.partition(\"=\")",
-    "        if sep and key.strip():",
-    "            result[key.strip()] = value.strip()",
-    "    return result"
-  ]
+  "codeFile": "parse_bridge_status.py",
+  "codeHash": "sha256:e925deaf586c1a352a9737dd7472ba8a5891a965cf6b432799a81f16806d6dbe"
 }

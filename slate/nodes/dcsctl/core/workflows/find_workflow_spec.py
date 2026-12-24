@@ -1,0 +1,41 @@
+def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
+    cleaned = query.strip().lower()
+    candidates = list_workflow_specs(aircraft)
+    if not cleaned or not candidates:
+        return None
+    norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_')
+    for w in candidates:
+        if w.workflow_id == norm_id:
+            return w
+    stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}
+    primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}
+    if not primary:
+        return None
+    syn = {
+        'enemy': ('radar', 'lock', 'combat', 'attack', 'target'),
+        'bandit': ('radar', 'lock', 'combat', 'attack'),
+        'hostile': ('radar', 'lock', 'combat'),
+        'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'),
+        'bvr': ('radar', 'lock', 'bvr'),
+        'dogfight': ('radar', 'lock', 'acm', 'attack'),
+        'startup': ('cold', 'start', 'startup'),
+        'start': ('cold', 'start', 'startup'),
+        'cold': ('cold', 'start'),
+        'catapult': ('carrier', 'launch', 'catapult'),
+        'carrier': ('carrier', 'launch'),
+        'salute': ('carrier', 'launch'),
+        'land': ('landing', 'approach', 'recovery'),
+        'landing': ('landing', 'approach', 'recovery'),
+        'trap': ('landing', 'carrier', 'case1'),
+        'takeoff': ('takeoff', 'launch', 'departure'),
+        'waypoint': ('waypoint', 'navigation', 'route'),
+        'nav': ('waypoint', 'navigation')
+    }
+    expanded = set(primary)
+    for tok in list(primary):
+        for k, vals in syn.items():
+            if tok.startswith(k) or k.startswith(tok):
+                expanded.update(vals)
+    scored = [(w.score(primary, expanded), w) for w in candidates]
+    best_score, best = max(scored, key=lambda pair: pair[0])
+    return best if best_score > 0.0 else None

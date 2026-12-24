@@ -6,16 +6,9 @@
   "contract": "Deterministic typed method enqueue on SpeechQueue.",
   "locked": false,
   "order": 1,
-  "imports": [],
   "uses": [
     "dcsctl/core/tts/enqueue_utterance"
   ],
-  "code": [
-    "def enqueue(self, text: str, priority: SpeechPriority = \"routine\") -> int:",
-    "    with self._lock:",
-    "        if self.muted:",
-    "            return len(self._items)",
-    "        self._items = enqueue_utterance(self._items, text, priority)",
-    "        return len(self._items)"
-  ]
+  "codeFile": "enqueue.py",
+  "codeHash": "sha256:ab96b39327271cf65734a0d5ef1da39535fdbc45579acdccd1f8465f80b68e61"
 }

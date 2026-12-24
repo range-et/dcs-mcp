@@ -6,9 +6,6 @@
   "contract": "Deterministic typed adapter class PttEdgeTracker.",
   "locked": false,
   "order": 8,
-  "imports": [],
-  "code": [
-    "class PttEdgeTracker:",
-    "    \"\"\"Tracks rising and falling edges for global push-to-talk key polling.\"\"\""
-  ]
+  "codeFile": "PttEdgeTracker.py",
+  "codeHash": "sha256:0395bec771b8bc452cac3ca1806f060db4e75d64b59d7754d9e0f708b1eccdf0"
 }

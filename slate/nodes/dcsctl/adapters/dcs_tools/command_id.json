@@ -10,9 +10,6 @@
     "import json",
     "from dcsctl.adapters import catalog_tools"
   ],
-  "code": [
-    "def command_id(tool: catalog_tools.Tool) -> str:",
-    "    key = (tool.source, tool.identifier, tool.interface, tool.label, tool.fixed, tool.value_schema)",
-    "    return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:20]"
-  ]
+  "codeFile": "command_id.py",
+  "codeHash": "sha256:1012ba7edff52a645553c4e536a500f79c2923d6b0ee72837294c0032fce484b"
 }

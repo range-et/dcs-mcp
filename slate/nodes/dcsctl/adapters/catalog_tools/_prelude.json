@@ -5,8 +5,6 @@
   "intent": "Generate model tools from every installed, writable aircraft control.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Generate model tools from every installed, writable aircraft control.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:2ba80ff124da4e33c010f9ce3f01e0f188fb4d5accb966d4b63fb8e418b50c48"
 }

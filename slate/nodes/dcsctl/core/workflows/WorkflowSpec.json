@@ -11,14 +11,6 @@
   "describedBy": "human",
   "locked": false,
   "order": 2,
-  "code": [
-    "class WorkflowSpec(StrictModel):",
-    "    workflow_id: str",
-    "    aircraft_family: str",
-    "    title: str",
-    "    summary: str",
-    "    tags: tuple[str, ...] = ()",
-    "    tool_protocol: str",
-    "    steps: tuple[WorkflowStep, ...]"
-  ]
+  "codeFile": "WorkflowSpec.py",
+  "codeHash": "sha256:5c74a18e8aa3c50a0b12812dd8c8c3d1c0bf4f68e1e29cd64ee304849945cf1e"
 }

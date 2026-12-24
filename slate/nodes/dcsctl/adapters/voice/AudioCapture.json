@@ -9,8 +9,6 @@
   "imports": [
     "from typing import Protocol"
   ],
-  "code": [
-    "class AudioCapture(Protocol):",
-    "    \"\"\"Minimal microphone capture interface returning 16 kHz mono int16 PCM.\"\"\""
-  ]
+  "codeFile": "AudioCapture.py",
+  "codeHash": "sha256:97b143c0e34c29c67167396c9a3d07b70263dcdcebb7d0a07ebcc0c84cbea4c8"
 }

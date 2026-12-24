@@ -5,8 +5,6 @@
   "intent": "Read mission briefing/player route as literal data; never execute mission L",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Read mission briefing/player route as literal data; never execute mission Lua.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:dadb94003fd928b37138918092a5dc35ef9bf45b0e5149e7b8270924696667da"
 }

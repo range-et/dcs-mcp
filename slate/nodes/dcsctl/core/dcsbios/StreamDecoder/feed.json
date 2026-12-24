@@ -10,15 +10,6 @@
     "dcsctl/core/dcsbios/_prelude",
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def feed(self, chunk: bytes) -> list[bytes]:",
-    "    \"\"\"Return validated, complete frame bodies; preserve split sync/header/data.\"\"\"",
-    "    if len(chunk) > MAX_CHUNK_BYTES:",
-    "        raise InvalidInputError(\"DCS-BIOS receive chunk exceeds the size limit.\")",
-    "    self._buffer.extend(chunk)",
-    "    frames: list[bytes] = []",
-    "    while self._advance(frames):",
-    "        pass",
-    "    return frames"
-  ]
+  "codeFile": "feed.py",
+  "codeHash": "sha256:acb8eb66ad31d8a85358f68beab66cead7926c2607b23e25951fa43cf3d0ed71"
 }

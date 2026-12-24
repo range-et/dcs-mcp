@@ -6,12 +6,6 @@
   "contract": "Deterministic typed unit for handle_endtag.",
   "locked": false,
   "order": 3,
-  "code": [
-    "def handle_endtag(self, tag: str) -> None:",
-    "    if tag == \"td\" and self.cell is not None:",
-    "        self.row.append(self.cell.strip())",
-    "        self.cell = None",
-    "    if tag == \"tr\" and len(self.row) == 4:",
-    "        self.rows.append(self.row)"
-  ]
+  "codeFile": "handle_endtag.py",
+  "codeHash": "sha256:b8a7d9eca2f06712548cbdb5be1551d53ab8fe77d23ed0d8e04a23eb8327634c"
 }

@@ -9,10 +9,6 @@
   "imports": [
     "import re"
   ],
-  "code": [
-    "@property",
-    "def name(self) -> str:",
-    "    label = re.sub(r\"[^a-z0-9]+\", \"_\", self.label.lower()).strip(\"_\")[:40]",
-    "    return self.alias or f\"{self.source}_{label}_{self.interface}\""
-  ]
+  "codeFile": "name.py",
+  "codeHash": "sha256:e2626dc0663484a708cd04aaecfecef0a98027e560bcf4dae84017e942418ad8"
 }

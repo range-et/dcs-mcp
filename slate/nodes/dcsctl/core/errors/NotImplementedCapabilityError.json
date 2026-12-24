@@ -10,8 +10,6 @@
     "dcsctl/core/errors/DcsctlError",
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class NotImplementedCapabilityError(DcsctlError):",
-    "    code = ErrorCode.NOT_IMPLEMENTED"
-  ]
+  "codeFile": "NotImplementedCapabilityError.py",
+  "codeHash": "sha256:24da4f632a1eaa6420df6a0fd62b04c631aa07cc187ea464d79f644ce9d629b7"
 }

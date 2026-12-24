@@ -11,11 +11,6 @@
     "from typing import Any",
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
-  "code": [
-    "def __init__(self, store: ChatStore, stop: threading.Event | None = None) -> None:",
-    "    self.store = store",
-    "    self.stop = stop if stop is not None else threading.Event()",
-    "    self.owner_path = store.path.parent / \"mission-owner.json\"",
-    "    self._owner: dict[str, Any] | None = None"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:79792768a1ef0e06e750f7e92dc0f955189dc8cf48441e84911b3ecf76413944"
 }

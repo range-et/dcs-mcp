@@ -5,8 +5,6 @@
   "intent": "Read DCS Make HTML snapshots without evaluating installed input scripts.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Read DCS Make HTML snapshots without evaluating installed input scripts.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:0063d0798b3ea3d8752e5b531f5d39a576c8a5bcb8ceeb06d3a661401dc3da42"
 }

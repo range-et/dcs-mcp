@@ -10,17 +10,6 @@
     "from dataclasses import dataclass",
     "from typing import Literal"
   ],
-  "code": [
-    "@dataclass(frozen=True)",
-    "class Tool:",
-    "    source: Literal[\"native\", \"axis\", \"bios\", \"jester\"]",
-    "    identifier: str",
-    "    interface: str",
-    "    label: str",
-    "    category: str",
-    "    value_schema: str = \"\"",
-    "    fixed: str | int | None = None",
-    "    unavailable: str = \"\"",
-    "    alias: str = \"\""
-  ]
+  "codeFile": "Tool.py",
+  "codeHash": "sha256:6fe4fa0cb1e25bb0beb1a68cb675a92f0de6ba4d063a199a674cd510dbc8173d"
 }

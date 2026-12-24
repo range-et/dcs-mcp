@@ -12,8 +12,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class MissionStart(StrictModel):",
-    "    mission: str = Field(min_length=1, max_length=2000)"
-  ]
+  "codeFile": "MissionStart.py",
+  "codeHash": "sha256:3206d0a727af52faeb22d51b168a3e3d6b7f43e6eadd6bf37ac31e015c2d13d2"
 }

@@ -8,11 +8,6 @@
   "imports": [
     "import threading"
   ],
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Read-only completion suggestions derived from installed control labels.\"\"\"",
-    "",
-    "_cache: dict[tuple[str, str, str], tuple[float, tuple[str, ...]]] = {}",
-    "_lock = threading.Lock()"
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:9f003b97ccdfd4d307a8edb2152732d502096d7fc9c001fed1e37ae96c3b1929"
 }

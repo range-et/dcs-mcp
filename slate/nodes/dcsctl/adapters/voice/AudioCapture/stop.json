@@ -6,8 +6,6 @@
   "contract": "Protocol method stop on AudioCapture.",
   "locked": false,
   "order": 1,
-  "imports": [],
-  "code": [
-    "def stop(self) -> bytes: ..."
-  ]
+  "codeFile": "stop.py",
+  "codeHash": "sha256:3798186d40217bc29b244b22985d47e938e4c33b0ef7dfa775b749495694c9ff"
 }

@@ -10,12 +10,6 @@
     "dcsctl/core/capabilities/CapabilityStatus",
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class Capability(StrictModel):",
-    "    id: str",
-    "    status: CapabilityStatus",
-    "    platforms: tuple[str, ...]",
-    "    phase: int",
-    "    summary: str"
-  ]
+  "codeFile": "Capability.py",
+  "codeHash": "sha256:5cbbceff961da92e8709f1e28da5777a2eec1cd0bfd14ac651fa369aeb9812a6"
 }

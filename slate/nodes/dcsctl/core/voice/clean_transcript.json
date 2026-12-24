@@ -8,12 +8,6 @@
   "imports": [
     "import re"
   ],
-  "code": [
-    "def clean_transcript(text: str) -> str:",
-    "    \"\"\"Normalize speech-to-text output for Joker chat submission.\"\"\"",
-    "    collapsed = re.sub(r\"\\s+\", \" \", text).strip()",
-    "    if not collapsed or collapsed.lower() in _SILENCE_TOKENS:",
-    "        return \"\"",
-    "    return collapsed[:8000]"
-  ]
+  "codeFile": "clean_transcript.py",
+  "codeHash": "sha256:491bc32bc9f4290fc1ab197f9465e72e9accaf3af4cd5437f459651edccb1031"
 }

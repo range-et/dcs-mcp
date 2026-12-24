@@ -6,14 +6,6 @@
   "contract": "Deterministic typed method close on VoiceController.",
   "locked": false,
   "order": 5,
-  "imports": [],
-  "code": [
-    "def close(self) -> None:",
-    "    self.ptt.reset()",
-    "    if self.state == \"listening\":",
-    "        try:",
-    "            self.capture.stop()",
-    "        finally:",
-    "            self.state = \"idle\""
-  ]
+  "codeFile": "close.py",
+  "codeHash": "sha256:6b104ac0561fada9de077b013fd934b0cb38f585683ac4ba34c259ad385432c6"
 }

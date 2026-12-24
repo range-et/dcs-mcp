@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for Recorder.",
   "locked": false,
   "order": 1,
-  "code": [
-    "class Recorder:",
-    "    pass"
-  ]
+  "codeFile": "Recorder.py",
+  "codeHash": "sha256:8e9112971520947aadfd8a00c5b0214d8bdb64041b23fac5fb8920b030563d7e"
 }

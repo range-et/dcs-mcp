@@ -9,11 +9,6 @@
   "imports": [
     "from enum import StrEnum"
   ],
-  "code": [
-    "class FindingCode(StrEnum):",
-    "    LOW_END_NOT_REACHED = \"low_end_not_reached\"",
-    "    HIGH_END_NOT_REACHED = \"high_end_not_reached\"",
-    "    REST_NOISE = \"rest_noise\"",
-    "    CENTER_OFFSET = \"center_offset\""
-  ]
+  "codeFile": "FindingCode.py",
+  "codeHash": "sha256:d97b24371c59e756d6ca3e16d278eac9d2d3c74c65de3d27891da6385d558a9e"
 }

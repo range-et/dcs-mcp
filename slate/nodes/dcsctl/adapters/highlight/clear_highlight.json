@@ -12,10 +12,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def clear_highlight(profile: Path, highlight_id: int) -> int:",
-    "    if not 1 <= highlight_id <= 99:",
-    "        raise InvalidInputError(\"Highlight ID must be between 1 and 99.\")",
-    "    return runtime.send_request(profile, f\"unhighlight {highlight_id}\")"
-  ]
+  "codeFile": "clear_highlight.py",
+  "codeHash": "sha256:2b26a712d9a1c5feba69b3c68a27c522f576b71b147e82c90562867fc4a88612"
 }

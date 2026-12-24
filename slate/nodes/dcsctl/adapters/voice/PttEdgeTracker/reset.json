@@ -6,9 +6,6 @@
   "contract": "Deterministic typed method reset on PttEdgeTracker.",
   "locked": false,
   "order": 2,
-  "imports": [],
-  "code": [
-    "def reset(self) -> None:",
-    "    self._held = False"
-  ]
+  "codeFile": "reset.py",
+  "codeHash": "sha256:5d61476d79dd32ddb4a6dd43f9bbd3bcbd3c078badb4f5d0607c9dd189b938f1"
 }

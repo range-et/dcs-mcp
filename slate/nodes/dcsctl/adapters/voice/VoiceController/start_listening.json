@@ -6,13 +6,6 @@
   "contract": "Deterministic typed method start_listening on VoiceController.",
   "locked": false,
   "order": 1,
-  "imports": [],
-  "code": [
-    "def start_listening(self) -> bool:",
-    "    if self.state != \"idle\":",
-    "        return False",
-    "    self.capture.start()",
-    "    self.state = \"listening\"",
-    "    return True"
-  ]
+  "codeFile": "start_listening.py",
+  "codeHash": "sha256:9782af13de779593cf131bc75993f9f4a258f15fff60d5533546d649327d73c7"
 }

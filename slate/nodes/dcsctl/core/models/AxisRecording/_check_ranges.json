@@ -10,20 +10,6 @@
     "from typing import Self",
     "from pydantic import model_validator"
   ],
-  "code": [
-    "@model_validator(mode=\"after\")",
-    "def _check_ranges(self) -> Self:",
-    "    if self.logical_max <= self.logical_min:",
-    "        raise ValueError(\"logical_max must be greater than logical_min\")",
-    "    for name, values in ((\"rest\", self.rest), (\"sweep\", self.sweep)):",
-    "        for index, value in enumerate(values):",
-    "            if not self.logical_min <= value <= self.logical_max:",
-    "                raise ValueError(",
-    "                    f\"{name}[{index}]={value} is outside \"",
-    "                    f\"[{self.logical_min}, {self.logical_max}]\"",
-    "                )",
-    "    if self.self_centering and not self.rest:",
-    "        raise ValueError(\"self-centering axes need rest samples to assess the center\")",
-    "    return self"
-  ]
+  "codeFile": "_check_ranges.py",
+  "codeHash": "sha256:6e5c30679338ee5cca893acaa9a7e1ba223125951545401ccb04561d6f969104"
 }

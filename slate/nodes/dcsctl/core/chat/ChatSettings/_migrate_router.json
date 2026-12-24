@@ -9,12 +9,6 @@
   "imports": [
     "from pydantic import field_validator"
   ],
-  "code": [
-    "@field_validator(\"router\", mode=\"before\")",
-    "@classmethod",
-    "def _migrate_router(cls, value: object) -> object:",
-    "    if value in (\"deterministic\", \"needle\"):",
-    "        return \"catalogue\"",
-    "    return value"
-  ]
+  "codeFile": "_migrate_router.py",
+  "codeHash": "sha256:b72d20f0248d5484a3c3e7f5b3f3c866c88daccfd2ab97a261dc8b8388a1011f"
 }

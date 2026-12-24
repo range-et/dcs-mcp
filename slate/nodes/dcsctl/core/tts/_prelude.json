@@ -9,12 +9,6 @@
     "import re",
     "from typing import Literal"
   ],
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Pure offline TTS sanitization (stripping [Debug] lines) and priority speech queue.\"\"\"",
-    "",
-    "SpeechPriority = Literal[\"urgent\", \"routine\"]",
-    "MAX_SPOKEN_CHARS = 320",
-    "MAX_SPEECH_QUEUE = 16"
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:2caca8110ef719cc48b5427d3042103e47f1f0d281994f0de21224605eff9277"
 }

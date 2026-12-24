@@ -8,9 +8,6 @@
   "uses": [
     "dcsctl/core/aircraft_modules/AircraftModule"
   ],
-  "code": [
-    "def module_for(aircraft: str) -> AircraftModule | None:",
-    "    \"\"\"Unknown aircraft never inherit another module's commands.\"\"\"",
-    "    return next((module for module in MODULES if aircraft in module.aircraft), None)"
-  ]
+  "codeFile": "module_for.py",
+  "codeHash": "sha256:957eb583f7323095733d4960841e7aea03172aeebf5a297fc441bd9041eb36d6"
 }

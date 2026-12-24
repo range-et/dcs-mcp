@@ -10,11 +10,6 @@
     "from typing import Any",
     "from typing import override"
   ],
-  "code": [
-    "@override",
-    "def redirect_request(",
-    "    self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str",
-    ") -> None:",
-    "    return None"
-  ]
+  "codeFile": "redirect_request.py",
+  "codeHash": "sha256:2c0cc136f9d962174fcf95feee40c7e3f06a4c7954a89cd483e9cc67c3cbddc4"
 }

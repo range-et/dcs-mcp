@@ -14,13 +14,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def identity(profile: Path) -> dict[str, str]:",
-    "    state = bridge_status(profile)",
-    "    if time.time() - status_mtime_ns(profile) / 1e9 > 3:",
-    "        raise InvalidInputError(\"Simulator status is stale. Start DCS or wait for the bridge.\")",
-    "    if not state.get(\"aircraft\") or not state.get(\"session\"):",
-    "        raise InvalidInputError(\"Enter a cockpit before browsing aircraft commands or telemetry.\")",
-    "    return state"
-  ]
+  "codeFile": "identity.py",
+  "codeHash": "sha256:294da986ffd52c24ae89007610f473418baf389522fda1bd36f20d278eb12be9"
 }

@@ -10,8 +10,6 @@
     "dcsctl/core/errors/DcsctlError",
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class IoError(DcsctlError):",
-    "    code = ErrorCode.IO_ERROR"
-  ]
+  "codeFile": "IoError.py",
+  "codeHash": "sha256:d38365e32cd6f82ad6d34695e7fecf30dc1e0f3ed35426496b4337b4c2c8fa11"
 }

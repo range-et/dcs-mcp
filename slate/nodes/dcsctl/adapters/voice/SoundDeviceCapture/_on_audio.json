@@ -9,12 +9,6 @@
   "imports": [
     "from typing import Any"
   ],
-  "code": [
-    "def _on_audio(self, indata: Any, _frames: int, _time_info: Any, _status: Any) -> None:",
-    "    chunk = bytes(indata)",
-    "    with self._lock:",
-    "        remaining = MAX_RECORD_BYTES - len(self._buffer)",
-    "        if remaining > 0:",
-    "            self._buffer.extend(chunk[:remaining])"
-  ]
+  "codeFile": "_on_audio.py",
+  "codeHash": "sha256:a587ed8a94b011d8b10cdb449126260b8719f10877e8963971c2ccbb7125e2b9"
 }

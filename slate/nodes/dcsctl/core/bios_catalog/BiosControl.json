@@ -14,14 +14,6 @@
     "dcsctl/core/bios_catalog/BiosOutput",
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class BiosControl(StrictModel):",
-    "    identifier: str = Field(pattern=r\"^[A-Za-z0-9_]+$\", max_length=200)",
-    "    module: str",
-    "    category: str",
-    "    description: str",
-    "    control_type: str = Field(default=\"\", max_length=100)",
-    "    outputs: tuple[BiosOutput, ...]",
-    "    inputs: tuple[BiosInput, ...]"
-  ]
+  "codeFile": "BiosControl.py",
+  "codeHash": "sha256:c42f78d5d02439a7c88e79ea5a53d9858a2e3f8881dd9cc5e6511a6b678f7365"
 }

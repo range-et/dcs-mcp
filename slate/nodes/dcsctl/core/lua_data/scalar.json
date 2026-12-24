@@ -11,21 +11,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def scalar(value: str | int | float | bool | None) -> str:",
-    "    if value is None:",
-    "        return \"nil\"",
-    "    if isinstance(value, bool):",
-    "        return \"true\" if value else \"false\"",
-    "    if isinstance(value, str):",
-    "        escaped = value.replace(\"\\\\\", \"\\\\\\\\\").replace('\"', '\\\\\"')",
-    "        for char, escape in ((\"\\n\", r\"\\n\"), (\"\\r\", r\"\\r\"), (\"\\t\", r\"\\t\")):",
-    "            escaped = escaped.replace(char, escape)",
-    "        if any(ord(c) < 32 for c in escaped):",
-    "            raise InvalidInputError(\"Unsupported control character in Lua string.\")",
-    "        return '\"' + escaped + '\"'",
-    "    if not math.isfinite(value):",
-    "        raise InvalidInputError(\"Lua numeric value must be finite.\")",
-    "    return str(value)"
-  ]
+  "codeFile": "scalar.py",
+  "codeHash": "sha256:f2dbf6184f78606570e7e3d39fbe4138b7a379695b5c62705b02530fff913f10"
 }

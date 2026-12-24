@@ -9,13 +9,6 @@
     "import hashlib",
     "from pathlib import Path"
   ],
-  "code": [
-    "def _source_hashes() -> dict[str, str]:",
-    "    package = Path(__file__).resolve().parent.parent",
-    "    return {",
-    "        str(p.relative_to(package)): hashlib.sha256(p.read_bytes()).hexdigest()",
-    "        for p in package.rglob(\"*\")",
-    "        if p.suffix in (\".py\", \".lua\")",
-    "    }"
-  ]
+  "codeFile": "_source_hashes.py",
+  "codeHash": "sha256:f925897302f8fbfbf1a903b03397ca9ba16e656ae16a7b37fd904cec2a616fe8"
 }

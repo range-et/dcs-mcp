@@ -11,18 +11,6 @@
   "uses": [
     "dcsctl/core/input_export/command_rows"
   ],
-  "code": [
-    "def assignments(source: str) -> dict[str, list[str]]:",
-    "    \"\"\"Return exact combos -> command hashes; modifiers remain part of each combo.",
-    "",
-    "    This is a point-in-time export, not proof of current configuration or calibration.",
-    "    \"\"\"",
-    "    result: dict[str, list[str]] = defaultdict(list)",
-    "    for combos, _name, _category, command in command_rows(source):",
-    "        for combo in combos.split(\";\"):",
-    "            key = combo.strip()",
-    "            if key and command not in result[key]:",
-    "                result[key].append(command)",
-    "    return dict(result)"
-  ]
+  "codeFile": "assignments.py",
+  "codeHash": "sha256:d0f756a923650f9dec82702d06d787127eec98439c7bc16a5259ae6e2cfe6e38"
 }

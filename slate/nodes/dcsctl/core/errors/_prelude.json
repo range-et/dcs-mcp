@@ -5,8 +5,6 @@
   "intent": "Errors with stable machine-readable codes.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Errors with stable machine-readable codes.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:7ae1cc14c6cd36ef2a995143d5a4996218cefd597355fc86ec757f3a3808cf7c"
 }

@@ -5,11 +5,6 @@
   "intent": "Adapter requesting and reading tactical.tsv from the dcsctl bridge hook.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "imports": [],
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Adapter requesting and reading tactical.tsv from the dcsctl bridge hook.\"\"\"",
-    "",
-    "MAX_TACTICAL_BYTES = 262_144"
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:2f2e2571ca9ca20babaa645a749396450b4d7cc4ec0cf274b5347e5ab60343cf"
 }

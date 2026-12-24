@@ -51,7 +51,7 @@ dev = [
 ]
 
 [tool.ruff]
-extend-exclude = ["design-tokens", "slate-tool"]
+extend-exclude = ["design-tokens", "slate", "slate-tool"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
