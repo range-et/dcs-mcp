@@ -15,7 +15,7 @@ local strata = {
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
 local focusStatus, typingSkin, flightSkin, completionHint
-local hudWindow, hudLabel, hudSkins
+local hudWindow, hudTitle, hudBody, hudSkins, hudBodySkin
 local completionText, completionId, completionChoice = '', '', ''
 local completionSequence = 0
 local hidden, locked, failed = true, false, false
@@ -51,16 +51,20 @@ end
 local function hideHud()
     hudExpires = 0
     if hudWindow then hudWindow:setVisible(false) end
-    if hudLabel then hudLabel:setVisible(false) end
+    if hudTitle then hudTitle:setVisible(false) end
+    if hudBody then hudBody:setVisible(false) end
 end
 
 local function showHud(tone, title, body, ttl)
-    if not hudWindow or not hudLabel then return end
+    if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
-    if skin then hudLabel:setSkin(skin) end
-    local text = (title and #title > 0) and (title .. '\n' .. (body or '')) or (body or '')
-    hudLabel:setText(text:sub(1, 300))
-    hudLabel:setVisible(true)
+    if skin then hudTitle:setSkin(skin) end
+    local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
+    local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
+    hudTitle:setText(cleanTitle:sub(1, 80))
+    hudBody:setText(cleanBody:sub(1, 220))
+    hudTitle:setVisible(true)
+    hudBody:setVisible(true)
     hudWindow:setVisible(true)
     hudExpires = api.getRealTime() + math.max(1, math.min(30, ttl or 8))
 end
@@ -276,16 +280,18 @@ local function create()
         local ok, w = pcall(dxgui.GetScreenSize)
         if ok and type(w) == 'number' and w >= 800 then sw = w end
     end
-    local hudW, hudH = 760, 76
+    local hudW, hudH = 920, 84
     local hudX = math.max(20, math.floor((sw - hudW) / 2))
-    hudWindow = Window.new(hudX, 18, hudW, hudH, '')
+    hudWindow = Window.new(hudX, 16, hudW, hudH, '')
     hudWindow:setSkin(Skin.windowSkinChatMin())
     hudWindow:setDraggable(false)
     hudWindow:setResizable(false)
     hudWindow:setHasCursor(false)
     hudWindow:setZOrder(111)
-    hudLabel = Static.new('')
-    hudLabel:setBounds(10, 6, hudW - 20, hudH - 12)
+    hudTitle = Static.new('')
+    hudTitle:setBounds(14, 8, hudW - 28, 26)
+    hudBody = Static.new('')
+    hudBody:setBounds(14, 36, hudW - 28, 40)
     hudSkins = {}
     local toneColors = {
         listening = strata['strata-warning'],
@@ -294,15 +300,24 @@ local function create()
         warn = strata['strata-warning'],
         error = strata['strata-warning'],
     }
+    local hudBg = strata['strata-bg']:gsub('ff$', 'dd')
     for tone, color in pairs(toneColors) do
         local s = Skin.staticSkin()
         local st = s.skinData.states.released[1]
         st.text.color = color
-        st.bkg = {center_center = strata['strata-bg']}
+        st.text.fontSize = 16
+        st.bkg = {center_center = hudBg}
         hudSkins[tone] = s
     end
-    hudLabel:setSkin(hudSkins.ok)
-    hudWindow:insertWidget(hudLabel)
+    hudBodySkin = Skin.staticSkin()
+    local bst = hudBodySkin.skinData.states.released[1]
+    bst.text.color = strata['strata-text-primary']
+    bst.text.fontSize = 15
+    bst.bkg = {center_center = hudBg}
+    hudTitle:setSkin(hudSkins.ok)
+    hudBody:setSkin(hudBodySkin)
+    hudWindow:insertWidget(hudTitle)
+    hudWindow:insertWidget(hudBody)
     hideHud()
     dxgui.AddMouseCallback('down', guard(function(x, y)
         if hidden then return end

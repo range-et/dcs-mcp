@@ -574,6 +574,7 @@ local function poll()
       state.last = "rejected: tactical unavailable"
     else
       local script = [[
+        if not world or not world.getAirbases then return "" end
         _G._dcsctl_events = _G._dcsctl_events or {}
         if not _G._dcsctl_ev_installed and world and world.addEventHandler then
           _G._dcsctl_ev_installed = true
@@ -631,7 +632,10 @@ local function poll()
         end
         return table.concat(lines, "\n")
       ]]
-      local ok, out = pcall(net.dostring_in, "server", script)
+      local ok, out = pcall(net.dostring_in, "mission", script)
+      if not ok or type(out) ~= "string" or out == "" then
+        ok, out = pcall(net.dostring_in, "server", script)
+      end
       if ok and type(out) == "string" then
         local tf = io.open(dir .. "tactical.tsv.tmp", "w")
         if tf then
