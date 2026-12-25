@@ -36,8 +36,9 @@ def is_destructive_request(
         safe_dst = r"\bto\s+(?:the\s+|its\s+)?(?:normal|norm|master|on|open)\b"
         off_dst = r"\bto\s+(?:the\s+|its\s+)?off\b"
         off_act = r"\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|switch\s+off|pull|close|off)\b"
+        feed_ref = rf"\b(?:feed|master|knob|it|that|{fuel})\b"
         clauses = [c for c in re.split(r"[,;]|\b(?:after|once|before|when|while|then|and|but)\b", u) if c.strip()]
-        feed_clauses = [c for c in clauses if re.search(r"\b(?:feed|master|fuel|knob)\b", c)] or clauses
+        feed_clauses = [c for c in clauses if re.search(feed_ref, c)] or clauses
         if any(re.search(off_dst, c) or (re.search(off_act, c) and not re.search(safe_dst, c)) for c in feed_clauses):
             return "destructive_command_blocked"
     lbl_cut = bool(re.search(r"\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b", lbl))

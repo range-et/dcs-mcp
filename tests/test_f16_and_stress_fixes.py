@@ -1022,6 +1022,55 @@ def test_semantic_guard_round8_regressions() -> None:
         )
         == "destructive_command_blocked"
     )
+    # Round-11 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Could you lower the gear?",
+        "The gear is now in the down position. Would you like anything else?",
+        False,
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_action_grounding(
+            "Set the radio frequency", "Which frequency: 251.5 or 252.5 MHz?", False
+        )
+        == ""
+    )
+    assert semantic_guard.check_action_grounding("Is the gear down", "Gear down.", False) == ""
+    assert (
+        semantic_guard.check_action_grounding(
+            "Are the flaps down, set to landing?", "Yes, the flaps are set to landing.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What fuel types are in the tanks?", "Main tank has JP-8.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the maximum airspeed below 10,000 feet?", "800 knots.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set the landing gear to the retracted position", "Landing Gear Down", "bind"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Check the engine feed, then switch it off", "ENGINE FEED Knob"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Set engine feed to NORMAL after I shut off the fuel pump", "ENGINE FEED Knob"
+        )
+        == ""
+    )
 
 
 @given(

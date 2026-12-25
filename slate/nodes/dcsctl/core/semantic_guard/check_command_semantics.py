@@ -8,8 +8,8 @@ def check_command_semantics(
         return 'question_or_negated'
     text = user_text.lower().strip()
     label = control_label.lower()
-    up_re = r'\b(?:up|raise|retract)\b'
-    down_re = r'\b(?:down|lower|extend)\b'
+    up_re = r'\b(?:up|rais(?:e|ed|ing)|retract(?:ed|ing)?)\b'
+    down_re = r'\b(?:down|lower(?:ed|ing)?|extend(?:ed|ing)?)\b'
     flap_match = re.search(r'\bflap(?:s)?\b', text)
     if flap_match:
         after_flap = text[flap_match.end():]
