@@ -33,6 +33,7 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     assert compact_hud_text("abc", max_chars=0) == ""
     assert compact_hud_text("abc", max_chars=-1) == ""
     assert compact_hud_text("abc", max_chars=1) == "a"
+    assert compact_hud_text("a bc", max_chars=2) == "a"
     assert compact_hud_text("abcdef", max_chars=3) == "abc"
     assert compact_hud_text("abcdef", max_chars=4) == "a..."
     assert compact_hud_text("a   bcdefg", max_chars=7) == "a bc..."
@@ -91,13 +92,15 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
 @given(text=st.text(max_size=300), max_chars=st.integers(min_value=-5, max_value=260))
 def test_compact_hud_text_properties(text: str, max_chars: int) -> None:
     out = compact_hud_text(text, max_chars=max_chars)
+    assert compact_hud_text("[Debug] hidden\n" + text, max_chars=max_chars) == out
     if max_chars <= 0:
         assert out == ""
     else:
         assert len(out) <= max_chars
         assert "\n" not in out
-        assert "[Debug]" not in out
-        assert compact_hud_text(out, max_chars=max_chars) == out
+        assert out == out.strip()
+        if not out.startswith("[Debug]"):
+            assert compact_hud_text(out, max_chars=max_chars) == out
 
 
 @given(

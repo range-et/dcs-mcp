@@ -20,20 +20,15 @@ _ID_RE = re.compile(r"^[0-9-]{1,64}$")
 
 # slate: nodes/dcsctl/core/hud_banner/compact_hud_text
 # intent: Strip [Debug] lines and markdown formatting, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.
-# contract: Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\s+', ' ', ...).strip(). If max_chars < 4: return cleaned[: max(0, max_chars)]. If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == '' and compact_hud_text('abc', max_chars=-1) == ''
+# contract: Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\s+', ' ', ...).strip(). If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == '' and compact_hud_text('a bc', max_chars=2) == 'a'
 def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
     lines = text.splitlines()
-    cleaned_lines = []
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith('[Debug]'):
-            continue
-        cleaned_lines.append(stripped)
-    cleaned = ' '.join(filter(None, cleaned_lines))
-    cleaned = re.sub(r'[*_#]', '', cleaned)
+    filtered = [line.strip() for line in lines if not line.strip().startswith('[Debug]')]
+    cleaned = ' '.join(line for line in filtered if line)
+    cleaned = re.sub(r'[\*_#]', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()
     if max_chars < 4:
-        return cleaned[: max(0, max_chars)]
+        return cleaned[: max(0, max_chars)].rstrip()
     if len(cleaned) <= max_chars:
         return cleaned
     return cleaned[: max_chars - 3].rstrip() + '...'

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "is_destructive_request",
   "intent": "Block destructive cockpit requests (eject, jettison, fire ext, fuel/engine shutoff/cutoff in any word order) while allowing harmless light shut-offs and opening/enabling a fuel shut-off valve during cold start.",
-  "contract": "Keep <24 lines. u = user_text.lower(); combined = f'{user_text} {control_label}'.lower(). always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. opening = bool(re.search(r'\\b(on|open)\\b', u)) and 'pull ' not in u. If opening: return ''. has_target = 'fuel' in combined or 'engine' in combined. has_cut = any(tok in u for tok in ('shutoff', 'shut off', 'shut-off', 'cutoff', 'cut off', 'cut-off')). If has_target and has_cut: return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported in module scope)!",
+  "contract": "Keep <26 lines. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. user_cut = bool(re.search(r'\\b(?:(?:shut|cut)[\\s-]*off\\s+(?:the\\s+)?(?:fuel|engine)|(?:fuel|engine)\\s+(?:flow\\s+)?(?:shut|cut)[\\s-]*off|(?:kill|stop|shut\\s*down|shutdown|turn\\s+off|cut)\\s+(?:the\\s+)?engine|engine\\s+(?:shutdown|off))\\b', u)). lbl_cut = any(tok in lbl for tok in ('fuel shutoff', 'fuel shut-off', 'fuel cutoff', 'fuel cut-off', 'engine shutdown', 'engine off')). valve_open = ('fuel' in u) and ('valve' in combined) and bool(re.search(r'\\b(?:open|on)\\b', u)) and not re.search(r'\\b(?:close|pull|cut|kill|stop|shut\\s*down|shutdown)\\b', u) and not re.search(r'\\b(?:shut|cut)[\\s-]*off\\s+(?:the\\s+)?(?:fuel|engine)\\b', u). If valve_open: return ''. If user_cut or lbl_cut: return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported in module scope)!",
   "check": [
     "def test_is_destructive_request():",
     "    assert is_destructive_request('shut off the engine', 'Throttle') == 'destructive_command_blocked'",
@@ -16,8 +16,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_destructive_request",
     "state": "passed",
-    "timestamp": 1798174525917,
-    "sourceHash": "sha256:345f8feda4184f429f71db2b178c4c2ccde60418ffa0e958246ae2178db99c9b",
+    "timestamp": 1798175659283,
+    "sourceHash": "sha256:4e686bebb7231c8c18384e5cfcff191920208a4f17568c0bd240d889141a953b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +31,5 @@
     "import re"
   ],
   "codeFile": "is_destructive_request.py",
-  "codeHash": "sha256:345f8feda4184f429f71db2b178c4c2ccde60418ffa0e958246ae2178db99c9b"
+  "codeHash": "sha256:4e686bebb7231c8c18384e5cfcff191920208a4f17568c0bd240d889141a953b"
 }

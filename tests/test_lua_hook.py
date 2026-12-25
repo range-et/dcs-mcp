@@ -525,3 +525,51 @@ def test_destructive_controls_stay_blocked_in_safe_categories(lua: Any, dangerou
     assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
     assert "requires cockpit device" in lua.globals().files["test/dcsctl\\catalog-F-14B.tsv"]
     assert "failed" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "category", "allowed"),
+    [
+        ("F-16C_50", "HOTAS", True),
+        ("F-16C_50", "Emergency", False),
+        ("F-16C_50", "Cheat", False),
+        ("A-4E-C", "Flight Control", True),
+        ("A-4E-C", "Debug", False),
+        ("A-4E-C", "Unknown Panel", False),
+        ("F-22A", "Systems", True),
+        ("F-22A", {"Systems", "Emergency"}, False),
+        ("F-22A", "Cheat", False),
+    ],
+)
+def test_f16_a4e_f22_safe_categories_and_rejections(
+    lua: Any, aircraft: str, category: str | set[str], allowed: bool
+) -> None:
+    cockpit_ready(lua, aircraft, "Safe Toggle Switch", 1.0)
+    if isinstance(category, set):
+        cat_expr = "{" + ", ".join(f"'{c}'" for c in sorted(category)) + "}"
+    else:
+        cat_expr = f"'{category}'"
+    lua.execute(
+        f"binding.category = {cat_expr}; binding.cockpit_device_id = 12; binding.down = 3005"
+    )
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    reply = lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert ("bind device sent" in reply) is allowed
+
+
+def test_tactical_falls_back_from_mission_to_server_env(lua: Any) -> None:
+    lua.execute("""
+      tactical_envs = {}
+      net = {
+        dostring_in = function(env, _code)
+          table.insert(tactical_envs, env)
+          if env == 'mission' then return '' end
+          return 'AIRBASE\\tBatumi\\t2\\t1000.0\\t10.0\\t2000.0'
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 10 tactical\n")
+    envs = [lua.globals().tactical_envs[i] for i in range(1, len(lua.globals().tactical_envs) + 1)]
+    assert envs == ["mission", "server"]
+    assert "AIRBASE\tBatumi" in lua.globals().files["test/dcsctl\\tactical.tsv"]

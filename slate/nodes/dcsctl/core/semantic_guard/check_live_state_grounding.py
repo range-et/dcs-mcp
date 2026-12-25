@@ -3,7 +3,8 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
         return ''
     low = user_text.strip().lower()
     help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated')
-    if any(k in low for k in help_terms):
+    quant_terms = ('how much', 'how many', 'remaining', 'left')
+    if any(k in low for k in help_terms) or ('available' in low and not any(q in low for q in quant_terms)):
         return ''
     state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my '))
     state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic')

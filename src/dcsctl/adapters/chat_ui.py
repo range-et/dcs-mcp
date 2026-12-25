@@ -377,6 +377,7 @@ class ChatWindow:
 
     def _poll(self) -> None:
         self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
+        wrote_native_hud = False
         for job in self.jobs[:]:
             future, chat, native_id = job
             if not future.done():
@@ -392,13 +393,16 @@ class ChatWindow:
                 self.store.append(chat, "assistant", text[:8000])
                 if native_id and self.mailbox:
                     self.mailbox.write(native_id, text)
-                self._publish_hud(
-                    infer_hud_tone(text),
-                    "JOKER",
-                    compact_hud_text(text),
-                    ttl=8,
-                    banner_id=native_id,
-                )
+                if native_id or not wrote_native_hud:
+                    self._publish_hud(
+                        infer_hud_tone(text),
+                        "JOKER",
+                        compact_hud_text(text),
+                        ttl=8,
+                        banner_id=native_id,
+                    )
+                    if native_id:
+                        wrote_native_hud = True
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)

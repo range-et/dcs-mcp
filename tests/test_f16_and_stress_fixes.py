@@ -29,6 +29,7 @@ from dcsctl.adapters import (
     slash_commands,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.core import semantic_guard
 from dcsctl.core.aircraft_modules import (
     A4E,
     F16,
@@ -453,9 +454,12 @@ def test_bios_mirror_live_catalog_and_snapshot(
     for name, doc in docs.items():
         (folder / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
 
-    # Reject NaN / out-of-range snapshot durations before mirror wait
-    with pytest.raises(InvalidInputError, match="duration"):
-        bios.snapshot(tmp_path, "F-16C_50", ["MMC_PWR_SW"], seconds=float("nan"), transport="tcp")
+    # Reject NaN / inf / out-of-range snapshot durations before mirror wait
+    for bad_seconds in (float("nan"), float("inf"), float("-inf"), 0.0, -1.0, 60.1):
+        with pytest.raises(InvalidInputError, match="duration"):
+            bios.snapshot(
+                tmp_path, "F-16C_50", ["MMC_PWR_SW"], seconds=bad_seconds, transport="tcp"
+            )
 
     acft_write = b"\x00\x00\x0a\x00F-16C_50\x00\x00"
     sw_write = b"\x14\x00\x02\x00\x01\x00"
@@ -497,7 +501,7 @@ def test_bios_mirror_live_catalog_and_snapshot(
         "age_seconds": 0.0,
     }
     snap2 = bios.snapshot(
-        tmp_path, "F-16C_50", ["MMC_PWR_SW"], transport="tcp", wait_for_fields=False
+        tmp_path, "F-16C_50", ["MMC_PWR_SW"], seconds=60.0, transport="tcp", wait_for_fields=False
     )
     assert snap2["frames"] == 1
     stale_mem = ExportMemory()
@@ -635,3 +639,58 @@ def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
 
     monkeypatch.setattr(Path, "read_text", flaky_read)
     assert dcs_tools.load_keybind_map(sg, "A-4E-C") == {}
+
+    # Semantic guard regression cases (Round-3 hardening)
+    assert (
+        semantic_guard.is_destructive_request(
+            "turn on the battery, then cut off the fuel", "Fuel Shut-Off Valve"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request("landing lights on", "Fuel Cut-Off")
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request("set the fuel selector", "Fuel Cut-Off")
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request("close the fuel valve", "Fuel Shut-Off Valve")
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "shut off the landing lights after engine start", "Landing Lights"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("open the fuel shut-off valve", "Fuel Shut-Off Valve")
+        == ""
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "What does ENGAGED mean on this indicator?",
+            "Engaged means the system is active.",
+            False,
+        )
+        == ""
+    )
+    assert semantic_guard.check_action_grounding(
+        "Could you lower the gear?", "The gear is now in the down position.", False
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What fuel grades are available for this aircraft?",
+            "JP-8 and Jet A-1 are supported.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "How much fuel is available?", "You have 4000 lbs.", False
+        )
+        != ""
+    )

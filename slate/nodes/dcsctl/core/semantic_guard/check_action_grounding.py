@@ -9,7 +9,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
         return ''
     u = user_text.strip().lower()
     advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn ')
-    procedural_q = ('how do i', 'how to', 'how should', 'what should', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain ')
+    procedural_q = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain ')
     claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on')
     is_advisory = any(a in ans for a in advisory_ans) or any(p in u for p in procedural_q)
     if not is_advisory and any(c in ans for c in claims):

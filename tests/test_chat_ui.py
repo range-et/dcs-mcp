@@ -404,3 +404,20 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
     clear_cmd()
     assert window.api_key == ""
     assert credentials.load(window.store.path.parent) == ""
+
+
+def test_desktop_reply_does_not_overwrite_native_hud_banner_in_same_poll(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    window.mailbox = NativeMailbox(tmp_path)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    native_fut: Future[str] = Future()
+    native_fut.set_result("Blocked: destructive command.")
+    desktop_fut: Future[str] = Future()
+    desktop_fut.set_result("Desktop info reply.")
+    window.jobs = [(native_fut, window.active, "100-9"), (desktop_fut, window.active, None)]
+    window._poll()
+    banner = (window.mailbox.folder / "hud-banner.txt").read_text(encoding="utf-8").splitlines()
+    assert banner[0] == "100-9"
+    assert banner[2] == "error"
+    assert "Blocked" in banner[4]

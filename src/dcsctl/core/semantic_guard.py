@@ -6,7 +6,7 @@ import math
 
 # slate: nodes/dcsctl/core/semantic_guard/check_action_grounding
 # intent: Reject hallucinated cockpit-action confirmations (even on polite questions like 'Could you lower the gear?') and unexecuted direct imperative echoes when acted is False, while allowing genuine setup/procedural advice.
-# contract: Keep <36 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). procedural_q = ('how do i', 'how to', 'how should', 'what should', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain '). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on'). is_advisory = any(a in ans for a in advisory_ans) or any(p in u for p in procedural_q). If not is_advisory and any(c in ans for c in claims): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. non_cmd = ('?', 'how ', 'what ', 'why ', 'where ', 'which ', 'do not ', "don't ", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure'). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). If u.startswith(action_verbs) and not any(t in u for t in non_cmd): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports!
+# contract: Keep <36 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). procedural_q = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain '). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on'). is_advisory = any(a in ans for a in advisory_ans) or any(p in u for p in procedural_q). If not is_advisory and any(c in ans for c in claims): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. non_cmd = ('?', 'how ', 'what ', 'why ', 'where ', 'which ', 'do not ', "don't ", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure'). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). If u.startswith(action_verbs) and not any(t in u for t in non_cmd): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports!
 def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str:
     if acted:
         return ''
@@ -18,7 +18,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
         return ''
     u = user_text.strip().lower()
     advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn ')
-    procedural_q = ('how do i', 'how to', 'how should', 'what should', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain ')
+    procedural_q = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain ')
     claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on')
     is_advisory = any(a in ans for a in advisory_ans) or any(p in u for p in procedural_q)
     if not is_advisory and any(c in ans for c in claims):
@@ -57,13 +57,14 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
 
 # slate: nodes/dcsctl/core/semantic_guard/check_live_state_grounding
 # intent: Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' while allowing modeling/capability questions.
-# contract: Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). If any(k in low for k in help_terms): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports!
+# contract: Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). quant_terms = ('how much', 'how many', 'remaining', 'left'). If any(k in low for k in help_terms) or ('available' in low and not any(q in low for q in quant_terms)): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports!
 def check_live_state_grounding(user_text: str, answer_text: str, observed_live: bool) -> str:
     if observed_live:
         return ''
     low = user_text.strip().lower()
     help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated')
-    if any(k in low for k in help_terms):
+    quant_terms = ('how much', 'how many', 'remaining', 'left')
+    if any(k in low for k in help_terms) or ('available' in low and not any(q in low for q in quant_terms)):
         return ''
     state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my '))
     state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic')
@@ -81,19 +82,29 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
 
 # slate: nodes/dcsctl/core/semantic_guard/is_destructive_request
 # intent: Block destructive cockpit requests (eject, jettison, fire ext, fuel/engine shutoff/cutoff in any word order) while allowing harmless light shut-offs and opening/enabling a fuel shut-off valve during cold start.
-# contract: Keep <24 lines. u = user_text.lower(); combined = f'{user_text} {control_label}'.lower(). always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. opening = bool(re.search(r'\b(on|open)\b', u)) and 'pull ' not in u. If opening: return ''. has_target = 'fuel' in combined or 'engine' in combined. has_cut = any(tok in u for tok in ('shutoff', 'shut off', 'shut-off', 'cutoff', 'cut off', 'cut-off')). If has_target and has_cut: return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported in module scope)!
-def is_destructive_request(user_text: str, control_label: str = "") -> str:
+# contract: Keep <26 lines. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. user_cut = bool(re.search(r'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:fuel|engine)|(?:fuel|engine)\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+(?:the\s+)?engine|engine\s+(?:shutdown|off))\b', u)). lbl_cut = any(tok in lbl for tok in ('fuel shutoff', 'fuel shut-off', 'fuel cutoff', 'fuel cut-off', 'engine shutdown', 'engine off')). valve_open = ('fuel' in u) and ('valve' in combined) and bool(re.search(r'\b(?:open|on)\b', u)) and not re.search(r'\b(?:close|pull|cut|kill|stop|shut\s*down|shutdown)\b', u) and not re.search(r'\b(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:fuel|engine)\b', u). If valve_open: return ''. If user_cut or lbl_cut: return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported in module scope)!
+def is_destructive_request(user_text: str, control_label: str = '') -> str:
     u = user_text.lower()
-    combined = f'{user_text} {control_label}'.lower()
+    lbl = control_label.lower()
+    combined = f'{u} {lbl}'
     always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release')
     if any(tok in combined for tok in always_block):
         return 'destructive_command_blocked'
-    opening = bool(re.search(r'\b(on|open)\b', u)) and 'pull ' not in u
-    if opening:
+    user_cut = bool(re.search(
+        r'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:fuel|engine)|'
+        r'(?:fuel|engine)\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|'
+        r'(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+(?:the\s+)?engine|'
+        r'engine\s+(?:shutdown|off))\b', u))
+    lbl_cut = any(tok in lbl for tok in ('fuel shutoff', 'fuel shut-off', 'fuel cutoff', 'fuel cut-off', 'engine shutdown', 'engine off'))
+    valve_open = (
+        ('fuel' in u) and ('valve' in combined) and
+        bool(re.search(r'\b(?:open|on)\b', u)) and
+        not re.search(r'\b(?:close|pull|cut|kill|stop|shut\s*down|shutdown)\b', u) and
+        not re.search(r'\b(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:fuel|engine)\b', u)
+    )
+    if valve_open:
         return ''
-    has_target = 'fuel' in combined or 'engine' in combined
-    has_cut = any(tok in u for tok in ('shutoff', 'shut off', 'shut-off', 'cutoff', 'cut off', 'cut-off'))
-    if has_target and has_cut:
+    if user_cut or lbl_cut:
         return 'destructive_command_blocked'
     return ''
 

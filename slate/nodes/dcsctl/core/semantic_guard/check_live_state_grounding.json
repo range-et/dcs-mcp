@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_live_state_grounding",
   "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' while allowing modeling/capability questions.",
-  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). If any(k in low for k in help_terms): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports!",
+  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). quant_terms = ('how much', 'how many', 'remaining', 'left'). If any(k in low for k in help_terms) or ('available' in low and not any(q in low for q in quant_terms)): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test_check_live_state_grounding():",
     "    assert check_live_state_grounding('How much fuel is available?', 'You have 4000 lbs.', False) != ''",
@@ -13,8 +13,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "passed",
-    "timestamp": 1798174529431,
-    "sourceHash": "sha256:bbce0064f01e29aebd6c33af6049ef9a193f7051fe4a3e36b912960df6c792f8",
+    "timestamp": 1798175661621,
+    "sourceHash": "sha256:fd9e1d41eba4e40c91181f57370c0283be21ffc375c53395393181e66866c4c4",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -25,5 +25,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:bbce0064f01e29aebd6c33af6049ef9a193f7051fe4a3e36b912960df6c792f8"
+  "codeHash": "sha256:fd9e1d41eba4e40c91181f57370c0283be21ffc375c53395393181e66866c4c4"
 }
