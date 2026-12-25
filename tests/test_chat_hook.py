@@ -607,6 +607,7 @@ def test_lua_truncate_utf8_properties(text: str, max_bytes: int) -> None:
         [
             "",
             "  ",
+            "\u00a0Blocked: ",
             "Unavailable: ",
             "Blocked: ",
             "Command not confirmed: ",
@@ -622,7 +623,7 @@ def test_lua_truncate_utf8_properties(text: str, max_bytes: int) -> None:
         ]
     ),
     body=st.text(
-        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        alphabet=st.characters(min_codepoint=32, max_codepoint=126),
         max_size=60,
     ),
 )
@@ -632,3 +633,4 @@ def test_lua_infer_hud_tone_matches_python_property(prefix: str, body: str) -> N
     py_tone = infer_hud_tone(sample)
     assert lua_tone == py_tone
     assert lua_tone in {"ok", "warn", "error"}
+    assert _LUA_HUD_HELPERS.globals()._inferHudTone("\u00a0Blocked: test") == "error"

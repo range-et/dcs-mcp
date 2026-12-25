@@ -1072,6 +1072,9 @@ def test_semantic_guard_round8_regressions() -> None:
         )
         == ""
     )
+
+
+def test_semantic_guard_round12_and_round13_regressions() -> None:
     # Round-12 guard regressions
     assert semantic_guard.check_action_grounding(
         "Is the radio on\nSet the frequency to 251 MHz",
@@ -1131,6 +1134,61 @@ def test_semantic_guard_round8_regressions() -> None:
             "Set engine feed to NORMAL after that warning light goes off", "ENGINE FEED Knob"
         )
         == ""
+    )
+    # Round-13 guard regressions
+    assert (
+        semantic_guard.check_action_grounding(
+            "Could you set the radio frequency?",
+            "You can use either radio; for example, the standby can be\nset to 251 MHz.",
+            False,
+        )
+        == ""
+    )
+    assert semantic_guard.check_action_grounding(
+        "Is the radio on? Could you set it to 251 MHz?",
+        "The radio is set to 251 MHz.",
+        False,
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "set radio",
+        "The radio is set to 251 MHz; you can transmit now. Which preset should I use next?",
+        False,
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_command_semantics(
+            "I need the landing gear retracted", "Landing Gear Down", "bind"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set the landing flaps to the retracted position", "Flaps Up", "bind"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Which fuel grades remain in the tanks?", "JP-8 remains.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the aircraft's fuel capacity?", "7,000 lb.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the aircraft\u2019s fuel capacity?", "7,000 lb.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Check the engine feed, then turn off that one", "ENGINE FEED Knob"
+        )
+        == "destructive_command_blocked"
     )
 
     # 3-position BIOS selector (e.g. FA-18C BATTERY_SW max_value=2, mask=0x1800)

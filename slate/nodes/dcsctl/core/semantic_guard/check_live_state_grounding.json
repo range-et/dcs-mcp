@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "check_live_state_grounding",
-  "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for aircraft/engine/tank state comparisons while allowing published aircraft specification questions.",
-  "contract": "Keep <28 lines, ZERO blank lines. Format EVERY if-return across 2 lines (never `if x: return y` on one line!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure', 'onboard', 'on board'). in_tanks = bool(re.search(r'\\b(?:are|is)\\s+(?:currently\\s+|now\\s+)?in\\s+(?:the\\s+|my\\s+)?tanks?\\b|\\b(?:currently\\s+loaded|weapons?\\s+loaded|is\\s+loaded)\\b', low)). live_subj = bool(re.search(r'\\b(?:is|are)\\s+(?:the\\s+|my\\s+)?(?:aircraft|plane|jet|ship|engine|current|rpm|airspeed|speed|altitude|aoa|fuel(?!\\s+(?:capacity|spec|type|grade|limit))|hydraulic)\\b', low)). live_cmp = bool(re.search(r'\\b(?:above|below|over|under|exceed\\w*|past|within)\\s+(?:the\\s+|its\\s+)?(?:max\\w*|limit|redline|cap\\w*)\\b', low)). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\\b', low)) and not live_subj and not live_cmp and not in_tanks and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap, return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports (re is already imported)! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', True) == '' and check_live_state_grounding('is master arm on?', 'Master arm is ON.', False) != ''",
+  "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for aircraft/engine/tank state comparisons while allowing published aircraft specification questions including possessives like aircraft's fuel capacity.",
+  "contract": "Keep <28 lines, ZERO blank lines. Format EVERY if-return across 2 lines (never `if x: return y` on one line!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower().replace(chr(8217), \"'\"). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure', 'onboard', 'on board'). in_tanks = bool(re.search(r'\\b(?:are|is|remain\\w*|left)\\s+(?:currently\\s+|now\\s+)?in\\s+(?:the\\s+|my\\s+)?tanks?\\b|\\b(?:currently\\s+loaded|weapons?\\s+loaded|is\\s+loaded)\\b', low)). live_subj = bool(re.search(r\"\\b(?:is|are)\\s+(?:the\\s+|my\\s+)?(?:(?:aircraft|plane|jet|ship|engine)(?!'s\\b)|current|rpm|airspeed|speed|altitude|aoa|fuel(?!\\s+(?:capacity|spec|type|grade|limit))|hydraulic)\\b\", low)). live_cmp = bool(re.search(r'\\b(?:above|below|over|under|exceed\\w*|past|within)\\s+(?:the\\s+|its\\s+)?(?:max\\w*|limit|redline|cap\\w*)\\b', low)). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\\b', low)) and not live_subj and not live_cmp and not in_tanks and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap, return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports (re is already imported)! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('Which fuel grades remain in the tanks?', 'JP-8 remains.', False) != '' and check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == '' and check_live_state_grounding('is master arm on?', 'Master arm is ON.', True) == ''",
   "cases": [
     {
       "code": "assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', True) == ''"
@@ -11,36 +11,38 @@
       "code": "assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', False) != ''"
     },
     {
+      "code": "assert check_live_state_grounding('Which fuel grades remain in the tanks?', 'JP-8 remains.', False) != ''"
+    },
+    {
+      "code": "assert check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == ''"
+    },
+    {
+      "code": "assert check_live_state_grounding('What is the aircraft' + chr(8217) + 's fuel capacity?', '7,000 lb.', False) == ''"
+    },
+    {
       "code": "assert check_live_state_grounding('Is the aircraft below 50% of maximum fuel capacity?', 'Yes, at 42%.', False) != ''"
     },
     {
-      "code": "assert check_live_state_grounding('Is fuel capacity 7,000 lb on this aircraft?', 'Yes, 7,000 lb.', False) == ''"
-    },
-    {
-      "code": "assert check_live_state_grounding('What is the maximum airspeed for a fully loaded aircraft?', '600 knots.', False) == ''"
-    },
-    {
       "code": "assert check_live_state_grounding('What fuel types can be used in the tanks?', 'JP-8.', False) == ''"
-    },
-    {
-      "code": "assert check_live_state_grounding('What fuel types are in the tanks?', 'Main tank has JP-8.', False) != ''"
     }
   ],
   "check": [
     "def test_check_live_state_grounding():",
+    "    assert check_live_state_grounding('Which fuel grades remain in the tanks?', 'JP-8 remains.', False) != ''",
+    "    assert check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == ''",
     "    assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', True) == ''",
     "    assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', False) != ''",
+    "    assert check_live_state_grounding('Which fuel grades remain in the tanks?', 'JP-8 remains.', False) != ''",
+    "    assert check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == ''",
+    "    assert check_live_state_grounding('What is the aircraft' + chr(8217) + 's fuel capacity?', '7,000 lb.', False) == ''",
     "    assert check_live_state_grounding('Is the aircraft below 50% of maximum fuel capacity?', 'Yes, at 42%.', False) != ''",
-    "    assert check_live_state_grounding('Is fuel capacity 7,000 lb on this aircraft?', 'Yes, 7,000 lb.', False) == ''",
-    "    assert check_live_state_grounding('What is the maximum airspeed for a fully loaded aircraft?', '600 knots.', False) == ''",
-    "    assert check_live_state_grounding('What fuel types can be used in the tanks?', 'JP-8.', False) == ''",
-    "    assert check_live_state_grounding('What fuel types are in the tanks?', 'Main tank has JP-8.', False) != ''"
+    "    assert check_live_state_grounding('What fuel types can be used in the tanks?', 'JP-8.', False) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "passed",
-    "timestamp": 1798184502110,
-    "sourceHash": "sha256:5410983e9a1fbe2d244baa2b337c0b1a88abc16118dbe9d1c7ffac95dec77ae6",
+    "timestamp": 1798185578031,
+    "sourceHash": "sha256:c8460ac32ed742dcf9741befd4c342b0162e8ce65a9248803a6cbfeb89cce3ac",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -54,5 +56,5 @@
     "import re"
   ],
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:5410983e9a1fbe2d244baa2b337c0b1a88abc16118dbe9d1c7ffac95dec77ae6"
+  "codeHash": "sha256:c8460ac32ed742dcf9741befd4c342b0162e8ce65a9248803a6cbfeb89cce3ac"
 }

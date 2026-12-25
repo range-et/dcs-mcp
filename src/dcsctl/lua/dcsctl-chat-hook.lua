@@ -69,7 +69,13 @@ local function truncateUtf8(str, maxBytes)
 end
 
 local function inferHudTone(text)
-    local low = (text or ''):gsub('^%s+', ''):lower()
+    local s = text or ''
+    while true do
+        local stripped = s:gsub('^%s+', ''):gsub('^\194\160+', ''):gsub('^\239\187\191+', '')
+        if stripped == s then break end
+        s = stripped
+    end
+    local low = s:lower()
     local errPrefixes = {
         'unavailable:', 'blocked:', 'command not confirmed:',
         'openrouter', 'language model unavailable',
