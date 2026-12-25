@@ -97,6 +97,17 @@
       },
       "description": "Allows valid F-16C gear up command",
       "expected": ""
+    },
+    {
+      "id": "allows_half_flaps_with_adverb",
+      "inputs": {
+        "user_text": "Set flaps to half automatically",
+        "control_label": "FLAP Switch - HALF",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Does not misread automatically as automatic flap mode",
+      "expected": ""
     }
   ]
 }

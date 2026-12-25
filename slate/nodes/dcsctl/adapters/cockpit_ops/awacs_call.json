@@ -1,17 +1,18 @@
 {
   "slate": 3,
   "name": "awacs_call",
-  "intent": "Fetch live tactical snapshot and ownship observation, then format a NATO brevity AWACS call (picture, bogey_dope, declare, bullseye, divert).",
-  "contract": "Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:. CRITICAL: NEVER write any import statement inside the function! tactical, flight_observation, format_awacs_call, normalize_fuel_kg, _AWACS_MODES, InvalidInputError are ALL already pre-imported from _prelude! m = mode.strip().lower().replace('-', '_'). If m not in _AWACS_MODES: raise InvalidInputError(f'Unsupported AWACS mode: {mode!r}. Use picture, bogey_dope, declare, bullseye, or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0; aircraft = str(obs.get('self.Name', '') or ''); fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). summary = format_awacs_call(m, snap.contacts, snap.airbases, snap.own_coalition, own_x, own_z, own_hdg, fuel_kg=fuel_kg). Return {'mode': m, 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. In Unit Check, write ONLY: def test_ac(): pytest.raises(InvalidInputError, awacs_call, Path('.'), 'bad_mode')",
+  "intent": "Fetch session-verified live tactical snapshot and ownship observation (requiring non-missing position/heading and passing mission bullseye), then format a NATO brevity AWACS call.",
+  "contract": "Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:. CRITICAL: ZERO imports! tactical, flight_observation, format_awacs_call, normalize_fuel_kg, _AWACS_MODES, InvalidInputError, math are ALL already pre-imported! m = mode.strip().lower().replace('-', '_'). If m not in _AWACS_MODES: raise InvalidInputError(f'Unsupported AWACS mode: {mode!r}. Use picture, bogey_dope, declare, bullseye, or divert.'). snap = tactical.fetch_tactical_snapshot(profile). flight = flight_observation.snapshot(profile). If flight.get('session') != snap.session: raise InvalidInputError('Flight session changed during AWACS query; retry.'). obs = flight.get('fields', {}). raw_x = obs.get('self.Position.x'); raw_z = obs.get('self.Position.z'); raw_hdg = obs.get('self.Heading'). If any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) for v in (raw_x, raw_z, raw_hdg)): raise InvalidInputError('Ownship position and heading unavailable for AWACS call.'). own_x = float(raw_x); own_z = float(raw_z); own_hdg = float(raw_hdg) * 57.2957795 % 360.0. aircraft = str(obs.get('self.Name', '') or ''); fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). summary = format_awacs_call(m, snap.contacts, snap.airbases, snap.own_coalition, own_x, own_z, own_hdg, bullseye_x=snap.bullseye_x, bullseye_z=snap.bullseye_z, fuel_kg=fuel_kg). Return {'mode': m, 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. In Unit Check, write ONLY: def test_ac(): pytest.raises(InvalidInputError, awacs_call, Path('.'), 'bad_mode')",
   "check": [
+    "from pathlib import Path",
     "def test_awacs_call():",
     "    pytest.raises(InvalidInputError, awacs_call, Path('.'), 'bad_mode')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/cockpit_ops/awacs_call",
-    "state": "stale",
-    "timestamp": 1798190464191,
-    "sourceHash": "sha256:dc456f3ce0df7e440de048a5a998019ac4baca4ca97c61fc606c932d4ce96f4b",
+    "state": "passed",
+    "timestamp": 1798193377631,
+    "sourceHash": "sha256:3202acd44e543c586041b1a3521c159cc66ce547a713a77de0be8af92f521bd4",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -21,10 +22,13 @@
   },
   "describedBy": "human",
   "locked": false,
-  "order": 4,
+  "order": 5,
   "uses": [
-    "dcsctl/adapters/cockpit_ops/_prelude"
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/core/errors/InvalidInputError",
+    "dcsctl/core/tactical/format_awacs_call",
+    "dcsctl/core/tactical/normalize_fuel_kg"
   ],
   "codeFile": "awacs_call.py",
-  "codeHash": "sha256:cbe220e45237a5c635ca7ca74986bb71d472dcaf777ba49d3d8f95a23b2c1d7c"
+  "codeHash": "sha256:3202acd44e543c586041b1a3521c159cc66ce547a713a77de0be8af92f521bd4"
 }

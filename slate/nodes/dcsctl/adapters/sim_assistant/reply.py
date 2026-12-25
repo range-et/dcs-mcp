@@ -47,7 +47,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             tname = item['function'].get('name', 'tool')
             if on_progress:
                 on_progress(f'Running {tname}…')
-            done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live)
+            done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat)
             if _is_live_observation(tname, res):
                 observed_live = True
             if done is not None:

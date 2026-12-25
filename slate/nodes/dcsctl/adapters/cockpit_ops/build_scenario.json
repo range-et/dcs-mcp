@@ -1,35 +1,38 @@
 {
   "slate": 3,
   "name": "build_scenario",
-  "intent": "Normalize requested aircraft and optional bandit for installed modules and write a launchable Caucasus .miz into <profile>/Missions/Joker.",
-  "contract": "Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '') -> dict[str, Any]:. norm_ac = dcs_tools.normalize_aircraft(aircraft); norm_bandit = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''. Try: spec = ScenarioSpec(aircraft=norm_ac, airfield=airfield.strip().lower(), start_mode=start_mode.strip().lower(), time_of_day=time_of_day.strip().lower(), bandit_aircraft=norm_bandit, bandit_count=bandit_count, bandit_distance_nm=bandit_distance_nm, bandit_altitude_ft=bandit_altitude_ft, include_awacs=include_awacs, include_tanker=include_tanker); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): res = build_scenario(tmp_path, 'f16', bandit_aircraft='mig-29'); assert Path(res['path']).exists() and res['aircraft'] == 'F-16C_50'",
+  "intent": "Validate configured DCS profile and installed aircraft module, then write a non-overwriting launchable Caucasus .miz into <profile>/Missions/Joker.",
+  "contract": "Keep <40 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). norm_ac = dcs_tools.normalize_aircraft(aircraft); norm_bandit = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''. Try: spec = ScenarioSpec.model_validate({'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'bandit_aircraft': norm_bandit, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}); except ValueError as exc: raise InvalidInputError(str(exc)) from None. installed = _installed_aircraft(profile). target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=installed). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', bandit_aircraft='mig-29'); assert Path(res['path']).exists() and res['aircraft'] == 'F-16C_50'",
   "check": [
     "from pathlib import Path",
-    "",
     "def test_build_scenario(tmp_path):",
-    "    res = build_scenario(tmp_path, \"f16\", bandit_aircraft=\"mig-29\")",
-    "    assert Path(res[\"path\"]).exists()",
-    "    assert res[\"aircraft\"] == \"F-16C_50\""
+    "    (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True)",
+    "    res = build_scenario(tmp_path, 'f16', bandit_aircraft='mig-29')",
+    "    assert Path(res['path']).exists() and res['aircraft'] == 'F-16C_50'",
+    "    pytest.raises(InvalidInputError, build_scenario, Path(''), 'f16')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/cockpit_ops/build_scenario",
-    "state": "stale",
-    "timestamp": 1798190284752,
-    "sourceHash": "sha256:fa9817396bb2246ceb4abbb0f03ad1dff15f9d6315910960599fffed3bfce638",
+    "state": "passed",
+    "timestamp": 1798193377483,
+    "sourceHash": "sha256:aee9bff01d414193896aa1e244e401c0130dbabc95f1de13a33235d4728fa79b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
-  "order": 5,
+  "order": 6,
   "uses": [
-    "dcsctl/adapters/cockpit_ops/_prelude"
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/adapters/cockpit_ops/_installed_aircraft",
+    "dcsctl/core/errors/InvalidInputError",
+    "dcsctl/core/scenario_builder/ScenarioSpec",
+    "dcsctl/core/scenario_builder/write_scenario_miz"
   ],
   "codeFile": "build_scenario.py",
-  "codeHash": "sha256:b5f2356729532e541b59580b2372772100314022844d36b69da162701f93eaa1"
+  "codeHash": "sha256:aee9bff01d414193896aa1e244e401c0130dbabc95f1de13a33235d4728fa79b"
 }

@@ -2,6 +2,7 @@
 
 import urllib.request
 from typing import Any, override
+import re
 import threading
 from pathlib import Path
 from dcsctl.adapters import cockpit_ops, dcs_tools
@@ -68,8 +69,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_ops_tool
-# intent: Dispatch Joker cockpit ops LLM tool calls (send_radio_menu, trigger_view, command_jester, build_scenario, confirm_pending_action) cleanly from sim_assistant.
-# contract: Keep <34 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant') -> tuple[str | None, dict[str, Any] | None]:. CRITICAL: ZERO inline imports! cockpit_ops is already imported! If name == 'send_radio_menu': steps = arguments.get('steps'); (if not isinstance(steps, str) or not steps.strip(): raise ValueError('send_radio_menu requires a steps string.')); return cockpit_ops.send_radio(settings, steps, stop), {}. If name == 'trigger_view': vname = arguments.get('name'); (if not isinstance(vname, str) or not vname.strip(): raise ValueError('trigger_view requires a view name string.')); return cockpit_ops.send_view(settings, vname, stop), {}. If name == 'command_jester': action = arguments.get('action'); (if not isinstance(action, str) or not action.strip(): raise ValueError('command_jester requires an action string.')); return cockpit_ops.send_jester(settings, action, stop), {}. If name == 'confirm_pending_action': return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}. If name == 'build_scenario': ac = arguments.get('aircraft'); (if not isinstance(ac, str) or not ac.strip(): raise ValueError('build_scenario requires an aircraft string.')); res = cockpit_ops.build_scenario(Path(settings.dcs_dir), ac, airfield=str(arguments.get('airfield', 'vaziani')), start_mode=str(arguments.get('start_mode', 'cold')), time_of_day=str(arguments.get('time_of_day', 'sunset')), bandit_aircraft=str(arguments.get('bandit_aircraft', '')), bandit_count=int(arguments.get('bandit_count', 1)), include_awacs=bool(arguments.get('include_awacs', True)), include_tanker=bool(arguments.get('include_tanker', False))); return None, res. Return None, None. In Unit Check, write ONLY: def test_wt(tmp_path): s = ChatStore(tmp_path); assert _ops_tool(s, s.settings(), 'other', {}, threading.Event()) == (None, None)
+# intent: Dispatch Joker cockpit ops LLM tool calls (send_radio_menu, trigger_view, command_jester, build_scenario, confirm_pending_action) with settings staleness check, DCS profile check, and explicit pilot confirmation guard.
+# contract: STRICT JPL-60 LIMIT: MUST be <= 44 lines total with ZERO blank lines and a single-line def signature! Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant', user_text: str = '') -> tuple[str | None, dict[str, Any] | None]:. Keep every call compact on 1-2 lines! CRITICAL: ZERO inline imports! re, Path, cockpit_ops are already imported! If name not in ('send_radio_menu', 'trigger_view', 'command_jester', 'confirm_pending_action', 'build_scenario'): return None, None. If store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.'). If name == 'send_radio_menu': steps = arguments.get('steps'); (if not isinstance(steps, str) or not steps.strip(): raise ValueError('send_radio_menu requires a steps string.')); return cockpit_ops.send_radio(settings, steps, stop), {}. If name == 'trigger_view': vname = arguments.get('name'); (if not isinstance(vname, str) or not vname.strip(): raise ValueError('trigger_view requires a view name string.')); return cockpit_ops.send_view(settings, vname, stop), {}. If name == 'command_jester': action = arguments.get('action'); (if not isinstance(action, str) or not action.strip(): raise ValueError('command_jester requires an action string.')); return cockpit_ops.send_jester(settings, action, stop), {}. If name == 'confirm_pending_action': low = user_text.strip().lower(); has_yes = bool(re.search(r'^/confirm\b|\b(?:confirm|confirmed|yes|affirm|affirmative|proceed|execute|approved|do it)\b', low)); has_no = low.endswith('?') or bool(re.search(r'\b(?:no|not|dont|cancel|abort|stop|wait|never)\b|don\'t', low)); (if not has_yes or has_no: raise ValueError('Pilot must explicitly confirm before executing a pending destructive command.')); return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}. ac = arguments.get('aircraft'); (if not isinstance(ac, str) or not ac.strip(): raise ValueError('build_scenario requires an aircraft string.')); dcs_dir = str(settings.dcs_dir).strip(); (if not dcs_dir: raise ValueError('Configure the DCS profile in Settings first.')); res = cockpit_ops.build_scenario(Path(dcs_dir), ac, airfield=str(arguments.get('airfield', 'vaziani')), start_mode=str(arguments.get('start_mode', 'cold')), time_of_day=str(arguments.get('time_of_day', 'sunset')), bandit_aircraft=str(arguments.get('bandit_aircraft', '')), bandit_count=int(arguments.get('bandit_count', 1)), include_awacs=bool(arguments.get('include_awacs', True)), include_tanker=bool(arguments.get('include_tanker', False))); return None, res. In Unit Check, write ONLY: def test_wt(tmp_path): s = ChatStore(tmp_path); assert _ops_tool(s, s.settings(), 'other', {}, threading.Event()) == (None, None) and pytest.raises(ValueError, _ops_tool, s, s.settings(), 'confirm_pending_action', {}, threading.Event(), 'c1', 'hello')
 def _ops_tool(
     store: ChatStore,
     settings: Any,
@@ -77,7 +78,12 @@ def _ops_tool(
     arguments: dict[str, Any],
     stop: threading.Event,
     chat_id: str = "assistant",
+    user_text: str = "",
 ) -> tuple[str | None, dict[str, Any] | None]:
+    if name not in ("send_radio_menu", "trigger_view", "command_jester", "confirm_pending_action", "build_scenario"):
+        return None, None
+    if store.settings() != settings:
+        raise ValueError("Settings changed during interpretation. Repeat the request.")
     if name == "send_radio_menu":
         steps = arguments.get("steps")
         if not isinstance(steps, str) or not steps.strip():
@@ -94,24 +100,36 @@ def _ops_tool(
             raise ValueError("command_jester requires an action string.")
         return cockpit_ops.send_jester(settings, action, stop), {}
     if name == "confirm_pending_action":
+        low = user_text.strip().lower()
+        clean = low.rstrip(".! ").strip()
+        short_yes = clean in {
+            "yes", "yeah", "yep", "affirm", "affirmative", "confirm", "confirmed",
+            "proceed", "execute", "approved", "do it", "/confirm", "yes confirm",
+            "yes do it", "yes proceed",
+        }
+        has_yes = short_yes or bool(re.search(r"^/confirm\b|\bconfirm(?:ed)?\b", low))
+        has_no = low.endswith("?") or bool(re.search(r"\b(?:no|not|dont|cancel|abort|stop|wait|never)\b|don\'t", low))
+        if not has_yes or has_no:
+            raise ValueError("Pilot must explicitly confirm before executing a pending destructive command.")
         return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}
-    if name == "build_scenario":
-        ac = arguments.get("aircraft")
-        if not isinstance(ac, str) or not ac.strip():
-            raise ValueError("build_scenario requires an aircraft string.")
-        res = cockpit_ops.build_scenario(
-            Path(settings.dcs_dir),
-            ac,
-            airfield=str(arguments.get("airfield", "vaziani")),
-            start_mode=str(arguments.get("start_mode", "cold")),
-            time_of_day=str(arguments.get("time_of_day", "sunset")),
-            bandit_aircraft=str(arguments.get("bandit_aircraft", "")),
-            bandit_count=int(arguments.get("bandit_count", 1)),
-            include_awacs=bool(arguments.get("include_awacs", True)),
-            include_tanker=bool(arguments.get("include_tanker", False)),
-        )
-        return None, res
-    return None, None
+    ac = arguments.get("aircraft")
+    if not isinstance(ac, str) or not ac.strip():
+        raise ValueError("build_scenario requires an aircraft string.")
+    dcs_dir = str(settings.dcs_dir).strip()
+    if not dcs_dir:
+        raise ValueError("Configure the DCS profile in Settings first.")
+    res = cockpit_ops.build_scenario(
+        Path(dcs_dir),
+        ac,
+        airfield=str(arguments.get("airfield", "vaziani")),
+        start_mode=str(arguments.get("start_mode", "cold")),
+        time_of_day=str(arguments.get("time_of_day", "sunset")),
+        bandit_aircraft=str(arguments.get("bandit_aircraft", "")),
+        bandit_count=int(arguments.get("bandit_count", 1)),
+        include_awacs=bool(arguments.get("include_awacs", True)),
+        include_tanker=bool(arguments.get("include_tanker", False)),
+    )
+    return None, res
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_complete
@@ -205,9 +223,9 @@ def _local_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_step_tool
-# intent: Execute one assistant tool call with semantic/destructive guard, live-state & action grounding checks, smart live-aircraft pinning (preserving explicit offline aircraft queries), command discovery tracking, and cloud escalation.
-# contract: STRICT JPL-60 LIMIT: MUST be <= 56 total lines (1-line def signature, ZERO blank lines!). Inside try: arguments = json.loads(item['function']['arguments']); if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.'); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.'); ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False); return (ungrounded or msg[:8000]), local, {}. If name == 'escalate': if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}; suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop); (if wt_msg is not None or wt_res is not None: return wt_msg, local, (wt_res or {})). If name == 'execute_command': cid = arguments.get('command_id'); if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'); aircraft, session, label, iface = discovered.pop(cid); reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''; (if reason == 'destructive_command_blocked': return cockpit_ops.stage_destructive('assistant', cid, aircraft, session, label, arguments['value']), local, {}); (if reason: raise ValueError(reason)); if store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.'); try: return dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop), local, {}; except (DcsctlError, OSError, ValueError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', local, {}. If name == 'search_commands' and arguments.get('aircraft'): req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft'])); mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.')); if not mentioned: try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); if live_ac: arguments = {**arguments, 'aircraft': live_ac}; except (DcsctlError, OSError): pass. result = call(Path(settings.dcs_dir), name, arguments); for row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))). return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: return None, local, {'unavailable': str(exc)}. ZERO imports! In Unit Check NEVER use MagicMock or unittest.mock — use real ChatStore(tmp_path): def test_st(tmp_path): s = ChatStore(tmp_path); assert _step_tool(s, s.settings(), {'function': {'name': 'answer', 'arguments': '{"message": "hi"}'}}, 'k', False, {}, threading.Event())[0] == 'hi'
-def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
+# intent: Execute one assistant tool call with chat-scoped destructive confirmation (gated on commands_enabled and settings freshness), semantic/grounding checks, live-aircraft pinning, and cloud escalation.
+# contract: JPL-60 <= 56 lines, 1-line def, ZERO blank lines, ZERO imports. Inside try: arguments = json.loads(item['function']['arguments']); if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.'); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.'); ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False); return (ungrounded or msg[:8000]), local, {}. If name == 'escalate': if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}; suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop, chat, user_text); if wt_msg is not None or wt_res is not None: return wt_msg, local, (wt_res or {}). If name == 'execute_command': cid = arguments.get('command_id'); if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'); aircraft, session, label, iface = discovered.pop(cid); reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''; if reason == 'destructive_command_blocked': (if store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', local, {}; return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), local, {}); if reason: raise ValueError(reason); if store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.'); try: return dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop), local, {}; except (DcsctlError, OSError, ValueError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', local, {}. If name == 'search_commands' and arguments.get('aircraft'): req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft'])); mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.')); if not mentioned: try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); if live_ac: arguments = {**arguments, 'aircraft': live_ac}; except (DcsctlError, OSError): pass. result = call(Path(settings.dcs_dir), name, arguments); for row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))). return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: return None, local, {'unavailable': str(exc)}. Check: use ChatStore(tmp_path), assert answer 'hi'.
+def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False, chat: str = "assistant") -> tuple[str | None, bool, dict[str, Any]]:
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -224,7 +242,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 return None, False, {'status': 'escalated to cloud; preserve the original request'}
             suffix = 'OpenRouter escalation needs a saved key.' if not key else ''
             return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}
-        wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop)
+        wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop, chat, user_text)
         if wt_msg is not None or wt_res is not None:
             return wt_msg, local, (wt_res or {})
         if name == 'execute_command':
@@ -234,7 +252,11 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             aircraft, session, label, iface = discovered.pop(cid)
             reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''
             if reason == 'destructive_command_blocked':
-                return cockpit_ops.stage_destructive('assistant', cid, aircraft, session, label, arguments['value']), local, {}
+                if store.settings() != settings:
+                    raise ValueError('Settings changed during interpretation. Repeat the request.')
+                if not settings.commands_enabled:
+                    return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', local, {}
+                return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), local, {}
             if reason:
                 raise ValueError(reason)
             if store.settings() != settings:
@@ -364,7 +386,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             tname = item['function'].get('name', 'tool')
             if on_progress:
                 on_progress(f'Running {tname}…')
-            done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live)
+            done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat)
             if _is_live_observation(tname, res):
                 observed_live = True
             if done is not None:

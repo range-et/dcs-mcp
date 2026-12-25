@@ -11,7 +11,10 @@ def build_scenario(  # noqa: PLR0913, PLR0917
     include_awacs: bool = True,
     include_tanker: bool = False,
     filename: str = "",
+    overwrite: bool = False,
 ) -> dict[str, Any]:
+    if not str(profile).strip() or profile == Path("."):
+        raise InvalidInputError("Configure the DCS profile in Settings first.")
     norm_ac = dcs_tools.normalize_aircraft(aircraft)
     norm_bandit = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
     try:
@@ -31,7 +34,14 @@ def build_scenario(  # noqa: PLR0913, PLR0917
         )
     except ValueError as exc:
         raise InvalidInputError(str(exc)) from None
-    target = write_scenario_miz(spec, profile / "Missions" / "Joker", filename)
+    installed = _installed_aircraft(profile)
+    target = write_scenario_miz(
+        spec,
+        profile / "Missions" / "Joker",
+        filename,
+        overwrite=overwrite,
+        installed_aircraft=installed,
+    )
     return {
         "path": str(target),
         "aircraft": spec.aircraft,

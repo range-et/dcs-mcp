@@ -75,6 +75,16 @@
       },
       "description": "Allows confirmation once cockpit command actually executed",
       "expected": ""
+    },
+    {
+      "id": "allows_brake_advice",
+      "inputs": {
+        "user_text": "How should I set the parking brake before startup?",
+        "answer_text": "The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.",
+        "acted": false
+      },
+      "description": "Allows multi-sentence conditional advice without false action warning",
+      "expected": ""
     }
   ]
 }

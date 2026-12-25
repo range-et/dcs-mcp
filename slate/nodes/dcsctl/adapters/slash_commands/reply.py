@@ -42,7 +42,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
             return 'This command takes no value.'
         return _finish(store, key, prompt, exact_id[0], tail or None, stop)
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
-    if head not in ('commands', 'help') and query and len(selected) == 1:
+    if head not in ("commands", "help") and query and len(selected) == 1:
         return _finish(store, key, prompt, selected[0], None, stop)
     if not selected and tail and head not in ('commands', 'help'):
         inl = _inline_value_match(tools, query, head, tail)

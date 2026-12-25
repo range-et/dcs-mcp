@@ -608,3 +608,74 @@ def test_momentary_cockpit_device_release_failure_branches(lua: Any, break_relea
     )
     lua.execute(f"{break_release}; now = now + 0.6; callbacks.onSimulationFrame()")
     assert "binding release failed" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_radio_queue_appends_consecutive_sequences_without_dropping_steps(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      sent_cmds = {}
+      Export.LoSetCommand = function(id) table.insert(sent_cmds, id) end
+      callbacks.onSimulationStart()
+    """)
+    assert "radio 179,970,966 sent" in lua.globals().request(
+        "1 1234-10000-0 1 10 radio 179,970,966\n"
+    )
+    # Second request arrives before delayed steps fire: must append, NOT overwrite!
+    assert "radio 967 sent" in lua.globals().request("1 1234-10000-0 2 11 radio 967\n")
+    # Advance frames so all remaining queued steps fire in strict FIFO order
+    lua.execute("""
+      for _ = 1, 6 do
+        now = now + 0.3
+        callbacks.onSimulationFrame()
+      end
+    """)
+    got = [lua.globals().sent_cmds[i] for i in range(1, len(lua.globals().sent_cmds) + 1)]
+    assert got == [179, 970, 966, 967]
+
+    # Queue overflow guard (> 18 queued steps)
+    assert "radio 179,966,967,968,969,970 sent" in lua.globals().request(
+        "1 1234-10000-0 3 13 radio 179,966,967,968,969,970\n"
+    )
+    for seq in (4, 5):
+        lua.globals().request(f"1 1234-10000-0 {seq} {10 + seq} radio 179,966,967,968,969,970\n")
+    lua.execute("now = now - 0.1")
+    assert "rejected: radio queue full" in lua.globals().request(
+        "1 1234-10000-0 6 15 radio 179,966,967,968,969,970\n"
+    )
+
+
+def test_tactical_script_emits_coalition_bullseye(lua: Any) -> None:
+    lua.execute("""
+      net = {
+        dostring_in = function(env, code)
+          if env ~= 'mission' then return '' end
+          local chunk = assert(loadstring(code))
+          setfenv(chunk, {
+            tostring = tostring,
+            type = type,
+            pcall = pcall,
+            ipairs = ipairs,
+            string = string,
+            table = table,
+            _G = {},
+            world = {
+              getAirbases = function() return {} end,
+              getPlayer = function() return { getCoalition = function() return 2 end } end,
+            },
+            coalition = {
+              getMainRefPoint = function(side)
+                assert(side == 2)
+                return { x = -319340.8, y = 0, z = 903865.7 }
+              end,
+              getGroups = function() return {} end,
+            },
+          })
+          return chunk()
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 10 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "PLAYER\t2" in tsv
+    assert "BULLSEYE\t-319340.8\t903865.7" in tsv

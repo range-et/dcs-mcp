@@ -5,7 +5,13 @@ def format_gci_picture(
     own_z: float,
     own_heading_deg: float,
 ) -> str:
-    hostiles = [c for c in contacts if c.coalition != own_coalition]
+    hostiles = [
+        c
+        for c in contacts
+        if own_coalition in (1, 2)
+        and c.coalition in (1, 2)
+        and c.coalition != own_coalition
+    ]
     if not hostiles:
         return "Picture clean; no radar-detected hostiles."
     ranked = [
@@ -18,7 +24,11 @@ def format_gci_picture(
         call = GROUP_CALLSIGNS[idx]
         rng = float(bra["range_nm"])
         if rng <= 5.0:
-            lines.append(f"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")
+            lines.append(
+                f"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft."
+            )
         else:
-            lines.append(f"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")
+            lines.append(
+                f"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft."
+            )
     return " ".join(lines)

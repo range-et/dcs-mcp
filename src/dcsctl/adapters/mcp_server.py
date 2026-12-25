@@ -9,9 +9,10 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import JsonValue
 
-from dcsctl.adapters import dcs_tools, mission_tools, slash_commands, cockpit_ops
+from dcsctl.adapters import cockpit_ops, dcs_tools, mission_tools, slash_commands
 from dcsctl.adapters.chat_store import ChatStore, default_home
 from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.semantic_guard import is_destructive_request
 
 
 def create_server(store: ChatStore) -> FastMCP:
@@ -141,15 +142,21 @@ def create_server(store: ChatStore) -> FastMCP:
 
     @server.tool()
     def execute_command(
-        command_id: str, aircraft: str, session: str, value: JsonValue = None
+        command_id: str,
+        aircraft: str,
+        session: str,
+        value: JsonValue = None,
+        conversation_id: str = "default",
     ) -> str:
         """Execute an explicitly requested installed command, using its discovery session.
 
         Requires Joker's cockpit-command opt-in and all existing execution checks.
+        Destructive controls stage a 20s confirmation for confirm_pending_action.
         """
-        return dcs_tools.execute(
-            store.settings(), command_id, value, aircraft, session, threading.Event()
-        )
+        settings = store.settings()
+        return _maybe_stage_destructive(
+            settings, profile(), command_id, aircraft, session, value, conversation_id
+        ) or dcs_tools.execute(settings, command_id, value, aircraft, session, threading.Event())
 
     _register_ops_tools(server, store, profile)
 
@@ -164,6 +171,32 @@ def create_server(store: ChatStore) -> FastMCP:
         )
 
     return server
+
+
+def _maybe_stage_destructive(  # noqa: PLR0913, PLR0917 - explicit MCP confirmation boundary
+    settings: Any,
+    profile_path: Path,
+    command_id: str,
+    aircraft: str,
+    session: str,
+    value: JsonValue,
+    conversation_id: str,
+) -> str | None:
+    if not (settings.commands_enabled and settings.dcs_dir.strip()):
+        return None
+    matches = [
+        t
+        for t in dcs_tools.commands(profile_path, aircraft)
+        if dcs_tools.command_id(t) == command_id
+    ]
+    if len(matches) != 1 or not is_destructive_request("", matches[0].label, value):
+        return None
+    state = dcs_tools.identity(profile_path)
+    if (state["aircraft"], state["session"]) != (aircraft, session):
+        raise InvalidInputError("Aircraft/session changed. Start the command again.")
+    return cockpit_ops.stage_destructive(
+        "mcp:" + conversation_id, command_id, aircraft, session, matches[0].label, value
+    )
 
 
 def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None:
@@ -202,8 +235,11 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         filename: str = "",
     ) -> dict[str, Any]:
         """Generate a launchable Caucasus .miz scenario for an installed DCS aircraft under Saved Games/DCS/Missions/Joker."""
+        dcs_dir = store.settings().dcs_dir.strip()
+        if not dcs_dir:
+            raise InvalidInputError("Configure the DCS profile in Settings first.")
         return cockpit_ops.build_scenario(
-            profile(),
+            Path(dcs_dir),
             aircraft,
             airfield=airfield,
             start_mode=start_mode,
@@ -218,7 +254,7 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         )
 
     @server.tool()
-    def confirm_pending_action(conversation_id: str) -> str:
+    def confirm_pending_action(conversation_id: str = "default") -> str:
         """Confirm and execute a staged destructive cockpit command within its 20s TTL."""
         return cockpit_ops.confirm_destructive(
             store.settings(), "mcp:" + conversation_id, threading.Event()

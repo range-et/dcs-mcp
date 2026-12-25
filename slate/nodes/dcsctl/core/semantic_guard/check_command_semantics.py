@@ -6,16 +6,28 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
         return 'question_or_negated'
     text = user_text.lower().strip()
     label = control_label.lower()
-    up_re = r'\b(?:up|raise|retract)\b'
-    down_re = r'\b(?:down|lower|extend)\b'
+    up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
+    down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
+    has_up = bool(re.search(up_re, text))
+    has_down = bool(re.search(down_re, text))
+    if has_up and has_down:
+        uv = bool(re.search(r'\b(?:raise|retract)\b', text))
+        dv = bool(re.search(r'\b(?:lower|extend)\b', text))
+        req_up = uv and not dv
+        req_down = dv and not uv
+    else:
+        req_up = has_up
+        req_down = has_down
     flap_match = re.search(r'\bflap(?:s)?\b', text)
     if flap_match:
-        after_flap = text[flap_match.end():]
-        for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'):
-            if mode in after_flap and mode[:4] not in label:
-                return 'flap_mode_mismatch'
-        if 'half' in label and re.search(up_re, text):
+        if 'half' in label and req_up:
             return 'flap_mode_mismatch'
-    if (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)):
+        if not req_up:
+            after_flap = text[flap_match.end():]
+            modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach')
+            pre = re.search(r'\b(combat|copmbat|takeoff|take-off|landing|approach)\s+flaps?\b', text)
+            if any(re.search(rf'\b{re.escape(m)}\b', after_flap) and m[:4] not in label for m in modes) or (pre and pre.group(1)[:4] not in label):
+                return 'flap_mode_mismatch'
+    if (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)):
         return 'opposite_direction'
     return ''

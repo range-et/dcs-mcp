@@ -1,4 +1,4 @@
-def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
+def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False, chat: str = "assistant") -> tuple[str | None, bool, dict[str, Any]]:
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -15,7 +15,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 return None, False, {'status': 'escalated to cloud; preserve the original request'}
             suffix = 'OpenRouter escalation needs a saved key.' if not key else ''
             return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}
-        wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop)
+        wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop, chat, user_text)
         if wt_msg is not None or wt_res is not None:
             return wt_msg, local, (wt_res or {})
         if name == 'execute_command':
@@ -25,7 +25,11 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             aircraft, session, label, iface = discovered.pop(cid)
             reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''
             if reason == 'destructive_command_blocked':
-                return cockpit_ops.stage_destructive('assistant', cid, aircraft, session, label, arguments['value']), local, {}
+                if store.settings() != settings:
+                    raise ValueError('Settings changed during interpretation. Repeat the request.')
+                if not settings.commands_enabled:
+                    return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', local, {}
+                return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), local, {}
             if reason:
                 raise ValueError(reason)
             if store.settings() != settings:

@@ -62,38 +62,68 @@ class TacticalSnapshot(StrictModel):
     session: str
     model_time_s: float
     own_coalition: int = 2
+    bullseye_x: float | None = None
+    bullseye_z: float | None = None
     contacts: tuple[TacticalContact, ...] = ()
     airbases: tuple[TacticalAirbase, ...] = ()
     events: tuple[TacticalEvent, ...] = ()
 
 
 # slate: nodes/dcsctl/core/tactical/parse_tactical_tsv
-# intent: Parse bounded tactical.tsv exported by dcsctl-hook.lua into a typed TacticalSnapshot.
-# contract: Deterministic typed unit for parse_tactical_tsv.
+# intent: Parse bounded tactical.tsv exported by dcsctl-hook.lua (including optional BULLSEYE x z line) into a typed TacticalSnapshot.
+# contract: Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def parse_tactical_tsv(text: str) -> TacticalSnapshot:. lines = [line for line in text.splitlines() if line.strip()]. If not lines: raise InvalidInputError('Empty tactical snapshot.'). header = lines[0].split('\t'); (if len(header) != 3 or header[0] != '1': raise InvalidInputError('Invalid tactical snapshot header.')). own_coalition = 2; bullseye_x: float | None = None; bullseye_z: float | None = None; contacts: list[TacticalContact] = []; airbases: list[TacticalAirbase] = []; events: list[TacticalEvent] = []. Loop line in lines[1:]: parts = line.split('\t'); kind = parts[0]. If kind == 'PLAYER' and len(parts) == 2: own_coalition = int(parts[1]). Elif kind == 'BULLSEYE' and len(parts) == 3: bullseye_x = float(parts[1]); bullseye_z = float(parts[2]). Elif kind == 'CONTACT' and len(parts) == 10: append TacticalContact(name=parts[1], type_name=parts[2], coalition=int(parts[3]), x=float(parts[4]), y=float(parts[5]), z=float(parts[6]), vx=float(parts[7]), vy=float(parts[8]), vz=float(parts[9])). Elif kind == 'AIRBASE' and len(parts) == 6: append TacticalAirbase(name=parts[1], coalition=int(parts[2]), x=float(parts[3]), y=float(parts[4]), z=float(parts[5])). Elif kind == 'EVENT' and len(parts) == 6: eid = int(parts[1]); append TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=float(parts[2]), initiator=parts[3], target=parts[4], weapon=parts[5]). Return TacticalSnapshot(session=header[1], model_time_s=float(header[2]), own_coalition=own_coalition, bullseye_x=bullseye_x, bullseye_z=bullseye_z, contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events)). ZERO imports! In Unit Check, write ONLY: def test_pt(): s = parse_tactical_tsv('1\ts1\t10.0\nPLAYER\t2\nBULLSEYE\t100.0\t200.0\n'); assert s.bullseye_x == 100.0 and s.bullseye_z == 200.0
 def parse_tactical_tsv(text: str) -> TacticalSnapshot:
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
-        raise InvalidInputError("Empty tactical snapshot.")
-    header = lines[0].split("\t")
-    if len(header) != 3 or header[0] != "1":
-        raise InvalidInputError("Invalid tactical snapshot header.")
+        raise InvalidInputError('Empty tactical snapshot.')
+    header = lines[0].split('\t')
+    if len(header) != 3 or header[0] != '1':
+        raise InvalidInputError('Invalid tactical snapshot header.')
     own_coalition = 2
+    bullseye_x: float | None = None
+    bullseye_z: float | None = None
     contacts: list[TacticalContact] = []
     airbases: list[TacticalAirbase] = []
     events: list[TacticalEvent] = []
     for line in lines[1:]:
-        parts = line.split("\t")
+        parts = line.split('\t')
         kind = parts[0]
-        if kind == "PLAYER" and len(parts) == 2:
+        if kind == 'PLAYER' and len(parts) == 2:
             own_coalition = int(parts[1])
-        elif kind == "CONTACT" and len(parts) == 10:
-            contacts.append(TacticalContact(name=parts[1], type_name=parts[2], coalition=int(parts[3]), x=float(parts[4]), y=float(parts[5]), z=float(parts[6]), vx=float(parts[7]), vy=float(parts[8]), vz=float(parts[9])))
-        elif kind == "AIRBASE" and len(parts) == 6:
-            airbases.append(TacticalAirbase(name=parts[1], coalition=int(parts[2]), x=float(parts[3]), y=float(parts[4]), z=float(parts[5])))
-        elif kind == "EVENT" and len(parts) == 6:
+        elif kind == 'BULLSEYE' and len(parts) == 3:
+            bullseye_x = float(parts[1])
+            bullseye_z = float(parts[2])
+        elif kind == 'CONTACT' and len(parts) == 10:
+            contacts.append(TacticalContact(
+                name=parts[1], type_name=parts[2], coalition=int(parts[3]),
+                x=float(parts[4]), y=float(parts[5]), z=float(parts[6]),
+                vx=float(parts[7]), vy=float(parts[8]), vz=float(parts[9])
+            ))
+        elif kind == 'AIRBASE' and len(parts) == 6:
+            airbases.append(TacticalAirbase(
+                name=parts[1], coalition=int(parts[2]),
+                x=float(parts[3]), y=float(parts[4]), z=float(parts[5])
+            ))
+        elif kind == 'EVENT' and len(parts) == 6:
             eid = int(parts[1])
-            events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=float(parts[2]), initiator=parts[3], target=parts[4], weapon=parts[5]))
-    return TacticalSnapshot(session=header[1], model_time_s=float(header[2]), own_coalition=own_coalition, contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events))
+            events.append(TacticalEvent(
+                event_id=eid,
+                kind=DCS_EVENT_NAMES.get(eid, str(eid)),
+                model_time_s=float(parts[2]),
+                initiator=parts[3],
+                target=parts[4],
+                weapon=parts[5]
+            ))
+    return TacticalSnapshot(
+        session=header[1],
+        model_time_s=float(header[2]),
+        own_coalition=own_coalition,
+        bullseye_x=bullseye_x,
+        bullseye_z=bullseye_z,
+        contacts=tuple(contacts),
+        airbases=tuple(airbases),
+        events=tuple(events)
+    )
 
 
 # slate: nodes/dcsctl/core/tactical/compute_bra
@@ -118,8 +148,8 @@ def compute_bra(
 
 
 # slate: nodes/dcsctl/core/tactical/format_gci_picture
-# intent: Format radar-detected hostile contacts into brevity GCI calls (Alpha/Bravo/Charlie) with close-in clock positions.
-# contract: Deterministic typed unit for format_gci_picture.
+# intent: Format radar-detected hostile contacts (strictly opposing belligerent coalitions 1 vs 2, excluding neutral 0) into brevity GCI calls.
+# contract: Keep <22 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_gci_picture(contacts: tuple[TacticalContact, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float) -> str:. hostiles = [c for c in contacts if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition]. If not hostiles: return 'Picture clean; no radar-detected hostiles.'. ranked = [(compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles]; ranked.sort(key=lambda pair: float(pair[0]['range_nm'])). lines: list[str] = []. For idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)]): call = GROUP_CALLSIGNS[idx]; rng = float(bra['range_nm']); (if rng <= 5.0: lines.append(f"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")); (else: lines.append(f"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")). Return ' '.join(lines). ZERO imports! In Unit Check, write ONLY: def test_fgp(): neutral = (TacticalContact(name='n1', type_name='Yak-40', coalition=0, x=1000.0, y=1000.0, z=0.0),); assert 'clean' in format_gci_picture(neutral, 2, 0.0, 0.0, 0.0).lower()
 def format_gci_picture(
     contacts: tuple[TacticalContact, ...],
     own_coalition: int,
@@ -127,7 +157,13 @@ def format_gci_picture(
     own_z: float,
     own_heading_deg: float,
 ) -> str:
-    hostiles = [c for c in contacts if c.coalition != own_coalition]
+    hostiles = [
+        c
+        for c in contacts
+        if own_coalition in (1, 2)
+        and c.coalition in (1, 2)
+        and c.coalition != own_coalition
+    ]
     if not hostiles:
         return "Picture clean; no radar-detected hostiles."
     ranked = [
@@ -140,9 +176,13 @@ def format_gci_picture(
         call = GROUP_CALLSIGNS[idx]
         rng = float(bra["range_nm"])
         if rng <= 5.0:
-            lines.append(f"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")
+            lines.append(
+                f"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft."
+            )
         else:
-            lines.append(f"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft.")
+            lines.append(
+                f"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft."
+            )
     return " ".join(lines)
 
 
@@ -205,8 +245,8 @@ def compute_aspect(
 
 
 # slate: nodes/dcsctl/core/tactical/format_awacs_call
-# intent: Format NATO brevity AWACS/GCI calls (bogey_dope, picture, declare, bullseye, divert) from live DCS tactical contacts and airbases.
-# contract: Keep <42 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_awacs_call(mode: str, contacts: tuple[TacticalContact, ...], airbases: tuple[TacticalAirbase, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float, bullseye_x: float = 0.0, bullseye_z: float = 0.0, fuel_kg: float | None = None) -> str:. m = mode.strip().lower().replace('-', '_'). If m in ('divert', 'vector_home', 'home'): div = nearest_friendly_divert(airbases, own_x, own_z, own_heading_deg, fuel_kg); (if div is None: return 'Overlord: no friendly airbases available.'); fuel_note = '' if div['has_enough_fuel'] is None else (', fuel good.' if div['has_enough_fuel'] else ', BINGO warning.'); return f"Overlord: vector {div['airbase']}, bearing {round(float(div['bearing_deg'])):03d} for {float(div['range_nm']):.1f} NM, turn {div['turn']}{fuel_note or '.'}". hostiles = [c for c in contacts if c.coalition != own_coalition]. If m == 'declare': (if not contacts: return 'Overlord: clean, no radar contacts ahead.'); ranked_all = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in contacts), key=lambda pair: (abs((float(pair[0]['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), float(pair[0]['range_nm']))); bra, c = ranked_all[0]; tag = 'FRIENDLY' if c.coalition == own_coalition else 'HOSTILE'; return f"Overlord: {tag}, {c.type_name}, BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft.". If not hostiles: return 'Overlord: picture clean.'. ranked = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles), key=lambda pair: float(pair[0]['range_nm'])). If m == 'bullseye': bra, c = ranked[0]; bull = compute_bra(bullseye_x, bullseye_z, 0.0, c.x, c.y, c.z); asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); return f"Overlord: Bullseye {round(float(bull['bearing_deg'])):03d}/{float(bull['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {asp['aspect']}, {asp['speed_kt']} kt, {c.type_name}.". If m == 'bogey_dope': bra, c = ranked[0]; asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); return f"Overlord: BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft, {asp['aspect']}, {asp['speed_kt']} kt, {c.type_name}.". parts: list[str] = []. For idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)]): asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); parts.append(f"{GROUP_CALLSIGNS[idx]} ({c.type_name}): BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {asp['aspect']}."). Return 'Overlord picture: ' + ' '.join(parts). ZERO imports! In Unit Check, write ONLY: def test_fac(): c = (TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=18520.0, y=5000.0, z=0.0, vx=-200.0, vz=0.0),); assert 'HOT' in format_awacs_call('bogey_dope', c, (), 2, 0.0, 0.0, 0.0) and 'clean' in format_awacs_call('picture', (), (), 2, 0.0, 0.0, 0.0).lower()
+# intent: Format NATO brevity AWACS/GCI calls (bogey_dope, picture, declare, bullseye, divert) treating coalition 0 as NEUTRAL/non-hostile and requiring mission bullseye coordinates for bullseye calls.
+# contract: Keep <46 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_awacs_call(mode: str, contacts: tuple[TacticalContact, ...], airbases: tuple[TacticalAirbase, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float, bullseye_x: float | None = None, bullseye_z: float | None = None, fuel_kg: float | None = None) -> str:. m = mode.strip().lower().replace('-', '_'). If m in ('divert', 'vector_home', 'home'): div = nearest_friendly_divert(airbases, own_x, own_z, own_heading_deg, fuel_kg); (if div is None: return 'Overlord: no friendly airbases available.'); fuel_note = '' if div['has_enough_fuel'] is None else (', fuel good.' if div['has_enough_fuel'] else ', BINGO warning.'); brg = round(float(str(div['bearing_deg']))); rng = float(str(div['range_nm'])); return f"Overlord: vector {div['airbase']}, bearing {brg:03d} for {rng:.1f} NM, turn {div['turn']}{fuel_note or '.'}". If m == 'declare': (if not contacts: return 'Overlord: clean, no radar contacts ahead.'); ranked_all = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in contacts), key=lambda pair: (abs((float(pair[0]['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), float(pair[0]['range_nm']))); bra, c = ranked_all[0]; tag = 'FRIENDLY' if (own_coalition in (1, 2) and c.coalition == own_coalition) else ('HOSTILE' if (own_coalition in (1, 2) and c.coalition in (1, 2)) else 'NEUTRAL'); return f"Overlord: {tag}, {c.type_name}, BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft.". hostiles = [c for c in contacts if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition]. If not hostiles: return 'Overlord: picture clean.'. ranked = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles), key=lambda pair: float(pair[0]['range_nm'])). bra0, c0 = ranked[0]; asp0 = compute_aspect(own_x, own_z, c0.x, c0.z, c0.vx, c0.vz). If m == 'bullseye': (if bullseye_x is None or bullseye_z is None: return 'Overlord: bullseye reference point unavailable in current mission.'); bull = compute_bra(bullseye_x, bullseye_z, 0.0, c0.x, c0.y, c0.z); return f"Overlord: Bullseye {round(float(bull['bearing_deg'])):03d}/{float(bull['range_nm']):.1f}, Angels {round(float(bra0['altitude_ft']) / 1000.0)}, {asp0['aspect']}, {asp0['speed_kt']} kt, {c0.type_name}.". If m == 'bogey_dope': return f"Overlord: BRAA {round(float(bra0['bearing_deg'])):03d}/{float(bra0['range_nm']):.1f}, {int(bra0['altitude_ft'])} ft, {asp0['aspect']}, {asp0['speed_kt']} kt, {c0.type_name}.". parts = [f"{GROUP_CALLSIGNS[idx]} ({c.type_name}): BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz)['aspect']}." for idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)])]. Return 'Overlord picture: ' + ' '.join(parts). ZERO imports! In Unit Check, write ONLY: def test_fac(): n = (TacticalContact(name='n1', type_name='Yak-40', coalition=0, x=18520.0, y=5000.0, z=0.0),); assert 'NEUTRAL' in format_awacs_call('declare', n, (), 2, 0.0, 0.0, 0.0) and 'clean' in format_awacs_call('bogey_dope', n, (), 2, 0.0, 0.0, 0.0).lower()
 def format_awacs_call(  # noqa: PLR0911
     mode: str,
     contacts: tuple[TacticalContact, ...],
@@ -215,48 +255,54 @@ def format_awacs_call(  # noqa: PLR0911
     own_x: float,
     own_z: float,
     own_heading_deg: float,
-    bullseye_x: float = 0.0,
-    bullseye_z: float = 0.0,
+    bullseye_x: float | None = None,
+    bullseye_z: float | None = None,
     fuel_kg: float | None = None,
 ) -> str:
-    m = mode.strip().lower().replace("-", "_")
-    if m in ("divert", "vector_home", "home"):
+    m = mode.strip().lower().replace('-', '_')
+    if m in ('divert', 'vector_home', 'home'):
         div = nearest_friendly_divert(airbases, own_x, own_z, own_heading_deg, fuel_kg)
         if div is None:
-            return "Overlord: no friendly airbases available."
-        fuel_note = "" if div["has_enough_fuel"] is None else (", fuel good." if div["has_enough_fuel"] else ", BINGO warning.")
-        brg = round(float(str(div["bearing_deg"])))
-        rng = float(str(div["range_nm"]))
+            return 'Overlord: no friendly airbases available.'
+        fuel_note = '' if div['has_enough_fuel'] is None else (', fuel good.' if div['has_enough_fuel'] else ', BINGO warning.')
+        brg = round(float(str(div['bearing_deg'])))
+        rng = float(str(div['range_nm']))
         return f"Overlord: vector {div['airbase']}, bearing {brg:03d} for {rng:.1f} NM, turn {div['turn']}{fuel_note or '.'}"
-    if m == "declare":
+    if m == 'declare':
         if not contacts:
-            return "Overlord: clean, no radar contacts ahead."
+            return 'Overlord: clean, no radar contacts ahead.'
         ranked_all = sorted(
             ((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in contacts),
-            key=lambda pair: (abs((float(pair[0]["bearing_deg"]) - own_heading_deg + 540.0) % 360.0 - 180.0), float(pair[0]["range_nm"])),
+            key=lambda pair: (abs((float(pair[0]['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), float(pair[0]['range_nm']))
         )
         bra, c = ranked_all[0]
-        tag = "FRIENDLY" if c.coalition == own_coalition else "HOSTILE"
+        tag = (
+            'FRIENDLY' if (own_coalition in (1, 2) and c.coalition == own_coalition)
+            else ('HOSTILE' if (own_coalition in (1, 2) and c.coalition in (1, 2))
+            else 'NEUTRAL')
+        )
         return f"Overlord: {tag}, {c.type_name}, BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft."
-    hostiles = [c for c in contacts if c.coalition != own_coalition]
+    hostiles = [c for c in contacts if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition]
     if not hostiles:
-        return "Overlord: picture clean."
+        return 'Overlord: picture clean.'
     ranked = sorted(
         ((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles),
-        key=lambda pair: float(pair[0]["range_nm"]),
+        key=lambda pair: float(pair[0]['range_nm'])
     )
     bra0, c0 = ranked[0]
     asp0 = compute_aspect(own_x, own_z, c0.x, c0.z, c0.vx, c0.vz)
-    if m == "bullseye":
+    if m == 'bullseye':
+        if bullseye_x is None or bullseye_z is None:
+            return 'Overlord: bullseye reference point unavailable in current mission.'
         bull = compute_bra(bullseye_x, bullseye_z, 0.0, c0.x, c0.y, c0.z)
         return f"Overlord: Bullseye {round(float(bull['bearing_deg'])):03d}/{float(bull['range_nm']):.1f}, Angels {round(float(bra0['altitude_ft']) / 1000.0)}, {asp0['aspect']}, {asp0['speed_kt']} kt, {c0.type_name}."
-    if m == "bogey_dope":
+    if m == 'bogey_dope':
         return f"Overlord: BRAA {round(float(bra0['bearing_deg'])):03d}/{float(bra0['range_nm']):.1f}, {int(bra0['altitude_ft'])} ft, {asp0['aspect']}, {asp0['speed_kt']} kt, {c0.type_name}."
     parts = [
         f"{GROUP_CALLSIGNS[idx]} ({c.type_name}): BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz)['aspect']}."
         for idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)])
     ]
-    return "Overlord picture: " + " ".join(parts)
+    return 'Overlord picture: ' + ' '.join(parts)
 
 
 # slate: nodes/dcsctl/core/tactical/normalize_fuel_kg

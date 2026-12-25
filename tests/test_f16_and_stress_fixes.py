@@ -737,6 +737,26 @@ def test_structural_semantic_guards_and_three_pos_bios_selector() -> None:
     assert semantic_guard.check_action_grounding("lower gear", "Done.", False).startswith(
         "No cockpit command"
     )
+    assert semantic_guard.check_action_grounding("Lower the gear", "Wilco.", False).startswith(
+        "No cockpit command"
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "How should I set the parking brake before startup?",
+            "The parking brake should be engaged before startup. "
+            "When engaged, it keeps the aircraft from rolling.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "Is the parking brake engaged?",
+            "The parking brake should be engaged before startup. It is engaged.",
+            False,
+        )
+        == ""
+    )
     assert semantic_guard.check_action_grounding(
         "Set the radio frequency", "Done\nWhich preset should I use next?", False
     ).startswith("No cockpit command")
@@ -787,6 +807,35 @@ def test_structural_semantic_guards_and_three_pos_bios_selector() -> None:
     )
     assert semantic_guard.check_action_grounding("Are my flaps down?", "Flaps down.", False) == ""
 
+
+def test_live_state_grounding_and_command_semantics_regressions() -> None:
+    # Live state grounding (status questions, curly apostrophes, and offline specs)
+    for q_txt, ans_txt in (
+        ("Is the battery on?", "Yes."),
+        ("Check my battery", "Battery is ON."),
+        ("Check my canopy", "The canopy is closed."),
+        ("is my master arm on?", "Master arm is ON."),
+        ("Are the flaps down?", "Flaps down."),
+        ("Is the gear down?", "Gear down."),
+        ("What\u2019s my fuel level", "Your fuel is 2500 lb."),
+        ("Check my radar", "Radar is ON."),
+    ):
+        assert semantic_guard.check_live_state_grounding(q_txt, ans_txt, False).startswith(
+            "Live simulator telemetry"
+        )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the aircraft's fuel capacity?", "7,000 lb.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the maximum airspeed for this aircraft?", "800 knots.", False
+        )
+        == ""
+    )
+
     # Structural command semantics (questions, negations, flap mode mismatch, opposite direction)
     assert (
         semantic_guard.check_command_semantics("flaps copmbat", "Flaps Up", "bind")
@@ -795,6 +844,24 @@ def test_structural_semantic_guards_and_three_pos_bios_selector() -> None:
     assert (
         semantic_guard.check_command_semantics(
             "Set flaps to automatic", "FLAP Switch - HALF", "bind"
+        )
+        == "flap_mode_mismatch"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set flaps to half automatically", "FLAP Switch - HALF", "bind"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set landing flaps", "FLAP Switch - HALF", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set the landing flaps to the retracted position", "FLAP Switch - HALF", "set_state"
         )
         == "flap_mode_mismatch"
     )
@@ -814,6 +881,18 @@ def test_structural_semantic_guards_and_three_pos_bios_selector() -> None:
             "Lower the retracted landing gear", "Landing Gear Down", "bind"
         )
         == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "I need the landing gear retracted", "Landing Gear Down", "bind"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set the landing gear to the retracted position", "Landing Gear Down", "bind"
+        )
+        == "opposite_direction"
     )
     assert semantic_guard.check_command_semantics("flaps up", "FLAP Switch - AUTO", "bind") == ""
     assert semantic_guard.check_command_semantics("raise flaps", "FLAP Switch - AUTO", "bind") == ""

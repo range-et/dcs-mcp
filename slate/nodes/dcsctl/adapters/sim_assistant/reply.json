@@ -16,7 +16,7 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/reply",
-    "state": "passed",
+    "state": "stale",
     "timestamp": 1798146374454,
     "sourceHash": "sha256:a09f0a380416d6558b4e208c887c942e137f96a18019351073038dd88feea499",
     "pydanticValid": true,
@@ -42,5 +42,5 @@
     "dcsctl/adapters/sim_assistant/_is_live_observation"
   ],
   "codeFile": "reply.py",
-  "codeHash": "sha256:a09f0a380416d6558b4e208c887c942e137f96a18019351073038dd88feea499"
+  "codeHash": "sha256:cf81f3018a63a6e430ffba1ada584fb263b01364b12663238c3f59eaf895a1f7"
 }

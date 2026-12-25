@@ -7,9 +7,11 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
     honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit')
     if any(h in ans for h in honest):
         return ''
+    u_low = user_text.strip().lower()
+    is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'what is ', "what's ", 'whats ', 'should the ', 'should my ', 'why '))
     advisory = ('should be', 'can be', 'would be')
     explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
-    short_claims = ('done', 'completed', 'executed', 'confirmed')
+    short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco')
     first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip()
     if first_line in short_claims:
         return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
@@ -17,6 +19,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
         s = sent.strip()
         if not s or any(a in s for a in advisory):
             continue
-        if re.search(r'\bengaged\b', s) or any(c in s for c in explicit_claims) or s in short_claims:
+        engaged_claim = (not is_info_q) and bool(re.search(r'\bengaged\b', s)) and not bool(re.search(r'\b(?:when|if|while|once|stay|stays|remain|remains)\s+engaged\b', s))
+        if engaged_claim or any(c in s for c in explicit_claims) or s in short_claims:
             return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
     return ''

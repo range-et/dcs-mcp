@@ -671,6 +671,13 @@ local function poll()
     if state.phase ~= "simulation" or api.isMultiplayer() or api.getPause()
         or #ids == 0 or not Export or not Export.LoSetCommand then
       state.last = "rejected: radio command unavailable"
+    elseif radio_queue and radio_queue.session == state.session and #radio_queue.ids > 0 then
+      if #radio_queue.ids + #ids > 18 then
+        state.last = "rejected: radio queue full"
+      else
+        for _, id in ipairs(ids) do radio_queue.ids[#radio_queue.ids + 1] = id end
+        state.last = "radio " .. arg .. " sent"
+      end
     else
       local first = table.remove(ids, 1)
       Export.LoSetCommand(first)
@@ -728,6 +735,13 @@ local function poll()
         local player = world and world.getPlayer and world.getPlayer()
         local side = player and player.getCoalition and player:getCoalition() or 2
         lines[#lines+1] = "PLAYER\t" .. tostring(side)
+        if coalition and coalition.getMainRefPoint then
+          local okb, ref = pcall(coalition.getMainRefPoint, side)
+          if okb and type(ref) == "table" and type(ref.x) == "number" and ref.x == ref.x
+              and type(ref.z) == "number" and ref.z == ref.z then
+            lines[#lines+1] = string.format("BULLSEYE\t%.1f\t%.1f", ref.x, ref.z)
+          end
+        end
         if coalition and coalition.getGroups then
           local seen = {}
           for _, grp in ipairs(coalition.getGroups(side) or {}) do

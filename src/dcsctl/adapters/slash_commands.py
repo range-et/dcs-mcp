@@ -287,8 +287,8 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_ops_slash
-# intent: Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /confirm, /scenario) with uniform formatting and validation.
-# contract: Keep <42 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. CRITICAL: ZERO inline imports! cockpit_ops is already imported! If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split()[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'confirm': return cockpit_ops.confirm_destructive(store.settings(), chat, stop). If head == 'scenario': tokens = tail.split(); (if not tokens: return 'Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]'); aircraft = tokens[0]; start_mode = 'cold'; tod = 'sunset'; airfield = 'vaziani'; bandit = ''; idx = 1; while idx < len(tokens): tok = tokens[idx].lower(); (if tok == 'vs' and idx + 1 < len(tokens): bandit = tokens[idx + 1]; idx += 2; continue); (if tok in ('cold', 'hot', 'runway', 'airborne'): start_mode = tok); (elif tok in ('dawn', 'morning', 'noon', 'sunset', 'night'): tod = tok); (elif tok in ('vaziani', 'batumi', 'kobuleti'): airfield = tok); idx += 1; res = cockpit_ops.build_scenario(profile, aircraft, airfield=airfield, start_mode=start_mode, time_of_day=tod, bandit_aircraft=bandit); return f"Scenario ready: {res['path']} ({res['aircraft']}, {res['airfield']}, {res['start_mode']}, {res['time_of_day']}).". Return None. In Unit Check, write ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Usage' in (_ops_slash(s, tmp_path, 'c', 'radio', '', threading.Event()) or '')
+# intent: Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /confirm, /scenario) with strict option validation (never silently dropping typos or trailing vs).
+# contract: Keep <50 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. CRITICAL: ZERO inline imports! cockpit_ops is already imported! If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'confirm': return cockpit_ops.confirm_destructive(store.settings(), chat, stop). If head == 'scenario': tokens = tail.split(); (if not tokens: return 'Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]'); aircraft = tokens[0]; start_mode = 'cold'; tod = 'sunset'; airfield = 'vaziani'; bandit = ''; idx = 1; while idx < len(tokens): tok = tokens[idx].lower(); (if tok == 'vs': if idx + 1 >= len(tokens): return "Missing bandit aircraft after 'vs'. Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]"; bandit = tokens[idx + 1]; idx += 2; continue); (if tok in ('cold', 'hot', 'runway', 'airborne'): start_mode = tok); (elif tok in ('dawn', 'morning', 'noon', 'sunset', 'night'): tod = tok); (elif tok in ('vaziani', 'batumi', 'kobuleti'): airfield = tok); (else: return f"Unknown /scenario option '{tokens[idx]}'. Valid options: cold|hot|runway|airborne, dawn|morning|noon|sunset|night, vaziani|batumi|kobuleti, vs <bandit>."); idx += 1; res = cockpit_ops.build_scenario(profile, aircraft, airfield=airfield, start_mode=start_mode, time_of_day=tod, bandit_aircraft=bandit); return f"Scenario ready: {res['path']} ({res['aircraft']}, {res['airfield']}, {res['start_mode']}, {res['time_of_day']}).". Return None. In Unit Check, write ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Unknown' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 typo', threading.Event()) or '') and 'Missing' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 vs', threading.Event()) or '')
 def _ops_slash(  # noqa: PLR0913, PLR0917
     store: ChatStore,
     profile: Path,
@@ -326,7 +326,9 @@ def _ops_slash(  # noqa: PLR0913, PLR0917
         idx = 1
         while idx < len(tokens):
             tok = tokens[idx].lower()
-            if tok == 'vs' and idx + 1 < len(tokens):
+            if tok == 'vs':
+                if idx + 1 >= len(tokens):
+                    return "Missing bandit aircraft after 'vs'. Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]"
                 bandit = tokens[idx + 1]
                 idx += 2
                 continue
@@ -336,6 +338,8 @@ def _ops_slash(  # noqa: PLR0913, PLR0917
                 tod = tok
             elif tok in ('vaziani', 'batumi', 'kobuleti'):
                 airfield = tok
+            else:
+                return f"Unknown /scenario option '{tokens[idx]}'. Valid options: cold|hot|runway|airborne, dawn|morning|noon|sunset|night, vaziani|batumi|kobuleti, vs <bandit>."
             idx += 1
         res = cockpit_ops.build_scenario(profile, aircraft, airfield=airfield, start_mode=start_mode, time_of_day=tod, bandit_aircraft=bandit)
         return f"Scenario ready: {res['path']} ({res['aircraft']}, {res['airfield']}, {res['start_mode']}, {res['time_of_day']})."
@@ -518,7 +522,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
             return 'This command takes no value.'
         return _finish(store, key, prompt, exact_id[0], tail or None, stop)
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
-    if head not in ('commands', 'help') and query and len(selected) == 1:
+    if head not in ("commands", "help") and query and len(selected) == 1:
         return _finish(store, key, prompt, selected[0], None, stop)
     if not selected and tail and head not in ('commands', 'help'):
         inl = _inline_value_match(tools, query, head, tail)

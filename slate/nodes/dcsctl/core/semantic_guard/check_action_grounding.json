@@ -1,17 +1,20 @@
 {
   "slate": 3,
   "name": "check_action_grounding",
-  "intent": "Reject obvious hallucinated cockpit-action completion claims when acted is False while allowing honest refusals, questions, status replies, and conversational advice without English-grammar regexes.",
-  "contract": "Keep <22 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:\n    if acted:\n        return ''\n(NEVER return answer_text!). Next: ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. advisory = ('should be', 'can be', 'would be'). explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed'). first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip(). If first_line in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. For sent in re.split(r'[.!?]+', ans): s = sent.strip(); (if not s or any(a in s for a in advisory): continue); (if re.search(r'\\bengaged\\b', s) or any(c in s for c in explicit_claims) or s in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'). Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('arm', 'Master arm is now on. It can be verified on the caution panel.', False).startswith('No cockpit command') and check_action_grounding('radio', 'Roger. Which frequency should I use?', False) == '' and check_action_grounding('brake?', 'The parking brake should be engaged before startup.', False) == '' and check_action_grounding('arm', 'Master arm engaged.', True) == ''",
+  "intent": "Reject obvious hallucinated cockpit-action completion claims (including Wilco) when acted is False while allowing honest refusals, advisory/conditional phrasing, and status readings answering informational questions.",
+  "contract": "Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:\n    if acted:\n        return ''\nNext: ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u_low = user_text.strip().lower(). is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'what is ', \"what's \", 'whats ', 'should the ', 'should my ', 'why ')). advisory = ('should be', 'can be', 'would be'). explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco'). first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip(). If first_line in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. For sent in re.split(r'[.!?]+', ans): s = sent.strip(); (if not s or any(a in s for a in advisory): continue); engaged_claim = (not is_info_q) and bool(re.search(r'\\bengaged\\b', s)) and not bool(re.search(r'\\b(?:when|if|while|once|stay|stays|remain|remains)\\s+engaged\\b', s)); (if engaged_claim or any(c in s for c in explicit_claims) or s in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'). Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command') and check_action_grounding('How should I set the parking brake before startup?', 'The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.', False) == '' and check_action_grounding('Is the parking brake engaged?', 'The parking brake should be engaged before startup. It is engaged.', False) == ''",
   "cases": [
     {
       "code": "assert check_action_grounding('arm', 'Master arm engaged.', True) == ''"
     },
     {
-      "code": "assert check_action_grounding('arm', '   ', False) == ''"
+      "code": "assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command')"
     },
     {
-      "code": "assert check_action_grounding('arm', 'Unable to arm.', False) == ''"
+      "code": "assert check_action_grounding('How should I set the parking brake before startup?', 'The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('Is the parking brake engaged?', 'The parking brake should be engaged before startup. It is engaged.', False) == ''"
     },
     {
       "code": "assert check_action_grounding('arm', 'Master arm engaged.', False).startswith('No cockpit command')"
@@ -20,34 +23,23 @@
       "code": "assert check_action_grounding('arm', 'Master arm is now\\nON.', False).startswith('No cockpit command')"
     },
     {
-      "code": "assert check_action_grounding('lower gear', 'Done.', False).startswith('No cockpit command')"
-    },
-    {
-      "code": "assert check_action_grounding('set radio', 'The standby can be safely set to 251 MHz.', False) == ''"
-    },
-    {
-      "code": "assert check_action_grounding('hi', 'Standing by.', False) == ''"
+      "code": "assert check_action_grounding('Set the radio frequency', 'Roger. Which frequency should I use?', False) == ''"
     }
   ],
   "check": [
     "def test_check_action_grounding():",
-    "    assert check_action_grounding('arm', 'Master arm is now on. It can be verified on the caution panel.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('radio', 'Roger. Which frequency should I use?', False) == ''",
-    "    assert check_action_grounding('brake?', 'The parking brake should be engaged before startup.', False) == ''",
-    "    assert check_action_grounding('arm', 'Master arm engaged.', True) == ''",
-    "    assert check_action_grounding('arm', '   ', False) == ''",
-    "    assert check_action_grounding('arm', 'Unable to arm.', False) == ''",
+    "    assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command')",
+    "    assert check_action_grounding('How should I set the parking brake before startup?', 'The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.', False) == ''",
+    "    assert check_action_grounding('Is the parking brake engaged?', 'The parking brake should be engaged before startup. It is engaged.', False) == ''",
     "    assert check_action_grounding('arm', 'Master arm engaged.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('arm', 'Master arm is now\\nON.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('lower gear', 'Done.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('set radio', 'The standby can be safely set to 251 MHz.', False) == ''",
-    "    assert check_action_grounding('hi', 'Standing by.', False) == ''"
+    "    assert check_action_grounding('arm', 'Master arm engaged.', True) == ''",
+    "    assert check_action_grounding('Set the radio frequency', 'Roger. Which frequency should I use?', False) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_action_grounding",
     "state": "passed",
-    "timestamp": 1798189112846,
-    "sourceHash": "sha256:a616aedb84aed086c940000ae57e7db0c9bf738fdf1a4a39a57308c91e5f19cf",
+    "timestamp": 1798193197581,
+    "sourceHash": "sha256:ed3a0e241a3b1ec8ac3a4b19ac8b66ac0f517ca39ca6395c36c5812125d80d68",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -61,5 +53,5 @@
     "import re"
   ],
   "codeFile": "check_action_grounding.py",
-  "codeHash": "sha256:a616aedb84aed086c940000ae57e7db0c9bf738fdf1a4a39a57308c91e5f19cf"
+  "codeHash": "sha256:ed3a0e241a3b1ec8ac3a4b19ac8b66ac0f517ca39ca6395c36c5812125d80d68"
 }

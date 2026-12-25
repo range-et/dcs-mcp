@@ -35,7 +35,9 @@ def _ops_slash(  # noqa: PLR0913, PLR0917
         idx = 1
         while idx < len(tokens):
             tok = tokens[idx].lower()
-            if tok == 'vs' and idx + 1 < len(tokens):
+            if tok == 'vs':
+                if idx + 1 >= len(tokens):
+                    return "Missing bandit aircraft after 'vs'. Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]"
                 bandit = tokens[idx + 1]
                 idx += 2
                 continue
@@ -45,6 +47,8 @@ def _ops_slash(  # noqa: PLR0913, PLR0917
                 tod = tok
             elif tok in ('vaziani', 'batumi', 'kobuleti'):
                 airfield = tok
+            else:
+                return f"Unknown /scenario option '{tokens[idx]}'. Valid options: cold|hot|runway|airborne, dawn|morning|noon|sunset|night, vaziani|batumi|kobuleti, vs <bandit>."
             idx += 1
         res = cockpit_ops.build_scenario(profile, aircraft, airfield=airfield, start_mode=start_mode, time_of_day=tod, bandit_aircraft=bandit)
         return f"Scenario ready: {res['path']} ({res['aircraft']}, {res['airfield']}, {res['start_mode']}, {res['time_of_day']})."

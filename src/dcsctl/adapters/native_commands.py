@@ -172,7 +172,9 @@ def execute_jester(  # noqa: PLR0913, PLR0917 - explicit session and authorizati
             raise InvalidInputError("Session changed or request cancelled before command.")
         wire = f"jester {identifier}_{value:.6f}"
         sequence = send_request(dcs_dir, wire, expected_session=expected_session)
-        _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+        acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if acknowledgement.startswith("Cancelled"):
+        return acknowledgement
     return f"{binding.description}: sent. Jester response and aircraft effect unverified; no retry."
 
 

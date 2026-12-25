@@ -18,6 +18,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from dcsctl.adapters import (
+    catalog_tools,
     cockpit_ops,
     dcs_runtime,
     dcs_tools,
@@ -129,6 +130,9 @@ def test_awacs_brevity_aspect_and_calls() -> None:
     friendly = tactical.TacticalContact(
         name="f1", type_name="F-16C_50", coalition=2, x=9260.0, y=4000.0, z=0.0, vx=200.0, vz=0.0
     )
+    neutral = tactical.TacticalContact(
+        name="n1", type_name="Yak-40", coalition=0, x=5000.0, y=3000.0, z=0.0, vx=100.0, vz=0.0
+    )
     base = tactical.TacticalAirbase(name="Vaziani", coalition=2, x=18520.0, y=465.0, z=0.0)
 
     assert "no friendly airbases" in tactical.format_awacs_call("divert", (), (), 2, 0.0, 0.0, 0.0)
@@ -142,16 +146,24 @@ def test_awacs_brevity_aspect_and_calls() -> None:
     assert "no radar contacts" in tactical.format_awacs_call("declare", (), (), 2, 0.0, 0.0, 0.0)
     assert "FRIENDLY" in tactical.format_awacs_call("declare", (friendly,), (), 2, 0.0, 0.0, 0.0)
     assert "HOSTILE" in tactical.format_awacs_call("declare", (hostile,), (), 2, 0.0, 0.0, 0.0)
+    assert "NEUTRAL" in tactical.format_awacs_call("declare", (neutral,), (), 2, 0.0, 0.0, 0.0)
     assert "picture clean" in tactical.format_awacs_call(
-        "picture", (friendly,), (), 2, 0.0, 0.0, 0.0
+        "picture", (friendly, neutral), (), 2, 0.0, 0.0, 0.0
     )
-    assert "Bullseye" in tactical.format_awacs_call("bullseye", (hostile,), (), 2, 0.0, 0.0, 0.0)
+    assert "clean" in tactical.format_gci_picture((neutral,), 2, 0.0, 0.0, 0.0).lower()
+    assert "unavailable" in tactical.format_awacs_call("bullseye", (hostile,), (), 2, 0.0, 0.0, 0.0)
+    assert "Bullseye 090/10.0" in tactical.format_awacs_call(
+        "bullseye", (hostile,), (), 2, 0.0, 0.0, 0.0, bullseye_x=18520.0, bullseye_z=-18520.0
+    )
     assert "BRAA 000/10.0" in tactical.format_awacs_call(
         "bogey_dope", (hostile,), (), 2, 0.0, 0.0, 0.0
     )
     assert "Overlord picture: Alpha (MiG-29A)" in tactical.format_awacs_call(
         "picture", (hostile,), (), 2, 0.0, 0.0, 0.0
     )
+    parsed_tsv = tactical.parse_tactical_tsv("1\ts1\t10.0\nPLAYER\t2\nBULLSEYE\t-100.0\t250.5\n")
+    assert parsed_tsv.bullseye_x == -100.0
+    assert parsed_tsv.bullseye_z == 250.5
 
 
 def test_radio_tts_pcm_filter_and_backend(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -228,9 +240,14 @@ def test_scenario_builder_lua_parseable_and_miz_packaging(tmp_path: Path) -> Non
     assert "airdromeId" in cold_lua
     assert "Overlord-AWACS" not in cold_lua
 
-    # Unsupported aircraft / bandit rejected
+    # Unsupported or uninstalled aircraft / bandit rejected
     with pytest.raises(InvalidInputError, match="Unsupported scenario aircraft"):
         scenario_builder.build_mission_lua(scenario_builder.ScenarioSpec(aircraft="AH-64D_BLK_II"))
+    with pytest.raises(InvalidInputError, match="not installed"):
+        scenario_builder.build_mission_lua(
+            scenario_builder.ScenarioSpec(aircraft="F-16C_50"),
+            installed_aircraft=frozenset({"F-15C"}),
+        )
     with pytest.raises(InvalidInputError, match="Unsupported bandit aircraft"):
         scenario_builder.build_mission_lua(
             scenario_builder.ScenarioSpec(aircraft="F-16C_50", bandit_aircraft="AH-64D_BLK_II")
@@ -248,11 +265,40 @@ def test_scenario_builder_lua_parseable_and_miz_packaging(tmp_path: Path) -> Non
             "warehouses",
         }
         assert zf.read("theatre").decode("utf-8") == "Caucasus"
-    # Default filename & blank sanitized fallback
+    # Explicit filename refuses silent overwrite unless overwrite=True
+    with pytest.raises(InvalidInputError, match="already exists"):
+        scenario_builder.write_scenario_miz(spec, tmp_path, filename="my_test.miz")
+    assert (
+        scenario_builder.write_scenario_miz(spec, tmp_path, filename="my_test.miz", overwrite=True)
+        == miz_path
+    )
+    # Default filenames encode options and auto-increment instead of overwriting
+    d1 = scenario_builder.write_scenario_miz(spec, tmp_path)
+    d2 = scenario_builder.write_scenario_miz(spec, tmp_path)
+    assert "vs_MiG-29A_x2" in d1.name
+    assert "tanker" in d1.name
+    assert d2.name == f"{d1.stem}_2.miz"
+    d_noawacs = scenario_builder.write_scenario_miz(cold_spec, tmp_path)
+    assert "noawacs" in d_noawacs.name
+    # Blank sanitized fallback
     assert (
         scenario_builder.write_scenario_miz(cold_spec, tmp_path, filename="!!!").name
         == "joker_scenario.miz"
     )
+    # Atomic cleanup on zip write error leaves no partial archive or temp file
+    orig_writestr = zipfile.ZipFile.writestr
+
+    def _boom(*_a: Any, **_kw: Any) -> None:
+        raise OSError("disk full")
+
+    try:
+        zipfile.ZipFile.writestr = _boom  # type: ignore[method-assign]
+        with pytest.raises(OSError, match="disk full"):
+            scenario_builder.write_scenario_miz(cold_spec, tmp_path, filename="atomic_fail.miz")
+    finally:
+        zipfile.ZipFile.writestr = orig_writestr  # type: ignore[method-assign]
+    assert not (tmp_path / "atomic_fail.miz").exists()
+    assert not list(tmp_path.glob(".tmp_*.miz"))
 
 
 def test_native_commands_view_and_radio_and_cockpit_ops_adapters(
@@ -293,6 +339,14 @@ def test_native_commands_view_and_radio_and_cockpit_ops_adapters(
     assert native_commands.execute_radio_menu(
         tmp_path, (179,), True, stop, expected_session="s1"
     ).startswith("Cancelled")
+    monkeypatch.setattr(
+        native_commands,
+        "jester_catalogue",
+        lambda *_a, **_kw: [native_commands.Binding("10025", "BREAK LOCK", "Jester/Iceman")],
+    )
+    assert native_commands.execute_jester(
+        tmp_path, "F-14B", "10025", 1.0, True, stop, expected_session="s1"
+    ).startswith("Cancelled")
     assert dcs_runtime.send_request(tmp_path, "view 15", expected_session="s1") == 1
     assert dcs_runtime.send_request(tmp_path, "radio 179,970,966", expected_session="s1") == 1
 
@@ -332,11 +386,23 @@ def _check_cockpit_ops_adapters(
     )
     assert "sent." in cockpit_ops.send_jester(settings_on, "break_lock", stop)
 
-    # awacs_call
+    # awacs_call + build_scenario + 2-step confirmation
+    _check_awacs_scenario_and_confirm_adapters(tmp_path, monkeypatch, settings_on, stop)
+
+
+def _check_awacs_scenario_and_confirm_adapters(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    settings_on: ChatSettings,
+    stop: threading.Event,
+) -> None:
+    # awacs_call (valid + bullseye + session mismatch + missing position)
     snap = tactical.TacticalSnapshot(
         session="s1",
         model_time_s=10.0,
         own_coalition=2,
+        bullseye_x=18520.0,
+        bullseye_z=-18520.0,
         contacts=(
             tactical.TacticalContact(
                 name="b1",
@@ -356,26 +422,58 @@ def _check_cockpit_ops_adapters(
         flight_observation,
         "snapshot",
         lambda _p: {
+            "session": "s1",
             "fields": {
                 "self.Position.x": 0.0,
                 "self.Position.z": 0.0,
                 "self.Heading": 0.0,
                 "self.Name": "F-14B",
-            }
+            },
         },
     )
     aw = cockpit_ops.awacs_call(tmp_path, "bogey_dope")
     assert aw["mode"] == "bogey_dope"
     assert "HOT" in aw["summary"]
+    aw_bull = cockpit_ops.awacs_call(tmp_path, "bullseye")
+    assert "Bullseye 090/10.0" in aw_bull["summary"]
     with pytest.raises(InvalidInputError, match="Unsupported AWACS mode"):
         cockpit_ops.awacs_call(tmp_path, "invalid")
+    monkeypatch.setattr(
+        flight_observation,
+        "snapshot",
+        lambda _p: {
+            "session": "s_other",
+            "fields": {"self.Position.x": 0.0, "self.Position.z": 0.0, "self.Heading": 0.0},
+        },
+    )
+    with pytest.raises(InvalidInputError, match="session changed"):
+        cockpit_ops.awacs_call(tmp_path, "bogey_dope")
+    monkeypatch.setattr(
+        flight_observation,
+        "snapshot",
+        lambda _p: {"session": "s1", "fields": {"self.Name": "F-14B"}},
+    )
+    with pytest.raises(InvalidInputError, match="position and heading unavailable"):
+        cockpit_ops.awacs_call(tmp_path, "bogey_dope")
 
-    # build_scenario + invalid airfield
+    # build_scenario (profile guard, installed module verification, invalid airfield)
+    (tmp_path / "Mods" / "aircraft" / "F-16C").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "find_install",
+        lambda: (_ for _ in ()).throw(InvalidInputError("no registry")),
+    )
+    assert "F-16C_50" in cockpit_ops._installed_aircraft(tmp_path)
+    assert "F-16C_50" in cockpit_ops._installed_aircraft(tmp_path / "empty", install_root=tmp_path)
     built = cockpit_ops.build_scenario(
         tmp_path, "f16", airfield="kobuleti", bandit_aircraft="mig-29"
     )
     assert Path(built["path"]).exists()
     assert built["aircraft"] == "F-16C_50"
+    with pytest.raises(InvalidInputError, match="not installed"):
+        cockpit_ops.build_scenario(tmp_path, "a4e")
+    with pytest.raises(InvalidInputError, match="Configure the DCS profile"):
+        cockpit_ops.build_scenario(Path(""), "f16")
     with pytest.raises(InvalidInputError):
         cockpit_ops.build_scenario(tmp_path, "f16", airfield="mars")
 
@@ -391,15 +489,25 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_live_status(tmp_path, aircraft="F-14B", session="s1")
+    (tmp_path / "Mods" / "aircraft" / "F-16C").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "find_install",
+        lambda: (_ for _ in ()).throw(InvalidInputError("no registry")),
+    )
     store = ChatStore(tmp_path / "chat")
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True))
     stop = threading.Event()
 
-    # Offline /scenario slash command (all token options + usage)
+    # Offline /scenario slash command (valid options, typo rejection, trailing vs rejection)
     assert "Usage:" in (slash_commands.reply(store, "c1", "/scenario", stop) or "")
-    sc_out = slash_commands.reply(
-        store, "c1", "/scenario f16 airborne dawn batumi extra vs mig-29", stop
+    assert "Unknown /scenario option" in (
+        slash_commands.reply(store, "c1", "/scenario f16 airborne typo", stop) or ""
     )
+    assert "Missing bandit aircraft" in (
+        slash_commands.reply(store, "c1", "/scenario f16 vs", stop) or ""
+    )
+    sc_out = slash_commands.reply(store, "c1", "/scenario f16 airborne dawn batumi vs mig-29", stop)
     assert sc_out is not None
     assert "Scenario ready:" in sc_out
     assert "F-16C_50" in sc_out
@@ -412,21 +520,18 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
     monkeypatch.setattr(cockpit_ops, "send_view", lambda *_a: "View ok")
     monkeypatch.setattr(cockpit_ops, "send_jester", lambda *_a: "Jester ok")
     monkeypatch.setattr(cockpit_ops, "awacs_call", lambda _p, m: {"summary": f"Overlord {m}"})
-    monkeypatch.setattr(cockpit_ops, "confirm_destructive", lambda *_a: "Confirmed ok")
     assert slash_commands.reply(store, "c1", "/radio atc,1", stop) == "Radio ok"
     assert slash_commands.reply(store, "c1", "/view map", stop) == "View ok"
     assert slash_commands.reply(store, "c1", "/jester break_lock", stop) == "Jester ok"
     assert slash_commands.reply(store, "c1", "/awacs", stop) == "Overlord bogey_dope"
     assert slash_commands.reply(store, "c1", "/awacs picture", stop) == "Overlord picture"
-    assert slash_commands.reply(store, "c1", "/confirm", stop) == "Confirmed ok"
-    assert slash_commands.reply(store, "c1", "/cancel", stop) == "Cancelled."
 
-    # sim_assistant tools and MCP wiring
-    _check_assistant_and_mcp_ops_wiring(tmp_path, store, stop)
+    # sim_assistant tools, chat-scoped confirmation, and MCP wiring
+    _check_assistant_and_mcp_ops_wiring(tmp_path, store, stop, monkeypatch)
 
 
 def _check_assistant_and_mcp_ops_wiring(
-    tmp_path: Path, store: ChatStore, stop: threading.Event
+    tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert len(sim_assistant.schemas()) == 17
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
@@ -447,10 +552,19 @@ def _check_assistant_and_mcp_ops_wiring(
     assert sim_assistant._ops_tool(
         store, settings, "command_jester", {"action": "break_lock"}, stop
     ) == ("Jester ok", {})
-    assert sim_assistant._ops_tool(store, settings, "confirm_pending_action", {}, stop) == (
-        "Confirmed ok",
-        {},
-    )
+    # confirm_pending_action rejects unconfirmed or negated pilot message
+    with pytest.raises(ValueError, match="explicitly confirm"):
+        sim_assistant._ops_tool(
+            store, settings, "confirm_pending_action", {}, stop, "c1", "what is my fuel?"
+        )
+    with pytest.raises(ValueError, match="explicitly confirm"):
+        sim_assistant._ops_tool(
+            store, settings, "confirm_pending_action", {}, stop, "c1", "don't confirm"
+        )
+    with pytest.raises(ValueError, match="explicitly confirm"):
+        sim_assistant._ops_tool(
+            store, settings, "confirm_pending_action", {}, stop, "c1", "yes check my fuel"
+        )
     _, sc_res = sim_assistant._ops_tool(
         store, settings, "build_scenario", {"aircraft": "f16"}, stop
     )
@@ -465,7 +579,66 @@ def _check_assistant_and_mcp_ops_wiring(
         with pytest.raises(ValueError, match="requires"):
             sim_assistant._ops_tool(store, settings, bad_name, bad_args, stop)
 
-    # Destructive execute_command in _step_tool stages 2-step confirmation instead of raw failure
+    # Stale settings rejected before ops tool dispatch and destructive staging
+    stale = settings.model_copy(update={"cockpit_commands": False})
+    with pytest.raises(ValueError, match="Settings changed"):
+        sim_assistant._ops_tool(store, stale, "trigger_view", {"name": "map"}, stop)
+
+    # Disabled cockpit commands never stage destructive confirmation
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False))
+    disabled_settings = store.settings()
+    disc_off = {"cid_off": ("F-14B", "s1", "Jettison Stores", "bind")}
+    msg_off, _, _ = sim_assistant._step_tool(
+        store,
+        disabled_settings,
+        {
+            "function": {
+                "name": "execute_command",
+                "arguments": json.dumps({"command_id": "cid_off", "value": None}),
+            }
+        },
+        "k",
+        False,
+        disc_off,
+        stop,
+        user_text="jettison stores",
+        chat="chat_off",
+    )
+    assert msg_off is not None
+    assert "Enable cockpit commands" in msg_off
+    assert cockpit_ops.cancel_destructive("chat_off") is False
+    # Stale settings during destructive execute_command also refuse staging
+    disc_stale = {"cid_stale": ("F-14B", "s1", "Jettison Stores", "bind")}
+    done_s, _, res_s = sim_assistant._step_tool(
+        store,
+        settings,
+        {
+            "function": {
+                "name": "execute_command",
+                "arguments": json.dumps({"command_id": "cid_stale", "value": None}),
+            }
+        },
+        "k",
+        False,
+        disc_stale,
+        stop,
+        user_text="jettison stores",
+        chat="chat_stale",
+    )
+    assert done_s is None
+    assert "Settings changed" in str(res_s.get("unavailable", ""))
+    store.save_settings(settings)
+
+    _check_chat_confirm_and_mcp_ops_wiring(store, settings, stop, monkeypatch)
+
+
+def _check_chat_confirm_and_mcp_ops_wiring(
+    store: ChatStore,
+    settings: ChatSettings,
+    stop: threading.Event,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Chat-scoped destructive staging in _step_tool works seamlessly with /confirm and /cancel
     discovered = {"cid1": ("F-14B", "s1", "Jettison Stores", "bind")}
     msg, _, _ = sim_assistant._step_tool(
         store,
@@ -481,10 +654,22 @@ def _check_assistant_and_mcp_ops_wiring(
         discovered,
         stop,
         user_text="jettison stores",
+        chat="chat_a",
     )
     assert msg is not None
     assert "CONFIRM REQUIRED" in msg
-    cockpit_ops.cancel_destructive("assistant")
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Jettison: executed.")
+    # Chat B does not see Chat A's proposal
+    assert "No pending" in (slash_commands.reply(store, "chat_b", "/confirm", stop) or "")
+    # Chat A confirms via /confirm OR via confirm_pending_action with explicit confirmation
+    assert slash_commands.reply(store, "chat_a", "/confirm", stop) == "Jettison: executed."
+    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
+    assert sim_assistant._ops_tool(
+        store, settings, "confirm_pending_action", {}, stop, "chat_a", "yes confirm"
+    ) == ("Jettison: executed.", {})
+    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
+    assert slash_commands.reply(store, "chat_a", "/cancel", stop) == "Cancelled."
+    assert cockpit_ops.cancel_destructive("chat_a") is False
 
     # _step_tool dispatch through _ops_tool
     msg_v, _, _ = sim_assistant._step_tool(
@@ -498,15 +683,42 @@ def _check_assistant_and_mcp_ops_wiring(
     )
     assert msg_v == "View ok"
 
-    # MCP server ops tools invocation coverage
+    # MCP server ops tools + 2-step destructive confirmation + empty profile guard
     server = mcp_server.create_server(store)
     tools_map = {t.name: t.fn for t in server._tool_manager.list_tools()}
     assert tools_map["send_radio_menu"](steps="atc") == "Radio ok"
     assert tools_map["trigger_view"](name="map") == "View ok"
     assert tools_map["command_jester"](action="break_lock") == "Jester ok"
     assert tools_map["awacs_call"](mode="picture") == {"summary": "Overlord picture"}
-    assert tools_map["confirm_pending_action"](conversation_id="x") == "Confirmed ok"
     assert tools_map["build_scenario"](aircraft="f16")["aircraft"] == "F-16C_50"
+    jettison_tool = catalog_tools.Tool("native", "j1", "bind", "Emergency Jettison", "Weapons")
+    safe_tool = catalog_tools.Tool("native", "s1", "bind", "Navigation Lights", "Lights")
+    jid = dcs_tools.command_id(jettison_tool)
+    sid = dcs_tools.command_id(safe_tool)
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (jettison_tool, safe_tool))
+    assert (
+        tools_map["execute_command"](
+            command_id=sid, aircraft="F-14B", session="s1", conversation_id="m1"
+        )
+        == "Jettison: executed."
+    )
+    with pytest.raises(InvalidInputError, match="Aircraft/session changed"):
+        tools_map["execute_command"](
+            command_id=jid, aircraft="F-14B", session="wrong", conversation_id="m1"
+        )
+    staged_mcp = tools_map["execute_command"](
+        command_id=jid, aircraft="F-14B", session="s1", conversation_id="m1"
+    )
+    assert "CONFIRM REQUIRED" in staged_mcp
+    assert tools_map["confirm_pending_action"](conversation_id="m1") == "Jettison: executed."
+    # Unconfigured profile rejected by MCP build_scenario and sim_assistant build_scenario
+    store.save_settings(ChatSettings(dcs_dir="", cockpit_commands=True))
+    with pytest.raises(InvalidInputError, match="Configure the DCS profile"):
+        tools_map["build_scenario"](aircraft="f16")
+    with pytest.raises(ValueError, match="Configure the DCS profile"):
+        sim_assistant._ops_tool(
+            store, store.settings(), "build_scenario", {"aircraft": "f16"}, stop
+        )
 
     # Lua hook includes verified allowlisted view and radio handlers
     hook_lua = (Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-hook.lua").read_text(
@@ -515,6 +727,134 @@ def _check_assistant_and_mcp_ops_wiring(
     assert 'elseif cmd == "view" then' in hook_lua
     assert 'elseif cmd == "radio" then' in hook_lua
     assert "step_radio_queue" in hook_lua
+
+
+@given(
+    steps=st.lists(
+        st.sampled_from(
+            [
+                "open",
+                "menu",
+                "switch",
+                "back",
+                "exit",
+                "1",
+                "2",
+                "f1",
+                "f5",
+                "f10",
+                "atc",
+                "awacs",
+                "tanker",
+                "ground_crew",
+                "wingman",
+                "flight",
+                "f10_other",
+            ]
+        ),
+        min_size=1,
+        max_size=6,
+    )
+)
+def test_parse_radio_sequence_property(steps: list[str]) -> None:
+    raw = ",".join(steps)
+    err_msg = ""
+    try:
+        seq = radio_views.parse_radio_sequence(raw)
+    except InvalidInputError as exc:
+        err_msg = str(exc)
+    else:
+        assert 1 <= len(seq) <= 6
+        assert all(cid in {179, 979, *range(966, 978)} for cid in seq)
+    if err_msg:
+        assert "At most" in err_msg
+
+
+@given(name=st.text(max_size=40))
+def test_resolve_view_command_never_exposes_vr_property(name: str) -> None:
+    try:
+        cid, label = radio_views.resolve_view_command(name)
+    except InvalidInputError:
+        return
+    assert cid in {v[0] for v in radio_views.DESKTOP_VIEW_COMMANDS.values()}
+    assert "vr" not in label.lower()
+
+
+@given(
+    aircraft=st.sampled_from([*sorted(F14), "F-16C_50", "FA-18C_hornet", "F-15C"]),
+    action=st.sampled_from([*sorted(crew_ai.JESTER_ACTIONS), "eject_rio", "unknown_cmd"]),
+)
+def test_resolve_jester_action_safety_property(aircraft: str, action: str) -> None:
+    if aircraft in F14 and action in crew_ai.JESTER_ACTIONS:
+        cid, val, label = crew_ai.resolve_jester_action(aircraft, action)
+        assert cid != "10023"
+        assert -1.0 <= val <= 1.0
+        assert label
+    else:
+        with pytest.raises(InvalidInputError):
+            crew_ai.resolve_jester_action(aircraft, action)
+
+
+@given(
+    mode=st.sampled_from(["bogey_dope", "picture", "declare", "bullseye", "divert"]),
+    own_coalition=st.sampled_from([0, 1, 2]),
+    contact_coalition=st.sampled_from([0, 1, 2]),
+    has_bullseye=st.booleans(),
+)
+def test_format_awacs_call_coalition_and_bullseye_property(
+    mode: str, own_coalition: int, contact_coalition: int, has_bullseye: bool
+) -> None:
+    contact = tactical.TacticalContact(
+        name="c1",
+        type_name="MiG-29A",
+        coalition=contact_coalition,
+        x=18520.0,
+        y=5000.0,
+        z=0.0,
+        vx=-150.0,
+        vz=0.0,
+    )
+    base = tactical.TacticalAirbase(name="Vaziani", coalition=2, x=9260.0, y=465.0, z=0.0)
+    bx = 0.0 if has_bullseye else None
+    bz = 0.0 if has_bullseye else None
+    out = tactical.format_awacs_call(
+        mode, (contact,), (base,), own_coalition, 0.0, 0.0, 0.0, bullseye_x=bx, bullseye_z=bz
+    )
+    assert out.startswith("Overlord")
+    is_hostile = (
+        own_coalition in (1, 2)
+        and contact_coalition in (1, 2)
+        and contact_coalition != own_coalition
+    )
+    if mode in ("bogey_dope", "picture") and not is_hostile:
+        assert "clean" in out.lower()
+    if mode == "declare" and contact_coalition == 0:
+        assert "NEUTRAL" in out
+    if mode == "bullseye" and is_hostile and not has_bullseye:
+        assert "unavailable" in out.lower()
+
+
+@given(
+    chat=st.text(min_size=1, max_size=20),
+    session=st.text(min_size=1, max_size=20),
+    ttl=st.floats(1.0, 60.0, allow_nan=False, allow_infinity=False),
+    dt=st.floats(0.0, 120.0, allow_nan=False, allow_infinity=False),
+)
+def test_two_step_confirmation_ttl_and_oneshot_property(
+    chat: str, session: str, ttl: float, dt: float
+) -> None:
+    store: dict[tuple[str, str], radio_views.PendingConfirmation] = {}
+    staged = radio_views.stage_confirmation(
+        store, chat, "cid", "F-16C_50", session, "Jettison", 1, ttl_s=ttl, now=100.0
+    )
+    got = radio_views.consume_confirmation(store, chat, session, now=100.0 + dt)
+    if dt >= ttl:
+        assert got is None
+    else:
+        assert got == staged
+        # One-shot: second consume always returns None
+        assert radio_views.consume_confirmation(store, chat, session, now=100.0 + dt) is None
+    assert radio_views.cancel_confirmation(store, chat) is False
 
 
 @given(
