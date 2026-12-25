@@ -13,7 +13,7 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_step_tool",
-    "state": "passed",
+    "state": "stale",
     "timestamp": 1798173443978,
     "sourceHash": "sha256:e176d0205cb4ea3f0ebaca0a734c7e31e7cef1512c9ddf2bb0529b7e6850d5e5",
     "pydanticValid": true,
@@ -36,5 +36,5 @@
     "from dcsctl.core.semantic_guard import check_action_grounding, check_command_semantics, check_live_state_grounding"
   ],
   "codeFile": "_step_tool.py",
-  "codeHash": "sha256:e176d0205cb4ea3f0ebaca0a734c7e31e7cef1512c9ddf2bb0529b7e6850d5e5"
+  "codeHash": "sha256:a02b31f10e505ab3ae2f8685d066bb52a9851bf0358f5d579f27cc20d8aa4a9e"
 }

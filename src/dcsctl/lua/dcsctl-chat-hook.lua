@@ -68,6 +68,17 @@ local function truncateUtf8(str, maxBytes)
     return i > 1 and str:sub(1, i - 1) or ''
 end
 
+local function inferHudTone(text)
+    local low = (text or ''):gsub('^%s+', ''):lower()
+    for _, prefix in ipairs({'unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'}) do
+        if low:sub(1, #prefix) == prefix then return 'error' end
+    end
+    for _, term in ipairs({'cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'}) do
+        if low:find(term, 1, true) then return 'warn' end
+    end
+    return 'ok'
+end
+
 local function showHud(tone, title, body, ttl)
     if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
@@ -362,7 +373,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
-            if hidden and hudSeen ~= id then showHud('ok', 'JOKER', truncateUtf8(text, 220), 8) end
+            if hidden and hudSeen ~= id then showHud(inferHudTone(text), 'JOKER', truncateUtf8(text, 220), 8) end
             pending = nil
         end
     end

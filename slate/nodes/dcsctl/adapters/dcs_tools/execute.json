@@ -21,7 +21,7 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/execute",
-    "state": "passed",
+    "state": "stale",
     "timestamp": 1796633047619,
     "sourceHash": "sha256:d0cfb819b4f8a71ede065083ae891445967a420e8e0f172f949796b32c54c12e",
     "pydanticValid": true,
@@ -44,5 +44,5 @@
     "from dcsctl.core.semantic_guard import throttle_percent_to_axis"
   ],
   "codeFile": "execute.py",
-  "codeHash": "sha256:d0cfb819b4f8a71ede065083ae891445967a420e8e0f172f949796b32c54c12e"
+  "codeHash": "sha256:97a29929484aba1491c55d65ad173b0c3588911362e3cf175465d662b22736c8"
 }

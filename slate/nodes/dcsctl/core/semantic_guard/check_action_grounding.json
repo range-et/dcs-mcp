@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_action_grounding",
   "intent": "Reject hallucinated cockpit-action confirmations (even on polite questions like 'Could you lower the gear?') and unexecuted direct imperative echoes when acted is False, while allowing genuine setup/procedural advice.",
-  "contract": "Keep <36 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). pure_q_prefixes = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'explain '). explain_kw = ('explain ', 'what does ', ' means'). procedural_kw = ('workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup'). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete', 'fuel shutoff', 'master arm is on'). starts_action = u.startswith(action_verbs). is_advisory = any(a in ans for a in advisory_ans) or (not starts_action and (u.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw))). If not is_advisory and any(c in ans for c in claims): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. neg_or_proc = ('do not ', \"don't \", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure'). If starts_action and not u.endswith('?') and not any(t in u for t in neg_or_proc): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports! Keep Unit Check concise (<=6 lines).",
+  "contract": "Keep <36 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). u_core = re.sub(r'^(?:please|kindly|could you|can you|would you)\\s+', '', u). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). pure_q_prefixes = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'explain '). explain_kw = ('explain ', 'what does ', ' means'). procedural_kw = ('workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup'). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete', 'fuel shutoff', 'master arm is on'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco', 'gear down', 'gear up', 'flaps down', 'flaps up'). starts_action = u_core.startswith(action_verbs). is_advisory = any(a in ans for a in advisory_ans) or (not starts_action and (u_core.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw))). has_claim = any(c in ans for c in claims) or ans.rstrip('.!') in short_claims. If not is_advisory and has_claim: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. neg_or_proc = ('do not ', \"don't \", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure'). If starts_action and not u.endswith('?') and not any(t in u for t in neg_or_proc): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.",
   "check": [
     "def test_check_action_grounding():",
     "    assert check_action_grounding('Could you lower the gear?', 'The gear is now in the down position.', False).startswith('No cockpit command')",
@@ -14,8 +14,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_action_grounding",
     "state": "passed",
-    "timestamp": 1798177274906,
-    "sourceHash": "sha256:16898748932da04210137d95e9d4c227f0e32662c63b40be0cc928a1c1128392",
+    "timestamp": 1798178335576,
+    "sourceHash": "sha256:528f63b9a34a7a30e57dc4f1bdb1cfb0ff156d32b7add1520cc2e1699f43e641",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -25,6 +25,9 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "check_action_grounding.py",
-  "codeHash": "sha256:16898748932da04210137d95e9d4c227f0e32662c63b40be0cc928a1c1128392"
+  "codeHash": "sha256:528f63b9a34a7a30e57dc4f1bdb1cfb0ff156d32b7add1520cc2e1699f43e641"
 }

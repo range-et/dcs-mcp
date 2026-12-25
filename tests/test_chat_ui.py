@@ -450,3 +450,23 @@ def test_pending_desktop_reply_does_not_publish_hud_after_profile_switch(
     window.store.append = MagicMock(side_effect=OSError("locked"))  # type: ignore[method-assign]
     window._poll()
     assert fut2 not in window._job_mailboxes
+
+
+def test_pending_native_reply_writes_back_to_original_profile_after_switch(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    profile_a = tmp_path / "nat_a"
+    profile_b = tmp_path / "nat_b"
+    window.mailbox = NativeMailbox(profile_a)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut))
+    window._submit(window.active, "gear down", native_id="777-1")
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut.set_result("Gear down sent.")
+    window._poll()
+    assert (profile_a / "dcsctl" / "chat" / "native-response.txt").read_text(
+        encoding="utf-8"
+    ) == "777-1\nGear down sent."
+    assert not (profile_b / "dcsctl" / "chat" / "native-response.txt").exists()

@@ -185,7 +185,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered:
                 raise ValueError('Discover the command in this turn before executing it.')
             aircraft, session, label, iface = discovered.pop(cid)
-            reason = check_command_semantics(user_text, label, iface) if label and user_text.strip() else ''
+            reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''
             if reason:
                 raise ValueError(reason)
             if store.settings() != settings:

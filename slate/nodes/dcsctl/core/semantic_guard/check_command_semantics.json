@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_command_semantics",
   "intent": "Block wrong-meaning or destructive model commands (destructive actions, questions, negations, unsupported mode coercion, opposite direction).",
-  "contract": "Keep <35 lines. First call dest = is_destructive_request(user_text, control_label); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). Block flap mode mismatch when re.search(r'\\bflap(?:s)?\\b', text) matches and after_flap contains a mode word in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off') whose 4-char prefix is absent from label -> return 'flap_mode_mismatch'. Block opposite directions: up_terms = ('up', 'raise', 'retract'), down_terms = ('down', 'lower', 'extend'); if (any(t in text for t in up_terms) and any(t in label for t in down_terms)) or (any(t in text for t in down_terms) and any(t in label for t in up_terms)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('pull fuel shutoff', 'Fuel Control', 'set_state') == 'destructive_command_blocked' and check_command_semantics('flaps copmbat', 'Flaps Landing', 'bind') == 'flap_mode_mismatch' and check_command_semantics('gear up', 'Landing Gear Up', 'bind') == ''",
+  "contract": "Keep <35 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. First call dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). Block flap mode mismatch when re.search(r'\\bflap(?:s)?\\b', text) matches and after_flap contains a mode word in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off') whose 4-char prefix is absent from label -> return 'flap_mode_mismatch'. Block opposite directions: up_terms = ('up', 'raise', 'retract'), down_terms = ('down', 'lower', 'extend'); if (any(t in text for t in up_terms) and any(t in label for t in down_terms)) or (any(t in text for t in down_terms) and any(t in label for t in up_terms)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('pull fuel shutoff', 'Fuel Control', 'set_state') == 'destructive_command_blocked' and check_command_semantics('flaps copmbat', 'Flaps Landing', 'bind') == 'flap_mode_mismatch' and check_command_semantics('gear up', 'Landing Gear Up', 'bind') == ''",
   "context": [
     "dcsctl/core/semantic_guard/is_destructive_request",
     "dcsctl/core/semantic_guard/is_question_or_negated_action"
@@ -16,20 +16,22 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_command_semantics",
     "state": "passed",
-    "timestamp": 1798145930966,
-    "sourceHash": "sha256:b0279dec2e8a38bd5cd2c41775175604e4c1990e2690bc837fb3b418434dd730",
+    "timestamp": 1798178350035,
+    "sourceHash": "sha256:3bdef0b4de89d8e0d96633206c6f5b0fc175544dc0b609a79a429ae59f451b66",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ]
+    ],
+    "retryCount": 1
   },
   "describedBy": "human",
   "locked": false,
   "imports": [
-    "import re"
+    "import re",
+    "from typing import Any"
   ],
   "codeFile": "check_command_semantics.py",
-  "codeHash": "sha256:b0279dec2e8a38bd5cd2c41775175604e4c1990e2690bc837fb3b418434dd730"
+  "codeHash": "sha256:3bdef0b4de89d8e0d96633206c6f5b0fc175544dc0b609a79a429ae59f451b66"
 }

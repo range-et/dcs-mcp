@@ -277,14 +277,15 @@ class ChatWindow:
         body: str,
         ttl: int = 8,
         *,
-        banner_id: str | None = None,
+        native: tuple[NativeMailbox, str] | None = None,
     ) -> None:
-        if not self.mailbox:
+        mailbox = native[0] if native else self.mailbox
+        if not mailbox:
             return
         self._hud_seq += 1
-        ident = banner_id or f"{int(time.time())}-{self._hud_seq}"
+        ident = native[1] if native else f"{int(time.time())}-{self._hud_seq}"
         with contextlib.suppress(OSError, ValueError):
-            self.mailbox.write_hud(ident, ttl, tone, title, body)
+            mailbox.write_hud(ident, ttl, tone, title, body)
 
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
@@ -394,15 +395,17 @@ class ChatWindow:
             job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
             try:
                 self.store.append(chat, "assistant", text[:8000])
-                if native_id and self.mailbox:
-                    self.mailbox.write(native_id, text)
-                if (native_id or not wrote_native_hud) and job_mailbox is self.mailbox:
+                if native_id and job_mailbox:
+                    job_mailbox.write(native_id, text)
+                if (native_id and job_mailbox) or (
+                    not wrote_native_hud and job_mailbox is self.mailbox
+                ):
                     self._publish_hud(
                         infer_hud_tone(text),
                         "JOKER",
                         compact_hud_text(text),
                         ttl=8,
-                        banner_id=native_id,
+                        native=(job_mailbox, native_id) if native_id and job_mailbox else None,
                     )
                     if native_id:
                         wrote_native_hud = True

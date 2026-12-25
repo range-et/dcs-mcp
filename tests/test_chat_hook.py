@@ -412,6 +412,7 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     g.now = 22
     g.callbacks.onSimulationFrame()
     assert hud_body.text == ("A" * 104) + "..."
+    ok_skin = hud_title.skin
     # 103 ASCII + '°' (bytes 104..105) fits complete '°' inside 105 bytes -> keeps '°'
     utf8_exact = ("A" * 103) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-6\n5\nok\nJOKER\n{utf8_exact}"
@@ -433,18 +434,20 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     assert hud_title.text == "BLOCKED"
     assert hud_body.text == "Eject blocked"
 
-    # Unrelated HUD event (different ID, e.g. mic banner) does NOT suppress native reply fallback.
+    # Unrelated HUD event (different ID, e.g. mic banner) does not suppress native reply fallback,
+    # and Lua infers error/warn tone directly from reply text (never flashes ok on blocked).
     g.hotkey()
     entry.setText(entry, "gear up")
     entry.key(entry, "return")
     ident2 = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
     g.hotkey()
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = "9999-1\n3\nlistening\nMIC\nListening"
-    g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident2}\nGear up sent"
+    g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident2}\nBlocked: destructive command"
     g.now = 24
     g.callbacks.onSimulationFrame()
     assert hud_title.text == "JOKER"
-    assert hud_body.text == "Gear up sent"
+    assert hud_body.text == "Blocked: destructive command"
+    assert hud_title.skin != ok_skin
 
     # Lead-byte boundary (nextByte >= 192: 105 ASCII + '°') keeps all 105 ASCII bytes,
     # and empty title falls back to 'JOKER'.

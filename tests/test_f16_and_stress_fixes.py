@@ -788,6 +788,57 @@ def test_semantic_guard_round3_and_round4_regressions() -> None:
         )
         == ""
     )
+    # Round-6 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Please lower the gear and explain why",
+        "The gear is now in the down position.",
+        False,
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Lower the gear, please?", "Done.", False
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is fuel available in the specified tank?", "Yes, it has 500 lb.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Turn the fuel shut-off valve fully open", "Fuel Shut-Off Valve"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Open the fuel shut-off valve, then close it", "Fuel Shut-Off Valve"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "start the P-51D cold start", "Fuel Shut-Off Valve", 1
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "start the P-51D cold start", "Fuel Shut-Off Valve", 0
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Shut off the left fuel boost pump", "ENGINE FEED Knob"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Shut off the left fuel boost pump", "FUEL MASTER Switch"
+        )
+        == "destructive_command_blocked"
+    )
 
 
 @given(

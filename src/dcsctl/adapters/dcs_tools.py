@@ -348,7 +348,7 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         raise InvalidInputError('Command changed or is no longer installed. Browse again.')
     tool = matches[0]
     if user_text.strip():
-        err = check_command_semantics(user_text, tool.label, tool.interface)
+        err = check_command_semantics(user_text, tool.label, tool.interface, value)
         if err:
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
