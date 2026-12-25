@@ -1,0 +1,47 @@
+{
+  "slate": 3,
+  "name": "consume_confirmation",
+  "intent": "Pop and return a valid unexpired PendingConfirmation for (conversation_id, session), returning None if absent or expired.",
+  "contract": "Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def consume_confirmation(store: dict[tuple[str, str], PendingConfirmation], conversation_id: str, session: str, now: float | None = None) -> PendingConfirmation | None:. ts = time.monotonic() if now is None else now. item = store.pop((conversation_id, session), None). If item is None or item.expires_at <= ts: return None. Return item. ZERO imports! In Unit Check, write ONLY: def test_cc(): s = {}; stage_confirmation(s, 'c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1, 20.0, 10.0); assert consume_confirmation(s, 'c1', 's1', 25.0) is not None and consume_confirmation(s, 'c1', 's1', 25.0) is None",
+  "cases": [
+    {
+      "code": "s = {}; stage_confirmation(s, 'c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1, 20.0, 10.0); assert consume_confirmation(s, 'c1', 's1', 25.0) is not None and consume_confirmation(s, 'c1', 's1', 25.0) is None"
+    },
+    {
+      "code": "s = {}; stage_confirmation(s, 'c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1, 20.0, 10.0); assert consume_confirmation(s, 'c1', 's1', 31.0) is None"
+    }
+  ],
+  "check": [
+    "def test_consume_confirmation():",
+    "    s = {}",
+    "    stage_confirmation(s, 'c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1, 20.0, 10.0)",
+    "    assert consume_confirmation(s, 'c1', 's1', 25.0) is not None",
+    "    assert consume_confirmation(s, 'c1', 's1', 25.0) is None",
+    "",
+    "    s = {}",
+    "    stage_confirmation(s, 'c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1, 20.0, 10.0)",
+    "    assert consume_confirmation(s, 'c1', 's1', 31.0) is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radio_views/consume_confirmation",
+    "state": "passed",
+    "timestamp": 1798190099670,
+    "sourceHash": "sha256:a64a979c044fc8b92b849a5980189121bbc7bb02fbe5afe1fa6b7cdeddf93837",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/radio_views/_prelude",
+    "dcsctl/core/radio_views/PendingConfirmation",
+    "dcsctl/core/radio_views/stage_confirmation"
+  ],
+  "codeFile": "consume_confirmation.py",
+  "codeHash": "sha256:a64a979c044fc8b92b849a5980189121bbc7bb02fbe5afe1fa6b7cdeddf93837"
+}

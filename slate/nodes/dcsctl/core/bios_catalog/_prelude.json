@@ -5,8 +5,6 @@
   "intent": "Validated DCS-BIOS output descriptions; no hard-coded aircraft addresses.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Validated DCS-BIOS output descriptions; no hard-coded aircraft addresses.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:f543c09a1d922bd1a8119974e1157b045a6fa4973ec5fa730aa521cecbec119a"
 }

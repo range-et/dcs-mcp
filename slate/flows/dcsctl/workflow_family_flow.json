@@ -1,0 +1,51 @@
+{
+  "slate": 3,
+  "name": "workflow_family_flow",
+  "inputs": [
+    {
+      "name": "aircraft",
+      "annotation": "str"
+    },
+    {
+      "name": "query",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "spec",
+      "annotation": "WorkflowSpec | None"
+    }
+  ],
+  "instances": [
+    {
+      "id": "find_spec",
+      "node": "dcsctl/core/workflows/find_workflow_spec"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:aircraft",
+      "to": "find_spec.in:aircraft"
+    },
+    {
+      "from": "input:query",
+      "to": "find_spec.in:query"
+    },
+    {
+      "from": "find_spec.out",
+      "to": "output:spec"
+    }
+  ],
+  "cases": [
+    {
+      "id": "unknown_topic_returns_none",
+      "inputs": {
+        "aircraft": "raptor",
+        "query": "nonexistent_submarine_mode"
+      },
+      "description": "Unknown workflow query for F-22A returns None cleanly",
+      "expected": null
+    }
+  ]
+}

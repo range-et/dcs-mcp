@@ -9,8 +9,6 @@
   "uses": [
     "dcsctl/core/lua_data/Token"
   ],
-  "code": [
-    "def peek(self) -> Token:",
-    "    return self.tokens[self.index]"
-  ]
+  "codeFile": "peek.py",
+  "codeHash": "sha256:25ef069b2c7ef745eea8b9da6f9892694246ee75337a1c5af5e8212539455342"
 }

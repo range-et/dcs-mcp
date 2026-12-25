@@ -10,11 +10,6 @@
     "dcsctl/core/bios_catalog/BiosControl",
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class BiosCatalog(StrictModel):",
-    "    aircraft: str",
-    "    modules: tuple[str, ...]",
-    "    controls: tuple[BiosControl, ...]",
-    "    definition_hashes: dict[str, str]"
-  ]
+  "codeFile": "BiosCatalog.py",
+  "codeHash": "sha256:35f9793d7f15008b68ba90826a1c06d1404e92924ebdbdfb2c752f23b6107a9c"
 }

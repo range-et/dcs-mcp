@@ -1,0 +1,45 @@
+{
+  "slate": 3,
+  "name": "resolve_view_command",
+  "intent": "Resolve a desktop DCS view or utility shortcut name (no VR) to its verified LoSetCommand ID and human label.",
+  "contract": "Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). key = '_'.join(name.strip().lower().replace('-', ' ').split()). If key not in DESKTOP_VIEW_COMMANDS: avail = ', '.join(sorted(k for k in DESKTOP_VIEW_COMMANDS if not k.startswith('f') or k == 'free_cam' or k == 'flyby')); raise InvalidInputError(f'Unknown desktop view command: {name!r}. Available: {avail}.'). Return DESKTOP_VIEW_COMMANDS[key]. ZERO imports! In Unit Check, write ONLY: def test_rvc(): assert resolve_view_command('map') == (15, 'F10 Theater map view') and resolve_view_command('active-pause') == (816, 'Active Pause toggle')",
+  "cases": [
+    {
+      "code": "assert resolve_view_command('cockpit') == (7, 'F1 Cockpit view')"
+    },
+    {
+      "code": "assert resolve_view_command('active pause') == (816, 'Active Pause toggle')"
+    },
+    {
+      "code": "assert resolve_view_command('kneeboard') == (1587, 'Kneeboard ON/OFF')"
+    }
+  ],
+  "check": [
+    "def test_resolve_view_command():",
+    "    assert resolve_view_command('map') == (15, 'F10 Theater map view')",
+    "    assert resolve_view_command('active-pause') == (816, 'Active Pause toggle')",
+    "    assert resolve_view_command('cockpit') == (7, 'F1 Cockpit view')",
+    "    assert resolve_view_command('active pause') == (816, 'Active Pause toggle')",
+    "    assert resolve_view_command('kneeboard') == (1587, 'Kneeboard ON/OFF')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radio_views/resolve_view_command",
+    "state": "stale",
+    "timestamp": 1798190052371,
+    "sourceHash": "sha256:c5e2b3c95eacfcf04cca25fc59aa617ebede33868d8e870786c057737ca53778",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/radio_views/_prelude"
+  ],
+  "codeFile": "resolve_view_command.py",
+  "codeHash": "sha256:fbb62bae937b253c5f3846582c7752ec05c91105e483b9f7d395af878b178fca"
+}

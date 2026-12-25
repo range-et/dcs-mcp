@@ -6,9 +6,6 @@
   "contract": "Deterministic typed unit for gear_enabled.",
   "locked": false,
   "order": 3,
-  "code": [
-    "@property",
-    "def gear_enabled(self) -> bool:",
-    "    return self.allow_gear if self.cockpit_commands is None else self.cockpit_commands"
-  ]
+  "codeFile": "gear_enabled.py",
+  "codeHash": "sha256:a01efa955ff67375ae8f31a52bcd9f1be08eb77624f49832796cbf67cdca108d"
 }

@@ -9,9 +9,6 @@
   ],
   "describedBy": "human",
   "locked": false,
-  "code": [
-    "class WorkflowLookup(StrictModel):",
-    "    workflow: str = \"\"",
-    "    aircraft: str = \"\""
-  ]
+  "codeFile": "WorkflowLookup.py",
+  "codeHash": "sha256:4d24f985c599bda57a7279ca9968d269f4f483ea26ac34c7a8d07460d50f4119"
 }

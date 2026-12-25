@@ -9,10 +9,6 @@
   "imports": [
     "from collections.abc import Sequence"
   ],
-  "code": [
-    "def __init__(self, message: str, details: Sequence[str] = ()) -> None:",
-    "    super().__init__(message)",
-    "    self.message = message",
-    "    self.details = tuple(details)"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:01c7650006430f684a47cbb44692fee242aae90b31ae4e97521914505a353e3d"
 }

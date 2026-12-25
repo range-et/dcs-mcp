@@ -6,20 +6,9 @@
   "contract": "Immutable StrictModel for TacticalContact.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class TacticalContact(StrictModel):",
-    "    name: str",
-    "    type_name: str",
-    "    coalition: int",
-    "    x: float",
-    "    y: float",
-    "    z: float",
-    "    vx: float = 0.0",
-    "    vy: float = 0.0",
-    "    vz: float = 0.0"
-  ]
+  "codeFile": "TacticalContact.py",
+  "codeHash": "sha256:c317996694de922f0a22f5a165cc6a025f0751980aaf8ced07eab46a438ddac4"
 }

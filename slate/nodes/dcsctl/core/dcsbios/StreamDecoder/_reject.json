@@ -6,11 +6,6 @@
   "contract": "Deterministic typed unit for _reject.",
   "locked": false,
   "order": 5,
-  "code": [
-    "def _reject(self) -> bool:",
-    "    self.rejected_frames += 1",
-    "    self._frame.clear()",
-    "    self._synced = False",
-    "    return True"
-  ]
+  "codeFile": "_reject.py",
+  "codeHash": "sha256:53156082a172c3f75aa62f69a5f917c361f0a93c1909d1da1030f04287794ec9"
 }

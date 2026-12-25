@@ -1,0 +1,95 @@
+{
+  "slate": 3,
+  "name": "tactical_divert_flow",
+  "inputs": [
+    {
+      "name": "airbases",
+      "annotation": "tuple[TacticalAirbase, ...]"
+    },
+    {
+      "name": "own_x",
+      "annotation": "float"
+    },
+    {
+      "name": "own_z",
+      "annotation": "float"
+    },
+    {
+      "name": "own_heading_deg",
+      "annotation": "float"
+    },
+    {
+      "name": "raw_fuel",
+      "annotation": "float | int | None"
+    },
+    {
+      "name": "aircraft",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "divert",
+      "annotation": "dict[str, object] | None"
+    }
+  ],
+  "instances": [
+    {
+      "id": "norm_fuel",
+      "node": "dcsctl/core/tactical/normalize_fuel_kg"
+    },
+    {
+      "id": "find_divert",
+      "node": "dcsctl/core/tactical/nearest_friendly_divert"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:raw_fuel",
+      "to": "norm_fuel.in:raw_fuel"
+    },
+    {
+      "from": "input:aircraft",
+      "to": "norm_fuel.in:aircraft"
+    },
+    {
+      "from": "input:airbases",
+      "to": "find_divert.in:airbases"
+    },
+    {
+      "from": "input:own_x",
+      "to": "find_divert.in:own_x"
+    },
+    {
+      "from": "input:own_z",
+      "to": "find_divert.in:own_z"
+    },
+    {
+      "from": "input:own_heading_deg",
+      "to": "find_divert.in:own_heading_deg"
+    },
+    {
+      "from": "norm_fuel.out",
+      "to": "find_divert.in:fuel_kg"
+    },
+    {
+      "from": "find_divert.out",
+      "to": "output:divert"
+    }
+  ],
+  "cases": [
+    {
+      "id": "empty_airbases",
+      "inputs": {
+        "airbases": [],
+        "own_x": 0.0,
+        "own_z": 0.0,
+        "own_heading_deg": 0.0,
+        "raw_fuel": 1.69,
+        "aircraft": "F-16C_50"
+      },
+      "description": "Empty airbase list returns None without treating fractional fuel as kg",
+      "expected": null
+    }
+  ]
+}

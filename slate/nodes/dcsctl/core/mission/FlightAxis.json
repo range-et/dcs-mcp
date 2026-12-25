@@ -12,9 +12,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class FlightAxis(StrictModel):",
-    "    command_id: str = Field(pattern=r\"^[a-f0-9]{20}$\")",
-    "    value: float = Field(ge=-1, le=1, allow_inf_nan=False)"
-  ]
+  "codeFile": "FlightAxis.py",
+  "codeHash": "sha256:8865e45b1839008c2d8b7d72ea8c76c745ccf8236dcb97bc81b792ed17acba4e"
 }

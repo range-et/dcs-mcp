@@ -15,18 +15,6 @@
     "dcsctl/adapters/highlight/send_highlight",
     "dcsctl/adapters/highlight/clear_highlight"
   ],
-  "code": [
-    "def highlight_for_step(",
-    "    profile: Path,",
-    "    step: WorkflowStep,",
-    "    switches: tuple[ClickableSwitch, ...],",
-    ") -> str:",
-    "    for query in step.control_queries:",
-    "        matches = find_clickable_switch(switches, query, limit=1)",
-    "        if matches:",
-    "            send_highlight(profile, COACH_HIGHLIGHT_ID, matches[0].element_name)",
-    "            return matches[0].element_name",
-    "    clear_highlight(profile, COACH_HIGHLIGHT_ID)",
-    "    return \"\""
-  ]
+  "codeFile": "highlight_for_step.py",
+  "codeHash": "sha256:13dd31304f94cae6201e0f761ce936f79db6c2859e5c57f40ac6be1d63918420"
 }

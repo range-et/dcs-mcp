@@ -6,9 +6,6 @@
   "contract": "Deterministic typed adapter class WindowsKeyPoller.",
   "locked": false,
   "order": 7,
-  "imports": [],
-  "code": [
-    "class WindowsKeyPoller:",
-    "    \"\"\"Non-intrusive global PTT key poller via Win32 GetAsyncKeyState.\"\"\""
-  ]
+  "codeFile": "WindowsKeyPoller.py",
+  "codeHash": "sha256:f6553884ec1e6b96a31a35f6e5d3155667d26a16747315ef5e57fb4483aed6f0"
 }

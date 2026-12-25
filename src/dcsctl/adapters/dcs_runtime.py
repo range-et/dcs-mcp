@@ -201,8 +201,9 @@ def uninstall_bridge(dcs_dir: Path) -> list[str]:
 def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = None) -> int:
     if not re.fullmatch(
         r"(?:pause|unpause|quit|navlights|tactical|gear (?:up|down)|shot [A-Za-z0-9_-]{1,40}|"
+        r"view [0-9]{1,4}|radio [0-9]{3}(?:,[0-9]{3}){0,5}|"
         r"highlight [1-9][0-9]?_[A-Za-z0-9_-]{1,64}|unhighlight [1-9][0-9]?|"
-        r"catalog [A-Za-z0-9-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
+        r"catalog [A-Za-z0-9_-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
         r"axis axis_[A-Za-z0-9_.-]{1,160}_-?[0-9.]{1,15}|jester [0-9]{5}_[0-9.-]{1,15}|"
         r"step [0-9.]{1,7}_(?:axis_[A-Za-z0-9_.-]{1,30}:-?[0-9.]{1,15}"
         r"(?:,axis_[A-Za-z0-9_.-]{1,30}:-?[0-9.]{1,15}){0,3})?)",
@@ -211,6 +212,9 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
         raise InvalidInputError("Unknown supplementary hook request.")
     folder = dcs_dir / "dcsctl"
     status = bridge_status(dcs_dir)
+    if not status and (folder / "status.txt.tmp").exists():
+        time.sleep(0.05)
+        status = bridge_status(dcs_dir)
     if status.get("protocol") != "1" or not re.fullmatch(
         r"[A-Za-z0-9-]+", status.get("session", "")
     ):
@@ -237,26 +241,26 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
 
 def status_mtime_ns(dcs_dir: Path) -> int:
     """The Lua remove/rename publication gap also affects stat, not just reading."""
-    for attempt in range(3):
+    for attempt in range(8):
         try:
             return (dcs_dir / "dcsctl/status.txt").stat().st_mtime_ns
         except (FileNotFoundError, PermissionError):
-            if attempt < 2:
-                time.sleep(0.02)
+            if attempt < 7:
+                time.sleep(0.025)
     raise InvalidInputError("Simulator status timestamp unavailable after publication retries.")
 
 
 def bridge_status(dcs_dir: Path) -> dict[str, str]:
     # Lua publishes via remove/rename. Windows can briefly deny the read during that
     # handoff; retry observation only, never the command that caused the status update.
-    for attempt in range(3):
+    for attempt in range(8):
         try:
             return parse_bridge_status(
                 (dcs_dir / "dcsctl" / "status.txt").read_text(encoding="utf-8")
             )
         except (FileNotFoundError, PermissionError):
-            if attempt < 2:
-                time.sleep(0.02)
+            if attempt < 7:
+                time.sleep(0.025)
     return {}
 
 

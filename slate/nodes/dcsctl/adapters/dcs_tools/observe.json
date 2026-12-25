@@ -14,14 +14,6 @@
     "dcsctl/adapters/dcs_tools/identity",
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def observe(profile: Path, identifiers: list[str]) -> dict[str, Any]:",
-    "    if not 1 <= len(identifiers) <= 30:",
-    "        raise InvalidInputError(\"Read between 1 and 30 telemetry fields at a time.\")",
-    "    state = identity(profile)",
-    "    snapshot = bios.snapshot(",
-    "        profile, state[\"aircraft\"], identifiers, seconds=2, transport=\"tcp\", wait_for_fields=True",
-    "    )",
-    "    return {**snapshot, \"simulator_status\": state}"
-  ]
+  "codeFile": "observe.py",
+  "codeHash": "sha256:d730f16ce96b17bfe4f6d15ca7f5140d3fce4c29b608a03bee1d24608806ff02"
 }

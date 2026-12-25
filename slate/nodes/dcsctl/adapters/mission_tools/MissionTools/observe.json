@@ -10,8 +10,6 @@
     "from typing import Any",
     "from dcsctl.adapters import flight_observation"
   ],
-  "code": [
-    "def observe(self) -> dict[str, Any]:",
-    "    return self._route(flight_observation.snapshot(self.profile))"
-  ]
+  "codeFile": "observe.py",
+  "codeHash": "sha256:57b06c470f6721c8fd9e244ccdee04ff2b088b9b805055ced91617b0030c3f71"
 }

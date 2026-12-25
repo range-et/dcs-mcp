@@ -6,9 +6,6 @@
   "contract": "Deterministic typed adapter class SpeechQueue.",
   "locked": false,
   "order": 2,
-  "imports": [],
-  "code": [
-    "class SpeechQueue:",
-    "    \"\"\"Thread-safe priority speech queue with quiet/resume mute control.\"\"\""
-  ]
+  "codeFile": "SpeechQueue.py",
+  "codeHash": "sha256:a6262bc3d87ac05e42dfa9b51bc1461294ab976b492de8e272eb88d9ee06db55"
 }

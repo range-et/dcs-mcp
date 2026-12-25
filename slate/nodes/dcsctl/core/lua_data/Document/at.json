@@ -9,13 +9,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def at(self, path: DataPath) -> LuaValue:",
-    "    current: LuaValue = self.value",
-    "    for key in path:",
-    "        if not isinstance(current, dict) or key not in current:",
-    "            raise InvalidInputError(\"Edit target does not exist.\")",
-    "        current = current[key]",
-    "    return current"
-  ]
+  "codeFile": "at.py",
+  "codeHash": "sha256:f45c1c9a308761192fdcee148f6cefae5de5da52be0a73f5c2e6be0bf4c1905c"
 }

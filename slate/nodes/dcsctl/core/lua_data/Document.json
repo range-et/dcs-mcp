@@ -9,13 +9,6 @@
   "imports": [
     "from dataclasses import dataclass"
   ],
-  "code": [
-    "@dataclass(frozen=True)",
-    "class Document:",
-    "    source: str",
-    "    value: dict[str | int, LuaValue]",
-    "    spans: dict[DataPath, tuple[int, int]]",
-    "    members: dict[DataPath, tuple[int, int, tuple[int, int] | None]]",
-    "    implicit_tables: frozenset[DataPath]"
-  ]
+  "codeFile": "Document.py",
+  "codeHash": "sha256:b4afae1d6a20ac64724a4c6d292bf0597a72abadd487da45c81e96fd1064d49c"
 }

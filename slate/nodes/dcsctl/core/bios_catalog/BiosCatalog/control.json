@@ -9,8 +9,6 @@
   "uses": [
     "dcsctl/core/bios_catalog/BiosControl"
   ],
-  "code": [
-    "def control(self, identifier: str) -> BiosControl | None:",
-    "    return next((c for c in self.controls if c.identifier == identifier), None)"
-  ]
+  "codeFile": "control.py",
+  "codeHash": "sha256:518243e921ae0771273056115f7842f34688bf5eda40c29ee9cf5bb439768d64"
 }

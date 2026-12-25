@@ -12,21 +12,6 @@
   "uses": [
     "dcsctl/core/errors/DcsctlError"
   ],
-  "code": [
-    "def start(self) -> None:",
-    "    try:",
-    "        sounddevice = importlib.import_module(\"sounddevice\")",
-    "    except ImportError as exc:",
-    "        raise DcsctlError(VOICE_INSTALL_HINT) from exc",
-    "    with self._lock:",
-    "        self._buffer.clear()",
-    "    stream = sounddevice.RawInputStream(",
-    "        samplerate=SAMPLE_RATE_HZ,",
-    "        channels=CHANNELS,",
-    "        dtype=\"int16\",",
-    "        callback=self._on_audio,",
-    "    )",
-    "    stream.start()",
-    "    self._stream = stream"
-  ]
+  "codeFile": "start.py",
+  "codeHash": "sha256:875469de4a6bf28a76421cc79183f8e7a1bd01e9b535fa39c30edcfbc110f71d"
 }

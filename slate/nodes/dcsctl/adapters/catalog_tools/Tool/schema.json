@@ -10,18 +10,6 @@
     "import json",
     "from typing import Any"
   ],
-  "code": [
-    "def schema(self) -> dict[str, Any]:",
-    "    properties = {\"value\": json.loads(self.value_schema)} if self.value_schema else {}",
-    "    return {",
-    "        \"name\": self.name,",
-    "        \"description\": f\"{self.label}. {self.category}.\",",
-    "        \"parameters\": {",
-    "            \"type\": \"object\",",
-    "            \"properties\": properties,",
-    "            \"required\": list(properties),",
-    "            \"additionalProperties\": False,",
-    "        },",
-    "    }"
-  ]
+  "codeFile": "schema.py",
+  "codeHash": "sha256:7b5aa5e4842655267233a9d46bde572bff4f657f462e85ed115982f28392bf1d"
 }

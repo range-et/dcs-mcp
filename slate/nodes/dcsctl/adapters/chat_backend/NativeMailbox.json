@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for NativeMailbox.",
   "locked": false,
   "order": 4,
-  "code": [
-    "class NativeMailbox:",
-    "    \"\"\"One bounded request at a time; text never becomes Lua or a command.\"\"\""
-  ]
+  "codeFile": "NativeMailbox.py",
+  "codeHash": "sha256:245023e6dadeab51ee544dfeece2252c30292ed2933823e019e684befb4b6567"
 }

@@ -9,8 +9,6 @@
   "imports": [
     "from typing import Protocol"
   ],
-  "code": [
-    "class KeyPoller(Protocol):",
-    "    \"\"\"Minimal non-intrusive global key state poller.\"\"\""
-  ]
+  "codeFile": "KeyPoller.py",
+  "codeHash": "sha256:3a0fcf2ba0adda0a1449c3afc84c0545c6389e2c6955daf4c7313120f181e57d"
 }

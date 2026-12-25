@@ -28,17 +28,6 @@
     "from typing import Any",
     "from dcsctl.core.errors import InvalidInputError"
   ],
-  "code": [
-    "def _value(text: str, tool: Tool) -> Any:",
-    "    schema = json.loads(tool.value_schema)",
-    "    if schema['type'] == 'string':",
-    "        return text",
-    "    stripped = text.strip()",
-    "    if stripped.endswith('%') and 'throttle' in tool.label.lower():",
-    "        return stripped",
-    "    try:",
-    "        return json.loads(text)",
-    "    except ValueError as exc:",
-    "        raise InvalidInputError('Enter a value in the displayed range, or /cancel.') from exc"
-  ]
+  "codeFile": "_value.py",
+  "codeHash": "sha256:5d913513c7090303a6957667ab5a7b89dd359b45b6ab25ca4cd112b16e71eae2"
 }

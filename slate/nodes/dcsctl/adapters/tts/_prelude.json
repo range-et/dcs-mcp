@@ -8,15 +8,6 @@
   "imports": [
     "from dcsctl.core.tts import SpeechPriority"
   ],
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Offline CPU TTS adapter (Windows SAPI) and thread-safe priority SpeechQueue.\"\"\"",
-    "",
-    "_SAPI_SCRIPT = (",
-    "    \"Add-Type -AssemblyName System.Speech; \"",
-    "    \"$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \"",
-    "    \"$s.Rate = 1; \"",
-    "    \"$s.Speak($env:DCSCTL_TTS_TEXT)\"",
-    ")"
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:b411190b1148b6feb126511b6ca31c1e22f63948c20b2ce101b1a05c166e0b61"
 }

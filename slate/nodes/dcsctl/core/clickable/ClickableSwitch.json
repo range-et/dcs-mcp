@@ -6,13 +6,9 @@
   "contract": "Immutable StrictModel for ClickableSwitch.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class ClickableSwitch(StrictModel):",
-    "    element_name: str",
-    "    hint: str"
-  ]
+  "codeFile": "ClickableSwitch.py",
+  "codeHash": "sha256:4fa9a1a230f08527a32fe01d9583d0b7f3b3aabd5923e193278c6f1032521b1a"
 }

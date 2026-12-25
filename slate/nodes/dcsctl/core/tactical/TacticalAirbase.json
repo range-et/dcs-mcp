@@ -6,16 +6,9 @@
   "contract": "Immutable StrictModel for TacticalAirbase.",
   "locked": false,
   "order": 1,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class TacticalAirbase(StrictModel):",
-    "    name: str",
-    "    coalition: int",
-    "    x: float",
-    "    y: float",
-    "    z: float"
-  ]
+  "codeFile": "TacticalAirbase.py",
+  "codeHash": "sha256:09588d216b73ae9a9fefa09f141809f471e83f1a03485c4ddf40152cc9ce702c"
 }

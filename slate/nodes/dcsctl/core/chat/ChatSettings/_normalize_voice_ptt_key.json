@@ -12,10 +12,6 @@
   "uses": [
     "dcsctl/core/voice/normalize_ptt_key"
   ],
-  "code": [
-    "@field_validator(\"voice_ptt_key\", mode=\"before\")",
-    "@classmethod",
-    "def _normalize_voice_ptt_key(cls, value: object) -> str:",
-    "    return normalize_ptt_key(value)"
-  ]
+  "codeFile": "_normalize_voice_ptt_key.py",
+  "codeHash": "sha256:15c530aeb11b53ce673926e3939cc217fcd6dd7483b3787d8f919f36f51485f1"
 }

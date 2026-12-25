@@ -11,20 +11,6 @@
   "uses": [
     "dcsctl/core/mission_context/_prelude"
   ],
-  "code": [
-    "def _compact_observation(observation: dict[str, Any], historical: bool) -> None:",
-    "    fields = observation[\"fields\"]",
-    "    if historical:",
-    "        observation.clear()",
-    "        observation[\"historical_sample\"] = {",
-    "            k: v",
-    "            for k, v in fields.items()",
-    "            if k.startswith((\"self.Position.\", \"engine.RPM\"))",
-    "            or k in (\"sample_model_time_s\", \"altitude_msl_m\", \"ias_mps\")",
-    "        }",
-    "        return",
-    "    observation[\"fields\"] = {",
-    "        k: v for k, v in fields.items() if k.startswith(RECENT_PREFIXES) or k in RECENT_KEYS",
-    "    }"
-  ]
+  "codeFile": "_compact_observation.py",
+  "codeHash": "sha256:484429b3444e7231b7773eefcd0dce6c7bc654946e1d9c469906ec8fcbce1110"
 }

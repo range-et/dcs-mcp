@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "_f16c_cold_start",
+  "intent": "Define Chuck's Guide F-16C Viper cold_start protocol.",
+  "contract": "Keep <35 lines. EXACT signature: def _f16c_cold_start() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import ANYTHING (WorkflowSpec and WorkflowStep are ALREADY in global scope!), do NOT use @validate_call, do NOT define any nested def! Directly return a flat 1-tuple (spec,) where spec = WorkflowSpec(workflow_id='cold_start', aircraft_family='F-16C_50', title='F-16C Viper Cold Start (Chuck Guide)', summary='MAIN PWR BATT/MAIN PWR, FUEL MASTER & ENGINE FEED NORM, AIR SOURCE NORM, JFS START 2, throttle IDLE at 20% RPM, Avionics Power ON, INS STOR HDG to NAV, FCR/RWR/HMCS, and Canopy close/lock.', tags=('startup', 'cold', 'engine', 'jfs', 'ins', 'viper', 'f16'), tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.', steps=(WorkflowStep(phase='1. Electrical Power, Fuel & JFS Engine Start', instruction='Set Master Arm OFF, MAIN PWR Switch to MAIN PWR, FUEL MASTER Switch to MASTER, ENGINE FEED Knob to NORM, AIR SOURCE Knob to NORM, and JFS Switch to START 2; wait for JFS RUN light and >=20% RPM, then advance Throttle to IDLE.', control_queries=('MAIN PWR Switch', 'ENGINE FEED Knob', 'JFS Switch', 'AIR SOURCE Knob'), telemetry_checks=('MAIN_PWR_SW', 'engine.RPM.left > 60')), WorkflowStep(phase='2. Avionics Power, INS Alignment & Canopy', instruction='Switch MMC, ST STA, MFD, UFC, GPS, DL, and MIDS LVT ON, rotate INS Knob to STOR HDG (then NAV once RDY), power FCR and RWR, close and lock Canopy Handle, and verify HUD & MFDs.', control_queries=('MMC Switch', 'MFD Switch', 'UFC Switch', 'Canopy Handle'), telemetry_checks=('MMC_PWR_SW', 'MFD_SW', 'UFC_SW')))).",
+  "context": [
+    "dcsctl/core/workflows/WorkflowSpec",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
+  "check": [
+    "def test__f16c_cold_start():",
+    "    result = _f16c_cold_start()",
+    "    assert len(result) == 1",
+    "    assert result[0].workflow_id == 'cold_start'",
+    "    assert result[0].aircraft_family == 'F-16C_50'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/workflows/_f16c_cold_start",
+    "state": "passed",
+    "timestamp": 1798169995236,
+    "sourceHash": "sha256:30b0acf1877f9f9c655b3ca96422fb242c993c595d6f8f93447e2eb6d26aa2df",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "_f16c_cold_start.py",
+  "codeHash": "sha256:30b0acf1877f9f9c655b3ca96422fb242c993c595d6f8f93447e2eb6d26aa2df"
+}

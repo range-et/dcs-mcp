@@ -8,8 +8,6 @@
   "uses": [
     "dcsctl/adapters/dcs_tools/words"
   ],
-  "code": [
-    "def matches(label: str, query: str) -> bool:",
-    "    return all(any(word.startswith(part) for word in words(label)) for part in words(query))"
-  ]
+  "codeFile": "matches.py",
+  "codeHash": "sha256:e3d2ddbb46eff49c52be3247be98224d7d8663d37ddccf73391b4226851f7cb0"
 }

@@ -12,8 +12,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class MissionWait(StrictModel):",
-    "    seconds: float = Field(gt=0, le=15)"
-  ]
+  "codeFile": "MissionWait.py",
+  "codeHash": "sha256:d6328518fab4cb542407c49940f8ee7a396a8a7d7d0393d8bee3236ff29b538b"
 }

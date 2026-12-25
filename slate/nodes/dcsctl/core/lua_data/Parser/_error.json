@@ -12,10 +12,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def _error(self, offset: int, message: str) -> NoReturn:",
-    "    line = self.source.count(\"\\n\", 0, offset) + 1",
-    "    column = offset - self.source.rfind(\"\\n\", 0, offset)",
-    "    raise InvalidInputError(f\"{message} at line {line}, column {column}.\")"
-  ]
+  "codeFile": "_error.py",
+  "codeHash": "sha256:fd0a9fd739f582a1bb22727b266ea3fa68ada8757d2b73f76b06ff7e20e9b89e"
 }

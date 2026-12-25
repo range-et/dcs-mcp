@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "resolve_jester_action",
+  "intent": "Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label.",
+  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or \"none\"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). Return JESTER_ACTIONS[key]. ZERO imports! In Unit Check, write ONLY: def test_rja(): assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track') and resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'",
+  "cases": [
+    {
+      "code": "assert resolve_jester_action('F-14B', 'break_lock') == ('10025', 1.0, 'Jester drop radar track')"
+    },
+    {
+      "code": "assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+    }
+  ],
+  "check": [
+    "def test_resolve_jester_action():",
+    "    assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track')",
+    "    assert resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'",
+    "    assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/crew_ai/resolve_jester_action",
+    "state": "stale",
+    "timestamp": 1798190051664,
+    "sourceHash": "sha256:11c44a45fbf819d4d6fc5665b2e1d7c873925171687e363355fa643ab489a9c5",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/crew_ai/_prelude"
+  ],
+  "codeFile": "resolve_jester_action.py",
+  "codeHash": "sha256:e66ba55f1efd28703f3d3599c58117f1653a6aeb9abdf49a06b408ce303bbe65"
+}

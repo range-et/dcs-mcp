@@ -1,18 +1,31 @@
 {
   "slate": 3,
   "name": "normalize_ptt_key",
-  "intent": "Normalize a stored PTT key name to a supported key, defaulting to F8.",
-  "contract": "Deterministic typed unit for normalize_ptt_key.",
+  "intent": "Normalize a stored PTT key or HOTAS joystick button name to a supported value, defaulting to F8.",
+  "contract": "Keep <10 lines. If isinstance(value, str): cleaned = value.strip(); if cleaned in PTT_KEYS or parse_joy_ptt(cleaned) is not None: return cleaned. Return 'F8'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!",
+  "check": [
+    "def test_normalize_ptt_key():",
+    "    assert normalize_ptt_key('Joy0:Btn24') == 'Joy0:Btn24'",
+    "    assert normalize_ptt_key('Mouse4') == 'Mouse4'",
+    "    assert normalize_ptt_key('bad') == 'F8'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/normalize_ptt_key",
+    "state": "passed",
+    "timestamp": 1798082703746,
+    "sourceHash": "sha256:15f0b5ef4e527da06794fee5032d756d2616163cbc5afa58037c412028cbee03",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 1,
-  "imports": [],
-  "code": [
-    "def normalize_ptt_key(value: object) -> str:",
-    "    \"\"\"Normalize a stored PTT key name to a supported key, defaulting to F8.\"\"\"",
-    "    if isinstance(value, str):",
-    "        cleaned = value.strip()",
-    "        if cleaned in PTT_KEYS:",
-    "            return cleaned",
-    "    return \"F8\""
-  ]
+  "uses": [
+    "dcsctl/core/voice/parse_joy_ptt"
+  ],
+  "codeFile": "normalize_ptt_key.py",
+  "codeHash": "sha256:15f0b5ef4e527da06794fee5032d756d2616163cbc5afa58037c412028cbee03"
 }

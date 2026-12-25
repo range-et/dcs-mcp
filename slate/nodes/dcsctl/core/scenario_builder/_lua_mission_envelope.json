@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "_lua_mission_envelope",
+  "intent": "Format the outer Caucasus DCS mission Lua table wrapping blue and red coalition groups.",
+  "contract": "Deterministic typed Lua formatter for a standalone Caucasus DCS mission table.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "codeFile": "_lua_mission_envelope.py",
+  "codeHash": "sha256:a999ce0229e0c9adc4db3c42f045e181ebd5cc0d86b4915039df65c55f667f57"
+}

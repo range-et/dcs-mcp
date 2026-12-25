@@ -9,8 +9,6 @@
   "imports": [
     "from typing import Literal"
   ],
-  "code": [
-    "def poll_ptt(self, ptt_key: str) -> Literal[\"start\", \"stop\", \"none\"]:",
-    "    return self.ptt.poll(ptt_key)"
-  ]
+  "codeFile": "poll_ptt.py",
+  "codeHash": "sha256:385c4d75ee27f3e0dec54b255a5552b22acb28e0a739a77ebfeb42097bdf415c"
 }

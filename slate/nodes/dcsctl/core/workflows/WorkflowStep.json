@@ -10,11 +10,6 @@
   "describedBy": "human",
   "locked": false,
   "order": 1,
-  "code": [
-    "class WorkflowStep(StrictModel):",
-    "    phase: str",
-    "    instruction: str",
-    "    control_queries: tuple[str, ...] = ()",
-    "    telemetry_checks: tuple[str, ...] = ()"
-  ]
+  "codeFile": "WorkflowStep.py",
+  "codeHash": "sha256:59decf45f8ab9ede7fda0642b96f25cf7b8a8369a896e73b4d53690f896a7deb"
 }

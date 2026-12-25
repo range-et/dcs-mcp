@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for MissionTools.",
   "locked": false,
   "order": 1,
-  "code": [
-    "class MissionTools:",
-    "    pass"
-  ]
+  "codeFile": "MissionTools.py",
+  "codeHash": "sha256:d3a4029f29dce3593933d4738b6450276092bc6d5afbd8e05eab30e9063d75e7"
 }

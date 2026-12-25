@@ -10,10 +10,6 @@
     "dcsctl/core/models/FindingCode",
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class Finding(StrictModel):",
-    "    code: FindingCode",
-    "    value: float",
-    "    \"\"\"The measurement that triggered the finding, in half-range units.\"\"\""
-  ]
+  "codeFile": "Finding.py",
+  "codeHash": "sha256:da0e37d5382593c10a864c5e15dc0ddabc90c13640db8151b11b9a382907f472"
 }

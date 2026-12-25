@@ -12,9 +12,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class CommandSearch(StrictModel):",
-    "    query: str = Field(default=\"\", max_length=200)",
-    "    offset: int = Field(default=0, ge=0, le=20000)"
-  ]
+  "codeFile": "CommandSearch.py",
+  "codeHash": "sha256:112d260fc6811206bd8f1c97719212d79b9661a8cc2518c06aec79badd19aaeb"
 }

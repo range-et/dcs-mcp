@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
+import time
 import tkinter as tk
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -20,7 +22,8 @@ from dcsctl.adapters.voice import VoiceController
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
-from dcsctl.core.voice import PTT_KEYS, VOICE_MODELS
+from dcsctl.core.hud_banner import HudTone, compact_hud_text, infer_hud_tone
+from dcsctl.core.voice import JOY_PTT_PRESETS, PTT_KEYS, VOICE_MODELS, parse_joy_ptt
 
 
 class ChatWindow:
@@ -46,6 +49,7 @@ class ChatWindow:
         self.tts_pool = ThreadPoolExecutor(max_workers=1)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
+        self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
         self.progress_message = ""
         self.completion_job: Future[str] | None = None
         self.completion_request = ""
@@ -61,6 +65,7 @@ class ChatWindow:
         )
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
+        self._hud_seq = 0
         self.native_chat: str | None = None
         self.chat_ids: list[str] = []
         self.active = ""
@@ -246,6 +251,7 @@ class ChatWindow:
             on_progress=self._set_progress,
         )
         self.jobs.append((future, chat, native_id))
+        self._job_mailboxes[future] = self.mailbox
         self.status.set("Pending · processing local command or chat…")
         self._refresh()
         self._render()
@@ -264,6 +270,23 @@ class ChatWindow:
         except (ValueError, OSError, sqlite3.Error) as exc:
             self.status.set(str(exc))
 
+    def _publish_hud(
+        self,
+        tone: HudTone,
+        title: str,
+        body: str,
+        ttl: int = 8,
+        *,
+        native: tuple[NativeMailbox, str] | None = None,
+    ) -> None:
+        mailbox = native[0] if native else self.mailbox
+        if not mailbox:
+            return
+        self._hud_seq += 1
+        ident = native[1] if native else f"{int(time.time())}-{self._hud_seq}"
+        with contextlib.suppress(OSError, ValueError):
+            mailbox.write_hud(ident, ttl, tone, title, body)
+
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
             return
@@ -274,6 +297,7 @@ class ChatWindow:
             return
         self.voice_label.set("Listening…")
         self.status.set("Listening… release PTT to transcribe.")
+        self._publish_hud("listening", "JOKER · MIC LIVE", "Listening... release PTT.", ttl=30)
 
     def _voice_stop(self) -> None:
         if self.voice.state != "listening":
@@ -287,10 +311,12 @@ class ChatWindow:
         if not pcm16:
             self.voice_label.set("Mic")
             self.status.set("No speech detected.")
+            self._publish_hud("warn", "JOKER · MIC", "No speech detected.", ttl=3)
             return
         model = self.store.settings().voice_model
         self.voice_label.set("Transcribing…")
         self.status.set("Transcribing voice…")
+        self._publish_hud("thinking", "JOKER · TRANSCRIBING", "Transcribing voice...", ttl=15)
         self.voice_job = self.pool.submit(self.voice.transcribe, pcm16, model)
 
     def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
@@ -321,6 +347,7 @@ class ChatWindow:
         busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
         if settings.voice_auto_send and not busy:
             try:
+                self._publish_hud("thinking", "YOU", text, ttl=20)
                 self._submit(self.active, text)
             except (ValueError, OSError, sqlite3.Error) as exc:
                 self.status.set(str(exc))
@@ -353,6 +380,7 @@ class ChatWindow:
 
     def _poll(self) -> None:
         self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
+        wrote_native_hud = False
         for job in self.jobs[:]:
             future, chat, native_id = job
             if not future.done():
@@ -364,10 +392,26 @@ class ChatWindow:
                 text = future.result()
             except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
                 text = f"Unavailable: {type(exc).__name__}: {exc}"
+            job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
             try:
                 self.store.append(chat, "assistant", text[:8000])
-                if native_id and self.mailbox:
-                    self.mailbox.write(native_id, text)
+                same_mailbox = job_mailbox is self.mailbox or (
+                    job_mailbox is not None
+                    and self.mailbox is not None
+                    and job_mailbox.folder.resolve() == self.mailbox.folder.resolve()
+                )
+                if native_id and job_mailbox:
+                    job_mailbox.write(native_id, text)
+                if same_mailbox and (native_id or not wrote_native_hud):
+                    self._publish_hud(
+                        infer_hud_tone(text),
+                        "JOKER",
+                        compact_hud_text(text),
+                        ttl=8,
+                        native=(job_mailbox, native_id) if native_id and job_mailbox else None,
+                    )
+                    if native_id:
+                        wrote_native_hud = True
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)
@@ -513,9 +557,12 @@ class ChatWindow:
             variable=voice_tts_enabled,
         ).pack(anchor="w")
         voice_ptt_key = tk.StringVar(value=settings.voice_ptt_key)
-        ttk.Label(voice_frame, text="Global PTT key (works while DCS has focus)").pack(anchor="w")
+        ttk.Label(voice_frame, text="Global PTT key / HOTAS button (works in DCS)").pack(anchor="w")
         ttk.Combobox(
-            voice_frame, textvariable=voice_ptt_key, values=tuple(PTT_KEYS), state="readonly"
+            voice_frame,
+            textvariable=voice_ptt_key,
+            values=(*PTT_KEYS, *JOY_PTT_PRESETS),
+            state="normal",
         ).pack(fill="x", pady=3)
         voice_model = tk.StringVar(value=settings.voice_model)
         ttk.Label(voice_frame, text="Offline STT model (CPU int8)").pack(anchor="w")
@@ -557,6 +604,11 @@ class ChatWindow:
                 )
                 return
             try:
+                raw_ptt = str(voice_ptt_key.get()).strip()
+                if raw_ptt not in PTT_KEYS and parse_joy_ptt(raw_ptt) is None:
+                    raise ValueError(
+                        f"Unsupported PTT binding '{raw_ptt}'. Use a preset key or Joy0..15:Btn1..32."
+                    )
                 updated = ChatSettings.model_validate(
                     {
                         "router": router.get(),
@@ -567,7 +619,7 @@ class ChatWindow:
                         "cockpit_commands": cockpit_commands.get(),
                         "debug_execution": debug_execution.get(),
                         "voice_auto_send": voice_auto_send.get(),
-                        "voice_ptt_key": voice_ptt_key.get(),
+                        "voice_ptt_key": raw_ptt,
                         "voice_model": voice_model.get(),
                         "voice_tts_enabled": voice_tts_enabled.get(),
                     }

@@ -9,11 +9,6 @@
   "uses": [
     "dcsctl/core/dcsbios/_prelude"
   ],
-  "code": [
-    "def __init__(self) -> None:",
-    "    self._data = bytearray(MEMORY_SIZE)",
-    "    self._seen = bytearray(MEMORY_SIZE)",
-    "    self._updated: list[float | None] = [None] * MEMORY_SIZE",
-    "    self.last_frame_at: float | None = None"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:c82fc8ae04d70f29aebcbb6124361fca0af53dd93880d5b6c39d5d93ce11b37d"
 }

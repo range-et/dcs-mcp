@@ -6,20 +6,12 @@
   "contract": "Immutable StrictModel for TacticalSnapshot.",
   "locked": false,
   "order": 3,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel",
     "dcsctl/core/tactical/TacticalContact",
     "dcsctl/core/tactical/TacticalAirbase",
     "dcsctl/core/tactical/TacticalEvent"
   ],
-  "code": [
-    "class TacticalSnapshot(StrictModel):",
-    "    session: str",
-    "    model_time_s: float",
-    "    own_coalition: int = 2",
-    "    contacts: tuple[TacticalContact, ...] = ()",
-    "    airbases: tuple[TacticalAirbase, ...] = ()",
-    "    events: tuple[TacticalEvent, ...] = ()"
-  ]
+  "codeFile": "TacticalSnapshot.py",
+  "codeHash": "sha256:f125cac3d7ef19164b4b8801d29bdad9b32fd9de630cc1f7f41022eacc460bc7"
 }

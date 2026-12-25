@@ -9,8 +9,6 @@
     "from pathlib import Path",
     "from dcsctl.adapters import catalog_tools"
   ],
-  "code": [
-    "def commands(profile: Path, aircraft: str) -> tuple[catalog_tools.Tool, ...]:",
-    "    return catalog_tools.inventory(profile, aircraft)"
-  ]
+  "codeFile": "commands.py",
+  "codeHash": "sha256:876ec78daa4cd0e473cf04d89bbc43af2e0f1a36afb3ba1da368f3c77269db6b"
 }

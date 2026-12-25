@@ -8,10 +8,6 @@
   "imports": [
     "from dcsctl.core.clickable import CLICKABLE_MOD_DIRS"
   ],
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Adapter loading DCS clickabledata.lua and dispatching 3D cockpit highlight commands.\"\"\"",
-    "",
-    "MAX_CLICKABLE_BYTES = 2_000_000"
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:ca647dd907550fe34751bb96e007a991a4ca47ee4565f6029511f030ef3d32bf"
 }

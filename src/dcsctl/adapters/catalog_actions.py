@@ -12,20 +12,36 @@ from pydantic import JsonValue
 
 from dcsctl.adapters import bios
 from dcsctl.adapters.actions import _action_lock, live_session
+from dcsctl.adapters.bios_mirror import get_mirror
 from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios
 from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosInput, BiosOutput
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError
 
+_DEFAULT_READ_DCSBIOS = read_dcsbios
+
 AIRCRAFT = frozenset(
-    {"P-51D", "P-51D-30-NA", "TF-51D", "F-14A-135-GR", "F-14B", "F-14BU", "FA-18C_hornet"}
+    {
+        "P-51D",
+        "P-51D-30-NA",
+        "TF-51D",
+        "F-14A-135-GR",
+        "F-14B",
+        "F-14BU",
+        "FA-18C_hornet",
+        "F-16C_50",
+        "A-4E-C",
+        "F-22A",
+    }
 )
 INTERFACES = frozenset({"set_state", "variable_step", "fixed_step", "action", "set_string"})
 
 
 def _load(dcs_dir: Path, aircraft: str) -> BiosCatalog:
     if aircraft not in AIRCRAFT:
-        raise InvalidInputError("Aircraft is not in the P-51/TF-51/F-14/FA-18C command allowlist.")
+        raise InvalidInputError(
+            "Aircraft is not in the P-51/TF-51/F-14/FA-18C/F-16C/A-4E-C/F-22A command allowlist."
+        )
     return bios.load_catalog(bios.definitions(dcs_dir), aircraft)
 
 
@@ -149,12 +165,14 @@ def _command(
 def _output(control: BiosControl, spec: BiosInput, pulse: bool) -> BiosOutput | None:
     if spec.interface != "set_state" or pulse or spec.max_value is None:
         return None
+    mask_width = (1 << spec.max_value.bit_length()) - 1
     matched = [
         o
         for o in control.outputs
         if o.type == "integer"
         and o.max_value == spec.max_value
-        and (o.mask >> o.shift_by) == spec.max_value
+        and (o.mask >> o.shift_by) == mask_width
+        and o.mask == (mask_width << o.shift_by)
     ]
     return matched[0] if len(matched) == 1 else None
 
@@ -185,28 +203,45 @@ def _verified_send(  # noqa: PLR0913, PLR0917 - explicit observation and session
     name = catalog.control("_ACFT_NAME")
     if name is None or not name.outputs:
         raise InvalidInputError("Cannot verify command without aircraft identity observation.")
+    use_mirror = read_dcsbios is _DEFAULT_READ_DCSBIOS
     name_output = name.outputs[0]
+    name_len = min(len(catalog.aircraft) + 1, name_output.max_length)
+    name_max_age = 3.0 if use_mirror else 1.0
     sent_at: float | None = None
+    first_live_name_at: float | None = None
+    delta_grace = min(0.4, seconds * 0.2)
     target = int(wire)
 
     def observe(memory: ExportMemory) -> bool:
-        nonlocal sent_at
+        nonlocal sent_at, first_live_name_at
         if stop.is_set():
             return True
         current = output.read(memory)
         updated = memory.oldest_update(output.address, 2)
-        name_updated = memory.oldest_update(name_output.address, name_output.max_length)
+        name_updated = memory.oldest_update(name_output.address, name_len)
         now = time.monotonic()
-        if (
+        frame_at = memory.last_frame_at
+        stale_frame = use_mirror and (frame_at is None or now - frame_at > 1.5)
+        stale_name = (
             name_output.read(memory) != catalog.aircraft
-            or type(current) is not int
-            or updated is None
-            or now - updated > 1
             or name_updated is None
-            or now - name_updated > 1
-        ):
+            or now - name_updated > name_max_age
+        )
+        stale_ctrl = (not use_mirror) and updated is not None and now - updated > 1.0
+        if stale_frame or stale_name or stale_ctrl:
             return False
         if sent_at is None:
+            if updated is None or type(current) is not int:
+                first_live_name_at = now if first_live_name_at is None else first_live_name_at
+                if now - first_live_name_at >= delta_grace:
+                    _session(dcs_dir, catalog.aircraft, session, stop)
+                    sent_at = now
+                    _send(control.identifier, wire)
+                    result["sent"] = True
+                    result["verification"] = (
+                        "sent after live aircraft match; control position unverified on delta stream"
+                    )
+                return False
             _session(dcs_dir, catalog.aircraft, session, stop)
             result["before"] = current
             if current == target:
@@ -219,7 +254,7 @@ def _verified_send(  # noqa: PLR0913, PLR0917 - explicit observation and session
             sent_at = now
             _send(control.identifier, wire)
             result["sent"] = True
-        elif updated > sent_at and current == target:
+        elif updated is not None and updated > sent_at and current == target:
             result.update(
                 confirmed=True,
                 observed=current,
@@ -228,7 +263,10 @@ def _verified_send(  # noqa: PLR0913, PLR0917 - explicit observation and session
             return True
         return False
 
-    read_dcsbios(seconds, "tcp", observe)
+    if read_dcsbios is _DEFAULT_READ_DCSBIOS:
+        get_mirror().observe_stream(session, catalog.aircraft, seconds, observe, stop)
+    else:
+        read_dcsbios(seconds, "tcp", observe)
     if sent_at is None and not result["confirmed"]:
         raise InvalidInputError("No fresh matching aircraft/control observation; no command sent.")
 

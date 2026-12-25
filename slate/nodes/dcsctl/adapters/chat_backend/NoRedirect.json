@@ -9,8 +9,6 @@
   "imports": [
     "import urllib.request"
   ],
-  "code": [
-    "class NoRedirect(urllib.request.HTTPRedirectHandler):",
-    "    pass"
-  ]
+  "codeFile": "NoRedirect.py",
+  "codeHash": "sha256:8e03d4085115d990f24d402860748cebb2b3afb541a1303b5d52ebf55ba2b458"
 }

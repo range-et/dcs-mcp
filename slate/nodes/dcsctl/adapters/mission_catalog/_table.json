@@ -14,15 +14,6 @@
     "dcsctl/core/errors/InvalidInputError",
     "dcsctl/core/lua_data/parse"
   ],
-  "code": [
-    "def _table(archive: zipfile.ZipFile, member: str, name: str) -> dict[Any, Any]:",
-    "    info = archive.getinfo(member)",
-    "    if info.file_size > 2_000_000:",
-    "        raise InvalidInputError(\"Mission table exceeds the literal parser size limit.\")",
-    "    source = archive.read(member).decode(\"utf-8-sig\")",
-    "    match = re.match(r\"\\s*\" + re.escape(name) + r\"\\s*=\", source)",
-    "    if not match:",
-    "        raise InvalidInputError(\"Unexpected mission table assignment.\")",
-    "    return parse(\"return \" + source[match.end() :]).value"
-  ]
+  "codeFile": "_table.py",
+  "codeHash": "sha256:b60ebad32d5ca186836043f37a2c12d1bbc12b4c74eb6a2f461c9682b8222c38"
 }

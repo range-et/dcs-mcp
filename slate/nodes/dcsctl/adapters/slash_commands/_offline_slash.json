@@ -2,20 +2,18 @@
   "slate": 3,
   "name": "_offline_slash",
   "intent": "Dispatch slash commands that work without a live simulator session (/feedback, /debrief, /trackir, /mission, /flight, /bindings, /workflow, /workflows).",
-  "contract": "Keep <25 lines. Do NOT touch _lock or _pending here (caller clears pending)! low = text.lower(). If low == '/debrief': return trace_store.debrief_report(store, chat). If low == '/feedback' or low.startswith('/feedback '): return trace_store.record_feedback(store, chat, text[9:].strip()). If low == '/trackir' or low.startswith('/trackir '): return _trackir_reply(profile, text[8:].strip()). If text.startswith('/mission ') or text == '/flight': return _mission_reply(store, text, stop). If text == '/bindings' or text.startswith('/bindings '): return _bindings_reply(profile, text[9:].strip()). If text in ('/workflow', '/workflows') or text.startswith(('/workflow ', '/workflows ')): return _workflow_reply(profile, text.partition(' ')[2].strip()). Return None. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — use real ChatStore(tmp_path)! In Unit Check, write ONLY: def test_os(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert _offline_slash(s, tmp_path, c, '/gear', threading.Event()) is None and 'No recorded' in (_offline_slash(s, tmp_path, c, '/debrief', threading.Event()) or '')",
+  "contract": "Keep <28 lines. Do NOT touch _lock or _pending here (caller clears pending)! low = text.lower(). If low == '/debrief': return trace_store.debrief_report(store, chat). If low == '/feedback' or low.startswith('/feedback '): return trace_store.record_feedback(store, chat, text[9:].strip()). If low == '/trackir' or low.startswith('/trackir '): return _trackir_reply(profile, text[8:].strip()). If text.startswith('/mission ') or text == '/flight': return _mission_reply(store, text, stop). If text == '/bindings' or text.startswith('/bindings '): return _bindings_reply(profile, text[9:].strip()). If text in ('/workflow', '/workflows') or text.startswith(('/workflow ', '/workflows ')): return _workflow_reply(profile, text.partition(' ')[2].strip()). If low == '/scenario' or low.startswith('/scenario '): return _ops_slash(store, profile, chat, 'scenario', text.partition(' ')[2].strip(), stop). Return None. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — use real ChatStore(tmp_path)! In Unit Check, write ONLY: def test_os(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert _offline_slash(s, tmp_path, c, '/gear', threading.Event()) is None and 'No recorded' in (_offline_slash(s, tmp_path, c, '/debrief', threading.Event()) or '')",
   "context": [
     "dcsctl/adapters/slash_commands/_bindings_reply",
     "dcsctl/adapters/slash_commands/_mission_reply",
     "dcsctl/adapters/slash_commands/_trackir_reply",
+    "dcsctl/adapters/slash_commands/_ops_slash",
     "dcsctl/adapters/slash_commands/_workflow_reply"
   ],
   "check": [
     "def test__offline_slash(tmp_path):",
     "    import threading",
-    "    from pathlib import Path",
-    "    from dcsctl.adapters import trace_store",
     "    from dcsctl.adapters.chat_store import ChatStore",
-    "",
     "    s = ChatStore(tmp_path)",
     "    c = s.new_chat()",
     "    assert _offline_slash(s, tmp_path, c, '/gear', threading.Event()) is None",
@@ -24,9 +22,9 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_offline_slash",
-    "state": "passed",
-    "timestamp": 1796750522637,
-    "sourceHash": "sha256:a17a5130d6ff5adf4937f4dae7a27ff782675c6dff12a28b3a762d63af7dd0eb",
+    "state": "stale",
+    "timestamp": 1798190508706,
+    "sourceHash": "sha256:5a291b52ec6982a01f59d6b625aa03104a500e3061de021e4aad5ff9a6b1a33e",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -42,21 +40,6 @@
     "from dcsctl.adapters import trace_store",
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
-  "code": [
-    "def _offline_slash(store: ChatStore, profile: Path, chat: str, text: str, stop: threading.Event) -> str | None:",
-    "    low = text.lower()",
-    "    if low == '/debrief':",
-    "        return trace_store.debrief_report(store, chat)",
-    "    if low == '/feedback' or low.startswith('/feedback '):",
-    "        return trace_store.record_feedback(store, chat, text[9:].strip())",
-    "    if low == '/trackir' or low.startswith('/trackir '):",
-    "        return _trackir_reply(profile, text[8:].strip())",
-    "    if text.startswith('/mission ') or text == '/flight':",
-    "        return _mission_reply(store, text, stop)",
-    "    if text == '/bindings' or text.startswith('/bindings '):",
-    "        return _bindings_reply(profile, text[9:].strip())",
-    "    if text in ('/workflow', '/workflows') or text.startswith(('/workflow ', '/workflows ')):",
-    "        return _workflow_reply(profile, text.partition(' ')[2].strip())",
-    "    return None"
-  ]
+  "codeFile": "_offline_slash.py",
+  "codeHash": "sha256:b46ca50ac2a2f76864c4923f184009f797ffe800cd7358852e6690a161b342f2"
 }

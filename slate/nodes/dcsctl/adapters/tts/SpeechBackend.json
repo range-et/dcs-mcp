@@ -9,8 +9,6 @@
   "imports": [
     "from typing import Protocol"
   ],
-  "code": [
-    "class SpeechBackend(Protocol):",
-    "    \"\"\"Minimal synchronous offline TTS playback interface.\"\"\""
-  ]
+  "codeFile": "SpeechBackend.py",
+  "codeHash": "sha256:9dc6db9885084084642ae19314c65ef1acf7b0cca951895a4a38d478ed0665cb"
 }

@@ -12,11 +12,6 @@
   "uses": [
     "dcsctl/adapters/command_completion/suggest"
   ],
-  "code": [
-    "def native(store: ChatStore, chat: str, request: str) -> str:",
-    "    ident, separator, prefix = request.partition(\"\\n\")",
-    "    if not separator or not re.fullmatch(r\"[0-9-]{1,64}\", ident):",
-    "        raise ValueError(\"Invalid completion request.\")",
-    "    return ident + \"\\n\" + \"\\n\".join(suggest(store, chat, prefix))"
-  ]
+  "codeFile": "native.py",
+  "codeHash": "sha256:34a6a37fb2eb1a9ff3a0f35c55328c183a8df8c8518a0f408e576b94679e7a98"
 }

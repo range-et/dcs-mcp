@@ -5,20 +5,9 @@
   "contract": "Deterministic typed unit for parse_clickabledata.",
   "locked": false,
   "order": 1,
-  "imports": [],
   "uses": [
     "dcsctl/core/clickable/ClickableSwitch"
   ],
-  "code": [
-    "def parse_clickabledata(source: str) -> tuple[ClickableSwitch, ...]:",
-    "    \"\"\"Extract elements['PNT_...'] switch names and hints without executing Lua.\"\"\"",
-    "    seen: set[str] = set()",
-    "    out: list[ClickableSwitch] = []",
-    "    for match in _ENTRY_RE.finditer(source):",
-    "        elem, hint = match.group(1), match.group(2).strip()",
-    "        if elem not in seen:",
-    "            seen.add(elem)",
-    "            out.append(ClickableSwitch(element_name=elem, hint=hint))",
-    "    return tuple(out)"
-  ]
+  "codeFile": "parse_clickabledata.py",
+  "codeHash": "sha256:cd806f040e46fbd577720e5b3a0ddf9ead5d081c29962795811a6a714cc58b5d"
 }

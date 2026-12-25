@@ -10,10 +10,6 @@
     "import threading",
     "from typing import Any"
   ],
-  "code": [
-    "def __init__(self) -> None:",
-    "    self._lock = threading.Lock()",
-    "    self._buffer = bytearray()",
-    "    self._stream: Any = None"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:3a54982ec6fc48b9491b14bffc83b8e3412c281c8b89919d2a3f61324a854cb3"
 }

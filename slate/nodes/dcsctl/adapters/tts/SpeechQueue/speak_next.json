@@ -6,15 +6,6 @@
   "contract": "Deterministic typed method speak_next on SpeechQueue.",
   "locked": false,
   "order": 2,
-  "imports": [],
-  "code": [
-    "def speak_next(self) -> str:",
-    "    with self._play_lock:",
-    "        with self._lock:",
-    "            if self.muted or not self._items:",
-    "                return \"\"",
-    "            head, self._items = self._items[0], self._items[1:]",
-    "        self.backend.speak(head.text)",
-    "        return head.text"
-  ]
+  "codeFile": "speak_next.py",
+  "codeHash": "sha256:22509d5dd6422782fa7f2a792cf13f5c39712f801637e22b410d5b3d95c2f9f9"
 }

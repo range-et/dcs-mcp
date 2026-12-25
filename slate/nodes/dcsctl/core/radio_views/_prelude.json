@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Verified DCS desktop view, radio comms menu, and 2-step destructive confirmation constants and models (no VR).",
+  "contract": "Deterministic typed prelude for dcsctl/core/radio_views.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import time",
+    "from dataclasses import dataclass",
+    "from typing import Any"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:cc3b3df65d23eda174408482ee408f03c00f256f18704264f92e3757f64ce091"
+}

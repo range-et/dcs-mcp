@@ -10,10 +10,6 @@
     "import threading",
     "from typing import Any"
   ],
-  "code": [
-    "def __init__(self) -> None:",
-    "    self._lock = threading.Lock()",
-    "    self._loaded_name: VoiceModel | None = None",
-    "    self._model: Any = None"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:9f18b7ea1f7464d138cd745eedceb17f88987ee164595d53fb62a4dae4baa940"
 }

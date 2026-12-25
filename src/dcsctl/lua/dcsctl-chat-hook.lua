@@ -15,13 +15,16 @@ local strata = {
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
 local focusStatus, typingSkin, flightSkin, completionHint
+local hudWindow, hudTitle, hudBody, hudSkins, hudBodySkin
 local completionText, completionId, completionChoice = '', '', ''
 local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
+local hudSeen, hudExpires = '', 0
 local api = DCS or Sim
 local dir = lfs.writedir() .. 'dcsctl\\chat\\'
 local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-response.txt'
+local hudPath = dir .. 'hud-banner.txt'
 local boot = tostring(os.time()) .. '-' .. tostring(math.floor(api.getRealTime() * 1000))
 local Input, Skin
 
@@ -43,6 +46,75 @@ end
 local function blur()
     release()
     if entry then entry:setFocused(false) end
+end
+
+local function hideHud()
+    hudExpires = 0
+    if hudWindow then hudWindow:setVisible(false) end
+    if hudTitle then hudTitle:setVisible(false) end
+    if hudBody then hudBody:setVisible(false) end
+end
+
+local function truncateUtf8(str, maxBytes)
+    if #str <= maxBytes then return str end
+    local nextByte = str:byte(maxBytes + 1)
+    if not nextByte or nextByte < 128 or nextByte >= 192 then
+        return str:sub(1, maxBytes)
+    end
+    local i = maxBytes
+    while i > 0 and str:byte(i) >= 128 and str:byte(i) < 192 do
+        i = i - 1
+    end
+    return i > 1 and str:sub(1, i - 1) or ''
+end
+
+local function inferHudTone(text)
+    local low = (text or ''):gsub('^%s+', ''):lower()
+    local errPrefixes = {
+        'unavailable:', 'blocked:', 'command not confirmed:',
+        'openrouter', 'language model unavailable',
+    }
+    for _, prefix in ipairs(errPrefixes) do
+        if low:sub(1, #prefix) == prefix then return 'error' end
+    end
+    local warnTerms = {
+        'cancelled', 'no matching', 'not configured', 'unavailable',
+        'expired', 'timed out', 'did not accept', 'no speech',
+    }
+    for _, term in ipairs(warnTerms) do
+        if low:find(term, 1, true) then return 'warn' end
+    end
+    return 'ok'
+end
+
+local function showHud(tone, title, body, ttl)
+    if not hudWindow or not hudTitle or not hudBody then return end
+    local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
+    if skin then hudTitle:setSkin(skin) end
+    local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
+    local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
+    if #cleanBody > 108 then cleanBody = truncateUtf8(cleanBody, 105):gsub('%s+$', '') .. '...' end
+    hudTitle:setText(truncateUtf8(cleanTitle, 80))
+    hudBody:setText(cleanBody)
+    hudTitle:setVisible(true)
+    hudBody:setVisible(true)
+    hudWindow:setVisible(true)
+    hudExpires = api.getRealTime() + math.max(1, math.min(30, ttl or 8))
+end
+
+local function pollHud(now)
+    if hudExpires > 0 and now >= hudExpires then hideHud() end
+    local file = io.open(hudPath, 'rb')
+    if not file then return false end
+    local wire = file:read(600) or ''
+    file:close()
+    local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
+    if not id or id == hudSeen then return false end
+    hudSeen = id
+    local ttl = tonumber(ttlStr) or 0
+    if ttl <= 0 then hideHud(); return true end
+    showHud(tone, title, body, ttl)
+    return true
 end
 
 local function hide()
@@ -236,7 +308,52 @@ local function create()
         scrollToLatest()
         entry:setFocused(true)
     end))
-    require('dxgui').AddMouseCallback('down', guard(function(x, y)
+    local dxgui = require('dxgui')
+    local sw = 1920
+    if dxgui and type(dxgui.GetScreenSize) == 'function' then
+        local ok, w = pcall(dxgui.GetScreenSize)
+        if ok and type(w) == 'number' and w >= 800 then sw = w end
+    end
+    local hudW, hudH = 920, 84
+    local hudX = math.max(20, math.floor((sw - hudW) / 2))
+    hudWindow = Window.new(hudX, 16, hudW, hudH, '')
+    hudWindow:setSkin(Skin.windowSkinChatMin())
+    hudWindow:setDraggable(false)
+    hudWindow:setResizable(false)
+    hudWindow:setHasCursor(false)
+    hudWindow:setZOrder(111)
+    hudTitle = Static.new('')
+    hudTitle:setBounds(14, 8, hudW - 28, 26)
+    hudBody = Static.new('')
+    hudBody:setBounds(14, 36, hudW - 28, 40)
+    hudSkins = {}
+    local toneColors = {
+        listening = strata['strata-warning'],
+        thinking = strata['strata-info'],
+        ok = strata['strata-success'],
+        warn = strata['strata-warning'],
+        error = strata['strata-warning'],
+    }
+    local hudBg = strata['strata-bg']:gsub('ff$', 'dd')
+    for tone, color in pairs(toneColors) do
+        local s = Skin.staticSkin()
+        local st = s.skinData.states.released[1]
+        st.text.color = color
+        st.text.fontSize = 16
+        st.bkg = {center_center = hudBg}
+        hudSkins[tone] = s
+    end
+    hudBodySkin = Skin.staticSkin()
+    local bst = hudBodySkin.skinData.states.released[1]
+    bst.text.color = strata['strata-text-primary']
+    bst.text.fontSize = 15
+    bst.bkg = {center_center = hudBg}
+    hudTitle:setSkin(hudSkins.ok)
+    hudBody:setSkin(hudBodySkin)
+    hudWindow:insertWidget(hudTitle)
+    hudWindow:insertWidget(hudBody)
+    hideHud()
+    dxgui.AddMouseCallback('down', guard(function(x, y)
         if hidden then return end
         local wx, wy, ww, wh = window:getBounds()
         if x < wx or x > wx + ww or y < wy or y > wy + wh then blur() end
@@ -254,6 +371,7 @@ callbacks.onSimulationFrame = guard(function()
     if now < nextPoll then return end
     nextPoll = now + 0.25
     complete()
+    pollHud(now)
     if not pending then return end
     local file = io.open(responsePath, 'rb')
     if file then
@@ -263,6 +381,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
+            if hidden and hudSeen ~= id then showHud(inferHudTone(text), 'JOKER', truncateUtf8(text, 220), 8) end
             pending = nil
         end
     end
@@ -274,8 +393,11 @@ callbacks.onSimulationFrame = guard(function()
 end)
 callbacks.onSimulationStop = guard(function()
     hide()
+    hideHud()
+    hudSeen = ''
     pending = nil
     os.remove(requestPath)
     os.remove(responsePath)
+    os.remove(hudPath)
 end)
 api.setUserCallbacks(callbacks)

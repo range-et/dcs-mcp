@@ -9,12 +9,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "def u16(self, address: int, mask: int = 0xFFFF) -> int | None:",
-    "    if not 0 <= mask <= 0xFFFF:",
-    "        raise InvalidInputError(\"Integer mask must fit a 16-bit word.\")",
-    "    if not self.observed(address, 2):",
-    "        return None",
-    "    return int.from_bytes(self._data[address : address + 2], \"little\") & mask"
-  ]
+  "codeFile": "u16.py",
+  "codeHash": "sha256:e6f81b72c8b7dc6fa29172c1e9e9759420b4b11393c2b2aaa8fbe4026251ed2b"
 }

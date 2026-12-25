@@ -1,0 +1,90 @@
+{
+  "slate": 3,
+  "name": "action_grounding_flow",
+  "inputs": [
+    {
+      "name": "user_text",
+      "annotation": "str"
+    },
+    {
+      "name": "answer_text",
+      "annotation": "str"
+    },
+    {
+      "name": "acted",
+      "annotation": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "refusal",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "guard",
+      "node": "dcsctl/core/semantic_guard/check_action_grounding"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:user_text",
+      "to": "guard.in:user_text"
+    },
+    {
+      "from": "input:answer_text",
+      "to": "guard.in:answer_text"
+    },
+    {
+      "from": "input:acted",
+      "to": "guard.in:acted"
+    },
+    {
+      "from": "guard.out",
+      "to": "output:refusal"
+    }
+  ],
+  "cases": [
+    {
+      "id": "blocks_false_completion_claim",
+      "inputs": {
+        "user_text": "Turn master arm on",
+        "answer_text": "Master arm engaged.",
+        "acted": false
+      },
+      "description": "Rejects explicit cockpit-action completion claim when acted is False",
+      "expected": "No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback."
+    },
+    {
+      "id": "allows_clarification",
+      "inputs": {
+        "user_text": "lower gear",
+        "answer_text": "Need clarification.",
+        "acted": false
+      },
+      "description": "Allows honest clarification request when no command was executed",
+      "expected": ""
+    },
+    {
+      "id": "allows_executed",
+      "inputs": {
+        "user_text": "Turn master arm on",
+        "answer_text": "Master arm engaged.",
+        "acted": true
+      },
+      "description": "Allows confirmation once cockpit command actually executed",
+      "expected": ""
+    },
+    {
+      "id": "allows_brake_advice",
+      "inputs": {
+        "user_text": "How should I set the parking brake before startup?",
+        "answer_text": "The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.",
+        "acted": false
+      },
+      "description": "Allows multi-sentence conditional advice without false action warning",
+      "expected": ""
+    }
+  ]
+}

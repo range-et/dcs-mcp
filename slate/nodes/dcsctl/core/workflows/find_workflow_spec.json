@@ -1,21 +1,23 @@
 {
   "slate": 3,
   "name": "find_workflow_spec",
-  "intent": "Resolve a natural-language topic or workflow_id (such as 'lock on an enemy', 'carrier startup', or 'landing') to the best matching WorkflowSpec.",
-  "contract": "Keep <45 lines. cleaned = query.strip().lower(); candidates = list_workflow_specs(aircraft). If not cleaned or not candidates: return None. norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_'); for w in candidates: if w.workflow_id == norm_id: return w. stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}. primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}. If not primary: return None. syn = {'enemy': ('radar', 'lock', 'combat', 'attack', 'target'), 'bandit': ('radar', 'lock', 'combat', 'attack'), 'hostile': ('radar', 'lock', 'combat'), 'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'), 'bvr': ('radar', 'lock', 'bvr'), 'dogfight': ('radar', 'lock', 'acm', 'attack'), 'startup': ('cold', 'start', 'startup'), 'start': ('cold', 'start', 'startup'), 'cold': ('cold', 'start'), 'catapult': ('carrier', 'launch', 'catapult'), 'carrier': ('carrier', 'launch'), 'salute': ('carrier', 'launch'), 'land': ('landing', 'approach', 'recovery'), 'landing': ('landing', 'approach', 'recovery'), 'trap': ('landing', 'carrier', 'case1'), 'takeoff': ('takeoff', 'launch', 'departure'), 'waypoint': ('waypoint', 'navigation', 'route'), 'nav': ('waypoint', 'navigation')}. expanded = set(primary); for tok in list(primary): for k, vals in syn.items(): if tok.startswith(k) or k.startswith(tok): expanded.update(vals). scored = [(w.score(primary, expanded), w) for w in candidates]; best_score, best = max(scored, key=lambda pair: pair[0]); return best if best_score > 0.0 else None. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fw(): assert find_workflow_spec('lock on an enemy', 'F-15C').workflow_id == 'radar_lock'",
+  "intent": "Resolve a natural-language topic or workflow_id to the best matching WorkflowSpec, adapting twin-engine FC3 cold_start checks for single-engine FC2024 jets (F-86F_FC, MiG-15bis_FC).",
+  "contract": "Keep <52 lines. cleaned = query.strip().lower(); candidates = list_workflow_specs(aircraft). If not cleaned or not candidates: return None. norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_'). best: WorkflowSpec | None = next((w for w in candidates if w.workflow_id == norm_id), None). If best is None: stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}; primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}; (if not primary: return None); syn = {'enemy': ('radar', 'lock', 'combat', 'attack', 'target'), 'bandit': ('radar', 'lock', 'combat', 'attack'), 'hostile': ('radar', 'lock', 'combat'), 'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'), 'bvr': ('radar', 'lock', 'bvr'), 'dogfight': ('radar', 'lock', 'acm', 'attack'), 'startup': ('cold', 'start', 'startup'), 'start': ('cold', 'start', 'startup'), 'cold': ('cold', 'start'), 'catapult': ('carrier', 'launch', 'catapult'), 'carrier': ('carrier', 'launch'), 'salute': ('carrier', 'launch'), 'land': ('landing', 'approach', 'recovery'), 'landing': ('landing', 'approach', 'recovery'), 'trap': ('landing', 'carrier', 'case1'), 'takeoff': ('takeoff', 'launch', 'departure'), 'waypoint': ('waypoint', 'navigation', 'route'), 'nav': ('waypoint', 'navigation')}; expanded = set(primary); (for tok in list(primary): for k, vals in syn.items(): if tok.startswith(k) or k.startswith(tok): expanded.update(vals)); best_score, best_cand = max(((w.score(primary, expanded), w) for w in candidates), key=lambda pair: pair[0]); best = best_cand if best_score > 0.0 else None. If best is not None and best.workflow_id == 'cold_start' and aircraft.strip().lower() in {'f-86f_fc', 'f-86_fc', 'f-86', 'f86', 'sabre', 'mig-15bis_fc', 'mig-15', 'mig15'}: adapted = tuple(s.model_copy(update={'instruction': s.instruction.replace('both engines stabilize', 'the engine stabilizes'), 'telemetry_checks': tuple(c for c in s.telemetry_checks if 'RPM.right' not in c)}) for s in best.steps); return best.model_copy(update={'steps': adapted}). Return best. Standard multi-line PEP-8, ZERO imports!",
   "context": [
     "dcsctl/core/workflows/WorkflowSpec",
     "dcsctl/core/workflows/list_workflow_specs"
   ],
   "check": [
     "def test_find_workflow_spec():",
-    "    assert find_workflow_spec('lock on an enemy', 'F-15C').workflow_id == 'radar_lock'"
+    "    assert find_workflow_spec('lock on an enemy', 'F-15C').workflow_id == 'radar_lock'",
+    "    f86 = find_workflow_spec('cold_start', 'F-86F_FC')",
+    "    assert f86 is not None and all('RPM.right' not in c for s in f86.steps for c in s.telemetry_checks)"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/find_workflow_spec",
     "state": "passed",
-    "timestamp": 1796662880699,
-    "sourceHash": "sha256:0029737c0f4299a2f2ed02b01cc9ceb0ae98204aeb4345a69e2cf1f9755dfc23",
+    "timestamp": 1798173340979,
+    "sourceHash": "sha256:c58d18b59e247835c76c2fe0c618e3d3877eb26cf69a81fb466efad25833f78a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,47 +30,6 @@
   "imports": [
     "import re"
   ],
-  "code": [
-    "def find_workflow_spec(query: str, aircraft: str = \"\") -> WorkflowSpec | None:",
-    "    cleaned = query.strip().lower()",
-    "    candidates = list_workflow_specs(aircraft)",
-    "    if not cleaned or not candidates:",
-    "        return None",
-    "    norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_')",
-    "    for w in candidates:",
-    "        if w.workflow_id == norm_id:",
-    "            return w",
-    "    stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}",
-    "    primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}",
-    "    if not primary:",
-    "        return None",
-    "    syn = {",
-    "        'enemy': ('radar', 'lock', 'combat', 'attack', 'target'),",
-    "        'bandit': ('radar', 'lock', 'combat', 'attack'),",
-    "        'hostile': ('radar', 'lock', 'combat'),",
-    "        'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'),",
-    "        'bvr': ('radar', 'lock', 'bvr'),",
-    "        'dogfight': ('radar', 'lock', 'acm', 'attack'),",
-    "        'startup': ('cold', 'start', 'startup'),",
-    "        'start': ('cold', 'start', 'startup'),",
-    "        'cold': ('cold', 'start'),",
-    "        'catapult': ('carrier', 'launch', 'catapult'),",
-    "        'carrier': ('carrier', 'launch'),",
-    "        'salute': ('carrier', 'launch'),",
-    "        'land': ('landing', 'approach', 'recovery'),",
-    "        'landing': ('landing', 'approach', 'recovery'),",
-    "        'trap': ('landing', 'carrier', 'case1'),",
-    "        'takeoff': ('takeoff', 'launch', 'departure'),",
-    "        'waypoint': ('waypoint', 'navigation', 'route'),",
-    "        'nav': ('waypoint', 'navigation')",
-    "    }",
-    "    expanded = set(primary)",
-    "    for tok in list(primary):",
-    "        for k, vals in syn.items():",
-    "            if tok.startswith(k) or k.startswith(tok):",
-    "                expanded.update(vals)",
-    "    scored = [(w.score(primary, expanded), w) for w in candidates]",
-    "    best_score, best = max(scored, key=lambda pair: pair[0])",
-    "    return best if best_score > 0.0 else None"
-  ]
+  "codeFile": "find_workflow_spec.py",
+  "codeHash": "sha256:c58d18b59e247835c76c2fe0c618e3d3877eb26cf69a81fb466efad25833f78a"
 }

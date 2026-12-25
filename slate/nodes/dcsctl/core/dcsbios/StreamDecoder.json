@@ -6,15 +6,6 @@
   "contract": "Deterministic typed unit for StreamDecoder.",
   "locked": false,
   "order": 2,
-  "code": [
-    "class StreamDecoder:",
-    "    \"\"\"Bounded incremental framing for the DCS-BIOS export protocol.",
-    "",
-    "    Upstream reserves four 0x55 bytes for synchronization, including inside payloads.",
-    "    Ignore pre-sync bytes; commit a whole update only at the following sync so partial",
-    "    strings cannot escape. An unfinished final frame is deliberately not published.",
-    "    UDP loss/reordering that still forms valid records is not detectable by this wire",
-    "    protocol. Framing is not proof of a complete or fresh aircraft snapshot.",
-    "    \"\"\""
-  ]
+  "codeFile": "StreamDecoder.py",
+  "codeHash": "sha256:4a94e9074a8aad5df1754405e05ccaff70460d4a90321c26b29516b544b311ef"
 }

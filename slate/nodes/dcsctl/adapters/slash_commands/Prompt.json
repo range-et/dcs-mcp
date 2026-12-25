@@ -12,13 +12,6 @@
   "uses": [
     "dcsctl/adapters/catalog_tools/Tool"
   ],
-  "code": [
-    "@dataclass",
-    "class Prompt:",
-    "    aircraft: str",
-    "    session: str",
-    "    tools: tuple[Tool, ...]",
-    "    expires: float",
-    "    value: bool = False"
-  ]
+  "codeFile": "Prompt.py",
+  "codeHash": "sha256:79834822db79bb373a895f2b7326e4fde8e5b0a435f557c5d173862f90096ef0"
 }

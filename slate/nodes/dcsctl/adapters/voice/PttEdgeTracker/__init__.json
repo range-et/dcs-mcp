@@ -6,14 +6,10 @@
   "contract": "Deterministic typed method __init__ on PttEdgeTracker.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/adapters/voice/KeyPoller",
     "dcsctl/adapters/voice/WindowsKeyPoller"
   ],
-  "code": [
-    "def __init__(self, poller: KeyPoller | None = None) -> None:",
-    "    self.poller: KeyPoller = poller or WindowsKeyPoller()",
-    "    self._held = False"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:fafe7976a2cef80e2d669650393a446252ffdc951db81164d69acaca9fd8e872"
 }

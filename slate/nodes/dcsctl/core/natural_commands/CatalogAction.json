@@ -13,14 +13,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class CatalogAction(StrictModel):",
-    "    \"\"\"An installed tool resolves its identity; the model only supplies its value.\"\"\"",
-    "",
-    "    source: Literal[\"native\", \"axis\", \"bios\", \"jester\"]",
-    "    identifier: str = Field(pattern=r\"^[A-Za-z0-9_.-]+$\", max_length=200)",
-    "    interface: str = Field(max_length=100)",
-    "    value: str | int | float | None = None",
-    "    label: str = Field(max_length=1000)"
-  ]
+  "codeFile": "CatalogAction.py",
+  "codeHash": "sha256:6762099fb953ce2c9d8ac83d829a5d3fbbe1d9354b8a4ea78f0f4f0d8a0f978f"
 }

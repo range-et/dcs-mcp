@@ -6,9 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from dcsctl.adapters import hook_install, transactions
 from dcsctl.adapters.ui_tokens import THEMES
+from dcsctl.core.hud_banner import infer_hud_tone
 
 
 @pytest.fixture
@@ -351,3 +354,288 @@ def test_native_install_independent_restore(
     hook_install.change(tmp_path, None, kind="chat")
     assert target.read_bytes() == b"prior chat"
     assert (tmp_path / "Scripts/Hooks/dcsctl-hook.lua").read_bytes() == b"bridge"
+
+
+def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_window, hud_title, hud_body = g.widgets[8], g.widgets[9], g.widgets[10]
+    assert not hud_window.visible
+    assert list(hud_window.bounds.values()) == [500, 16, 920, 84]
+    assert not g.locked
+
+    # New HUD banner shows top-center with separate title and body without locking keyboard input.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = (
+        "200-1\n5\nok\nJOKER\nRadar - STT Lock Enemy Ahead: sent."
+    )
+    g.now = 11
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    assert hud_title.visible
+    assert hud_body.visible
+    assert hud_title.text == "JOKER"
+    assert hud_body.text == "Radar - STT Lock Enemy Ahead: sent."
+    assert not g.locked
+
+    # Auto-hides cleanly after TTL expires.
+    g.now = 17
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible
+    assert not hud_title.visible
+    assert not hud_body.visible
+
+    # Explicit ttl=0 clears an active banner immediately.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-2\n20\nlistening\nMIC\nListening..."
+    g.now = 18
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-3\n0\nok\n\n"
+    g.now = 19
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible
+
+    # Simulation stop also hides any active banner and removes hud-banner.txt so it never reappears.
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-4\n20\nthinking\nYOU\nLock him up"
+    g.now = 20
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    g.callbacks.onSimulationStop()
+    assert not hud_window.visible
+    assert g.files["test/dcsctl\\chat\\hud-banner.txt"] is None
+    g.now = 21
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible
+
+
+def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_title, hud_body = g.widgets[9], g.widgets[10]
+    # 104 ASCII + '°' (bytes 105..106) splits '°' -> cleanly drops it before '...'
+    utf8_split = ("A" * 104) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-5\n5\nok\nJOKER\n{utf8_split}"
+    g.now = 22
+    g.callbacks.onSimulationFrame()
+    assert hud_body.text == ("A" * 104) + "..."
+    ok_skin = hud_title.skin
+    # 103 ASCII + '°' (bytes 104..105) fits complete '°' inside 105 bytes -> keeps '°'
+    utf8_exact = ("A" * 103) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-6\n5\nok\nJOKER\n{utf8_exact}"
+    g.now = 22.5
+    g.callbacks.onSimulationFrame()
+    assert hud_body.text == ("A" * 103) + "°..."
+
+    # Matching-ID blocked HUD banner written with native-response.txt is NOT overwritten by ok.
+    g.hotkey()
+    entry = g.widgets[3]
+    entry.setText(entry, "eject")
+    entry.key(entry, "return")
+    ident = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
+    g.hotkey()  # hide chat while pending
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"{ident}\n8\nwarn\nBLOCKED\nEject blocked"
+    g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident}\nRaw blocked reply"
+    g.now = 23
+    g.callbacks.onSimulationFrame()
+    assert hud_title.text == "BLOCKED"
+    assert hud_body.text == "Eject blocked"
+
+    # Unrelated HUD event (different ID, e.g. mic banner) does not suppress native reply fallback,
+    # and Lua infers error/warn tone directly from reply text (never flashes ok on blocked).
+    g.hotkey()
+    entry.setText(entry, "gear up")
+    entry.key(entry, "return")
+    ident2 = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
+    g.hotkey()
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "9999-1\n3\nlistening\nMIC\nListening"
+    g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident2}\nBlocked: destructive command"
+    g.now = 24
+    g.callbacks.onSimulationFrame()
+    assert hud_title.text == "JOKER"
+    assert hud_body.text == "Blocked: destructive command"
+    assert hud_title.skin != ok_skin
+
+    # Lead-byte boundary (nextByte >= 192: 105 ASCII + '°') keeps all 105 ASCII bytes,
+    # and empty title falls back to 'JOKER'.
+    utf8_lead = ("A" * 105) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-7\n5\nok\n\n{utf8_lead}"
+    g.now = 25
+    g.callbacks.onSimulationFrame()
+    assert hud_title.text == "JOKER"
+    assert hud_body.text == ("A" * 105) + "..."
+
+
+def test_hud_infer_tone_distinguishes_warn_error_and_ok(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    entry, hud_title, hud_body = g.widgets[3], g.widgets[9], g.widgets[10]
+    # Capture distinct Lua skin tables for ok, warn, and error (warn/error share color).
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-1\n5\nok\nOK\nOk baseline"
+    g.now = 30
+    g.callbacks.onSimulationFrame()
+    ok_skin = hud_title.skin
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-2\n5\nwarn\nWARN\nWarn baseline"
+    g.now = 31
+    g.callbacks.onSimulationFrame()
+    warn_skin = hud_title.skin
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-3\n5\nerror\nERR\nError baseline"
+    g.now = 32
+    g.callbacks.onSimulationFrame()
+    err_skin = hud_title.skin
+    assert warn_skin != err_skin
+    assert warn_skin != ok_skin
+    lua_same = chat_lua.eval("function(a, b) return rawequal(a, b) end")
+    assert not lua_same(warn_skin, err_skin)
+    assert not lua_same(warn_skin, ok_skin)
+
+    for step, (reply, expected_skin) in enumerate(
+        [
+            ("Blocked: destructive command", err_skin),
+            ("Request timed out waiting for sim", warn_skin),
+            ("No matching command found", warn_skin),
+            ("Gear down confirmed", ok_skin),
+        ],
+        start=1,
+    ):
+        g.hotkey()
+        entry.setText(entry, f"cmd {step}")
+        entry.key(entry, "return")
+        ident = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
+        g.hotkey()
+        g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident}\n{reply}"
+        g.now = 33 + step
+        g.callbacks.onSimulationFrame()
+        assert hud_title.text == "JOKER"
+        assert hud_body.text == reply
+        assert lua_same(hud_title.skin, expected_skin)
+
+
+@pytest.mark.parametrize(
+    ("screen_fn", "expected_x"),
+    [
+        ("function() return 2560, 1440 end", 820),
+        ("function() error('no screen') end", 500),
+    ],
+)
+def test_hud_screen_size_centering_and_error_fallback(screen_fn: str, expected_x: int) -> None:
+    lua = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(
+        r"""
+      files = {}; widgets = {}; now = 10; logs = {}
+      os.time = function() return 1234 end
+      os.remove = function(p) files[p] = nil; return true end
+      os.rename = function(a,b) files[b] = files[a]; files[a] = nil; return true end
+      lfs = {writedir=function() return 'test/' end, mkdir=function() end}
+      net = {log=function(s) table.insert(logs,s) end}
+      io.open = function() return nil end
+      DCS = {getRealTime=function() return now end,
+        setUserCallbacks=function(c) callbacks=c end,
+        lockKeyboardInput=function() end, unlockKeyboardInput=function() end}
+      local function noop() end
+      local function widget(text)
+        local w = {text=text or '', visible=true}
+        for _, name in ipairs({'setDraggable','setResizable','setZOrder',
+          'setMultiline','setTextWrapping','setReadOnly','setHasCursor','insertWidget',
+          'setSkin','addKeyDownCallback','addMouseUpCallback','addFocusCallback',
+          'addHotKeyCallback','setFocused'}) do
+          w[name] = noop
+        end
+        function w:setBounds(x,y,width,height) self.bounds={x,y,width,height} end
+        function w:getBounds() return unpack(self.bounds) end
+        function w:getSkin() return {} end
+        function w:setText(s) self.text=s end
+        function w:getText() return self.text end
+        function w:setVisible(v) self.visible=v end
+        table.insert(widgets, w); return w
+      end
+      package.preload.Window = function() return {new=function(x,y,w,h,t)
+        local obj=widget(t); obj:setBounds(x,y,w,h); return obj end} end
+      package.preload.EditBox = function() return {new=widget} end
+      package.preload.Button = function() return {new=widget} end
+      package.preload.Static = function() return {new=widget} end
+      package.preload.Skin = function() return setmetatable({},
+        {__index=function() return function()
+          return {skinData={states={released={{text={}}}}}}
+        end end}) end
+      package.preload.Input = function() return {
+        getDeviceKeys=function() return {1,2,3} end,
+        getKeyboardDeviceName=function() return 'keyboard' end,
+        getEnvTable=function() return {Actions={}} end} end
+      package.preload.dxgui = function() return {
+        AddMouseCallback=function(_,f) mouse=f end,
+        GetScreenSize="""
+        + screen_fn
+        + " } end\n"
+    )
+    lua.execute(Path("src/dcsctl/lua/dcsctl-chat-hook.lua").read_text(encoding="utf-8"))
+    lua.globals().callbacks.onSimulationFrame()
+    hud_win = lua.globals().widgets[8]
+    assert hud_win.bounds[1] == expected_x
+
+
+def _extract_lua_hud_helpers() -> Any:
+    """Load the actual truncateUtf8 and inferHudTone functions from dcsctl-chat-hook.lua."""
+    src = Path("src/dcsctl/lua/dcsctl-chat-hook.lua").read_text(encoding="utf-8")
+    start = src.index("local function truncateUtf8")
+    end = src.index("local function showHud")
+    lua = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(src[start:end] + "\n_truncateUtf8 = truncateUtf8\n_inferHudTone = inferHudTone\n")
+    return lua
+
+
+_LUA_HUD_HELPERS = _extract_lua_hud_helpers()
+
+
+@settings(max_examples=120)
+@given(
+    text=st.text(
+        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        max_size=180,
+    ),
+    max_bytes=st.integers(min_value=1, max_value=120),
+)
+def test_lua_truncate_utf8_properties(text: str, max_bytes: int) -> None:
+    res = _LUA_HUD_HELPERS.globals()._truncateUtf8(text, max_bytes)
+    assert isinstance(res, str)
+    raw_in = text.encode("utf-8")
+    raw_out = res.encode("utf-8")
+    assert len(raw_out) <= max_bytes
+    assert raw_in.startswith(raw_out)
+    if len(raw_in) <= max_bytes:
+        assert res == text
+
+
+@settings(max_examples=120)
+@given(
+    prefix=st.sampled_from(
+        [
+            "",
+            "  ",
+            "\u00a0Blocked: ",
+            "\u2003Blocked: ",
+            "\ufeffBlocked: ",
+            "Unavailable: ",
+            "Blocked: ",
+            "Command not confirmed: ",
+            "OpenRouter ",
+            "Language model unavailable ",
+            "Request cancelled ",
+            "No matching ",
+            "Not configured ",
+            "Timed out ",
+            "Did not accept ",
+            "No speech ",
+            "Gear down ",
+        ]
+    ),
+    body=st.text(
+        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        max_size=60,
+    ),
+)
+def test_lua_infer_hud_tone_matches_python_property(prefix: str, body: str) -> None:
+    sample = f"{prefix}{body}"
+    lua_tone = _LUA_HUD_HELPERS.globals()._inferHudTone(sample)
+    py_tone = infer_hud_tone(sample)
+    assert lua_tone == py_tone
+    assert lua_tone in {"ok", "warn", "error"}
+    for non_ascii_lead in ("\u00a0Blocked: test", "\u2003Blocked: test", "\ufeffBlocked: test"):
+        assert _LUA_HUD_HELPERS.globals()._inferHudTone(non_ascii_lead) == infer_hud_tone(
+            non_ascii_lead
+        )

@@ -1,0 +1,2 @@
+class MissionEmpty(StrictModel):
+    pass

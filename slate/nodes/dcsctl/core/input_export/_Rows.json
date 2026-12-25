@@ -9,8 +9,6 @@
   "imports": [
     "from html.parser import HTMLParser"
   ],
-  "code": [
-    "class _Rows(HTMLParser):",
-    "    pass"
-  ]
+  "codeFile": "_Rows.py",
+  "codeHash": "sha256:f92e8b6dfe3d668d5a09685d8214617f53ff29288ec2d0ef9f2f7346736f5510"
 }

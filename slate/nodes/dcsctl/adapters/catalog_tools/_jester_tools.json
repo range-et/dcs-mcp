@@ -12,23 +12,6 @@
   "uses": [
     "dcsctl/adapters/catalog_tools/Tool"
   ],
-  "code": [
-    "def _jester_tools(aircraft: str) -> list[Tool]:",
-    "    if aircraft not in native_commands.F14:",
-    "        return []",
-    "    tools: list[Tool] = []",
-    "    for binding in native_commands.jester_catalogue(aircraft):",
-    "        schema = json.dumps(",
-    "            {",
-    "                \"type\": \"number\",",
-    "                \"minimum\": 0 if binding.identifier == \"10047\" else -1,",
-    "                \"maximum\": 1,",
-    "                \"description\": \"Heatblur encoded value; specify an explicit value, never guess its meaning.\",",
-    "            }",
-    "        )",
-    "        tools.append(",
-    "            Tool(\"jester\", binding.identifier, \"jester\", binding.description, binding.category, schema)",
-    "        )",
-    "    return tools"
-  ]
+  "codeFile": "_jester_tools.py",
+  "codeHash": "sha256:aadc9ebdde566810223cb6d5881393c72a38e21ac781119ae8522054ee1f206b"
 }

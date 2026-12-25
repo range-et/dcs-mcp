@@ -5,8 +5,6 @@
   "intent": "Adapters: filesystem, Windows, and DCS integrations. Read-only unless state",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Adapters: filesystem, Windows, and DCS integrations. Read-only unless stated.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:110fc305110a808c10f9d0eaf2923ec5e88fe6128c1c91b42c363ce659d4d395"
 }

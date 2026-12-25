@@ -9,11 +9,6 @@
   "uses": [
     "dcsctl/core/dcsbios/ExportMemory"
   ],
-  "code": [
-    "def read(self, memory: ExportMemory) -> str | int | None:",
-    "    if self.type == \"string\":",
-    "        return memory.string((self.address, self.max_length))",
-    "    value = memory.u16(self.address, self.mask)",
-    "    return None if value is None else value >> self.shift_by"
-  ]
+  "codeFile": "read.py",
+  "codeHash": "sha256:6624755a6979a09507fc3e0776f772b979d887559c14de59f8194600bad028c5"
 }

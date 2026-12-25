@@ -1,0 +1,30 @@
+{
+  "slate": 3,
+  "name": "split_aircraft_query",
+  "intent": "Split an optional leading aircraft shorthand or DCS unit ID prefix from a slash-command query string.",
+  "contract": "Keep <25 lines. cleaned = raw_query.strip(). If not cleaned: return ('', ''). first, _, rest = cleaned.partition(' '). prefixes = ('F-14', 'F14', 'TOMCAT', 'F-15', 'F15', 'EAGLE', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'F16', 'VIPER', 'FALCON', 'F-5E', 'F5E', 'F-86', 'F86', 'SABRE', 'A-10', 'A10', 'A-4E', 'A4E', 'A-4', 'A4', 'SKYHAWK', 'F-22', 'F22', 'RAPTOR', 'P-51', 'P51', 'TF-51', 'MUSTANG', 'AH-64', 'SU-', 'MIG-', 'J-11'). If first.upper().startswith(prefixes): return (first, rest.strip()). Return ('', cleaned). Standard multi-line PEP-8, ZERO imports!",
+  "check": [
+    "def test_split_aircraft_query():",
+    "    assert split_aircraft_query('f16 cold_start') == ('f16', 'cold_start')",
+    "    assert split_aircraft_query('raptor landing') == ('raptor', 'landing')",
+    "    assert split_aircraft_query('skyhawk') == ('skyhawk', '')",
+    "    assert split_aircraft_query('cold_start') == ('', 'cold_start')",
+    "    assert split_aircraft_query('   ') == ('', '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/aircraft_modules/split_aircraft_query",
+    "state": "passed",
+    "timestamp": 1798168729305,
+    "sourceHash": "sha256:c28ced42c3c5d5272e22dbf2f3e2429e9686bc8d8a6525214702e4dee28d3859",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "split_aircraft_query.py",
+  "codeHash": "sha256:c28ced42c3c5d5272e22dbf2f3e2429e9686bc8d8a6525214702e4dee28d3859"
+}

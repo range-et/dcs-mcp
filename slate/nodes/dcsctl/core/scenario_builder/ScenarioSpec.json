@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "ScenarioSpec",
+  "kind": "class",
+  "intent": "Strict validated specification for generating an on-demand Caucasus DCS .miz mission.",
+  "contract": "StrictModel ScenarioSpec with fields: aircraft: str, airfield: Literal['vaziani', 'batumi', 'kobuleti'] = 'vaziani', start_mode: Literal['cold', 'hot', 'runway', 'airborne'] = 'cold', time_of_day: Literal['dawn', 'morning', 'noon', 'sunset', 'night'] = 'sunset', bandit_aircraft: str = '', bandit_count: int = Field(default=1, ge=1, le=4), bandit_distance_nm: float = Field(default=35.0, ge=5.0, le=120.0), bandit_altitude_ft: float = Field(default=18000.0, ge=1000.0, le=45000.0), include_awacs: bool = True, include_tanker: bool = False.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "ScenarioSpec.py",
+  "codeHash": "sha256:1b15b67b1a9682c9850285f108b146a55515beb9f2f8b742200f7a9de9253737"
+}

@@ -289,3 +289,7 @@ def test_gear_request_binds_session_and_returns_sequence(tmp_path: Path) -> None
     assert not (folder / "request.txt").exists()
     assert dcs_runtime.send_request(tmp_path, "gear down", expected_session="test-1") == 8
     assert (folder / "request.txt").read_bytes() == b"1 test-1 8 12.500 gear down\n"
+    assert (
+        dcs_runtime.send_request(tmp_path, "catalog FA-18C_hornet", expected_session="test-1") == 8
+    )
+    assert (folder / "request.txt").read_bytes() == b"1 test-1 8 12.500 catalog FA-18C_hornet\n"

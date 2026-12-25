@@ -5,8 +5,6 @@
   "intent": "Validated action payload resolved from an installed aircraft control.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
-  "code": [
-    "# SPDX-License-Identifier: GPL-3.0-or-later",
-    "\"\"\"Validated action payload resolved from an installed aircraft control.\"\"\""
-  ]
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:7ab9469aea41ebfcfefdf3a0ba73fe3d30cb4583f0aa1f3081488f2c5e9e574c"
 }

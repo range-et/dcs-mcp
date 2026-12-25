@@ -6,23 +6,9 @@
   "contract": "Deterministic typed method stop_listening on VoiceController.",
   "locked": false,
   "order": 2,
-  "imports": [],
   "uses": [
     "dcsctl/core/voice/compute_rms_pcm16"
   ],
-  "code": [
-    "def stop_listening(self) -> bytes:",
-    "    if self.state != \"listening\":",
-    "        return b\"\"",
-    "    try:",
-    "        pcm16 = self.capture.stop()",
-    "    except Exception:",
-    "        self.state = \"idle\"",
-    "        raise",
-    "    if len(pcm16) < MIN_RECORD_BYTES or compute_rms_pcm16(pcm16) < SILENCE_RMS_THRESHOLD:",
-    "        self.state = \"idle\"",
-    "        return b\"\"",
-    "    self.state = \"transcribing\"",
-    "    return pcm16"
-  ]
+  "codeFile": "stop_listening.py",
+  "codeHash": "sha256:3cf0603bce471b924266c4deea1decc9653aca321940e2e0f389b26774dd45a2"
 }

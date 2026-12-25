@@ -6,9 +6,6 @@
   "contract": "Deterministic typed adapter class WindowsSapiBackend.",
   "locked": false,
   "order": 1,
-  "imports": [],
-  "code": [
-    "class WindowsSapiBackend:",
-    "    \"\"\"Zero-dependency offline Windows SAPI speech synthesizer (CPU only).\"\"\""
-  ]
+  "codeFile": "WindowsSapiBackend.py",
+  "codeHash": "sha256:15a3952db319dcbb0f9e82d007fad6a460da71cef6352d04d5dbada2006b833a"
 }

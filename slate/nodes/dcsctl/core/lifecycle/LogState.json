@@ -10,12 +10,6 @@
     "dcsctl/core/lifecycle/Phase",
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class LogState(StrictModel):",
-    "    phase: Phase",
-    "    command_line: str | None = None",
-    "    logged_in: bool = False",
-    "    mission_path: str | None = None",
-    "    player_aircraft: str | None = None"
-  ]
+  "codeFile": "LogState.py",
+  "codeHash": "sha256:2dcea368e42841cd78e0a0f75ba94b6bbe7a0125c2633160c1c84cca7eb0ccaa"
 }

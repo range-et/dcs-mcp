@@ -9,17 +9,6 @@
   ],
   "describedBy": "human",
   "locked": false,
-  "code": [
-    "class ControlEntry(StrictModel):",
-    "    control_id: str",
-    "    aircraft: str",
-    "    source: str",
-    "    identifier: str",
-    "    interface: str",
-    "    label: str",
-    "    category: str",
-    "    bindings: tuple[str, ...] = ()",
-    "    value_hint: str = \"\"",
-    "    unavailable: str = \"\""
-  ]
+  "codeFile": "ControlEntry.py",
+  "codeHash": "sha256:b9da8845202436dd7d6f4a326448e8b7728d053b902d5e6ff5a806b96dd44c10"
 }

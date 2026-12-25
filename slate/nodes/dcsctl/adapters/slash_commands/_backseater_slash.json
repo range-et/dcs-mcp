@@ -1,53 +1,42 @@
 {
   "slate": 3,
   "name": "_backseater_slash",
-  "intent": "Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /coach, /picture, and /divert.",
-  "contract": "Deterministic typed helper for _backseater_slash.",
+  "intent": "Handle live cockpit status/telemetry/read, Joker cockpit ops, and Backseater slash commands.",
+  "contract": "Keep <38 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail). 6) If head in ('where', 'highlight'): if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'; try: install_root = Path(runtime.find_install().path); except (DcsctlError, OSError): install_root = profile; switches = highlight.load_aircraft_clickable(install_root, aircraft, profile); if not switches: return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'; matches = find_clickable_switch(switches, tail, limit=1); if not matches: return f\"No 3D switch matching '{tail}' in {aircraft}.\"; sw = matches[0]; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'. 7) If head == 'unhighlight': highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 8) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 9) Return None. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')",
+  "check": [
+    "def test__backseater_slash(tmp_path):",
+    "    assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None",
+    "    assert 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_backseater_slash",
+    "state": "stale",
+    "timestamp": 1798190834492,
+    "sourceHash": "sha256:039619bcb867a38cfb5e21eb6cc1c7909c8ad35a722a66c0b0667f017e7a5272",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 8,
   "imports": [
+    "import json",
+    "import threading",
     "from pathlib import Path",
-    "from dcsctl.adapters import dcs_runtime as runtime, flight_observation, highlight, tactical"
+    "from typing import Any",
+    "from dcsctl.adapters import dcs_runtime as runtime, dcs_tools, highlight",
+    "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "uses": [
     "dcsctl/adapters/slash_commands/_coach_slash",
+    "dcsctl/adapters/slash_commands/_ops_slash",
     "dcsctl/core/clickable/find_clickable_switch",
-    "dcsctl/core/tactical/format_gci_picture",
-    "dcsctl/core/tactical/nearest_friendly_divert"
+    "dcsctl/core/errors/DcsctlError"
   ],
-  "code": [
-    "def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = (\"\", \"\"), session: str = \"\") -> str | None:  # noqa: PLR0913",
-    "    if head == \"coach\":",
-    "        return _coach_slash(profile, chat_key, aircraft, session, tail)",
-    "    if head in (\"where\", \"highlight\"):",
-    "        if not tail:",
-    "            return \"Usage: /where <switch name> (e.g. /where battery switch)\"",
-    "        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)",
-    "        if not switches:",
-    "            return f\"{aircraft} has no clickable 3D switches; try /bindings {tail}.\"",
-    "        matches = find_clickable_switch(switches, tail, limit=1)",
-    "        if not matches:",
-    "            return f\"No 3D switch matching '{tail}' in {aircraft}.\"",
-    "        sw = matches[0]",
-    "        highlight.send_highlight(profile, 1, sw.element_name)",
-    "        return f\"Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.\"",
-    "    if head == \"unhighlight\":",
-    "        highlight.clear_highlight(profile, 1)",
-    "        return \"Cleared 3D cockpit highlight.\"",
-    "    if head not in (\"picture\", \"divert\"):",
-    "        return None",
-    "    snap = tactical.fetch_tactical_snapshot(profile)",
-    "    obs = flight_observation.snapshot(profile).get(\"fields\", {})",
-    "    own_x = float(obs.get(\"self.Position.x\", 0.0) or 0.0)",
-    "    own_z = float(obs.get(\"self.Position.z\", 0.0) or 0.0)",
-    "    own_hdg = float(obs.get(\"self.Heading\", 0.0) or 0.0) * 57.2957795 % 360.0",
-    "    if head == \"picture\":",
-    "        return format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)",
-    "    fuel = obs.get(\"engine.fuel_internal\")",
-    "    fuel_kg = float(fuel) if fuel is not None else None",
-    "    info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)",
-    "    if info is None:",
-    "        return \"No friendly airbases reported in current tactical snapshot.\"",
-    "    return f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\""
-  ]
+  "codeFile": "_backseater_slash.py",
+  "codeHash": "sha256:b85c163027f7606d0b32b498efe8d5e0d7a87ad381e5427e6d5605811dbb16a7"
 }

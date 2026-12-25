@@ -13,9 +13,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class MissionFinish(StrictModel):",
-    "    outcome: Literal[\"completed\", \"failed\", \"blocked\"]",
-    "    summary: str = Field(min_length=1, max_length=2000)"
-  ]
+  "codeFile": "MissionFinish.py",
+  "codeHash": "sha256:6d938889278bff4f6b27c506a0290a2b5028171ba9f6ee40274a6b5b0bbf1c01"
 }

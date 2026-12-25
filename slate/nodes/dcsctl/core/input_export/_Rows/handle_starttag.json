@@ -6,11 +6,6 @@
   "contract": "Deterministic typed unit for handle_starttag.",
   "locked": false,
   "order": 1,
-  "code": [
-    "def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:",
-    "    if tag == \"tr\":",
-    "        self.row = []",
-    "    if tag == \"td\":",
-    "        self.cell = \"\""
-  ]
+  "codeFile": "handle_starttag.py",
+  "codeHash": "sha256:8634477ea60afe1f6dee970ea2ad131cdda6fa714acba6a874a9db1e1aae14c0"
 }

@@ -12,12 +12,6 @@
   "uses": [
     "dcsctl/core/errors/InvalidInputError"
   ],
-  "code": [
-    "@property",
-    "def profile(self) -> Path:",
-    "    value = self.store.settings().dcs_dir",
-    "    if not value:",
-    "        raise InvalidInputError(\"Configure a DCS profile first.\")",
-    "    return Path(value)"
-  ]
+  "codeFile": "profile.py",
+  "codeHash": "sha256:34c2624756fa6b7ff8f81cdc0c323ef230af5dd8fcd91516c6290abb1e431ee1"
 }

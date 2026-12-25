@@ -11,18 +11,6 @@
   "uses": [
     "dcsctl/adapters/mission_tools/_prelude"
   ],
-  "code": [
-    "def schemas() -> list[dict[str, Any]]:",
-    "    return [",
-    "        {",
-    "            \"type\": \"function\",",
-    "            \"function\": {",
-    "                \"name\": name,",
-    "                \"description\": desc,",
-    "                \"parameters\": model.model_json_schema(),",
-    "            },",
-    "        }",
-    "        for name, (model, desc) in TOOLS.items()",
-    "    ]"
-  ]
+  "codeFile": "schemas.py",
+  "codeHash": "sha256:d099e20926384e9255fd078974baad7e5f9479d1aa5cfe9b5a18d861beea87bf"
 }

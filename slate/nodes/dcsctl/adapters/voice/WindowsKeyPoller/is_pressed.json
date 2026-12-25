@@ -10,14 +10,6 @@
     "import ctypes",
     "import sys"
   ],
-  "code": [
-    "def is_pressed(self, vk_code: int) -> bool:",
-    "    platform: str = sys.platform",
-    "    if platform != \"win32\":",
-    "        return False",
-    "    user32 = getattr(ctypes, \"windll\", None)",
-    "    if user32 is None:",
-    "        return False",
-    "    return bool(user32.user32.GetAsyncKeyState(vk_code) & 0x8000)"
-  ]
+  "codeFile": "is_pressed.py",
+  "codeHash": "sha256:c38e5dc0bb29445b05b1365639ae64383a45e8cbf1ba95653955d9fb8f70166e"
 }

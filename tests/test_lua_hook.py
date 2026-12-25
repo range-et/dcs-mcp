@@ -437,3 +437,338 @@ def test_highlight_unhighlight_and_tactical_in_single_player(lua: Any) -> None:
     assert "rejected: unhighlight" in lua.globals().request("1 1234-10000-0 5 14 unhighlight 100\n")
     lua.globals().multiplayer = True
     assert "rejected: tactical" in lua.globals().request("1 1234-10000-0 6 15 tactical\n")
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "control_name"),
+    [
+        ("F-14B", "Radar - STT Lock Enemy Ahead"),
+        ("F-14B", "Radar - Break Lock"),
+        ("F-14B", "Radar - TWS Mode"),
+        ("F-14B", "Radar - Range 100"),
+        ("F-14B", "Nav - Set Steerpoint Home Base"),
+    ],
+)
+def test_f14_jester_direct_device_bindings_allowed_and_dispatched(
+    lua: Any, aircraft: str, control_name: str
+) -> None:
+    cockpit_ready(lua, aircraft, control_name, 1.0)
+    lua.execute("binding.cockpit_device_id = 62; binding.down = 3585")
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    tsv = lua.globals().files[f"test/dcsctl\\catalog-{aircraft}.tsv"]
+    assert f"device\t{control_name}\t\t\t" in tsv
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert lua.globals().device_calls[1][1] == 62
+    assert lua.globals().device_calls[1][2] == 3585
+    assert lua.globals().device_calls[1][3] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "control_name", "device_id", "action_id"),
+    [
+        ("F-14B", "Target designate fwd / PAL", 55, 3144),
+        ("FA-18C_hornet", "Throttle Designator Controller - Depress", 13, 3022),
+        ("FA-18C_hornet", "Undesignate/Nose Wheel Steer Switch", 13, 3001),
+        ("FA-18C_hornet", "Sensor Control Switch - Fwd", 13, 3011),
+        ("F-16C_50", "ICP Master Mode Button - A-A", 17, 3001),
+    ],
+)
+def test_momentary_cockpit_device_bindings_press_and_release(
+    lua: Any, aircraft: str, control_name: str, device_id: int, action_id: int
+) -> None:
+    cockpit_ready(lua, aircraft, control_name, 1.0)
+    lua.execute(
+        f"binding.cockpit_device_id = {device_id}; binding.down = {action_id}; "
+        f"binding.up = {action_id}; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    assert len(lua.globals().device_calls) == 1
+    assert lua.globals().device_calls[1][3] == 1.0
+    lua.execute("now = now + 0.6; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 2
+    assert lua.globals().device_calls[2][1] == device_id
+    assert lua.globals().device_calls[2][2] == action_id
+    assert lua.globals().device_calls[2][3] == 0.0
+    assert "sent and released" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_safe_family_categories_unlock_string_category(lua: Any) -> None:
+    cockpit_ready(lua, "F-14B", "Gun rate toggle", 1.0)
+    lua.execute(
+        "binding.category = 'ACM Panel'; binding.cockpit_device_id = 55; binding.down = 3130"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
+    assert "bind device sent" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+
+
+def test_safe_family_categories_unlock_table_category(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "UFC Option Select Pushbutton 1", 1.0)
+    lua.execute(
+        "binding.category = {'Instrument Panel', 'UFC'}; binding.cockpit_device_id = 25; "
+        "binding.down = 3010; binding.up = 3010; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "dangerous",
+    [
+        "Eject",
+        "Fuel Shutoff - Left - PULL",
+        "Fuel Shut-Off Valve",
+        "Fuel Shut Off Switch",
+        "Engine Cutoff Release",
+        "Engine Cut-Off Lever",
+        "Engine Cut Off",
+        "Fire Ext Discharge",
+        "Emergency Jettison",
+    ],
+)
+def test_destructive_controls_stay_blocked_in_safe_categories(lua: Any, dangerous: str) -> None:
+    cockpit_ready(lua, "F-14B", dangerous, 1.0)
+    lua.execute(
+        "binding.category = 'ACM Panel'; binding.cockpit_device_id = 55; binding.down = 3138"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-14B\n")
+    assert "requires cockpit device" in lua.globals().files["test/dcsctl\\catalog-F-14B.tsv"]
+    assert "failed" in lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+
+
+@pytest.mark.parametrize(
+    ("aircraft", "category", "allowed"),
+    [
+        ("F-16C_50", "HOTAS", True),
+        ("F-16C_50", "Emergency", False),
+        ("F-16C_50", "Cheat", False),
+        ("A-4E-C", "Flight Control", True),
+        ("A-4E-C", "Debug", False),
+        ("A-4E-C", "Unknown Panel", False),
+        ("F-22A", "Systems", True),
+        ("F-22A", {"Systems", "Emergency"}, False),
+        ("F-22A", "Cheat", False),
+    ],
+)
+def test_f16_a4e_f22_safe_categories_and_rejections(
+    lua: Any, aircraft: str, category: str | set[str], allowed: bool
+) -> None:
+    cockpit_ready(lua, aircraft, "Safe Toggle Switch", 1.0)
+    if isinstance(category, set):
+        cat_expr = "{" + ", ".join(f"'{c}'" for c in sorted(category)) + "}"
+    else:
+        cat_expr = f"'{category}'"
+    lua.execute(
+        f"binding.category = {cat_expr}; binding.cockpit_device_id = 12; binding.down = 3005"
+    )
+    assert "ready" in lua.globals().request(f"1 1234-10000-0 1 10 catalog {aircraft}\n")
+    reply = lua.globals().request("1 1234-10000-0 2 11 bind device\n")
+    assert ("bind device sent" in reply) is allowed
+
+
+def test_tactical_falls_back_from_mission_to_server_env(lua: Any) -> None:
+    lua.execute("""
+      tactical_envs = {}
+      net = {
+        dostring_in = function(env, _code)
+          table.insert(tactical_envs, env)
+          if env == 'mission' then return '' end
+          return 'AIRBASE\\tBatumi\\t2\\t1000.0\\t10.0\\t2000.0'
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 10 tactical\n")
+    envs = [lua.globals().tactical_envs[i] for i in range(1, len(lua.globals().tactical_envs) + 1)]
+    assert envs == ["mission", "server"]
+    assert "AIRBASE\tBatumi" in lua.globals().files["test/dcsctl\\tactical.tsv"]
+
+
+@pytest.mark.parametrize(
+    "break_release",
+    [
+        "Export.GetDevice = nil",
+        "Export.GetDevice = function() return nil end",
+        "Export.GetDevice = function() return { SetCommand = function() error('boom') end } end",
+    ],
+)
+def test_momentary_cockpit_device_release_failure_branches(lua: Any, break_release: str) -> None:
+    cockpit_ready(lua, "F-16C_50", "ICP Master Mode Button - A-A", 1.0)
+    lua.execute(
+        "binding.cockpit_device_id = 17; binding.down = 3001; "
+        "binding.up = 3001; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-16C_50\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    lua.execute(f"{break_release}; now = now + 0.6; callbacks.onSimulationFrame()")
+    assert "binding release failed" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_radio_queue_appends_consecutive_sequences_without_dropping_steps(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      sent_cmds = {}
+      Export.LoSetCommand = function(id) table.insert(sent_cmds, id) end
+      callbacks.onSimulationStart()
+    """)
+    assert "radio 179,970,966 sent" in lua.globals().request(
+        "1 1234-10000-0 1 10 radio 179,970,966\n"
+    )
+    # Second request arrives before delayed steps fire: must append, NOT overwrite!
+    assert "radio 967 sent" in lua.globals().request("1 1234-10000-0 2 11 radio 967\n")
+    # Advance frames so all remaining queued steps fire in strict FIFO order
+    lua.execute("""
+      for _ = 1, 6 do
+        now = now + 0.3
+        callbacks.onSimulationFrame()
+      end
+    """)
+    got = [lua.globals().sent_cmds[i] for i in range(1, len(lua.globals().sent_cmds) + 1)]
+    assert got == [179, 970, 966, 967]
+
+    # Queue overflow guard (> 18 queued steps)
+    assert "radio 179,966,967,968,969,970 sent" in lua.globals().request(
+        "1 1234-10000-0 3 13 radio 179,966,967,968,969,970\n"
+    )
+    for seq in (4, 5):
+        lua.globals().request(f"1 1234-10000-0 {seq} {10 + seq} radio 179,966,967,968,969,970\n")
+    lua.execute("now = now - 0.1")
+    assert "rejected: radio queue full" in lua.globals().request(
+        "1 1234-10000-0 6 15 radio 179,966,967,968,969,970\n"
+    )
+
+
+def test_tactical_script_emits_coalition_bullseye(lua: Any) -> None:
+    lua.execute("""
+      net = {
+        dostring_in = function(env, code)
+          if env ~= 'mission' then return '' end
+          local chunk = assert(loadstring(code))
+          setfenv(chunk, {
+            tostring = tostring,
+            type = type,
+            pcall = pcall,
+            ipairs = ipairs,
+            string = string,
+            table = table,
+            _G = {},
+            world = {
+              getAirbases = function() return {} end,
+              getPlayer = function() return { getCoalition = function() return 2 end } end,
+            },
+            coalition = {
+              getMainRefPoint = function(side)
+                assert(side == 2)
+                return { x = -319340.8, y = 0, z = 903865.7 }
+              end,
+              getGroups = function() return {} end,
+            },
+          })
+          return chunk()
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 10 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "PLAYER\t2" in tsv
+    assert "BULLSEYE\t-319340.8\t903865.7" in tsv
+
+
+def radio_view_ready(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      sent_cmds = {}
+      Export.LoSetCommand = function(id) table.insert(sent_cmds, id) end
+      callbacks.onSimulationStart()
+    """)
+
+
+def sent_commands(lua: Any) -> list[int]:
+    cmds = lua.globals().sent_cmds
+    return [cmds[i] for i in range(1, len(cmds) + 1)]
+
+
+def run_frames(lua: Any, count: int = 6) -> None:
+    lua.execute(f"for _ = 1, {count} do now = now + 0.3; callbacks.onSimulationFrame() end")
+
+
+def test_view_sends_allowlisted_desktop_view(lua: Any) -> None:
+    radio_view_ready(lua)
+    assert "view 7 sent" in lua.globals().request("1 1234-10000-0 1 10 view 7\n")
+    assert sent_commands(lua) == [7]
+
+
+@pytest.mark.parametrize(
+    ("arg", "change"),
+    [
+        ("999", ""),
+        ("abc", ""),
+        ("7", "multiplayer = true"),
+        ("7", "callbacks.onSimulationStop()"),
+        ("7", "Export.LoSetCommand = nil"),
+    ],
+)
+def test_view_rejections_send_nothing(lua: Any, arg: str, change: str) -> None:
+    radio_view_ready(lua)
+    lua.execute(change)
+    status = lua.globals().request(f"1 1234-10000-0 1 10 view {arg}\n")
+    assert "rejected: view command unavailable" in status
+    assert sent_commands(lua) == []
+
+
+@pytest.mark.parametrize(
+    ("arg", "change"),
+    [
+        ("999", ""),
+        ("179,abc", ""),
+        ("179,966,967,968,969,970,971", ""),
+        ("179", "multiplayer = true"),
+        ("179", "paused = true"),
+        ("179", "callbacks.onSimulationStop()"),
+        ("179", "Export.LoSetCommand = nil"),
+    ],
+)
+def test_radio_rejections_send_and_queue_nothing(lua: Any, arg: str, change: str) -> None:
+    radio_view_ready(lua)
+    lua.execute(change)
+    status = lua.globals().request(f"1 1234-10000-0 1 10 radio {arg}\n")
+    assert "rejected: radio command unavailable" in status
+    lua.execute("paused = false; multiplayer = false; callbacks.onSimulationStart()")
+    run_frames(lua)
+    assert sent_commands(lua) == []
+
+
+def test_radio_single_step_sends_now_and_leaves_no_queue(lua: Any) -> None:
+    radio_view_ready(lua)
+    assert "radio 179 sent" in lua.globals().request("1 1234-10000-0 1 10 radio 179\n")
+    run_frames(lua)
+    assert sent_commands(lua) == [179]
+    assert "radio 966 sent" in lua.globals().request("1 1234-10000-0 2 12 radio 966\n")
+    assert sent_commands(lua) == [179, 966]
+
+
+@pytest.mark.parametrize(
+    "interrupt",
+    [
+        "Export.LoGetSelfData = function() return {Name='P-51D'} end",
+        "paused = true; now = now + 0.3; callbacks.onSimulationFrame(); paused = false",
+        "callbacks.onSimulationStop(); now = now + 0.3; callbacks.onSimulationFrame();"
+        " callbacks.onSimulationStart()",
+    ],
+)
+def test_radio_queue_abandoned_on_session_change_pause_or_stop(lua: Any, interrupt: str) -> None:
+    radio_view_ready(lua)
+    assert "radio 179,970,966 sent" in lua.globals().request(
+        "1 1234-10000-0 1 10 radio 179,970,966\n"
+    )
+    assert sent_commands(lua) == [179]
+    lua.execute(interrupt)
+    run_frames(lua)
+    assert sent_commands(lua) == [179]

@@ -148,6 +148,32 @@ def test_settings_key_is_persisted_separately_from_chat(
     assert window.api_key == ""
 
 
+def test_settings_rejects_mistyped_ptt_binding(
+    window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.store.save_settings(ChatSettings(voice_ptt_key="Joy0:Btn24"))
+    values = iter(["openrouter", "catalogue", "none", "Joy0:btn24", "base.en"])
+    monkeypatch.setattr(
+        tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
+    )
+    entries = [MagicMock() for _ in range(3)]
+    for entry, text in zip(entries, ["openrouter/free", "", ""], strict=True):
+        entry.get.return_value = text
+    monkeypatch.setattr(ttk, "Entry", MagicMock(side_effect=entries))
+    button = MagicMock()
+    monkeypatch.setattr(ttk, "Button", button)
+    errors: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        messagebox, "showerror", lambda title, msg, **_kw: errors.append((title, msg))
+    )
+    window._settings()
+    save = button.call_args.kwargs["command"]
+    save()
+    assert errors
+    assert "Unsupported PTT binding" in errors[0][1]
+    assert window.store.settings().voice_ptt_key == "Joy0:Btn24"
+
+
 def test_existing_history_profile_selection_and_desktop_launch(
     window: chat_ui.ChatWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -378,3 +404,81 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
     clear_cmd()
     assert window.api_key == ""
     assert credentials.load(window.store.path.parent) == ""
+
+
+def test_desktop_reply_does_not_overwrite_native_hud_banner_in_same_poll(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    window.mailbox = NativeMailbox(tmp_path)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    native_fut: Future[str] = Future()
+    native_fut.set_result("Blocked: destructive command.")
+    desktop_fut: Future[str] = Future()
+    desktop_fut.set_result("Desktop info reply.")
+    window.jobs = [(native_fut, window.active, "100-9"), (desktop_fut, window.active, None)]
+    window._poll()
+    banner = (window.mailbox.folder / "hud-banner.txt").read_text(encoding="utf-8").splitlines()
+    assert banner[0] == "100-9"
+    assert banner[2] == "error"
+    assert "Blocked" in banner[4]
+
+
+def test_pending_desktop_reply_does_not_publish_hud_after_profile_switch(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    profile_a = tmp_path / "profile_a"
+    profile_b = tmp_path / "profile_b"
+    window.mailbox = NativeMailbox(profile_a)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut))
+    window._submit(window.active, "hello from profile a")
+    # Switch profile before the desktop reply completes
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut.set_result("Reply for profile A.")
+    window._poll()
+    assert not (profile_b / "dcsctl" / "chat" / "hud-banner.txt").exists()
+    assert fut not in window._job_mailboxes
+
+    # Failed store.append still pops future from _job_mailboxes without leaking
+    fut2: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut2))
+    window._submit(window.active, "save fails")
+    assert fut2 in window._job_mailboxes
+    fut2.set_result("reply")
+    window.store.append = MagicMock(side_effect=OSError("locked"))  # type: ignore[method-assign]
+    window._poll()
+    assert fut2 not in window._job_mailboxes
+
+
+def test_pending_native_reply_writes_back_to_original_profile_after_switch(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    profile_a = tmp_path / "nat_a"
+    profile_b = tmp_path / "nat_b"
+    window.mailbox = NativeMailbox(profile_a)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut))
+    window._submit(window.active, "gear down", native_id="777-1")
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut.set_result("Gear down sent.")
+    window._poll()
+    assert (profile_a / "dcsctl" / "chat" / "native-response.txt").read_text(
+        encoding="utf-8"
+    ) == "777-1\nGear down sent."
+    assert not (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()
+    assert not (profile_b / "dcsctl" / "chat" / "native-response.txt").exists()
+
+    # Switching A -> B -> A recreates NativeMailbox; resolved path still matches so HUD publishes.
+    fut2: Future[str] = Future()
+    window.mailbox = NativeMailbox(profile_a)
+    window.pool = MagicMock(submit=MagicMock(return_value=fut2))
+    window._submit(window.active, "gear up", native_id="777-2")
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox = NativeMailbox(profile_a)
+    fut2.set_result("Gear up sent.")
+    window._poll()
+    assert (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()

@@ -34,7 +34,17 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
     assert family_for_aircraft("") == ""
 
     all_specs = list_workflow_specs()
-    assert len(all_specs) == 18
+    assert len(all_specs) == 28
+    assert {w.workflow_id for w in list_workflow_specs("A-4E-C")} == {
+        "cold_start",
+        "takeoff",
+        "landing",
+    }
+    assert {w.workflow_id for w in list_workflow_specs("F-22A")} == {
+        "cold_start",
+        "takeoff",
+        "landing",
+    }
     assert {w.workflow_id for w in list_workflow_specs("F-15C")} == {
         "cold_start",
         "takeoff",

@@ -6,8 +6,6 @@
   "contract": "Protocol method speak on SpeechBackend.",
   "locked": false,
   "order": 0,
-  "imports": [],
-  "code": [
-    "def speak(self, text: str) -> None: ..."
-  ]
+  "codeFile": "speak.py",
+  "codeHash": "sha256:1efdc0038d4ec75adfd2ecf70647b37885a03a9d2c6a2a8358b2e9ada5bfe3d5"
 }

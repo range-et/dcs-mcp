@@ -12,10 +12,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class BiosInput(StrictModel):",
-    "    interface: str = Field(max_length=100)",
-    "    max_value: int | None = Field(default=None, ge=0, le=65535)",
-    "    argument: str | None = Field(default=None, max_length=100)"
-  ]
+  "codeFile": "BiosInput.py",
+  "codeHash": "sha256:c86aaf9d9f3b2bd39be383dbeab3d6e6d0f43667d19a03164b0039e56741d16c"
 }

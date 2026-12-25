@@ -1,0 +1,48 @@
+{
+  "slate": 3,
+  "name": "compute_aspect",
+  "intent": "Compute NATO brevity aspect (HOT, FLANKING, BEAMING, DRAGGING, STATIONARY) and ground speed in knots from DCS ownship and target positions/velocity.",
+  "contract": "Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def compute_aspect(own_x: float, own_z: float, tgt_x: float, tgt_z: float, tgt_vx: float, tgt_vz: float) -> dict[str, object]:. speed_mps = math.hypot(tgt_vx, tgt_vz); speed_kt = round(speed_mps * 1.943844). If speed_mps < 5.0: return {'aspect': 'STATIONARY', 'speed_kt': speed_kt, 'track_deg': 0}. dx = own_x - tgt_x; dz = own_z - tgt_z; dist = math.hypot(dx, dz). track_deg = round(math.degrees(math.atan2(tgt_vz, tgt_vx)) % 360.0). If dist < 1.0: return {'aspect': 'HOT', 'speed_kt': speed_kt, 'track_deg': track_deg}. bearing_to_own = math.degrees(math.atan2(dz, dx)) % 360.0. rel = (track_deg - bearing_to_own + 540.0) % 360.0 - 180.0; abs_rel = abs(rel); side = 'RIGHT' if rel > 0 else 'LEFT'. If abs_rel <= 30.0: aspect = 'HOT'. Elif abs_rel <= 70.0: aspect = f'FLANKING {side}'. Elif abs_rel <= 110.0: aspect = f'BEAMING {side}'. Else: aspect = 'DRAGGING'. Return {'aspect': aspect, 'speed_kt': speed_kt, 'track_deg': track_deg}. ZERO imports! In Unit Check, write ONLY: def test_ca(): assert compute_aspect(0.0, 0.0, 1000.0, 0.0, -200.0, 0.0)['aspect'] == 'HOT' and compute_aspect(0.0, 0.0, 1000.0, 0.0, 200.0, 0.0)['aspect'] == 'DRAGGING' and compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 0.0)['aspect'] == 'STATIONARY'",
+  "cases": [
+    {
+      "code": "assert compute_aspect(0.0, 0.0, 1000.0, 0.0, -200.0, 0.0)['aspect'] == 'HOT'"
+    },
+    {
+      "code": "assert compute_aspect(0.0, 0.0, 1000.0, 0.0, 200.0, 0.0)['aspect'] == 'DRAGGING'"
+    },
+    {
+      "code": "assert compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 200.0)['aspect'] == 'BEAMING LEFT'"
+    }
+  ],
+  "check": [
+    "import pytest",
+    "def test_compute_aspect():",
+    "    assert compute_aspect(0.0, 0.0, 1000.0, 0.0, -200.0, 0.0)['aspect'] == 'HOT'",
+    "    assert compute_aspect(0.0, 0.0, 1000.0, 0.0, 200.0, 0.0)['aspect'] == 'DRAGGING'",
+    "    assert compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 0.0)['aspect'] == 'STATIONARY'",
+    "    assert compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 200.0)['aspect'] == 'BEAMING LEFT'",
+    "    result = compute_aspect(0.0, 0.0, 1000.0, 0.0, 200.0, 0.0)",
+    "    assert result['speed_kt'] == pytest.approx(389.0, rel=1e-3)",
+    "    assert result['track_deg'] == pytest.approx(0.0, rel=1e-3)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/compute_aspect",
+    "state": "stale",
+    "timestamp": 1798189893873,
+    "sourceHash": "sha256:0ca942ed779c30e735ca19196461dcff6858ece7b08073644858889bfb77b07d",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "imports": [
+    "import math"
+  ],
+  "codeFile": "compute_aspect.py",
+  "codeHash": "sha256:97c6118e6c809e3b9800a75e430d98ea0a412d93a938e91d69d99540cbcc1eea"
+}

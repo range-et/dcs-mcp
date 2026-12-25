@@ -9,14 +9,6 @@
     "dcsctl/core/errors/InvalidInputError",
     "dcsctl/core/input_export/_Rows"
   ],
-  "code": [
-    "def command_rows(source: str) -> list[list[str]]:",
-    "    if len(source.encode(\"utf-8\")) > 4_000_000:",
-    "        raise InvalidInputError(\"Input export exceeds 4 MB.\")",
-    "    parser = _Rows()",
-    "    parser.feed(source)",
-    "    if not parser.rows or any(not row[3] for row in parser.rows):",
-    "        raise InvalidInputError(\"No valid four-column DCS input rows found.\")",
-    "    return parser.rows"
-  ]
+  "codeFile": "command_rows.py",
+  "codeHash": "sha256:6c339635a178f0f36b537a6c102277a2c92cce71eaa96c32803fe14f0a0f7f07"
 }

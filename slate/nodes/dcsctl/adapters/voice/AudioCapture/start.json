@@ -6,8 +6,6 @@
   "contract": "Protocol method start on AudioCapture.",
   "locked": false,
   "order": 0,
-  "imports": [],
-  "code": [
-    "def start(self) -> None: ..."
-  ]
+  "codeFile": "start.py",
+  "codeHash": "sha256:82c03ecc87a7e2c6acebf34d64d10ec125c5efdfeca14f3d20f683ad6b06c41f"
 }

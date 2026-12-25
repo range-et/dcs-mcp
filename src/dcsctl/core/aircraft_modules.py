@@ -21,12 +21,20 @@ FC3 = frozenset(
         "MiG-29A",
         "MiG-29G",
         "MiG-29S",
+        "F-5E-3_FC",
+        "F-86F_FC",
+        "MiG-15bis_FC",
     }
 )
 F14 = frozenset({"F-14A-135-GR", "F-14B", "F-14BU"})
 FA18 = frozenset({"FA-18C_hornet"})
+F16 = frozenset({"F-16C_50"})
+A4E = frozenset({"A-4E-C"})
+F22 = frozenset({"F-22A"})
 P51 = frozenset({"P-51D", "P-51D-30-NA", "TF-51D"})
-AFTERBURNING = (FC3 - {"A-10A", "Su-25", "Su-25T"}) | F14 | FA18
+AFTERBURNING = (
+    (FC3 - {"A-10A", "Su-25", "Su-25T", "F-86F_FC", "MiG-15bis_FC"}) | F14 | FA18 | F16 | F22
+)
 
 
 # slate: nodes/dcsctl/core/aircraft_modules/AircraftModule
@@ -62,6 +70,26 @@ class AircraftModule:
 def module_for(aircraft: str) -> AircraftModule | None:
     """Unknown aircraft never inherit another module's commands."""
     return next((module for module in MODULES if aircraft in module.aircraft), None)
+
+
+# slate: nodes/dcsctl/core/aircraft_modules/split_aircraft_query
+# intent: Split an optional leading aircraft shorthand or DCS unit ID prefix from a slash-command query string.
+# contract: Keep <25 lines. cleaned = raw_query.strip(). If not cleaned: return ('', ''). first, _, rest = cleaned.partition(' '). prefixes = ('F-14', 'F14', 'TOMCAT', 'F-15', 'F15', 'EAGLE', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'F16', 'VIPER', 'FALCON', 'F-5E', 'F5E', 'F-86', 'F86', 'SABRE', 'A-10', 'A10', 'A-4E', 'A4E', 'A-4', 'A4', 'SKYHAWK', 'F-22', 'F22', 'RAPTOR', 'P-51', 'P51', 'TF-51', 'MUSTANG', 'AH-64', 'SU-', 'MIG-', 'J-11'). If first.upper().startswith(prefixes): return (first, rest.strip()). Return ('', cleaned). Standard multi-line PEP-8, ZERO imports!
+def split_aircraft_query(raw_query: str) -> tuple[str, str]:
+    cleaned = raw_query.strip()
+    if not cleaned:
+        return ('', '')
+    first, _, rest = cleaned.partition(' ')
+    prefixes = (
+        'F-14', 'F14', 'TOMCAT', 'F-15', 'F15', 'EAGLE', 'FA-18', 'FA18',
+        'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'F16', 'VIPER', 'FALCON',
+        'F-5E', 'F5E', 'F-86', 'F86', 'SABRE', 'A-10', 'A10', 'A-4E', 'A4E',
+        'A-4', 'A4', 'SKYHAWK', 'F-22', 'F22', 'RAPTOR', 'P-51', 'P51',
+        'TF-51', 'MUSTANG', 'AH-64', 'SU-', 'MIG-', 'J-11'
+    )
+    if first.upper().startswith(prefixes):
+        return (first, rest.strip())
+    return ('', cleaned)
 
 
 # slate: nodes/dcsctl/core/aircraft_modules/_epilogue
@@ -137,6 +165,43 @@ MODULES = (
             ("anti_collision", "STROBE_SW", 1, 2),
             ("position", "POSITION_DIMMER", 0, 65535),
         ),
+    ),
+    AircraftModule(
+        "F-16C",
+        F16,
+        (
+            ("gear.up", "LG Handle - UP"),
+            ("gear.down", "LG Handle - DN"),
+            ("airbrake.extend", "SPD BRK Switch - Aft/EXTEND (Momentary)"),
+            ("airbrake.retract", "SPD BRK Switch - Fwd/RETRACT"),
+        ),
+        (
+            ("anti_collision", "ANTI_COLL_LIGHT_KNB", 0, 1),
+            ("wing", "POS_WING_TAIL_LIGHT_SW", 1, 2),
+            ("fuselage", "POS_FUSELAGE_LIGHT_SW", 1, 2),
+        ),
+    ),
+    AircraftModule(
+        "A-4E-C",
+        A4E,
+        (
+            ("gear.up", "Landing Gear Handle - UP"),
+            ("gear.down", "Landing Gear Handle - DOWN"),
+            ("flaps.up", "Flaps - UP"),
+            ("flaps.landing", "Flaps - FULL"),
+        ),
+        (("anti_collision", "ANTI_COLLISION_SW", 0, 1),),
+    ),
+    AircraftModule(
+        "F-22A",
+        F22,
+        (
+            ("gear.up", "Landing Gear Up"),
+            ("gear.down", "Landing Gear Down"),
+            ("airbrake.extend", "Airbrake On"),
+            ("airbrake.retract", "Airbrake Off"),
+        ),
+        (("navigation", "NAV_LIGHTS", 0, 1),),
     ),
 )
 SUPPORTED = frozenset(aircraft for module in MODULES for aircraft in module.aircraft)

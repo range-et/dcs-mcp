@@ -3,18 +3,21 @@
 
 import hashlib
 import json
+import math
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import JsonValue, ValidationError
 
+from dcsctl.adapters.bios_mirror import get_mirror
 from dcsctl.adapters.dcs_runtime import bridge_status, read_dcsbios
 from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosInput, BiosOutput
 from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError, IoError, NotFoundError
 
 MAX_DEFINITION_BYTES = 8 * 1024 * 1024
+_DEFAULT_READ_DCSBIOS = read_dcsbios
 
 
 def _document(folder: Path, name: str) -> tuple[dict[str, JsonValue], str]:
@@ -121,9 +124,15 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
     wait_for_fields: bool = False,
     expected_values: dict[str, int] | None = None,
 ) -> dict[str, JsonValue]:
+    if not math.isfinite(seconds) or not 0 < seconds <= 60:
+        raise InvalidInputError("DCS-BIOS read duration must be finite and in (0, 60] seconds.")
     catalog = load_catalog(definitions(dcs_dir), aircraft)
     before = bridge_status(dcs_dir)
     started = time.monotonic()
+
+    use_mirror = (
+        transport == "tcp" and read_dcsbios is _DEFAULT_READ_DCSBIOS and bool(before.get("session"))
+    )
 
     def ready(memory: ExportMemory) -> bool:
         for identifier in ["_ACFT_NAME", *identifiers]:
@@ -143,13 +152,25 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
                 and control.outputs[0].read(memory) != expected_values[identifier]
             ):
                 return False
+        if use_mirror:
+            frame_at = memory.last_frame_at
+            if frame_at is None or time.monotonic() - frame_at > 1.5:
+                return False
         return True
 
-    memory, frames = (
-        read_dcsbios(seconds, transport, ready)
-        if wait_for_fields
-        else read_dcsbios(seconds, transport)
-    )
+    if use_mirror:
+        memory, frames = get_mirror().observe_stream(
+            before["session"],
+            aircraft,
+            seconds,
+            ready if wait_for_fields else (lambda _m: False),
+        )
+    else:
+        memory, frames = (
+            read_dcsbios(seconds, transport, ready)
+            if wait_for_fields
+            else read_dcsbios(seconds, transport)
+        )
     after = bridge_status(dcs_dir)
     finished = time.monotonic()
     name_control = catalog.control("_ACFT_NAME")

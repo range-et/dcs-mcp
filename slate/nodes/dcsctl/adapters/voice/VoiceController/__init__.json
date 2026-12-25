@@ -6,7 +6,6 @@
   "contract": "Deterministic typed method __init__ on VoiceController.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/adapters/voice/AudioCapture",
     "dcsctl/adapters/voice/SpeechTranscriber",
@@ -15,17 +14,6 @@
     "dcsctl/adapters/voice/FasterWhisperTranscriber",
     "dcsctl/adapters/voice/PttEdgeTracker"
   ],
-  "code": [
-    "def __init__(",
-    "    self,",
-    "    capture: AudioCapture | None = None,",
-    "    transcriber: SpeechTranscriber | None = None,",
-    "    poller: KeyPoller | None = None,",
-    ") -> None:",
-    "    self.capture: AudioCapture = capture or SoundDeviceCapture()",
-    "    self.transcriber: SpeechTranscriber = transcriber or FasterWhisperTranscriber()",
-    "    self.ptt = PttEdgeTracker(poller)",
-    "    self.poller: KeyPoller = self.ptt.poller",
-    "    self.state: VoiceState = \"idle\""
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:ee8f5fb23a8cda03cc8cbbaaa0cb1818c088d260410dafc7abdb21ca89539f9d"
 }

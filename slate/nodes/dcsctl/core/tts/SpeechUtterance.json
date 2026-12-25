@@ -6,13 +6,9 @@
   "contract": "Immutable StrictModel for SpeechUtterance.",
   "locked": false,
   "order": 0,
-  "imports": [],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class SpeechUtterance(StrictModel):",
-    "    text: str",
-    "    priority: SpeechPriority = \"routine\""
-  ]
+  "codeFile": "SpeechUtterance.py",
+  "codeHash": "sha256:a849bd8e53b424aa0e655f073e19f1c319c688794359e21be9e0708eb30d21a7"
 }

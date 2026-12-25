@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "_f22a_workflows",
+  "intent": "Define Grinnelli F-22A Raptor protocols for cold_start, takeoff, and landing.",
+  "contract": "Keep <50 lines. EXACT signature: def _f22a_workflows() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import pydantic, do NOT use @validate_call, do NOT define any nested def! CRITICAL PYTHON SYNTAX: For any 1-element tuple (takeoff.steps, landing.steps, single-item telemetry_checks), you MUST include a trailing comma: steps=(WorkflowStep(...),) — otherwise Python treats (x) as x instead of a tuple! Directly return a 3-tuple (cold_start, takeoff, landing) of WorkflowSpec with aircraft_family='F-22A' and tool_protocol=PROTOCOL_NOTE. 1) workflow_id='cold_start', title='F-22A Raptor Cold Start', summary='Battery ON, APU start, Left/Right F119 engines start to idle, avionics/MFDs ON, and close Canopy.', tags=('startup', 'cold', 'engine', 'apu', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Battery, APU & Engine Start', instruction='Switch Battery ON, engage APU Start, then start Left and Right engines (Engines Start) and verify RPM stabilizes at idle.', control_queries=('Battery', 'APU', 'Engines Start', 'Throttle'), telemetry_checks=('engine.RPM.left > 55', 'engine.RPM.right > 55')), WorkflowStep(phase='2. Canopy & Avionics', instruction='Close Canopy, confirm HUD/MFDs active, and check exterior navigation lights before taxi.', control_queries=('Canopy', 'Navigation lights'), telemetry_checks=('mechanical.canopy.value',))). 2) workflow_id='takeoff', title='F-22A Raptor Takeoff', summary='Verify canopy locked, advance throttles to MIL/AB, rotate ~140-150 kt, and retract Landing Gear Up on positive climb.', tags=('takeoff', 'departure', 'launch', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Roll, Rotate & Gear Up', instruction='Confirm Canopy closed, advance Throttle Both to MIL or AB, rotate smoothly at ~145 kt to 10 deg pitch, and command Landing Gear Up on positive climb.', control_queries=('Throttle Both', 'Landing Gear Up', 'Canopy'), telemetry_checks=('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value < 0.1')),). 3) workflow_id='landing', title='F-22A Raptor Approach & Landing', summary='Decelerate below 250 kt with Airbrake, lower Landing Gear Down, fly ~135-145 kt approach, flare and aerobrake.', tags=('landing', 'approach', 'recovery', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Airbrake, Gear Down & Touchdown', instruction='Use Airbrake On to slow below 250 kt, command Landing Gear Down, fly stable ~140 kt final, flare gently to idle, aerobrake, then apply wheel brakes.', control_queries=('Airbrake On', 'Landing Gear Down', 'Wheel Brake'), telemetry_checks=('ias_mps < 130', 'mechanical.gear.value > 0.9')),). Write ZERO import statements!",
+  "context": [
+    "dcsctl/core/workflows/_prelude",
+    "dcsctl/core/workflows/WorkflowSpec",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
+  "check": [
+    "def test__f22a_workflows():",
+    "    specs = _f22a_workflows()",
+    "    assert len(specs) == 3",
+    "    assert {s.workflow_id for s in specs} == {'cold_start', 'takeoff', 'landing'}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/workflows/_f22a_workflows",
+    "state": "passed",
+    "timestamp": 1798173314345,
+    "sourceHash": "sha256:3f861b7f8725a58603a42d542cb9e4d81703bec93e7720a6cd77c89e4ff9dfed",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "_f22a_workflows.py",
+  "codeHash": "sha256:3f861b7f8725a58603a42d542cb9e4d81703bec93e7720a6cd77c89e4ff9dfed"
+}

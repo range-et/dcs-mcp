@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "send_view",
+  "intent": "Validate permissions and live DCS session, resolve a desktop-only view/utility shortcut (no VR), and dispatch via native_commands.execute_view.",
+  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_view(settings: ChatSettings, name: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). cid, label = resolve_view_command(name). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). Return native_commands.execute_view(profile, cid, label, True, stop, expected_session=state['session']). ZERO imports! In Unit Check, write ONLY: def test_sv(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, send_view, ChatSettings(), 'map', ev)",
+  "check": [
+    "def test_send_view():",
+    "    ev = threading.Event()",
+    "    ev.set()",
+    "    with pytest.raises(InterruptedError):",
+    "        send_view(ChatSettings(), 'map', ev)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/cockpit_ops/send_view",
+    "state": "stale",
+    "timestamp": 1798190325884,
+    "sourceHash": "sha256:4648e392ef833a35f7ee7e0f24c1c2245de7f91163a62a63160d936fe26701fc",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/adapters/cockpit_ops/_prelude"
+  ],
+  "codeFile": "send_view.py",
+  "codeHash": "sha256:aadc871fc40bda3ffa99484c96178cde79bd314384d13c3bb7031b55984a649b"
+}

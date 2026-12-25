@@ -10,8 +10,6 @@
     "from pydantic import BaseModel",
     "from pydantic import ConfigDict"
   ],
-  "code": [
-    "class StrictModel(BaseModel):",
-    "    model_config = ConfigDict(strict=True, extra=\"forbid\", frozen=True, allow_inf_nan=False)"
-  ]
+  "codeFile": "StrictModel.py",
+  "codeHash": "sha256:42b5cecdeb916b9bb14bf3d7d8e8b8e63173b58b05e222d76d3ae7d9feae742e"
 }

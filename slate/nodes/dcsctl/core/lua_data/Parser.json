@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for Parser.",
   "locked": false,
   "order": 4,
-  "code": [
-    "class Parser:",
-    "    pass"
-  ]
+  "codeFile": "Parser.py",
+  "codeHash": "sha256:8224de242b7f65949433afd38d469d3da8268e412f05b6b9e2cde5923bbd9f28"
 }

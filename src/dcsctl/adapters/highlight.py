@@ -17,18 +17,22 @@ MAX_CLICKABLE_BYTES = 2_000_000
 
 
 # slate: nodes/dcsctl/adapters/highlight/load_aircraft_clickable
-# intent: Read and parse clickabledata.lua for a clickable DCS module from the DCS install directory.
-# contract: Deterministic typed unit for load_aircraft_clickable.
-def load_aircraft_clickable(install_dir: Path, aircraft: str) -> tuple[ClickableSwitch, ...]:
+# intent: Read and parse clickabledata.lua for a clickable DCS module from either the DCS install directory or Saved Games user Mods directory.
+# contract: Keep <20 lines. CRITICAL: Do NOT write ANY import statement and NEVER redefine CLICKABLE_MOD_DIRS or MAX_CLICKABLE_BYTES — both are ALREADY imported/defined at module top level! Look up mod = CLICKABLE_MOD_DIRS.get(aircraft); if not mod: return (). roots = [install_dir] + ([saved_games_dir] if saved_games_dir is not None else []). candidates = [root / 'Mods' / 'aircraft' / mod / 'Cockpit' / sub for root in roots for sub in ('Scripts/clickabledata.lua', 'clickabledata.lua')]. path = next((p for p in candidates if p.is_file()), None). If path is None: return (). raw = path.read_bytes()[:MAX_CLICKABLE_BYTES].decode('utf-8', errors='replace'). Return parse_clickabledata(raw). Standard multi-line PEP-8 only.
+def load_aircraft_clickable(install_dir: Path, aircraft: str, saved_games_dir: Path | None = None) -> tuple[ClickableSwitch, ...]:
     mod = CLICKABLE_MOD_DIRS.get(aircraft)
     if not mod:
         return ()
-    cockpit = install_dir / "Mods" / "aircraft" / mod / "Cockpit"
-    candidates = (cockpit / "Scripts" / "clickabledata.lua", cockpit / "clickabledata.lua")
+    roots = [install_dir] + ([saved_games_dir] if saved_games_dir is not None else [])
+    candidates = [
+        root / 'Mods' / 'aircraft' / mod / 'Cockpit' / sub
+        for root in roots
+        for sub in ('Scripts/clickabledata.lua', 'clickabledata.lua')
+    ]
     path = next((p for p in candidates if p.is_file()), None)
     if path is None:
         return ()
-    raw = path.read_bytes()[:MAX_CLICKABLE_BYTES].decode("utf-8", errors="replace")
+    raw = path.read_bytes()[:MAX_CLICKABLE_BYTES].decode('utf-8', errors='replace')
     return parse_clickabledata(raw)
 
 

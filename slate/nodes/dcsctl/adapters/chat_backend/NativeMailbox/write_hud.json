@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "write_hud",
+  "classOwner": "dcsctl/adapters/chat_backend/NativeMailbox",
+  "intent": "Atomically write a validated top-center HUD banner payload to hud-banner.txt for dcsctl-chat-hook.lua.",
+  "contract": "Keep <12 lines. Call wire = format_hud_wire(banner_id, ttl_seconds, tone, title, body). Ensure self.folder.mkdir(parents=True, exist_ok=True). Write wire (UTF-8, newline='\\n') to temporary = self.folder / 'hud-banner.tmp' and call temporary.replace(self.folder / 'hud-banner.txt'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!",
+  "check": [
+    "def test_write_hud(tmp_path):",
+    "    mb = NativeMailbox(tmp_path)",
+    "    mb.write_hud('1-1', 8, 'ok', 'JOKER', 'STT Lock sent.')",
+    "    assert (mb.folder / 'hud-banner.txt').read_text(encoding='utf-8') == '1-1\\n8\\nok\\nJOKER\\nSTT Lock sent.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/chat_backend/NativeMailbox/write_hud",
+    "state": "passed",
+    "timestamp": 1798082873008,
+    "sourceHash": "sha256:9ac672068977fae28bbd1ee25f2642c865430112844a3878e70c764b7fe692d1",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from dcsctl.core.hud_banner import HudTone"
+  ],
+  "uses": [
+    "dcsctl/core/hud_banner/format_hud_wire"
+  ],
+  "codeFile": "write_hud.py",
+  "codeHash": "sha256:9ac672068977fae28bbd1ee25f2642c865430112844a3878e70c764b7fe692d1"
+}

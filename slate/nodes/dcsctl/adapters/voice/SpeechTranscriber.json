@@ -9,8 +9,6 @@
   "imports": [
     "from typing import Protocol"
   ],
-  "code": [
-    "class SpeechTranscriber(Protocol):",
-    "    \"\"\"Minimal offline speech-to-text interface.\"\"\""
-  ]
+  "codeFile": "SpeechTranscriber.py",
+  "codeHash": "sha256:dbee7ea9d0ec483481e7ace9980961bd3c2445ae295be60c35c5312362dd880d"
 }

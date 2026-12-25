@@ -6,8 +6,6 @@
   "contract": "Deterministic typed unit for light.",
   "locked": false,
   "order": 1,
-  "code": [
-    "def light(self, kind: str) -> tuple[str, int, int] | None:",
-    "    return {kind: (identifier, off, on) for kind, identifier, off, on in self.lights}.get(kind)"
-  ]
+  "codeFile": "light.py",
+  "codeHash": "sha256:f53d107d823425c2a39ee733be522ecf64c919270e9db830f6de3ac972224699"
 }

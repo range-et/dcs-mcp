@@ -31,32 +31,6 @@
     "from dcsctl.core.errors import DcsctlError",
     "from dcsctl.core.workflows import list_workflow_specs"
   ],
-  "code": [
-    "def list_workflows(profile: Path, aircraft: str = \"\") -> dict[str, Any]:",
-    "    ac, sess, live = '', 'offline', False",
-    "    try:",
-    "        ctx = resolve_aircraft(profile, aircraft)",
-    "        ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live'])",
-    "    except (DcsctlError, OSError):",
-    "        ac = normalize_aircraft(aircraft)",
-    "    specs = list_workflow_specs(ac)",
-    "    items = [",
-    "        {",
-    "            'workflow_id': w.workflow_id,",
-    "            'aircraft_family': w.aircraft_family,",
-    "            'title': w.title,",
-    "            'summary': w.summary,",
-    "            'tags': list(w.tags),",
-    "            'step_count': len(w.steps)",
-    "        }",
-    "        for w in specs",
-    "    ]",
-    "    return {",
-    "        'aircraft': ac or 'all',",
-    "        'session': sess,",
-    "        'live': live,",
-    "        'total': len(items),",
-    "        'workflows': items",
-    "    }"
-  ]
+  "codeFile": "list_workflows.py",
+  "codeHash": "sha256:1570a6f6d0e10aa9ec0e7bc24c0a1f21cdb84c44a731a2b82c1639321dd39854"
 }

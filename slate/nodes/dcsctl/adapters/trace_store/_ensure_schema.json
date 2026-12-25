@@ -26,12 +26,6 @@
   "imports": [
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
-  "code": [
-    "def _ensure_schema(store: ChatStore) -> None:",
-    "    with store.connect() as db:",
-    "        db.executescript(",
-    "            'CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); '",
-    "            'CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL);'",
-    "        )"
-  ]
+  "codeFile": "_ensure_schema.py",
+  "codeHash": "sha256:72f704638243a8b162e74f7ccc11fde712f828ff1de37ba9036ad3f2460fcb79"
 }

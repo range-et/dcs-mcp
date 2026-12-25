@@ -6,11 +6,6 @@
   "contract": "Deterministic typed unit for __init__.",
   "locked": false,
   "order": 0,
-  "code": [
-    "def __init__(self) -> None:",
-    "    super().__init__(convert_charrefs=True)",
-    "    self.rows: list[list[str]] = []",
-    "    self.row: list[str] = []",
-    "    self.cell: str | None = None"
-  ]
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:1d61f804638c9f41af481eb6273ce950751e6ef089077e169e860947e1a9bdad"
 }

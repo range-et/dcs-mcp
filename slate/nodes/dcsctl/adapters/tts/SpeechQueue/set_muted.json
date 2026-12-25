@@ -6,12 +6,6 @@
   "contract": "Deterministic typed method set_muted on SpeechQueue.",
   "locked": false,
   "order": 3,
-  "imports": [],
-  "code": [
-    "def set_muted(self, muted: bool) -> None:",
-    "    with self._lock:",
-    "        self.muted = muted",
-    "        if muted:",
-    "            self._items = ()"
-  ]
+  "codeFile": "set_muted.py",
+  "codeHash": "sha256:078d2ced18be647ca69f434b8cc32bb1b267aba1187bdd4cf88a01b1c787bb9c"
 }

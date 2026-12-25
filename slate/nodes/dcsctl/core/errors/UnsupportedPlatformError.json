@@ -10,8 +10,6 @@
     "dcsctl/core/errors/DcsctlError",
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class UnsupportedPlatformError(DcsctlError):",
-    "    code = ErrorCode.UNSUPPORTED_PLATFORM"
-  ]
+  "codeFile": "UnsupportedPlatformError.py",
+  "codeHash": "sha256:da9551c2f711ecf8c8beb549c84e5e49e13adb012ecc660de569bd833e41505d"
 }

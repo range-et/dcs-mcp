@@ -32,7 +32,8 @@ end
 
 local fc3 = {['F-15C']='F-15C', ['A-10A']='a-10a', ['Su-25']='su-25', ['Su-25T']='su-25T',
   ['Su-27']='su-27', ['Su-33']='su-33', ['J-11A']='J-11A', ['MiG-29A']='mig-29',
-  ['MiG-29G']='mig-29g', ['MiG-29S']='mig-29c'}
+  ['MiG-29G']='mig-29g', ['MiG-29S']='mig-29c', ['F-5E-3_FC']='F-5E-3_FC',
+  ['F-86F_FC']='F-86F_FC', ['MiG-15bis_FC']='MiG-15bis_FC'}
 
 local function gear_observation()
   if state.phase ~= "simulation" or not Export or not Export.LoGetSelfData
@@ -63,8 +64,38 @@ native_profiles['F-14B'] = 'F-14'
 native_profiles['F-14A-135-GR'] = 'F-14'
 native_profiles['F-14BU'] = 'F-14BU'
 native_profiles['FA-18C_hornet'] = 'FA-18C_hornet'
+native_profiles['F-16C_50'] = 'F-16C_50'
+native_profiles['A-4E-C'] = 'A-4E-C'
+native_profiles['F-22A'] = 'F-22A'
 local release = nil
 local flight_step = nil
+local radio_queue = nil
+local allowed_views = {
+  [7]=true, [8]=true, [9]=true, [11]=true, [12]=true, [13]=true, [14]=true,
+  [15]=true, [149]=true, [150]=true, [177]=true, [261]=true, [326]=true,
+  [360]=true, [816]=true, [1587]=true,
+}
+local allowed_radio = {
+  [179]=true, [966]=true, [967]=true, [968]=true, [969]=true, [970]=true,
+  [971]=true, [972]=true, [973]=true, [974]=true, [975]=true, [976]=true,
+  [977]=true, [979]=true,
+}
+local function step_radio_queue()
+  if not radio_queue or api.getRealTime() < radio_queue.next_at then return end
+  if state.session ~= radio_queue.session or state.phase ~= 'simulation' or api.getPause() then
+    radio_queue = nil
+    return
+  end
+  local id = table.remove(radio_queue.ids, 1)
+  if id and Export and Export.LoSetCommand then
+    pcall(Export.LoSetCommand, id)
+  end
+  if #radio_queue.ids == 0 then
+    radio_queue = nil
+  else
+    radio_queue.next_at = api.getRealTime() + 0.25
+  end
+end
 local function field(v)
   if type(v) == 'table' then v = table.concat(v, ', ') end
   return tostring(v or ''):gsub('[\t\r\n]', ' ')
@@ -72,28 +103,178 @@ end
 local function valid_action(n)
   return n == nil or (finite(n) and n > 0 and n <= 20000 and n == math.floor(n))
 end
+local f14_safe_categories = {
+  ['Jester AI']=true, ['ACM Panel']=true, ['AFCS Control Panel']=true,
+  ['Stick']=true, ['Throttle']=true, ['Left sidewall']=true, ['Right Sidewall']=true,
+  ['Gears, brakes, and hook']=true, ['Flight Control']=true, ['Lights']=true,
+  ['Radio']=true, ['TACAN']=true, ['HSD']=true, ['ILS']=true, ['RWR']=true,
+  ['VDI']=true, ['Navigation']=true, ['Electrical']=true, ['Engine Control Panel']=true,
+  ['Fuelsystem Control Panel']=true, ['Cockpit Mechanics']=true, ['Spoilers']=true,
+  ['Supercarrier']=true,
+}
+local fa18_safe_categories = {
+  ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Sensors']=true,
+  ['HUD']=true, ['Master Arm Panel']=true, ['Left Vertical Panel']=true,
+  ['Right Vertical Panel']=true, ['Left Console']=true, ['Right Console']=true,
+  ['Instrument Panel']=true, ['Left MDI']=true, ['Right MDI']=true,
+  ['AMPCD']=true, ['UFC']=true, ['Lights']=true, ['Exterior Lights']=true,
+  ['Interior Lights']=true, ['Landing Gear']=true, ['Flaps']=true,
+  ['Flight Control']=true, ['Autopilot']=true, ['Weapons']=true,
+  ['Countermeasures']=true,
+}
+local f16_safe_categories = {
+  ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Throttle Quadrant']=true,
+  ['Sensors']=true, ['HUD Control Panel']=true, ['ICP']=true, ['MFDS']=true,
+  ['Instrument Panel']=true, ['Left Console']=true, ['Left Auxiliary Console']=true,
+  ['Right Console']=true, ['Right Auxiliary Console']=true, ['Right Wall']=true,
+  ['AVIONICS POWER Panel']=true, ['ELEC Control Panel']=true,
+  ['ENG & JET START Control Panel']=true, ['EPU Control Panel']=true,
+  ['Fuel Control Panel']=true, ['AIR COND Control Panel']=true,
+  ['OXYGEN REGULATOR Panel']=true, ['EXT LIGHTING Control Panel']=true,
+  ['Interior LIGHTING Control Panel']=true, ['Flight Control']=true,
+  ['FLT CONTROL Panel']=true, ['FLCS']=true, ['MANUAL TRIM Panel']=true,
+  ['CMDS Control Panel']=true, ['ECM Pod Control Panel']=true, ['RWR']=true,
+  ['THREAT WARNING AUX Panel']=true, ['SNSR PWR Control Panel']=true,
+  ['IFF Control Panel']=true, ['ANT SEL Panel']=true, ['AUDIO 1 Control Panel']=true,
+  ['AUDIO 2 Control Panel']=true, ['UHF Backup Control Panel']=true,
+  ['TEST Switch Panel']=true, ['Systems']=true,
+}
+local a4e_safe_categories = {
+  ['AFCS Control Panel']=true, ['AN/APG-53A Radar']=true,
+  ['AN/APG-53A Radar Indicator']=true, ['AN/APN-141 Radar Altimeter']=true,
+  ['AN/APN-153 Doppler Navigation Radar']=true, ['AN/APR-25 RHWS (ECM)']=true,
+  ['AN/ARA-63 MCL (ICLS)']=true, ['AN/ARC-51A UHF Radio']=true,
+  ['AN/ARN-52 TACAN']=true, ['AN/ASN-41 Navigation Computer']=true,
+  ['AN/ALE-29A Chaff Dispensing System']=true, ['APC Control Panel']=true,
+  ['Armament Panel']=true, ['AWE-1 Aircraft Weapons Release System']=true,
+  ['Exterior Lights Panel']=true, ['Flight Control']=true,
+  ['Gunsight Panel']=true, ['Interior Lights Panel']=true,
+  ['Miscellaneous Switches Panel']=true, ['Sensors']=true,
+  ['Systems']=true, ['Throttle Grip']=true,
+}
+local f22_safe_categories = {
+  ['F-22A HOTAS']=true, ['F-22A ICP']=true, ['F-22A MFD Center']=true,
+  ['F-22A MFD Left']=true, ['F-22A MFD Right']=true, ['F-22A PMFD']=true,
+  ['F-22A Systems']=true, ['External Lights']=true, ['Flight Control']=true,
+  ['Sensors']=true, ['Systems']=true, ['Modes']=true, ['Countermeasures']=true,
+}
+local unsafe_categories = {['Emergency']=true, ['Debug']=true}
+local function has_safe_category(c, allowed)
+  local cat = c.category
+  if type(cat) == 'string' then return not unsafe_categories[cat] and allowed[cat] == true end
+  if type(cat) == 'table' then
+    local matched = false
+    for _, item in ipairs(cat) do
+      if type(item) == 'string' then
+        if unsafe_categories[item] then return false end
+        if allowed[item] == true then matched = true end
+      end
+    end
+    return matched
+  end
+  return false
+end
+local function is_destructive_name(name)
+  if type(name) ~= 'string' then return true end
+  local low = name:lower()
+  return low:find('eject', 1, true) ~= nil
+    or low:find('jettison', 1, true) ~= nil
+    or low:find('shutoff', 1, true) ~= nil
+    or low:find('shut off', 1, true) ~= nil
+    or low:find('shut-off', 1, true) ~= nil
+    or low:find('cutoff', 1, true) ~= nil
+    or low:find('cut off', 1, true) ~= nil
+    or low:find('cut-off', 1, true) ~= nil
+    or low:find('fire ext', 1, true) ~= nil
+end
+local f14_oneshot = {
+  ['Flaps Up']=true, ['Flaps Down']=true, ['Gears Up']=true, ['Gears Down']=true,
+  ['Catapult Salute']=true, ['Nose strut kneel']=true, ['Nose strut extend']=true,
+  ['Toggle Auto Throttle']=true, ['Auto Start']=true,
+  ['Master arm on']=true, ['Master arm off']=true,
+  ['Master arm on and cover open']=true, ['Master arm off and cover close']=true,
+  ['Radar - STT Lock Enemy Ahead']=true, ['Radar - STT Lock Ahead']=true,
+  ['Radar - STT Lock Friendly Ahead']=true, ['Radar - Break Lock']=true,
+  ['Radar - Toggle PD-STT or P-STT']=true, ['Radar - TWS Mode']=true,
+  ['Radar - RWS Mode']=true, ['Radar - VSL High']=true, ['Radar - VSL Low']=true,
+  ['Radar - Range Auto']=true, ['Radar - Range 25']=true, ['Radar - Range 50']=true,
+  ['Radar - Range 100']=true, ['Radar - Range 200']=true, ['Radar - Range 400']=true,
+  ['Radar - Ground Stabilize']=true, ['Radar - Aircraft Stabilize']=true,
+  ['Radar - Collision Steering (CLSN)']=true,
+  ['Nav - Set Steerpoint SP 1']=true, ['Nav - Set Steerpoint SP 2']=true,
+  ['Nav - Set Steerpoint SP 3']=true, ['Nav - Set Steerpoint Fixed Point']=true,
+  ['Nav - Set Steerpoint Initial Point']=true, ['Nav - Set Steerpoint Surface Target']=true,
+  ['Nav - Set Steerpoint Home Base']=true, ['Nav - Set Steerpoint Man']=true,
+  ['Check']=true, ['Loud and Clear']=true,
+}
+local f14_momentary = {
+  ['Target designate fwd / PAL']=true, ['Target designate up / VSL HI']=true,
+  ['Target designate down / VSL LO']=true, ['PLM button']=true,
+}
+local fa18_oneshot = {
+  ['FLAP Switch - AUTO']=true, ['FLAP Switch - HALF']=true, ['FLAP Switch - FULL']=true,
+  ['Master Arm Switch - ARM']=true, ['Master Arm Switch - SAFE']=true,
+  ['Arresting Hook Handle - Up']=true, ['Arresting Hook Handle - Down']=true,
+  ['HOOK BYPASS Switch - CARRIER']=true, ['Anti Skid Switch - ON']=true,
+  ['Anti Skid Switch - OFF']=true, ['Catapult Salute']=true,
+}
+local fa18_momentary = {
+  ['Throttle Designator Controller - Depress']=true,
+  ['Undesignate/Nose Wheel Steer Switch']=true,
+  ['Sensor Control Switch - Fwd']=true, ['Sensor Control Switch - Aft']=true,
+  ['Sensor Control Switch - Left']=true, ['Sensor Control Switch - Right']=true,
+  ['Sensor Control Switch - Depress']=true, ['Cage/Uncage Button']=true,
+  ['Select AMRAAM']=true, ['Select Sparrow']=true,
+  ['Select Sidewinder']=true, ['Select Gun']=true,
+}
+local f16_oneshot = {
+  ['LG Handle - UP']=true, ['LG Handle - DN']=true,
+  ['MASTER ARM Switch - MASTER ARM']=true, ['MASTER ARM Switch - OFF']=true,
+  ['MAIN PWR Switch - MAIN PWR']=true, ['MAIN PWR Switch - BATT']=true,
+  ['MAIN PWR Switch - OFF']=true, ['JFS Switch - START 1 / OFF']=true,
+  ['JFS Switch - START 2 / OFF']=true,
+  ['DOGFIGHT/Missile Override Switch - DOGFIGHT']=true,
+  ['DOGFIGHT/Missile Override Switch - CENTER']=true,
+  ['DOGFIGHT/Missile Override Switch - MISSILE OVERRIDE']=true,
+  ['SPD BRK Switch - Fwd/RETRACT']=true,
+  ['Canopy - OPEN/CLOSE']=true, ['Canopy Handle - DOWN']=true,
+  ['Canopy Handle - UP']=true, ['Throttle - IDLE']=true, ['Throttle - OFF']=true,
+}
+local f16_momentary = {
+  ['ICP Master Mode Button - A-A']=true, ['ICP Master Mode Button - A-G']=true,
+  ['SPD BRK Switch - Aft/EXTEND (Momentary)']=true,
+  ['ICP Enter Button - ENTR']=true, ['ICP Recall Button - RCL']=true,
+}
 local function reviewed_device_binding(c, aircraft)
   local p51 = aircraft == 'P-51D' or aircraft == 'P-51D-30-NA' or aircraft == 'TF-51D'
   local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
   local fa18 = aircraft == 'FA-18C_hornet'
+  local f16 = aircraft == 'F-16C_50'
+  local a4e = aircraft == 'A-4E-C'
+  local f22 = aircraft == 'F-22A'
   local name = c.name
-  local known = ((p51 or f14) and (name == 'Flaps Up' or name == 'Flaps Down'))
-    or (p51 and (name == 'Landing Gear Up' or name == 'Landing Gear Down'))
-    or (f14 and (name == 'Gears Up' or name == 'Gears Down'
-      or name == 'Catapult Salute' or name == 'Nose strut kneel'
-      or name == 'Nose strut extend' or name == 'Toggle Auto Throttle'
-      or name == 'Auto Start'))
-    or (fa18 and (name == 'FLAP Switch - AUTO' or name == 'FLAP Switch - HALF'
-      or name == 'FLAP Switch - FULL' or name == 'Master Arm Switch - ARM'
-      or name == 'Master Arm Switch - SAFE' or name == 'Arresting Hook Handle - Up'
-      or name == 'Arresting Hook Handle - Down' or name == 'HOOK BYPASS Switch - CARRIER'
-      or name == 'Anti Skid Switch - ON' or name == 'Anti Skid Switch - OFF'
-      or name == 'Catapult Salute'))
-  return known and finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
+  local base = finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
     and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
     and finite(c.down) and c.down >= 3000 and c.down <= 3999
-    and c.down == math.floor(c.down) and finite(c.value_down)
-    and not c.up and not c.pressed
+    and c.down == math.floor(c.down) and finite(c.value_down) and not c.pressed
+  if not base then return false end
+  local oneshot_ok = not c.up
+  local momentary_ok = finite(c.up) and c.up >= 3000 and c.up <= 3999
+    and c.up == math.floor(c.up) and finite(c.value_up)
+  local explicit_oneshot = (p51 and (name == 'Flaps Up' or name == 'Flaps Down'
+      or name == 'Landing Gear Up' or name == 'Landing Gear Down'))
+    or (f14 and f14_oneshot[name]) or (fa18 and fa18_oneshot[name])
+    or (f16 and f16_oneshot[name])
+  if explicit_oneshot then return oneshot_ok end
+  if (f14 and f14_momentary[name]) or (fa18 and fa18_momentary[name])
+    or (f16 and f16_momentary[name]) then return momentary_ok end
+  if is_destructive_name(name) then return false end
+  local in_family = (f14 and has_safe_category(c, f14_safe_categories))
+    or (fa18 and has_safe_category(c, fa18_safe_categories))
+    or (f16 and has_safe_category(c, f16_safe_categories))
+    or (a4e and has_safe_category(c, a4e_safe_categories))
+    or (f22 and has_safe_category(c, f22_safe_categories))
+  return in_family and (oneshot_ok or momentary_ok)
 end
 local function binding_reason(c, aircraft)
   if c.disabled then return 'disabled binding' end
@@ -209,8 +390,11 @@ local function send_binding(hash)
     if not device or type(device.SetCommand) ~= 'function' then
       error('cockpit device input unavailable')
     end
+    if c.up then release = {device_id=c.cockpit_device_id,command=c.up,value=c.value_up,
+      session=state.session,aircraft=aircraft,at=api.getRealTime()+0.2,
+      hash=hash,seq=state.request_seq} end
     device:SetCommand(c.down, c.value_down)
-    state.last = 'bind ' .. hash .. ' sent'
+    state.last = 'bind ' .. hash .. (c.up and ' pending release' or ' sent')
     return
   end
   -- Register release BEFORE the press so an exception cannot leave it untracked.
@@ -241,7 +425,14 @@ local function release_binding()
     state.last = 'binding release abandoned: aircraft session changed'
     return
   end
-  local ok = pcall(Export.LoSetCommand,r.command,r.value)
+  local ok
+  if r.device_id then
+    local dev = Export.GetDevice and Export.GetDevice(r.device_id)
+    ok = dev and type(dev.SetCommand) == 'function'
+      and pcall(function() dev:SetCommand(r.command, r.value) end)
+  else
+    ok = pcall(Export.LoSetCommand,r.command,r.value)
+  end
   if state.request_seq == r.seq then
     state.last = ok and ('bind ' .. r.hash .. ' sent and released') or 'binding release failed'
   end
@@ -458,6 +649,45 @@ local function poll()
       Export.LoSetCommand(175)
       state.last = "navlights accepted"
     end
+  elseif cmd == "view" then
+    local id = tonumber(arg:match("^(%d+)$"))
+    if state.phase ~= "simulation" or api.isMultiplayer() or not id or not allowed_views[id]
+        or not Export or not Export.LoSetCommand then
+      state.last = "rejected: view command unavailable"
+    else
+      Export.LoSetCommand(id)
+      state.last = "view " .. tostring(id) .. " sent"
+    end
+  elseif cmd == "radio" then
+    local ids = {}
+    for tok in arg:gmatch("[^,]+") do
+      local id = tonumber(tok:match("^(%d+)$"))
+      if not id or not allowed_radio[id] or #ids >= 6 then
+        ids = {}
+        break
+      end
+      ids[#ids + 1] = id
+    end
+    if state.phase ~= "simulation" or api.isMultiplayer() or api.getPause()
+        or #ids == 0 or not Export or not Export.LoSetCommand then
+      state.last = "rejected: radio command unavailable"
+    elseif radio_queue and radio_queue.session == state.session and #radio_queue.ids > 0 then
+      if #radio_queue.ids + #ids > 18 then
+        state.last = "rejected: radio queue full"
+      else
+        for _, id in ipairs(ids) do radio_queue.ids[#radio_queue.ids + 1] = id end
+        state.last = "radio " .. arg .. " sent"
+      end
+    else
+      local first = table.remove(ids, 1)
+      Export.LoSetCommand(first)
+      if #ids > 0 then
+        radio_queue = {ids=ids, session=state.session, next_at=api.getRealTime() + 0.25}
+      else
+        radio_queue = nil
+      end
+      state.last = "radio " .. arg .. " sent"
+    end
   elseif cmd == "highlight" then
     local hid, elem = arg:match("^(%d+)_([A-Za-z0-9_%-]+)$")
     hid = tonumber(hid)
@@ -484,6 +714,7 @@ local function poll()
       state.last = "rejected: tactical unavailable"
     else
       local script = [[
+        if not world or not world.getAirbases then return "" end
         _G._dcsctl_events = _G._dcsctl_events or {}
         if not _G._dcsctl_ev_installed and world and world.addEventHandler then
           _G._dcsctl_ev_installed = true
@@ -504,6 +735,13 @@ local function poll()
         local player = world and world.getPlayer and world.getPlayer()
         local side = player and player.getCoalition and player:getCoalition() or 2
         lines[#lines+1] = "PLAYER\t" .. tostring(side)
+        if coalition and coalition.getMainRefPoint then
+          local okb, ref = pcall(coalition.getMainRefPoint, side)
+          if okb and type(ref) == "table" and type(ref.x) == "number" and ref.x == ref.x
+              and type(ref.z) == "number" and ref.z == ref.z then
+            lines[#lines+1] = string.format("BULLSEYE\t%.1f\t%.1f", ref.x, ref.z)
+          end
+        end
         if coalition and coalition.getGroups then
           local seen = {}
           for _, grp in ipairs(coalition.getGroups(side) or {}) do
@@ -541,7 +779,10 @@ local function poll()
         end
         return table.concat(lines, "\n")
       ]]
-      local ok, out = pcall(net.dostring_in, "server", script)
+      local ok, out = pcall(net.dostring_in, "mission", script)
+      if not ok or type(out) ~= "string" or out == "" then
+        ok, out = pcall(net.dostring_in, "server", script)
+      end
       if ok and type(out) == "string" then
         local tf = io.open(dir .. "tactical.tsv.tmp", "w")
         if tf then
@@ -585,6 +826,7 @@ function cb.onSimulationFrame()
   end
   pcall(release_binding)
   pcall(finish_step)
+  pcall(step_radio_queue)
   if now < next_poll then return end
   next_poll = now + 0.5
   local ok, err = pcall(poll)
@@ -595,6 +837,7 @@ function cb.onMissionLoadBegin()
   binding_catalogues = {}
   release = nil
   flight_step = nil
+  radio_queue = nil
   generation = generation + 1
   state.session = boot .. "-" .. tostring(generation)
   state.request_seq = 0

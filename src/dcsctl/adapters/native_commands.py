@@ -27,7 +27,9 @@ class Binding:
 
 def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:
     if aircraft not in SUPPORTED:
-        raise InvalidInputError("Native catalogue requires FC3, P-51D/TF-51D or F-14.")
+        raise InvalidInputError(
+            "Native catalogue requires FC3, P-51D/TF-51D, F-14, FA-18C, F-16C, A-4E-C or F-22A."
+        )
     path = dcs_dir / "dcsctl" / f"catalog-{aircraft}.tsv"
     session = bridge_status(dcs_dir).get("session", "")
     if refresh or not path.exists():
@@ -59,6 +61,8 @@ def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threadi
         if stop.wait(0.1):
             return "Cancelled after sending; outcome unverified. No automatic retry."
         state = bridge_status(dcs_dir)
+        if not state:
+            continue
         if state.get("session") != session:
             raise InvalidInputError("Session changed; outcome unverified. No automatic retry.")
         if state.get("request_seq") != str(sequence):
@@ -168,5 +172,51 @@ def execute_jester(  # noqa: PLR0913, PLR0917 - explicit session and authorizati
             raise InvalidInputError("Session changed or request cancelled before command.")
         wire = f"jester {identifier}_{value:.6f}"
         sequence = send_request(dcs_dir, wire, expected_session=expected_session)
-        _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+        acknowledgement = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if acknowledgement.startswith("Cancelled"):
+        return acknowledgement
     return f"{binding.description}: sent. Jester response and aircraft effect unverified; no retry."
+
+
+def execute_view(  # noqa: PLR0913 - explicit session and authorization boundary
+    dcs_dir: Path,
+    command_id: int,
+    label: str,
+    allow: bool,
+    stop: threading.Event,
+    *,
+    expected_session: str,
+) -> str:
+    if not allow or stop.is_set():
+        raise InvalidInputError("View commands are disabled or cancelled.")
+    with _action_lock(dcs_dir):
+        if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
+            raise InvalidInputError("Session changed or request cancelled before view command.")
+        wire = f"view {command_id}"
+        sequence = send_request(dcs_dir, wire, expected_session=expected_session)
+        ack = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if ack.startswith("Cancelled"):
+        return ack
+    return f"{label}: sent."
+
+
+def execute_radio_menu(
+    dcs_dir: Path,
+    command_ids: tuple[int, ...],
+    allow: bool,
+    stop: threading.Event,
+    *,
+    expected_session: str,
+) -> str:
+    if not allow or stop.is_set() or not command_ids:
+        raise InvalidInputError("Radio commands require opt-in and at least one menu step.")
+    payload = ",".join(str(cid) for cid in command_ids)
+    with _action_lock(dcs_dir):
+        if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
+            raise InvalidInputError("Session changed or request cancelled before radio command.")
+        wire = f"radio {payload}"
+        sequence = send_request(dcs_dir, wire, expected_session=expected_session)
+        ack = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if ack.startswith("Cancelled"):
+        return ack
+    return f"Radio menu sequence ({len(command_ids)} steps): sent."

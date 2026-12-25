@@ -10,8 +10,6 @@
     "dcsctl/core/errors/DcsctlError",
     "dcsctl/core/errors/ErrorCode"
   ],
-  "code": [
-    "class NotFoundError(DcsctlError):",
-    "    code = ErrorCode.NOT_FOUND"
-  ]
+  "codeFile": "NotFoundError.py",
+  "codeHash": "sha256:62c7e8baa3134f9373fbcbe553f298584702e9f807887f8b3924ed113b38997a"
 }

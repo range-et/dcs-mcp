@@ -9,8 +9,6 @@
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
-  "code": [
-    "class MissionEmpty(StrictModel):",
-    "    pass"
-  ]
+  "codeFile": "MissionEmpty.py",
+  "codeHash": "sha256:4f6504b305dad97fa5033274e4c198781e801c118097933048486173ea5de316"
 }
