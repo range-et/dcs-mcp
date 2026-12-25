@@ -19,7 +19,7 @@ Functions, helpers, includes, arithmetic and metatables are never evaluated.
 
 type LuaValue = str | int | float | bool | dict[str | int, LuaValue] | None
 type DataPath = tuple[str | int, ...]
-MAX_BYTES, MAX_TOKENS, MAX_DEPTH = 2_000_000, 100_000, 64
+MAX_BYTES, MAX_TOKENS, MAX_DEPTH = 2_000_000, 300_000, 64
 RESERVED = frozenset(
     [
         "and",

@@ -48,8 +48,8 @@ MUTATIONS = [
     (
         "semantic-opposite-direction",
         SEMANTIC_GUARD,
-        "\n    if has_up and label_has_down:",
-        "\n    if False:",
+        "\n        return 'opposite_direction'",
+        "\n        return ''",
     ),
     (
         "throttle-percent-range",

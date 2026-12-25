@@ -70,10 +70,18 @@ end
 
 local function inferHudTone(text)
     local low = (text or ''):gsub('^%s+', ''):lower()
-    for _, prefix in ipairs({'unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'}) do
+    local errPrefixes = {
+        'unavailable:', 'blocked:', 'command not confirmed:',
+        'openrouter', 'language model unavailable',
+    }
+    for _, prefix in ipairs(errPrefixes) do
         if low:sub(1, #prefix) == prefix then return 'error' end
     end
-    for _, term in ipairs({'cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'}) do
+    local warnTerms = {
+        'cancelled', 'no matching', 'not configured', 'unavailable',
+        'expired', 'timed out', 'did not accept', 'no speech',
+    }
+    for _, term in ipairs(warnTerms) do
         if low:find(term, 1, true) then return 'warn' end
     end
     return 'ok'
