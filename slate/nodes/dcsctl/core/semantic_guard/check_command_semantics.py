@@ -9,9 +9,8 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
     flap_match = re.search(r'\bflap(?:s)?\b', text)
     if flap_match:
         after_flap = text[flap_match.end():]
-        mode_words = ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off')
-        for mode in mode_words:
-            if mode in after_flap and mode[:4] not in label:
+        for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'):
+            if (mode in after_flap or re.search(rf'\b{mode}\s+flap(?:s)?\b', text)) and mode[:4] not in label:
                 return 'flap_mode_mismatch'
     up_terms = ('up', 'raise', 'retract')
     down_terms = ('down', 'lower', 'extend')

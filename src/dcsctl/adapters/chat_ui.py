@@ -395,9 +395,14 @@ class ChatWindow:
             job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
             try:
                 self.store.append(chat, "assistant", text[:8000])
+                same_mailbox = job_mailbox is self.mailbox or (
+                    job_mailbox is not None
+                    and self.mailbox is not None
+                    and job_mailbox.folder.resolve() == self.mailbox.folder.resolve()
+                )
                 if native_id and job_mailbox:
                     job_mailbox.write(native_id, text)
-                if job_mailbox is self.mailbox and (native_id or not wrote_native_hud):
+                if same_mailbox and (native_id or not wrote_native_hud):
                     self._publish_hud(
                         infer_hud_tone(text),
                         "JOKER",

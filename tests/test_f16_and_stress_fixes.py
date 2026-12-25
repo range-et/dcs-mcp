@@ -875,6 +875,64 @@ def test_semantic_guard_round3_and_round4_regressions() -> None:
     )
 
 
+def test_semantic_guard_round8_regressions() -> None:
+    # Round-8 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "lower gear", "The gear is now in the down position. Anything else?", False
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Check my altitude and lower the gear",
+        "The gear is now in the down position.",
+        False,
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Could you lower the gear?", "Gear down.", False
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set landing flaps", "FLAP Switch - HALF", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is fuel available in the center tank or only in external stores?",
+            "Center tank has 500 lb.",
+            False,
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Move the engine feed knob from NORMAL to OFF", "ENGINE FEED Knob"
+        )
+        == "destructive_command_blocked"
+    )
+
+
+@given(
+    user_text=st.text(max_size=100),
+    control_label=st.text(max_size=80),
+    iface=st.sampled_from(["bind", "set_state", "fixed_step", "axis"]),
+)
+def test_check_command_semantics_domain_and_question_property(
+    user_text: str, control_label: str, iface: str
+) -> None:
+    valid_verdicts = {
+        "",
+        "destructive_command_blocked",
+        "question_or_negated",
+        "flap_mode_mismatch",
+        "opposite_direction",
+    }
+    res = semantic_guard.check_command_semantics(user_text, control_label, iface)
+    assert res in valid_verdicts
+    assert semantic_guard.check_command_semantics(user_text, control_label, iface) == res
+    q = f"{user_text.replace('?', '')}?"
+    q_res = semantic_guard.check_command_semantics(q, control_label, iface)
+    assert q_res in {"destructive_command_blocked", "question_or_negated"}
+
+
 @given(
     prefix=st.text(max_size=40),
     suffix=st.text(max_size=40),

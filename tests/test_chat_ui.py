@@ -471,3 +471,14 @@ def test_pending_native_reply_writes_back_to_original_profile_after_switch(
     ) == "777-1\nGear down sent."
     assert not (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()
     assert not (profile_b / "dcsctl" / "chat" / "native-response.txt").exists()
+
+    # Switching A -> B -> A recreates NativeMailbox; resolved path still matches so HUD publishes.
+    fut2: Future[str] = Future()
+    window.mailbox = NativeMailbox(profile_a)
+    window.pool = MagicMock(submit=MagicMock(return_value=fut2))
+    window._submit(window.active, "gear up", native_id="777-2")
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox = NativeMailbox(profile_a)
+    fut2.set_result("Gear up sent.")
+    window._poll()
+    assert (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()
