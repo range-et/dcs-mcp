@@ -40,6 +40,7 @@ from dcsctl.core.aircraft_modules import (
     module_for,
     split_aircraft_query,
 )
+from dcsctl.core.bios_catalog import BiosControl, BiosInput, BiosOutput
 from dcsctl.core.clickable import parse_clickabledata
 from dcsctl.core.dcsbios import FRAME_SYNC, ExportMemory
 from dcsctl.core.errors import InvalidInputError
@@ -1071,6 +1072,80 @@ def test_semantic_guard_round8_regressions() -> None:
         )
         == ""
     )
+    # Round-12 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Is the radio on\nSet the frequency to 251 MHz",
+        "The frequency is set to 251 MHz.",
+        False,
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_action_grounding(
+            "Check my landing gear. Is it down?", "Gear down.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "Set the radio frequency", "You can set either radio. Which one should I use?", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set landing flaps with the speedbrake retracted", "FLAP Switch - HALF", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Lower the retracted landing gear", "Landing Gear Down", "bind"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is the aircraft below 50% of maximum fuel capacity?", "Yes, at 42%.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is fuel capacity 7,000 lb on this aircraft?", "Yes, 7,000 lb.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the maximum airspeed for a fully loaded aircraft?", "600 knots.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What fuel types can be used in the tanks?", "JP-8.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Set engine feed to NORMAL after that warning light goes off", "ENGINE FEED Knob"
+        )
+        == ""
+    )
+
+    # 3-position BIOS selector (e.g. FA-18C BATTERY_SW max_value=2, mask=0x1800)
+    three_pos_out = BiosOutput(type="integer", address=29892, mask=6144, shift_by=11, max_value=2)
+    three_pos_in = BiosInput(interface="set_state", max_value=2)
+    three_pos_ctrl = BiosControl(
+        identifier="BATTERY_SW",
+        module="FA-18C_hornet",
+        category="Electrical",
+        description="Battery Switch",
+        control_type="selector",
+        inputs=(three_pos_in,),
+        outputs=(three_pos_out,),
+    )
+    assert catalog_actions._output(three_pos_ctrl, three_pos_in, False) == three_pos_out
 
 
 @given(
@@ -1120,3 +1195,51 @@ def test_semantic_guards_invariants_when_grounded(user_text: str, answer_text: s
         "",
         "destructive_command_blocked",
     }
+
+
+@given(
+    tool_name=st.sampled_from(["read_telemetry", "get_flight_state", "execute_command"]),
+    unavailable=st.booleans(),
+    field_key=st.sampled_from(["observed", "fields"]),
+    entry_kind=st.sampled_from(["dict", "scalar", "non_dict_data"]),
+    entry_unavail=st.booleans(),
+    state=st.sampled_from(
+        ["fresh", "observed", "unobserved", "stale", "unsupported", "session_mismatch"]
+    ),
+    value=st.one_of(
+        st.none(),
+        st.integers(-10, 100),
+        st.floats(allow_nan=False, allow_infinity=False),
+        st.text(max_size=10),
+    ),
+)
+def test_is_live_observation_properties(
+    *,
+    tool_name: str,
+    unavailable: bool,
+    field_key: str,
+    entry_kind: str,
+    entry_unavail: bool,
+    state: str,
+    value: Any,
+) -> None:
+    bad_states = {"unobserved", "stale", "unsupported", "session_mismatch"}
+    if tool_name != "read_telemetry":
+        assert sim_assistant._is_live_observation(tool_name, {"unavailable": unavailable}) is False
+        return
+    if entry_kind == "non_dict_data":
+        data: Any = [value]
+        expected = False
+    elif entry_kind == "scalar":
+        data = {"FIELD": value}
+        expected = (not unavailable) and (value is not None)
+    else:
+        data = {"FIELD": {"unavailable": entry_unavail, "state": state, "value": value}}
+        expected = (
+            (not unavailable)
+            and (not entry_unavail)
+            and (state not in bad_states)
+            and (value is not None)
+        )
+    payload: dict[str, Any] = {"unavailable": unavailable, field_key: data}
+    assert sim_assistant._is_live_observation(tool_name, payload) is expected

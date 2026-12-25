@@ -165,12 +165,14 @@ def _command(
 def _output(control: BiosControl, spec: BiosInput, pulse: bool) -> BiosOutput | None:
     if spec.interface != "set_state" or pulse or spec.max_value is None:
         return None
+    mask_width = (1 << spec.max_value.bit_length()) - 1
     matched = [
         o
         for o in control.outputs
         if o.type == "integer"
         and o.max_value == spec.max_value
-        and (o.mask >> o.shift_by) == spec.max_value
+        and (o.mask >> o.shift_by) == mask_width
+        and o.mask == (mask_width << o.shift_by)
     ]
     return matched[0] if len(matched) == 1 else None
 

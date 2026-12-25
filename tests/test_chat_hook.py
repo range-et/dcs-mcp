@@ -6,9 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from dcsctl.adapters import hook_install, transactions
 from dcsctl.adapters.ui_tokens import THEMES
+from dcsctl.core.hud_banner import infer_hud_tone
 
 
 @pytest.fixture
@@ -564,3 +567,68 @@ def test_hud_screen_size_centering_and_error_fallback(screen_fn: str, expected_x
     lua.globals().callbacks.onSimulationFrame()
     hud_win = lua.globals().widgets[8]
     assert hud_win.bounds[1] == expected_x
+
+
+def _extract_lua_hud_helpers() -> Any:
+    """Load the actual truncateUtf8 and inferHudTone functions from dcsctl-chat-hook.lua."""
+    src = Path("src/dcsctl/lua/dcsctl-chat-hook.lua").read_text(encoding="utf-8")
+    start = src.index("local function truncateUtf8")
+    end = src.index("local function showHud")
+    lua = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(src[start:end] + "\n_truncateUtf8 = truncateUtf8\n_inferHudTone = inferHudTone\n")
+    return lua
+
+
+_LUA_HUD_HELPERS = _extract_lua_hud_helpers()
+
+
+@settings(max_examples=120)
+@given(
+    text=st.text(
+        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        max_size=180,
+    ),
+    max_bytes=st.integers(min_value=1, max_value=120),
+)
+def test_lua_truncate_utf8_properties(text: str, max_bytes: int) -> None:
+    res = _LUA_HUD_HELPERS.globals()._truncateUtf8(text, max_bytes)
+    assert isinstance(res, str)
+    raw_in = text.encode("utf-8")
+    raw_out = res.encode("utf-8")
+    assert len(raw_out) <= max_bytes
+    assert raw_in.startswith(raw_out)
+    if len(raw_in) <= max_bytes:
+        assert res == text
+
+
+@settings(max_examples=120)
+@given(
+    prefix=st.sampled_from(
+        [
+            "",
+            "  ",
+            "Unavailable: ",
+            "Blocked: ",
+            "Command not confirmed: ",
+            "OpenRouter ",
+            "Language model unavailable ",
+            "Request cancelled ",
+            "No matching ",
+            "Not configured ",
+            "Timed out ",
+            "Did not accept ",
+            "No speech ",
+            "Gear down ",
+        ]
+    ),
+    body=st.text(
+        alphabet=st.characters(codec="utf-8", blacklist_characters="\x00"),
+        max_size=60,
+    ),
+)
+def test_lua_infer_hud_tone_matches_python_property(prefix: str, body: str) -> None:
+    sample = f"{prefix}{body}"
+    lua_tone = _LUA_HUD_HELPERS.globals()._inferHudTone(sample)
+    py_tone = infer_hud_tone(sample)
+    assert lua_tone == py_tone
+    assert lua_tone in {"ok", "warn", "error"}
