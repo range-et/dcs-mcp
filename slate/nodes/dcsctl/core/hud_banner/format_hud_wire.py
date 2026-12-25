@@ -8,5 +8,5 @@ def format_hud_wire(
     if tone not in HUD_TONES:
         raise ValueError('Unsupported HUD tone.')
     clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS)
-    clean_body = compact_hud_text(body, HUD_MAX_CHARS)
+    clean_body = compact_hud_text(body)
     return f'{banner_id}\n{ttl_seconds}\n{tone}\n{clean_title}\n{clean_body}'

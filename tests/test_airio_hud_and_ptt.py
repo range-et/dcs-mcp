@@ -28,9 +28,11 @@ from dcsctl.core.voice import normalize_ptt_key, parse_joy_ptt
 
 def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     assert compact_hud_text("**Lock** sent.\n[Debug] F-14B") == "Lock sent."
+    assert compact_hud_text("  [Debug] indented\nHello") == "Hello"
     assert compact_hud_text("a_b#c*d   e\n\n  f") == "abcd e f"
     assert compact_hud_text("abc", max_chars=0) == ""
     assert compact_hud_text("abc", max_chars=-1) == ""
+    assert compact_hud_text("abc", max_chars=1) == "a"
     assert compact_hud_text("abcdef", max_chars=3) == "abc"
     assert compact_hud_text("abcdef", max_chars=4) == "a..."
     assert compact_hud_text("a   bcdefg", max_chars=7) == "a bc..."
@@ -61,23 +63,28 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
 
     wire = format_hud_wire("100-1", 8, "ok", "JOKER", "STT Lock sent.")
     assert wire == "100-1\n8\nok\nJOKER\nSTT Lock sent."
-    assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 260).startswith(
-        "1-0\n0\nlistening\n"
+    assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 260).split("\n") == [
+        "1-0",
+        "0",
+        "listening",
+        "T" * 45 + "...",
+        "B" * 217 + "...",
+    ]
+    assert (
+        format_hud_wire("1-30", 30, "thinking", "JOKER", "Wait")
+        == "1-30\n30\nthinking\nJOKER\nWait"
     )
-    assert format_hud_wire("1-30", 30, "thinking", "JOKER", "Wait").startswith(
-        "1-30\n30\nthinking\n"
-    )
-    with pytest.raises(ValueError, match="Invalid HUD banner ID"):
+    with pytest.raises(ValueError, match=r"^Invalid HUD banner ID\.$"):
         format_hud_wire("bad id", 8, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match="Invalid HUD banner ID"):
+    with pytest.raises(ValueError, match=r"^Invalid HUD banner ID\.$"):
         format_hud_wire("1" * 65, 8, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match="TTL"):
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
         format_hud_wire("1-1", True, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match="TTL"):
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
         format_hud_wire("1-1", -1, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match="TTL"):
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
         format_hud_wire("1-1", 31, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match="Unsupported HUD tone"):
+    with pytest.raises(ValueError, match=r"^Unsupported HUD tone\.$"):
         format_hud_wire("1-1", 5, cast(HudTone, "loud"), "JOKER", "x")
 
 

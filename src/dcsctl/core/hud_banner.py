@@ -20,19 +20,22 @@ _ID_RE = re.compile(r"^[0-9-]{1,64}$")
 
 # slate: nodes/dcsctl/core/hud_banner/compact_hud_text
 # intent: Strip [Debug] lines and markdown formatting, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.
-# contract: Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\s+', ' ', ...).strip(). If max_chars <= 0: return ''. If len(cleaned) <= max_chars: return cleaned. If max_chars < 4: return cleaned[:max_chars]. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == ''
+# contract: Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\s+', ' ', ...).strip(). If max_chars < 4: return cleaned[: max(0, max_chars)]. If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == '' and compact_hud_text('abc', max_chars=-1) == ''
 def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
-    if max_chars <= 0:
-        return ''
     lines = text.splitlines()
-    filtered = [line.strip() for line in lines if not line.strip().startswith('[Debug]')]
-    cleaned = ' '.join(line for line in filtered if line)
-    cleaned = re.sub(r'[\*_#]', '', cleaned)
+    cleaned_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('[Debug]'):
+            continue
+        cleaned_lines.append(stripped)
+    cleaned = ' '.join(filter(None, cleaned_lines))
+    cleaned = re.sub(r'[*_#]', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    if max_chars < 4:
+        return cleaned[: max(0, max_chars)]
     if len(cleaned) <= max_chars:
         return cleaned
-    if max_chars < 4:
-        return cleaned[:max_chars]
     return cleaned[: max_chars - 3].rstrip() + '...'
 
 
@@ -52,7 +55,7 @@ def infer_hud_tone(reply_text: str) -> HudTone:
 
 # slate: nodes/dcsctl/core/hud_banner/format_hud_wire
 # intent: Validate and serialize a bounded 5-line wire payload for the DCS top-center HUD banner file.
-# contract: Keep <16 lines. Keep the EXACT signature def format_hud_wire(banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str) -> str: (MUST annotate tone as HudTone, NOT str — HudTone is already defined in prelude!). If not _ID_RE.fullmatch(banner_id): raise ValueError('Invalid HUD banner ID.'). If type(ttl_seconds) is not int or not (0 <= ttl_seconds <= HUD_MAX_TTL_S): raise ValueError('HUD banner TTL must be 0..30 seconds.'). If tone not in HUD_TONES: raise ValueError('Unsupported HUD tone.'). clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS). clean_body = compact_hud_text(body, HUD_MAX_CHARS). Return f'{banner_id}\n{ttl_seconds}\n{tone}\n{clean_title}\n{clean_body}'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_wire(): assert format_hud_wire('1-1', 8, 'ok', 'JOKER', 'Sent.') == '1-1\n8\nok\nJOKER\nSent.'
+# contract: Keep <16 lines. Keep the EXACT signature def format_hud_wire(banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str) -> str: (MUST annotate tone as HudTone, NOT str — HudTone is already defined in prelude!). If not _ID_RE.fullmatch(banner_id): raise ValueError('Invalid HUD banner ID.'). If type(ttl_seconds) is not int or not (0 <= ttl_seconds <= HUD_MAX_TTL_S): raise ValueError('HUD banner TTL must be 0..30 seconds.'). If tone not in HUD_TONES: raise ValueError('Unsupported HUD tone.'). clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS). clean_body = compact_hud_text(body). Return f'{banner_id}\n{ttl_seconds}\n{tone}\n{clean_title}\n{clean_body}'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_wire(): assert format_hud_wire('1-1', 8, 'ok', 'JOKER', 'Sent.') == '1-1\n8\nok\nJOKER\nSent.'
 def format_hud_wire(
     banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str
 ) -> str:
@@ -63,5 +66,5 @@ def format_hud_wire(
     if tone not in HUD_TONES:
         raise ValueError('Unsupported HUD tone.')
     clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS)
-    clean_body = compact_hud_text(body, HUD_MAX_CHARS)
+    clean_body = compact_hud_text(body)
     return f'{banner_id}\n{ttl_seconds}\n{tone}\n{clean_title}\n{clean_body}'

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "format_hud_wire",
   "intent": "Validate and serialize a bounded 5-line wire payload for the DCS top-center HUD banner file.",
-  "contract": "Keep <16 lines. Keep the EXACT signature def format_hud_wire(banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str) -> str: (MUST annotate tone as HudTone, NOT str — HudTone is already defined in prelude!). If not _ID_RE.fullmatch(banner_id): raise ValueError('Invalid HUD banner ID.'). If type(ttl_seconds) is not int or not (0 <= ttl_seconds <= HUD_MAX_TTL_S): raise ValueError('HUD banner TTL must be 0..30 seconds.'). If tone not in HUD_TONES: raise ValueError('Unsupported HUD tone.'). clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS). clean_body = compact_hud_text(body, HUD_MAX_CHARS). Return f'{banner_id}\\n{ttl_seconds}\\n{tone}\\n{clean_title}\\n{clean_body}'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_wire(): assert format_hud_wire('1-1', 8, 'ok', 'JOKER', 'Sent.') == '1-1\\n8\\nok\\nJOKER\\nSent.'",
+  "contract": "Keep <16 lines. Keep the EXACT signature def format_hud_wire(banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str) -> str: (MUST annotate tone as HudTone, NOT str — HudTone is already defined in prelude!). If not _ID_RE.fullmatch(banner_id): raise ValueError('Invalid HUD banner ID.'). If type(ttl_seconds) is not int or not (0 <= ttl_seconds <= HUD_MAX_TTL_S): raise ValueError('HUD banner TTL must be 0..30 seconds.'). If tone not in HUD_TONES: raise ValueError('Unsupported HUD tone.'). clean_title = compact_hud_text(title, HUD_MAX_TITLE_CHARS). clean_body = compact_hud_text(body). Return f'{banner_id}\\n{ttl_seconds}\\n{tone}\\n{clean_title}\\n{clean_body}'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_wire(): assert format_hud_wire('1-1', 8, 'ok', 'JOKER', 'Sent.') == '1-1\\n8\\nok\\nJOKER\\nSent.'",
   "check": [
     "def test_format_hud_wire():",
     "    wire = format_hud_wire('100-1', 8, 'ok', 'JOKER', 'STT Lock sent.')",
@@ -13,8 +13,8 @@
   "verification": {
     "nodeId": "dcsctl/core/hud_banner/format_hud_wire",
     "state": "passed",
-    "timestamp": 1798082867100,
-    "sourceHash": "sha256:a06709e8b5b35b8a4d836f51c547104284a2deef14493fd5316fa45b59b0522c",
+    "timestamp": 1798175250821,
+    "sourceHash": "sha256:39983e0e703f589b93c2e953d4868440ca28b4d6c89c16bfda753e4af79bae59",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,5 +28,5 @@
     "dcsctl/core/hud_banner/compact_hud_text"
   ],
   "codeFile": "format_hud_wire.py",
-  "codeHash": "sha256:a06709e8b5b35b8a4d836f51c547104284a2deef14493fd5316fa45b59b0522c"
+  "codeHash": "sha256:39983e0e703f589b93c2e953d4868440ca28b4d6c89c16bfda753e4af79bae59"
 }
