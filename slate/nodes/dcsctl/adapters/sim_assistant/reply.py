@@ -36,7 +36,10 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         calls = message.get('tool_calls')
         if not calls:
             ans = message.get('content')
-            return (check_live_state_grounding(text, ans, observed_live) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
+            if isinstance(ans, str) and ans.strip():
+                result = check_live_state_grounding(text, ans, observed_live) or check_action_grounding(text, ans, False) or ans[:8000]
+                return result
+            return 'No answer returned.'
         if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)):
             return 'The assistant returned an invalid tool request. No command sent.'
         messages.append(message)

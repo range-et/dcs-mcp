@@ -1,17 +1,43 @@
 {
   "slate": 3,
   "name": "load_aircraft_clickable",
-  "intent": "Read and parse clickabledata.lua for a clickable DCS module from the DCS install directory.",
-  "contract": "Deterministic typed unit for load_aircraft_clickable.",
+  "intent": "Read and parse clickabledata.lua for a clickable DCS module from either the DCS install directory or Saved Games user Mods directory.",
+  "contract": "Keep <20 lines. CRITICAL: Do NOT write ANY import statement and NEVER redefine CLICKABLE_MOD_DIRS or MAX_CLICKABLE_BYTES — both are ALREADY imported/defined at module top level! Look up mod = CLICKABLE_MOD_DIRS.get(aircraft); if not mod: return (). roots = [install_dir] + ([saved_games_dir] if saved_games_dir is not None else []). candidates = [root / 'Mods' / 'aircraft' / mod / 'Cockpit' / sub for root in roots for sub in ('Scripts/clickabledata.lua', 'clickabledata.lua')]. path = next((p for p in candidates if p.is_file()), None). If path is None: return (). raw = path.read_bytes()[:MAX_CLICKABLE_BYTES].decode('utf-8', errors='replace'). Return parse_clickabledata(raw). Standard multi-line PEP-8 only.",
+  "context": [
+    "dcsctl/adapters/highlight/_prelude",
+    "dcsctl/core/clickable/_prelude"
+  ],
+  "check": [
+    "def test_load_aircraft_clickable(tmp_path):",
+    "    assert load_aircraft_clickable(tmp_path, 'UNKNOWN') == ()",
+    "    p = tmp_path / 'Mods' / 'aircraft' / 'FA-18C' / 'Cockpit' / 'Scripts' / 'clickabledata.lua'",
+    "    p.parent.mkdir(parents=True)",
+    "    p.write_text('elements[\"pnt_1\"] = default_button(_(\"Battery\"), 1, 3001, 1)', encoding='utf-8')",
+    "    assert len(load_aircraft_clickable(tmp_path, 'FA-18C_hornet')) == 1"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/highlight/load_aircraft_clickable",
+    "state": "passed",
+    "timestamp": 1798146202577,
+    "sourceHash": "sha256:aad9d9f75d646278877a05d289da1659dfc60659ecb334178a9b37345b3ec0bb",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 0,
   "imports": [
     "from pathlib import Path"
   ],
   "uses": [
+    "dcsctl/adapters/highlight/_prelude",
     "dcsctl/core/clickable/ClickableSwitch",
     "dcsctl/core/clickable/parse_clickabledata"
   ],
   "codeFile": "load_aircraft_clickable.py",
-  "codeHash": "sha256:62986e526db42a264101ba384197dea0bb8778276a25e4416df92d4275b34dfe"
+  "codeHash": "sha256:aad9d9f75d646278877a05d289da1659dfc60659ecb334178a9b37345b3ec0bb"
 }

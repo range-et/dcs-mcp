@@ -166,3 +166,15 @@ def nearest_friendly_divert(
     needed = round(float(bra["range_nm"]) * fuel_burn_kg_per_nm, 1)
     enough = None if fuel_kg is None else fuel_kg >= needed
     return {"airbase": best.name, "bearing_deg": bra["bearing_deg"], "range_nm": bra["range_nm"], "turn": turn, "fuel_needed_kg": needed, "has_enough_fuel": enough}
+
+
+# slate: nodes/dcsctl/core/tactical/normalize_fuel_kg
+# intent: Distinguish DCS kilograms vs fractional 0..1/drop-tank internal fuel readings so divert math never treats a fraction as kilograms.
+# contract: Keep <14 lines. If raw_fuel is None or isinstance(raw_fuel, bool): return None. val = float(raw_fuel). If not math.isfinite(val) or val <= 5.0: return None (values <= 5.0 are 0..1 internal fractions, >1 drop-tank fractions, or unpowered 0.0, not kg). Return val. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_nfk(): assert normalize_fuel_kg(1.69) is None and normalize_fuel_kg(3478.0) == 3478.0 and normalize_fuel_kg(None) is None
+def normalize_fuel_kg(raw_fuel: float | int | None) -> float | None:
+    if raw_fuel is None or isinstance(raw_fuel, bool):
+        return None
+    val = float(raw_fuel)
+    if not math.isfinite(val) or val <= 5.0:
+        return None
+    return val

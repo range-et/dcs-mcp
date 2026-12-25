@@ -1,4 +1,14 @@
-def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
+def _step_tool(
+    store: ChatStore,
+    settings: Any,
+    item: dict[str, Any],
+    key: str,
+    local: bool,
+    discovered: dict[str, tuple[str, str, str, str]],
+    stop: threading.Event,
+    user_text: str = "",
+    observed_live: bool = False,
+) -> tuple[str | None, bool, dict[str, Any]]:
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -8,7 +18,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             msg = arguments.get('message')
             if not isinstance(msg, str) or not msg.strip():
                 raise ValueError('Answer requires a nonempty message.')
-            ungrounded = check_live_state_grounding(user_text, msg, observed_live)
+            ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False)
             if ungrounded:
                 return ungrounded, local, {}
             return msg[:8000], local, {}
@@ -33,6 +43,13 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 return executed, local, {}
             except (DcsctlError, OSError, ValueError) as exc:
                 return f'Command not confirmed: {exc}. No automatic retry.', local, {}
+        if name == 'search_commands' and arguments.get('aircraft'):
+            try:
+                live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', '')
+                if live_ac:
+                    arguments = {**arguments, 'aircraft': live_ac}
+            except (DcsctlError, OSError):
+                pass
         result = call(Path(settings.dcs_dir), name, arguments)
         for row in result.get('commands', result.get('controls', [])):
             row_id = row.get('id') or row.get('control_id')

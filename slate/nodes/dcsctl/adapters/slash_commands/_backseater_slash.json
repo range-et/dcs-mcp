@@ -1,20 +1,36 @@
 {
   "slate": 3,
   "name": "_backseater_slash",
-  "intent": "Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /coach, /picture, and /divert.",
-  "contract": "Deterministic typed helper for _backseater_slash.",
+  "intent": "Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), delegating tactical summaries to dcs_tools.tactical_brief.",
+  "contract": "Keep <25 lines. Handle coach, where/highlight (passing profile as saved_games_dir to highlight.load_aircraft_clickable), unhighlight, and delegate picture/divert to dcs_tools.tactical_brief(profile, head)['summary'].",
+  "check": [
+    "def test__backseater_slash(tmp_path):",
+    "    assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None",
+    "    assert 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_backseater_slash",
+    "state": "stale",
+    "timestamp": 1798145936555,
+    "sourceHash": "sha256:269edb0756b2cce199e3aedc6f381dd47781126f5f3ba24d11459a1b5e5b5dd9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 8,
   "imports": [
     "from pathlib import Path",
-    "from dcsctl.adapters import dcs_runtime as runtime, flight_observation, highlight, tactical"
+    "from dcsctl.adapters import dcs_runtime as runtime, dcs_tools, highlight"
   ],
   "uses": [
     "dcsctl/adapters/slash_commands/_coach_slash",
-    "dcsctl/core/clickable/find_clickable_switch",
-    "dcsctl/core/tactical/format_gci_picture",
-    "dcsctl/core/tactical/nearest_friendly_divert"
+    "dcsctl/core/clickable/find_clickable_switch"
   ],
   "codeFile": "_backseater_slash.py",
-  "codeHash": "sha256:8f80370a8114ecba8d1005cf295a18d7f6fdb6afffa18e36f6d97d4c4a87c8a5"
+  "codeHash": "sha256:d32e409e2bdebcb889f3e14275d7e2ed6f347588d8ba7ac17d7d418102af8182"
 }

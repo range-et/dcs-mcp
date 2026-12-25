@@ -12,6 +12,7 @@
     "src/dcsctl/adapters/app_icon.py",
     "src/dcsctl/adapters/bindings.py",
     "src/dcsctl/adapters/bios.py",
+    "src/dcsctl/adapters/bios_mirror.py",
     "src/dcsctl/adapters/catalog_actions.py",
     "src/dcsctl/adapters/chat_cli.py",
     "src/dcsctl/adapters/chat_store.py",

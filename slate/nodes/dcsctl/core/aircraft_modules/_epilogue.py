@@ -69,5 +69,42 @@ MODULES = (
             ("position", "POSITION_DIMMER", 0, 65535),
         ),
     ),
+    AircraftModule(
+        "F-16C",
+        F16,
+        (
+            ("gear.up", "LG Handle - UP"),
+            ("gear.down", "LG Handle - DN"),
+            ("airbrake.extend", "SPD BRK Switch - Aft/EXTEND (Momentary)"),
+            ("airbrake.retract", "SPD BRK Switch - Fwd/RETRACT"),
+        ),
+        (
+            ("anti_collision", "ANTI_COLL_LIGHT_KNB", 0, 1),
+            ("wing", "POS_WING_TAIL_LIGHT_SW", 1, 2),
+            ("fuselage", "POS_FUSELAGE_LIGHT_SW", 1, 2),
+        ),
+    ),
+    AircraftModule(
+        "A-4E-C",
+        A4E,
+        (
+            ("gear.up", "Landing Gear Handle - UP"),
+            ("gear.down", "Landing Gear Handle - DOWN"),
+            ("flaps.up", "Flaps - UP"),
+            ("flaps.landing", "Flaps - FULL"),
+        ),
+        (("anti_collision", "ANTI_COLLISION_SW", 0, 1),),
+    ),
+    AircraftModule(
+        "F-22A",
+        F22,
+        (
+            ("gear.up", "Landing Gear Up"),
+            ("gear.down", "Landing Gear Down"),
+            ("airbrake.extend", "Airbrake On"),
+            ("airbrake.retract", "Airbrake Off"),
+        ),
+        (("navigation", "NAV_LIGHTS", 0, 1),),
+    ),
 )
 SUPPORTED = frozenset(aircraft for module in MODULES for aircraft in module.aircraft)

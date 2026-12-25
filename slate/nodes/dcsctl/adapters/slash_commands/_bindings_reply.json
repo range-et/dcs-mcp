@@ -1,27 +1,19 @@
 {
   "slate": 3,
   "name": "_bindings_reply",
-  "intent": "Format offline or live physical keyboard/HOTAS keybind search results for /bindings across all supported aircraft including F/A-18C Hornet.",
-  "contract": "Keep <30 lines. cleaned = raw_query.strip(); first, _, rest = cleaned.partition(' '). prefixes = ('F-14', 'F14', 'F-15', 'F15', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'A-10', 'P-51', 'TF-51', 'AH-64', 'SU-', 'MIG-', 'TOMCAT', 'EAGLE', 'MUSTANG'). has_cat = bool(first) and ((profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file() or first.upper().startswith(prefixes)). data = dcs_tools.search_bindings(profile, rest.strip(), first) if has_cat else dcs_tools.search_bindings(profile, cleaned). controls = data.get('controls', []). If not controls: return f\"{data['aircraft']}: no matching controls for '{cleaned}'.\". shown = data.get('matched', data.get('count', len(controls))). lines = [f\"{data['aircraft']} controls ({shown} shown):\"]; for item in controls: binds = ', '.join(item.get('bindings') or []) or 'Unbound'; lines.append(f\"- {item['label']} [{item['category']}]: {binds}\"). Return '\\n'.join(lines). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, use monkeypatch.setattr(dcs_tools, 'search_bindings', lambda *_a: {'aircraft': 'FA-18C_hornet', 'matched': 1, 'controls': [{'label': 'Select AMRAAM', 'category': 'HOTAS', 'bindings': ['TX16S: JOY_BTN13']}]}) and assert 'JOY_BTN13' in _bindings_reply(tmp_path, 'f18 amraam').",
+  "intent": "Format offline or live physical keyboard/HOTAS keybind search results for /bindings across all supported aircraft using shared split_aircraft_query.",
+  "contract": "Keep <25 lines. cleaned = raw_query.strip(); ac, rest = split_aircraft_query(cleaned). If not ac: first, _, tail = cleaned.partition(' '); (if first and (profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file(): ac, rest = first, tail.strip()). data = dcs_tools.search_bindings(profile, rest, ac) if ac else dcs_tools.search_bindings(profile, cleaned). controls = data.get('controls', []). If not controls: return f\"{data['aircraft']}: no matching controls for '{cleaned}'.\". shown = data.get('matched', data.get('count', len(controls))). lines = [f\"{data['aircraft']} controls ({shown} shown):\"]; for item in controls: binds = ', '.join(item.get('bindings') or []) or 'Unbound'; lines.append(f\"- {item['label']} [{item['category']}]: {binds}\"). Return '\\n'.join(lines). Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test__bindings_reply(monkeypatch, tmp_path):",
-    "    from pathlib import Path",
-    "    from dcsctl.adapters import dcs_tools",
-    "",
-    "    def mock_search(*args, **kwargs):",
-    "        return {'aircraft': 'FA-18C_hornet', 'matched': 1, 'controls': [{'label': 'Select AMRAAM', 'category': 'HOTAS', 'bindings': ['TX16S: JOY_BTN13']}]}",
-    "",
-    "    monkeypatch.setattr(dcs_tools, 'search_bindings', mock_search)",
-    "    result = _bindings_reply(tmp_path, 'f18 amraam')",
-    "    assert 'JOY_BTN13' in result",
-    "    assert 'FA-18C_hornet' in result",
-    "    assert 'HOTAS' in result"
+    "    monkeypatch.setattr(dcs_tools, 'search_bindings', lambda *_a: {'aircraft': 'F-16C_50', 'matched': 1, 'controls': [{'label': 'MASTER ARM', 'category': 'HOTAS', 'bindings': ['M']}]})",
+    "    result = _bindings_reply(tmp_path, 'viper master arm')",
+    "    assert 'MASTER ARM' in result and 'F-16C_50' in result"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_bindings_reply",
     "state": "passed",
-    "timestamp": 1796664535489,
-    "sourceHash": "sha256:b6ca2fdbcae99f877320df9452329de3307c1bb751356f7480e2d5e83e8f5cf6",
+    "timestamp": 1798168841830,
+    "sourceHash": "sha256:ab69f5e8b6d66e348af5172dad5a9d5cc6c2bc2e41670b674b863122bc838deb",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,6 +27,9 @@
     "from pathlib import Path",
     "from dcsctl.adapters import dcs_tools"
   ],
+  "uses": [
+    "dcsctl/core/aircraft_modules/split_aircraft_query"
+  ],
   "codeFile": "_bindings_reply.py",
-  "codeHash": "sha256:b6ca2fdbcae99f877320df9452329de3307c1bb751356f7480e2d5e83e8f5cf6"
+  "codeHash": "sha256:ab69f5e8b6d66e348af5172dad5a9d5cc6c2bc2e41670b674b863122bc838deb"
 }

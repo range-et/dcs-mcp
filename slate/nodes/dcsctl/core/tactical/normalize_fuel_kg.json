@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "normalize_fuel_kg",
+  "intent": "Distinguish DCS kilograms vs fractional 0..1/drop-tank internal fuel readings so divert math never treats a fraction as kilograms.",
+  "contract": "Keep <14 lines. If raw_fuel is None or isinstance(raw_fuel, bool): return None. val = float(raw_fuel). If not math.isfinite(val) or val <= 5.0: return None (values <= 5.0 are 0..1 internal fractions, >1 drop-tank fractions, or unpowered 0.0, not kg). Return val. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_nfk(): assert normalize_fuel_kg(1.69) is None and normalize_fuel_kg(3478.0) == 3478.0 and normalize_fuel_kg(None) is None",
+  "check": [
+    "def test_normalize_fuel_kg():",
+    "    assert normalize_fuel_kg(None) is None",
+    "    assert normalize_fuel_kg(1.69) is None",
+    "    assert normalize_fuel_kg(0.0) is None",
+    "    assert normalize_fuel_kg(3478.0) == 3478.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/normalize_fuel_kg",
+    "state": "passed",
+    "timestamp": 1798145892633,
+    "sourceHash": "sha256:43bc5d702343bd696e079fea147eb4a029dc3cbbe98bf2d924e3c65095b1ef65",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import math"
+  ],
+  "codeFile": "normalize_fuel_kg.py",
+  "codeHash": "sha256:43bc5d702343bd696e079fea147eb4a029dc3cbbe98bf2d924e3c65095b1ef65"
+}

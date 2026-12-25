@@ -1,0 +1,28 @@
+{
+  "slate": 3,
+  "name": "is_destructive_request",
+  "intent": "Block destructive cockpit requests (eject, jettison, fuel shutoff/cutoff, fire extinguisher) uniformly across native and DCS-BIOS actuators.",
+  "contract": "Keep <16 lines. combined = f'{user_text} {control_label}'.lower(). tokens = ('eject', 'jettison', 'fuel shutoff', 'fuel shut off', 'fuel cutoff', 'fuel cut off', 'fire ext', 'shutoff', 'shut off'). If any(tok in combined for tok in tokens): return 'destructive_command_blocked'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_idr(): assert is_destructive_request('pull fuel shutoff') == 'destructive_command_blocked' and is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('master arm on') == ''",
+  "check": [
+    "def test_is_destructive_request():",
+    "    assert is_destructive_request('pull fuel shutoff') == 'destructive_command_blocked'",
+    "    assert is_destructive_request('eject') == 'destructive_command_blocked'",
+    "    assert is_destructive_request('master arm on') == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/is_destructive_request",
+    "state": "passed",
+    "timestamp": 1798145891218,
+    "sourceHash": "sha256:17e37a8d9e7997720d51773c7bb58c1d094cd0e8afe71f59cf92366e20bfcaa2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "is_destructive_request.py",
+  "codeHash": "sha256:17e37a8d9e7997720d51773c7bb58c1d094cd0e8afe71f59cf92366e20bfcaa2"
+}

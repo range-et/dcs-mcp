@@ -26,14 +26,14 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         bios_keys = [m.group(1) for chk in wf.steps[state.step_index].telemetry_checks if (m := re.match(r"^([A-Z][A-Z0-9_]+)", chk.strip()))]
         if bios_keys:
             try:
-                obs = dcs_tools.observe(profile, bios_keys).get("observed", {})
+                obs = (raw := dcs_tools.observe(profile, bios_keys)).get("observed") or raw.get("fields") or {}
                 for k, v in obs.items():
                     if isinstance(v, dict) and not v.get("unavailable") and v.get("value") is not None:
                         telemetry[k] = v["value"]
             except (DcsctlError, OSError, ValueError):
                 pass
         nxt, msg = advance_coach_state(state, wf, telemetry, force=(arg.lower() == "force"))
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
         if nxt.completed:
             highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
             with _lock:
@@ -47,7 +47,7 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
         return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures."
-    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
     boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
     state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
     with _lock:

@@ -211,6 +211,9 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
         raise InvalidInputError("Unknown supplementary hook request.")
     folder = dcs_dir / "dcsctl"
     status = bridge_status(dcs_dir)
+    if not status and (folder / "status.txt.tmp").exists():
+        time.sleep(0.05)
+        status = bridge_status(dcs_dir)
     if status.get("protocol") != "1" or not re.fullmatch(
         r"[A-Za-z0-9-]+", status.get("session", "")
     ):
@@ -237,26 +240,26 @@ def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = Non
 
 def status_mtime_ns(dcs_dir: Path) -> int:
     """The Lua remove/rename publication gap also affects stat, not just reading."""
-    for attempt in range(3):
+    for attempt in range(8):
         try:
             return (dcs_dir / "dcsctl/status.txt").stat().st_mtime_ns
         except (FileNotFoundError, PermissionError):
-            if attempt < 2:
-                time.sleep(0.02)
+            if attempt < 7:
+                time.sleep(0.025)
     raise InvalidInputError("Simulator status timestamp unavailable after publication retries.")
 
 
 def bridge_status(dcs_dir: Path) -> dict[str, str]:
     # Lua publishes via remove/rename. Windows can briefly deny the read during that
     # handoff; retry observation only, never the command that caused the status update.
-    for attempt in range(3):
+    for attempt in range(8):
         try:
             return parse_bridge_status(
                 (dcs_dir / "dcsctl" / "status.txt").read_text(encoding="utf-8")
             )
         except (FileNotFoundError, PermissionError):
-            if attempt < 2:
-                time.sleep(0.02)
+            if attempt < 7:
+                time.sleep(0.025)
     return {}
 
 

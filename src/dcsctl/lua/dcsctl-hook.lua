@@ -32,7 +32,8 @@ end
 
 local fc3 = {['F-15C']='F-15C', ['A-10A']='a-10a', ['Su-25']='su-25', ['Su-25T']='su-25T',
   ['Su-27']='su-27', ['Su-33']='su-33', ['J-11A']='J-11A', ['MiG-29A']='mig-29',
-  ['MiG-29G']='mig-29g', ['MiG-29S']='mig-29c'}
+  ['MiG-29G']='mig-29g', ['MiG-29S']='mig-29c', ['F-5E-3_FC']='F-5E-3_FC',
+  ['F-86F_FC']='F-86F_FC', ['MiG-15bis_FC']='MiG-15bis_FC'}
 
 local function gear_observation()
   if state.phase ~= "simulation" or not Export or not Export.LoGetSelfData
@@ -63,6 +64,9 @@ native_profiles['F-14B'] = 'F-14'
 native_profiles['F-14A-135-GR'] = 'F-14'
 native_profiles['F-14BU'] = 'F-14BU'
 native_profiles['FA-18C_hornet'] = 'FA-18C_hornet'
+native_profiles['F-16C_50'] = 'F-16C_50'
+native_profiles['A-4E-C'] = 'A-4E-C'
+native_profiles['F-22A'] = 'F-22A'
 local release = nil
 local flight_step = nil
 local function field(v)
@@ -90,6 +94,23 @@ local fa18_safe_categories = {
   ['Interior Lights']=true, ['Landing Gear']=true, ['Flaps']=true,
   ['Flight Control']=true, ['Autopilot']=true, ['Weapons']=true,
   ['Countermeasures']=true,
+}
+local f16_safe_categories = {
+  ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Throttle Quadrant']=true,
+  ['Sensors']=true, ['HUD Control Panel']=true, ['ICP']=true, ['MFDS']=true,
+  ['Instrument Panel']=true, ['Left Console']=true, ['Left Auxiliary Console']=true,
+  ['Right Console']=true, ['Right Auxiliary Console']=true, ['Right Wall']=true,
+  ['AVIONICS POWER Panel']=true, ['ELEC Control Panel']=true,
+  ['ENG & JET START Control Panel']=true, ['EPU Control Panel']=true,
+  ['Fuel Control Panel']=true, ['AIR COND Control Panel']=true,
+  ['OXYGEN REGULATOR Panel']=true, ['EXT LIGHTING Control Panel']=true,
+  ['Interior LIGHTING Control Panel']=true, ['Flight Control']=true,
+  ['FLT CONTROL Panel']=true, ['FLCS']=true, ['MANUAL TRIM Panel']=true,
+  ['CMDS Control Panel']=true, ['ECM Pod Control Panel']=true, ['RWR']=true,
+  ['THREAT WARNING AUX Panel']=true, ['SNSR PWR Control Panel']=true,
+  ['IFF Control Panel']=true, ['ANT SEL Panel']=true, ['AUDIO 1 Control Panel']=true,
+  ['AUDIO 2 Control Panel']=true, ['UHF Backup Control Panel']=true,
+  ['TEST Switch Panel']=true, ['Systems']=true,
 }
 local function has_safe_category(c, allowed)
   local cat = c.category
@@ -152,10 +173,30 @@ local fa18_momentary = {
   ['Select AMRAAM']=true, ['Select Sparrow']=true,
   ['Select Sidewinder']=true, ['Select Gun']=true,
 }
+local f16_oneshot = {
+  ['LG Handle - UP']=true, ['LG Handle - DN']=true,
+  ['MASTER ARM Switch - MASTER ARM']=true, ['MASTER ARM Switch - OFF']=true,
+  ['MAIN PWR Switch - MAIN PWR']=true, ['MAIN PWR Switch - BATT']=true,
+  ['MAIN PWR Switch - OFF']=true, ['JFS Switch - START 1 / OFF']=true,
+  ['JFS Switch - START 2 / OFF']=true,
+  ['DOGFIGHT/Missile Override Switch - DOGFIGHT']=true,
+  ['DOGFIGHT/Missile Override Switch - CENTER']=true,
+  ['DOGFIGHT/Missile Override Switch - MISSILE OVERRIDE']=true,
+  ['SPD BRK Switch - Fwd/RETRACT']=true,
+  ['Canopy - OPEN/CLOSE']=true, ['Canopy Handle - DOWN']=true,
+  ['Canopy Handle - UP']=true, ['Throttle - IDLE']=true, ['Throttle - OFF']=true,
+}
+local f16_momentary = {
+  ['ICP Master Mode Button - A-A']=true, ['ICP Master Mode Button - A-G']=true,
+  ['SPD BRK Switch - Aft/EXTEND (Momentary)']=true,
+  ['ICP Enter Button - ENTR']=true, ['ICP Recall Button - RCL']=true,
+}
 local function reviewed_device_binding(c, aircraft)
   local p51 = aircraft == 'P-51D' or aircraft == 'P-51D-30-NA' or aircraft == 'TF-51D'
   local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
   local fa18 = aircraft == 'FA-18C_hornet'
+  local f16 = aircraft == 'F-16C_50'
+  local community = aircraft == 'A-4E-C' or aircraft == 'F-22A'
   local name = c.name
   local base = finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
     and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
@@ -168,11 +209,15 @@ local function reviewed_device_binding(c, aircraft)
   local explicit_oneshot = (p51 and (name == 'Flaps Up' or name == 'Flaps Down'
       or name == 'Landing Gear Up' or name == 'Landing Gear Down'))
     or (f14 and f14_oneshot[name]) or (fa18 and fa18_oneshot[name])
+    or (f16 and f16_oneshot[name])
   if explicit_oneshot then return oneshot_ok end
-  if (f14 and f14_momentary[name]) or (fa18 and fa18_momentary[name]) then return momentary_ok end
+  if (f14 and f14_momentary[name]) or (fa18 and fa18_momentary[name])
+    or (f16 and f16_momentary[name]) then return momentary_ok end
   if is_destructive_name(name) then return false end
   local in_family = (f14 and has_safe_category(c, f14_safe_categories))
     or (fa18 and has_safe_category(c, fa18_safe_categories))
+    or (f16 and has_safe_category(c, f16_safe_categories))
+    or community
   return in_family and (oneshot_ok or momentary_ok)
 end
 local function binding_reason(c, aircraft)

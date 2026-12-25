@@ -9,8 +9,7 @@ def tactical_brief(profile: Path, mode: str = "picture") -> dict[str, Any]:
     if mode == 'picture':
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
-    fuel = obs.get('engine.fuel_internal')
-    fuel_kg = float(fuel) if fuel is not None else None
+    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'))
     info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}

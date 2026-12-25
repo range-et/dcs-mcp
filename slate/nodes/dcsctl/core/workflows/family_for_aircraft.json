@@ -1,18 +1,21 @@
 {
   "slate": 3,
   "name": "family_for_aircraft",
-  "intent": "Map an aircraft identifier or shorthand to its workflow family ('F-15C', 'F-14B', 'FA-18C_hornet', 'P-51D', or stripped input).",
-  "contract": "Keep <28 lines. key = aircraft.strip().lower(); if not key: return ''. fc3 = {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s'}. f14 = {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}. fa18 = {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}. p51 = {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}. If key in fc3: return 'F-15C'. If key in f14: return 'F-14B'. If key in fa18: return 'FA-18C_hornet'. If key in p51: return 'P-51D'. Return aircraft.strip(). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fa(): assert family_for_aircraft('f18') == 'FA-18C_hornet' and family_for_aircraft('f-14') == 'F-14B'",
+  "intent": "Map an aircraft identifier or shorthand to its workflow family ('F-15C', 'F-14B', 'FA-18C_hornet', 'F-16C_50', 'P-51D', 'A-4E-C', 'F-22A', or stripped input), including FC2024 and community mods.",
+  "contract": "Keep <28 lines and AT MOST 3 return statements. FORBIDDEN: Do NOT check isinstance(aircraft, str). key = aircraft.strip().lower(). If not key: return ''. groups = (('F-15C', {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s', 'f-5e-3_fc', 'f-5e_fc', 'f-86f_fc', 'f-86_fc', 'mig-15bis_fc'}), ('F-14B', {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}), ('FA-18C_hornet', {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}), ('F-16C_50', {'f-16', 'f16', 'f-16c', 'f16c', 'f-16cm', 'f16cm', 'f-16c_50', 'viper', 'falcon'}), ('P-51D', {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}), ('A-4E-C', {'a-4', 'a4', 'a-4e', 'a4e', 'a-4e-c', 'skyhawk'}), ('F-22A', {'f-22', 'f22', 'f-22a', 'f22a', 'raptor'})). For fam, aliases in groups: if key in aliases: return fam. Return aircraft.strip(). Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test_family_for_aircraft():",
     "    assert family_for_aircraft('f18') == 'FA-18C_hornet'",
-    "    assert family_for_aircraft('f-14') == 'F-14B'"
+    "    assert family_for_aircraft('f16') == 'F-16C_50'",
+    "    assert family_for_aircraft('F-5E-3_FC') == 'F-15C'",
+    "    assert family_for_aircraft('skyhawk') == 'A-4E-C'",
+    "    assert family_for_aircraft('raptor') == 'F-22A'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/family_for_aircraft",
     "state": "passed",
-    "timestamp": 1796664542392,
-    "sourceHash": "sha256:b72bfa47c6ba5a45ffa19e9f3a2d8d9229658b73d03f40a7756991e30282d9fc",
+    "timestamp": 1798168731773,
+    "sourceHash": "sha256:92058be83c3dc98717252f0f8bad82d806b283c5d2119c3a05eb251d6f4e1ac7",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -23,5 +26,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "family_for_aircraft.py",
-  "codeHash": "sha256:b72bfa47c6ba5a45ffa19e9f3a2d8d9229658b73d03f40a7756991e30282d9fc"
+  "codeHash": "sha256:92058be83c3dc98717252f0f8bad82d806b283c5d2119c3a05eb251d6f4e1ac7"
 }

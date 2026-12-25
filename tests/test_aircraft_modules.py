@@ -10,7 +10,7 @@ import pytest
 
 from dcsctl.adapters import chat_backend
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.aircraft_modules import F14, FA18, FC3, MODULES, P51, SUPPORTED, module_for
+from dcsctl.core.aircraft_modules import F14, F16, FA18, FC3, MODULES, P51, SUPPORTED, module_for
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
 
@@ -20,6 +20,7 @@ def test_registry_has_one_module_per_variant_and_fc3_includes_f15() -> None:
     assert "P-51D" in P51
     assert "F-14B" in F14
     assert "FA-18C_hornet" in FA18
+    assert "F-16C_50" in F16
     assert len(SUPPORTED) == sum(len(module.aircraft) for module in MODULES)
     for module in MODULES:
         for aircraft in module.aircraft:
@@ -46,6 +47,8 @@ def test_detection_reports_no_profile_stale_menu_known_and_unknown(
     assert "Module: F-14" in chat_backend.detected_module(str(tmp_path))
     status.write_text("protocol=1\naircraft=FA-18C_hornet\nsession=three\n")
     assert "Module: FA-18C" in chat_backend.detected_module(str(tmp_path))
+    status.write_text("protocol=1\naircraft=F-16C_50\nsession=four\n")
+    assert "Module: F-16C" in chat_backend.detected_module(str(tmp_path))
     status.write_text("protocol=1\naircraft=Other\n")
     assert "unsupported" in chat_backend.detected_module(str(tmp_path))
     status.write_text("protocol=1\naircraft=\n")

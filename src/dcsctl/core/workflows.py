@@ -62,6 +62,67 @@ class WorkflowSpec(StrictModel):
         return pts
 
 
+# slate: nodes/dcsctl/core/workflows/_a4ec_workflows
+# intent: Define Community A-4E-C Skyhawk protocols for cold_start, takeoff, and landing.
+# contract: Keep <50 lines. EXACT signature: def _a4ec_workflows() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import pydantic, do NOT use @validate_call, do NOT define any nested def! CRITICAL PYTHON SYNTAX: For any 1-element tuple (takeoff.steps, landing.steps, single-item telemetry_checks), you MUST include a trailing comma: steps=(WorkflowStep(...),) — otherwise Python treats (x) as x instead of a tuple! Directly return a 3-tuple (cold_start, takeoff, landing) of WorkflowSpec with aircraft_family='A-4E-C' and tool_protocol=PROTOCOL_NOTE. 1) workflow_id='cold_start', title='A-4E-C Skyhawk Cold Start', summary='Connect ground air/power, throttle OFF, starter button press, advance throttle to IGN at 5% RPM and IDLE at 15% RPM, close canopy, and enable AFCS/radars.', tags=('startup', 'cold', 'engine', 'skyhawk', 'a4e'), steps=(WorkflowStep(phase='1. Ground Air, Starter & Throttle Idle', instruction='Request ground electrical power and air supply, verify Throttle OFF, press Starter Button, advance Throttle to IGN at 5% RPM and IDLE at 15% RPM, wait for 55% idle RPM.', control_queries=('Starter', 'Throttle', 'Fuel Control'), telemetry_checks=('engine.RPM.left > 50',)), WorkflowStep(phase='2. Canopy, Avionics & Flight Controls', instruction='Close Canopy, disconnect ground power/air, enable Radar/TACAN/Lights as needed, and verify Flaps and Trim.', control_queries=('Canopy', 'Radar', 'Flaps'), telemetry_checks=('mechanical.canopy.value',))). 2) workflow_id='takeoff', title='A-4E-C Skyhawk Takeoff', summary='Half flaps, 6 deg nose-up trim, full throttle roll, rotate ~130 kt, retract gear and flaps before 220 kt.', tags=('takeoff', 'departure', 'launch', 'skyhawk', 'a4e'), steps=(WorkflowStep(phase='1. Lineup, Rotate & Clean Up', instruction='Set Flaps HALF, hold brakes to 100% RPM, release and rotate smoothly at ~130 kt, then raise Landing Gear Handle and Flaps UP on positive climb before 220 kt.', control_queries=('Flaps', 'Landing Gear', 'Throttle'), telemetry_checks=('ias_mps > 65', 'vertical_speed_mps > 2', 'mechanical.gear.value')),). 3) workflow_id='landing', title='A-4E-C Skyhawk Approach & Landing', summary='Decelerate below 220 kt with speedbrake, drop gear & full flaps, fly on-speed AoA donut (~125-135 kt), touchdown and brake.', tags=('landing', 'approach', 'carrier', 'recovery', 'skyhawk', 'a4e'), steps=(WorkflowStep(phase='1. Speedbrake, Gear, Full Flaps & Touchdown', instruction='Extend Speedbrake below 220 kt, lower Landing Gear and Full Flaps (and Hook for carrier), fly on-speed AoA to touchdown, then idle and brake.', control_queries=('Speedbrake', 'Landing Gear', 'Flaps', 'Hook'), telemetry_checks=('ias_mps < 115', 'mechanical.gear.value > 0.9')),). Write ZERO import statements!
+def _a4ec_workflows() -> tuple[WorkflowSpec, ...]:
+    cold_start = WorkflowSpec(
+        workflow_id='cold_start',
+        title='A-4E-C Skyhawk Cold Start',
+        summary='Connect ground air/power, throttle OFF, starter button press, advance throttle to IGN at 5% RPM and IDLE at 15% RPM, close canopy, and enable AFCS/radars.',
+        aircraft_family='A-4E-C',
+        tool_protocol=PROTOCOL_NOTE,
+        tags=('startup', 'cold', 'engine', 'skyhawk', 'a4e'),
+        steps=(
+            WorkflowStep(
+                phase='1. Ground Air, Starter & Throttle Idle',
+                instruction='Request ground electrical power and air supply, verify Throttle OFF, press Starter Button, advance Throttle to IGN at 5% RPM and IDLE at 15% RPM, wait for 55% idle RPM.',
+                control_queries=('Starter', 'Throttle', 'Fuel Control'),
+                telemetry_checks=('engine.RPM.left > 50',),
+            ),
+            WorkflowStep(
+                phase='2. Canopy, Avionics & Flight Controls',
+                instruction='Close Canopy, disconnect ground power/air, enable Radar/TACAN/Lights as needed, and verify Flaps and Trim.',
+                control_queries=('Canopy', 'Radar', 'Flaps'),
+                telemetry_checks=('mechanical.canopy.value',),
+            ),
+        ),
+    )
+    takeoff = WorkflowSpec(
+        workflow_id='takeoff',
+        title='A-4E-C Skyhawk Takeoff',
+        summary='Half flaps, 6 deg nose-up trim, full throttle roll, rotate ~130 kt, retract gear and flaps before 220 kt.',
+        aircraft_family='A-4E-C',
+        tool_protocol=PROTOCOL_NOTE,
+        tags=('takeoff', 'departure', 'launch', 'skyhawk', 'a4e'),
+        steps=(
+            WorkflowStep(
+                phase='1. Lineup, Rotate & Clean Up',
+                instruction='Set Flaps HALF, hold brakes to 100% RPM, release and rotate smoothly at ~130 kt, then raise Landing Gear Handle and Flaps UP on positive climb before 220 kt.',
+                control_queries=('Flaps', 'Landing Gear', 'Throttle'),
+                telemetry_checks=('ias_mps > 65', 'vertical_speed_mps > 2', 'mechanical.gear.value'),
+            ),
+        ),
+    )
+    landing = WorkflowSpec(
+        workflow_id='landing',
+        title='A-4E-C Skyhawk Approach & Landing',
+        summary='Decelerate below 220 kt with speedbrake, drop gear & full flaps, fly on-speed AoA donut (~125-135 kt), touchdown and brake.',
+        aircraft_family='A-4E-C',
+        tool_protocol=PROTOCOL_NOTE,
+        tags=('landing', 'approach', 'carrier', 'recovery', 'skyhawk', 'a4e'),
+        steps=(
+            WorkflowStep(
+                phase='1. Speedbrake, Gear, Full Flaps & Touchdown',
+                instruction='Extend Speedbrake below 220 kt, lower Landing Gear and Full Flaps (and Hook for carrier), fly on-speed AoA to touchdown, then idle and brake.',
+                control_queries=('Speedbrake', 'Landing Gear', 'Flaps', 'Hook'),
+                telemetry_checks=('ias_mps < 115', 'mechanical.gear.value > 0.9'),
+            ),
+        ),
+    )
+    return cold_start, takeoff, landing
+
+
 # slate: nodes/dcsctl/core/workflows/_f14b_landing
 # intent: Define Heatblur F-14B protocol for Carrier Case I and airfield landing recovery.
 # contract: Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='landing', aircraft_family='F-14B', title='F-14B Carrier Case I & Airfield Recovery', summary='Notify Jester (case1 recovery / ground landing), hook down for CV, gear <250 kt, full flaps & DLC <225 kt, and 15-unit AoA approach.', tags=('landing', 'carrier', 'case1', 'recovery', 'trap', 'approach', 'dlc'), tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.', steps=(WorkflowStep(phase='1. Recovery Call, Hook, Gear & DLC', instruction='Trigger Jester case1 recovery (or ground landing), lower PILOT Hook Lever for carrier, slow <250 kt for PILOT Landing Gear Lever, and <225 kt for full PILOT Flaps Lever + DLC toggle.', control_queries=('case1 recovery', 'ground landing', 'PILOT Hook Lever', 'PILOT Landing Gear Lever', 'PILOT Flaps Lever', 'DLC Toggle / Countermeasure Dispense'), telemetry_checks=('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.8')), WorkflowStep(phase='2. On-Speed 15-Unit AoA & Touchdown', instruction='Fly 15 units AoA using throttle and DLC for glidepath; go MIL/AB on carrier touchdown until wire trap stops aircraft, then idle (or flare/brake on airfield).', control_queries=('Pitch', 'Throttle Both', 'Wheel Brake both'), telemetry_checks=('ias_mps', 'vertical_speed_mps', 'altitude_agl_m')))). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fl(): assert _f14b_landing()[0].workflow_id == 'landing'
@@ -307,6 +368,157 @@ def _f15c_tactical_workflows() -> tuple[WorkflowSpec, ...]:
         )
     )
     return radar_lock, waypoint_flight
+
+
+# slate: nodes/dcsctl/core/workflows/_f16c_cold_start
+# intent: Define Chuck's Guide F-16C Viper cold_start protocol.
+# contract: Keep <35 lines. EXACT signature: def _f16c_cold_start() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import ANYTHING (WorkflowSpec and WorkflowStep are ALREADY in global scope!), do NOT use @validate_call, do NOT define any nested def! Directly return a flat 1-tuple (spec,) where spec = WorkflowSpec(workflow_id='cold_start', aircraft_family='F-16C_50', title='F-16C Viper Cold Start (Chuck Guide)', summary='MAIN PWR BATT/MAIN PWR, FUEL MASTER & ENGINE FEED NORM, AIR SOURCE NORM, JFS START 2, throttle IDLE at 20% RPM, Avionics Power ON, INS STOR HDG to NAV, FCR/RWR/HMCS, and Canopy close/lock.', tags=('startup', 'cold', 'engine', 'jfs', 'ins', 'viper', 'f16'), tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.', steps=(WorkflowStep(phase='1. Electrical Power, Fuel & JFS Engine Start', instruction='Set Master Arm OFF, MAIN PWR Switch to MAIN PWR, FUEL MASTER Switch to MASTER, ENGINE FEED Knob to NORM, AIR SOURCE Knob to NORM, and JFS Switch to START 2; wait for JFS RUN light and >=20% RPM, then advance Throttle to IDLE.', control_queries=('MAIN PWR Switch', 'ENGINE FEED Knob', 'JFS Switch', 'AIR SOURCE Knob'), telemetry_checks=('MAIN_PWR_SW', 'engine.RPM.left > 60')), WorkflowStep(phase='2. Avionics Power, INS Alignment & Canopy', instruction='Switch MMC, ST STA, MFD, UFC, GPS, DL, and MIDS LVT ON, rotate INS Knob to STOR HDG (then NAV once RDY), power FCR and RWR, close and lock Canopy Handle, and verify HUD & MFDs.', control_queries=('MMC Switch', 'MFD Switch', 'UFC Switch', 'Canopy Handle'), telemetry_checks=('MMC_PWR_SW', 'MFD_SW', 'UFC_SW')))).
+def _f16c_cold_start() -> tuple[WorkflowSpec, ...]:
+    spec = WorkflowSpec(
+        workflow_id='cold_start',
+        aircraft_family='F-16C_50',
+        title='F-16C Viper Cold Start (Chuck Guide)',
+        summary='MAIN PWR BATT/MAIN PWR, FUEL MASTER & ENGINE FEED NORM, AIR SOURCE NORM, JFS START 2, throttle IDLE at 20% RPM, Avionics Power ON, INS STOR HDG to NAV, FCR/RWR/HMCS, and Canopy close/lock.',
+        tags=('startup', 'cold', 'engine', 'jfs', 'ins', 'viper', 'f16'),
+        tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.',
+        steps=(
+            WorkflowStep(
+                phase='1. Electrical Power, Fuel & JFS Engine Start',
+                instruction='Set Master Arm OFF, MAIN PWR Switch to MAIN PWR, FUEL MASTER Switch to MASTER, ENGINE FEED Knob to NORM, AIR SOURCE Knob to NORM, and JFS Switch to START 2; wait for JFS RUN light and >=20% RPM, then advance Throttle to IDLE.',
+                control_queries=('MAIN PWR Switch', 'ENGINE FEED Knob', 'JFS Switch', 'AIR SOURCE Knob'),
+                telemetry_checks=('MAIN_PWR_SW', 'engine.RPM.left > 60')
+            ),
+            WorkflowStep(
+                phase='2. Avionics Power, INS Alignment & Canopy',
+                instruction='Switch MMC, ST STA, MFD, UFC, GPS, DL, and MIDS LVT ON, rotate INS Knob to STOR HDG (then NAV once RDY), power FCR and RWR, close and lock Canopy Handle, and verify HUD & MFDs.',
+                control_queries=('MMC Switch', 'MFD Switch', 'UFC Switch', 'Canopy Handle'),
+                telemetry_checks=('MMC_PWR_SW', 'MFD_SW', 'UFC_SW')
+            )
+        )
+    )
+    return (spec,)
+
+
+# slate: nodes/dcsctl/core/workflows/_f16c_tactical_workflows
+# intent: Define F-16C Viper Air-to-Air radar_lock WorkflowSpec protocol.
+# contract: Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).', tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'), tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.', control_queries=('MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'), telemetry_checks=('MASTER_ARM_SW',)),)). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'
+def _f16c_tactical_workflows() -> tuple[WorkflowSpec, ...]:
+    step = WorkflowStep(
+        phase='1. A-A Mode, Master Arm & FCR Lock',
+        instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.',
+        control_queries=('MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'),
+        telemetry_checks=('MASTER_ARM_SW',)
+    )
+    spec = WorkflowSpec(
+        workflow_id='radar_lock',
+        aircraft_family='F-16C_50',
+        title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)',
+        summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).',
+        tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'),
+        tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.',
+        steps=(step,)
+    )
+    return (spec,)
+
+
+# slate: nodes/dcsctl/core/workflows/_f16c_takeoff_landing
+# intent: Define F-16C Viper takeoff and landing WorkflowSpec protocols.
+# contract: Keep <45 lines. EXACT signature MUST be: def _f16c_takeoff_landing() -> tuple[WorkflowSpec, ...]: (MUST include return type annotation '-> tuple[WorkflowSpec, ...]'!). FORBIDDEN: Do NOT import pydantic, do NOT use @validate_call, and do NOT define any nested def! Directly construct and return a 2-tuple (takeoff, landing) of WorkflowSpec for aircraft_family='F-16C_50'. takeoff has workflow_id='takeoff', title='F-16C Viper Takeoff', summary='Verify canopy locked, NWS off above 70 kt, MIL/AB rotation at 150-165 kt to 10 deg pitch, and gear up before 250 kt.', tags=('takeoff', 'departure', 'launch', 'viper', 'f16'), tool_protocol='Read-only procedure guide: observe speed, pitch, and gear telemetry before raising gear.', steps=(WorkflowStep(phase='1. Roll, Rotate & Gear Up', instruction='Confirm Canopy closed and Master Arm OFF, advance Throttle to MIL or full AB, disengage NWS around 70 kt, rotate smoothly at 150-165 kt to 10 deg pitch, and raise LG Handle - UP on positive climb before 250 kt.', control_queries=('LG Handle - UP', 'Throttle', 'Canopy Handle'), telemetry_checks=('ias_mps > 77', 'vertical_speed_mps > 2', 'GEAR_HANDLE')),). landing has workflow_id='landing', title='F-16C Viper Approach & Landing', summary='Decelerate below 300 kt with speedbrake, lower LG Handle DN, fly 11-13 deg AoA E-bracket to touchdown, and hold aerobraking pitch before braking.', tags=('landing', 'approach', 'recovery', 'viper', 'f16'), tool_protocol='Read-only procedure guide: verify speed < 300 kt before extending landing gear.', steps=(WorkflowStep(phase='1. Gear Down, 13 deg AoA & Aerobrake', instruction='Extend SPD BRK below 300 kt, lower LG Handle - DN, place Flight Path Marker in HUD AoA bracket (11-13 deg), touchdown gently, hold 10-13 deg nose-high aerobrake to ~100 kt, then apply wheel brakes.', control_queries=('LG Handle - DN', 'SPD BRK Switch - Aft/EXTEND (Momentary)', 'Wheel Brake'), telemetry_checks=('ias_mps < 154', 'GEAR_HANDLE')),). Write ZERO import statements!
+def _f16c_takeoff_landing() -> tuple[WorkflowSpec, ...]:
+    takeoff = WorkflowSpec(
+        aircraft_family='F-16C_50',
+        workflow_id='takeoff',
+        title='F-16C Viper Takeoff',
+        summary='Verify canopy locked, NWS off above 70 kt, MIL/AB rotation at 150-165 kt to 10 deg pitch, and gear up before 250 kt.',
+        tags=('takeoff', 'departure', 'launch', 'viper', 'f16'),
+        tool_protocol='Read-only procedure guide: observe speed, pitch, and gear telemetry before raising gear.',
+        steps=(
+            WorkflowStep(
+                phase='1. Roll, Rotate & Gear Up',
+                instruction='Confirm Canopy closed and Master Arm OFF, advance Throttle to MIL or full AB, disengage NWS around 70 kt, rotate smoothly at 150-165 kt to 10 deg pitch, and raise LG Handle - UP on positive climb before 250 kt.',
+                control_queries=('LG Handle - UP', 'Throttle', 'Canopy Handle'),
+                telemetry_checks=('ias_mps > 77', 'vertical_speed_mps > 2', 'GEAR_HANDLE'),
+            ),
+        ),
+    )
+    landing = WorkflowSpec(
+        aircraft_family='F-16C_50',
+        workflow_id='landing',
+        title='F-16C Viper Approach & Landing',
+        summary='Decelerate below 300 kt with speedbrake, lower LG Handle DN, fly 11-13 deg AoA E-bracket to touchdown, and hold aerobraking pitch before braking.',
+        tags=('landing', 'approach', 'recovery', 'viper', 'f16'),
+        tool_protocol='Read-only procedure guide: verify speed < 300 kt before extending landing gear.',
+        steps=(
+            WorkflowStep(
+                phase='1. Gear Down, 13 deg AoA & Aerobrake',
+                instruction='Extend SPD BRK below 300 kt, lower LG Handle - DN, place Flight Path Marker in HUD AoA bracket (11-13 deg), touchdown gently, hold 10-13 deg nose-high aerobrake to ~100 kt, then apply wheel brakes.',
+                control_queries=('LG Handle - DN', 'SPD BRK Switch - Aft/EXTEND (Momentary)', 'Wheel Brake'),
+                telemetry_checks=('ias_mps < 154', 'GEAR_HANDLE'),
+            ),
+        ),
+    )
+    return takeoff, landing
+
+
+# slate: nodes/dcsctl/core/workflows/_f22a_workflows
+# intent: Define Grinnelli F-22A Raptor protocols for cold_start, takeoff, and landing.
+# contract: Keep <50 lines. EXACT signature: def _f22a_workflows() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import pydantic, do NOT use @validate_call, do NOT define any nested def! CRITICAL PYTHON SYNTAX: For any 1-element tuple (takeoff.steps, landing.steps, single-item telemetry_checks), you MUST include a trailing comma: steps=(WorkflowStep(...),) — otherwise Python treats (x) as x instead of a tuple! Directly return a 3-tuple (cold_start, takeoff, landing) of WorkflowSpec with aircraft_family='F-22A' and tool_protocol=PROTOCOL_NOTE. 1) workflow_id='cold_start', title='F-22A Raptor Cold Start', summary='Battery ON, APU start, Left/Right F119 engines start to idle, avionics/MFDs ON, and close Canopy.', tags=('startup', 'cold', 'engine', 'apu', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Battery, APU & Engine Start', instruction='Switch Battery ON, engage APU Start, then start Left and Right engines (Engines Start) and verify RPM stabilizes at idle.', control_queries=('Battery', 'APU', 'Engines Start', 'Throttle'), telemetry_checks=('engine.RPM.left > 55', 'engine.RPM.right > 55')), WorkflowStep(phase='2. Canopy & Avionics', instruction='Close Canopy, confirm HUD/MFDs active, and check exterior navigation lights before taxi.', control_queries=('Canopy', 'Navigation lights'), telemetry_checks=('mechanical.canopy.value',))). 2) workflow_id='takeoff', title='F-22A Raptor Takeoff', summary='Verify canopy locked, advance throttles to MIL/AB, rotate ~140-150 kt, and retract Landing Gear Up on positive climb.', tags=('takeoff', 'departure', 'launch', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Roll, Rotate & Gear Up', instruction='Confirm Canopy closed, advance Throttle Both to MIL or AB, rotate smoothly at ~145 kt to 10 deg pitch, and command Landing Gear Up on positive climb.', control_queries=('Throttle Both', 'Landing Gear Up', 'Canopy'), telemetry_checks=('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value')),). 3) workflow_id='landing', title='F-22A Raptor Approach & Landing', summary='Decelerate below 250 kt with Airbrake, lower Landing Gear Down, fly ~135-145 kt approach, flare and aerobrake.', tags=('landing', 'approach', 'recovery', 'raptor', 'f22'), steps=(WorkflowStep(phase='1. Airbrake, Gear Down & Touchdown', instruction='Use Airbrake On to slow below 250 kt, command Landing Gear Down, fly stable ~140 kt final, flare gently to idle, aerobrake, then apply wheel brakes.', control_queries=('Airbrake On', 'Landing Gear Down', 'Wheel Brake'), telemetry_checks=('ias_mps < 130', 'mechanical.gear.value > 0.9')),). Write ZERO import statements!
+def _f22a_workflows() -> tuple[WorkflowSpec, ...]:
+    cold_start = WorkflowSpec(
+        workflow_id='cold_start',
+        title='F-22A Raptor Cold Start',
+        summary='Battery ON, APU start, Left/Right F119 engines start to idle, avionics/MFDs ON, and close Canopy.',
+        tags=('startup', 'cold', 'engine', 'apu', 'raptor', 'f22'),
+        aircraft_family='F-22A',
+        tool_protocol=PROTOCOL_NOTE,
+        steps=(
+            WorkflowStep(
+                phase='1. Battery, APU & Engine Start',
+                instruction='Switch Battery ON, engage APU Start, then start Left and Right engines (Engines Start) and verify RPM stabilizes at idle.',
+                control_queries=('Battery', 'APU', 'Engines Start', 'Throttle'),
+                telemetry_checks=('engine.RPM.left > 55', 'engine.RPM.right > 55')
+            ),
+            WorkflowStep(
+                phase='2. Canopy & Avionics',
+                instruction='Close Canopy, confirm HUD/MFDs active, and check exterior navigation lights before taxi.',
+                control_queries=('Canopy', 'Navigation lights'),
+                telemetry_checks=('mechanical.canopy.value',)
+            ),
+        )
+    )
+    takeoff = WorkflowSpec(
+        workflow_id='takeoff',
+        title='F-22A Raptor Takeoff',
+        summary='Verify canopy locked, advance throttles to MIL/AB, rotate ~140-150 kt, and retract Landing Gear Up on positive climb.',
+        tags=('takeoff', 'departure', 'launch', 'raptor', 'f22'),
+        aircraft_family='F-22A',
+        tool_protocol=PROTOCOL_NOTE,
+        steps=(
+            WorkflowStep(
+                phase='1. Roll, Rotate & Gear Up',
+                instruction='Confirm Canopy closed, advance Throttle Both to MIL or AB, rotate smoothly at ~145 kt to 10 deg pitch, and command Landing Gear Up on positive climb.',
+                control_queries=('Throttle Both', 'Landing Gear Up', 'Canopy'),
+                telemetry_checks=('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value')
+            ),
+        )
+    )
+    landing = WorkflowSpec(
+        workflow_id='landing',
+        title='F-22A Raptor Approach & Landing',
+        summary='Decelerate below 250 kt with Airbrake, lower Landing Gear Down, fly ~135-145 kt approach, flare and aerobrake.',
+        tags=('landing', 'approach', 'recovery', 'raptor', 'f22'),
+        aircraft_family='F-22A',
+        tool_protocol=PROTOCOL_NOTE,
+        steps=(
+            WorkflowStep(
+                phase='1. Airbrake, Gear Down & Touchdown',
+                instruction='Use Airbrake On to slow below 250 kt, command Landing Gear Down, fly stable ~140 kt final, flare gently to idle, aerobrake, then apply wheel brakes.',
+                control_queries=('Airbrake On', 'Landing Gear Down', 'Wheel Brake'),
+                telemetry_checks=('ias_mps < 130', 'mechanical.gear.value > 0.9')
+            ),
+        )
+    )
+    return cold_start, takeoff, landing
 
 
 # slate: nodes/dcsctl/core/workflows/_fa18c_carrier_launch
@@ -562,24 +774,24 @@ def _p51d_start_takeoff() -> tuple[WorkflowSpec, ...]:
 
 
 # slate: nodes/dcsctl/core/workflows/family_for_aircraft
-# intent: Map an aircraft identifier or shorthand to its workflow family ('F-15C', 'F-14B', 'FA-18C_hornet', 'P-51D', or stripped input).
-# contract: Keep <28 lines. key = aircraft.strip().lower(); if not key: return ''. fc3 = {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s'}. f14 = {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}. fa18 = {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}. p51 = {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}. If key in fc3: return 'F-15C'. If key in f14: return 'F-14B'. If key in fa18: return 'FA-18C_hornet'. If key in p51: return 'P-51D'. Return aircraft.strip(). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_fa(): assert family_for_aircraft('f18') == 'FA-18C_hornet' and family_for_aircraft('f-14') == 'F-14B'
+# intent: Map an aircraft identifier or shorthand to its workflow family ('F-15C', 'F-14B', 'FA-18C_hornet', 'F-16C_50', 'P-51D', 'A-4E-C', 'F-22A', or stripped input), including FC2024 and community mods.
+# contract: Keep <28 lines and AT MOST 3 return statements. FORBIDDEN: Do NOT check isinstance(aircraft, str). key = aircraft.strip().lower(). If not key: return ''. groups = (('F-15C', {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s', 'f-5e-3_fc', 'f-5e_fc', 'f-86f_fc', 'f-86_fc', 'mig-15bis_fc'}), ('F-14B', {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}), ('FA-18C_hornet', {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}), ('F-16C_50', {'f-16', 'f16', 'f-16c', 'f16c', 'f-16cm', 'f16cm', 'f-16c_50', 'viper', 'falcon'}), ('P-51D', {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}), ('A-4E-C', {'a-4', 'a4', 'a-4e', 'a4e', 'a-4e-c', 'skyhawk'}), ('F-22A', {'f-22', 'f22', 'f-22a', 'f22a', 'raptor'})). For fam, aliases in groups: if key in aliases: return fam. Return aircraft.strip(). Standard multi-line PEP-8, ZERO imports!
 def family_for_aircraft(aircraft: str) -> str:
     key = aircraft.strip().lower()
     if not key:
         return ''
-    fc3 = {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s'}
-    f14 = {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}
-    fa18 = {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}
-    p51 = {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}
-    if key in fc3:
-        return 'F-15C'
-    if key in f14:
-        return 'F-14B'
-    if key in fa18:
-        return 'FA-18C_hornet'
-    if key in p51:
-        return 'P-51D'
+    groups = (
+        ('F-15C', {'f-15', 'f15', 'f-15c', 'f15c', 'eagle', 'fc3', 'a-10', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29', 'mig-29a', 'mig-29g', 'mig-29s', 'f-5e-3_fc', 'f-5e_fc', 'f-86f_fc', 'f-86_fc', 'mig-15bis_fc'}),
+        ('F-14B', {'f-14', 'f14', 'f-14b', 'f14b', 'f-14a', 'f14a', 'f-14a-135-gr', 'f-14bu', 'tomcat'}),
+        ('FA-18C_hornet', {'f-18', 'f18', 'fa-18', 'fa18', 'fa-18c', 'fa18c', 'f-18c', 'f18c', 'f/a-18', 'f/a-18c', 'fa-18c_hornet', 'hornet', 'ea-18g', 'fa-18e', 'fa-18f'}),
+        ('F-16C_50', {'f-16', 'f16', 'f-16c', 'f16c', 'f-16cm', 'f16cm', 'f-16c_50', 'viper', 'falcon'}),
+        ('P-51D', {'p-51', 'p51', 'p-51d', 'p-51d-30-na', 'tf-51d', 'mustang'}),
+        ('A-4E-C', {'a-4', 'a4', 'a-4e', 'a4e', 'a-4e-c', 'skyhawk'}),
+        ('F-22A', {'f-22', 'f22', 'f-22a', 'f22a', 'raptor'})
+    )
+    for fam, aliases in groups:
+        if key in aliases:
+            return fam
     return aircraft.strip()
 
 
@@ -630,8 +842,8 @@ def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
 
 
 # slate: nodes/dcsctl/core/workflows/list_workflow_specs
-# intent: Return all 18 registered aircraft WorkflowSpec definitions across F-15C/FC3, F-14B, FA-18C_hornet, and P-51D.
-# contract: Keep <25 lines. all_specs = (*_f15c_start_takeoff(), *_f15c_landing(), *_f15c_tactical_workflows(), *_f14b_start_launch(), *_f14b_landing(), *_f14b_tactical_workflows(), *_fa18c_cold_start(), *_fa18c_takeoff(), *_fa18c_carrier_launch(), *_fa18c_landing(), *_fa18c_tactical_workflows(), *_p51d_start_takeoff(), *_p51d_landing_combat()). fam = family_for_aircraft(aircraft). If not fam: return all_specs. Return tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lws(): assert len(list_workflow_specs()) == 18 and len(list_workflow_specs('f18')) == 5
+# intent: Return all 28 registered aircraft WorkflowSpec definitions across F-15C/FC3, F-14B, FA-18C_hornet, F-16C_50, P-51D, A-4E-C, and F-22A.
+# contract: Keep <30 lines. all_specs = (*_f15c_start_takeoff(), *_f15c_landing(), *_f15c_tactical_workflows(), *_f14b_start_launch(), *_f14b_landing(), *_f14b_tactical_workflows(), *_fa18c_cold_start(), *_fa18c_takeoff(), *_fa18c_carrier_launch(), *_fa18c_landing(), *_fa18c_tactical_workflows(), *_f16c_cold_start(), *_f16c_takeoff_landing(), *_f16c_tactical_workflows(), *_p51d_start_takeoff(), *_p51d_landing_combat(), *_a4ec_workflows(), *_f22a_workflows()). fam = family_for_aircraft(aircraft). If not fam: return all_specs. Return tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). Standard multi-line PEP-8, ZERO imports!
 def list_workflow_specs(aircraft: str = "") -> tuple[WorkflowSpec, ...]:
     all_specs = (
         *_f15c_start_takeoff(),
@@ -645,10 +857,15 @@ def list_workflow_specs(aircraft: str = "") -> tuple[WorkflowSpec, ...]:
         *_fa18c_carrier_launch(),
         *_fa18c_landing(),
         *_fa18c_tactical_workflows(),
+        *_f16c_cold_start(),
+        *_f16c_takeoff_landing(),
+        *_f16c_tactical_workflows(),
         *_p51d_start_takeoff(),
-        *_p51d_landing_combat()
+        *_p51d_landing_combat(),
+        *_a4ec_workflows(),
+        *_f22a_workflows(),
     )
-    fam = family_for_aircraft(aircraft) if aircraft else ""
+    fam = family_for_aircraft(aircraft)
     if not fam:
         return all_specs
     return tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower())

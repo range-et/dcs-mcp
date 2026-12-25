@@ -61,8 +61,9 @@ local function showHud(tone, title, body, ttl)
     if skin then hudTitle:setSkin(skin) end
     local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
     local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
+    if #cleanBody > 108 then cleanBody = cleanBody:sub(1, 105):gsub('%s+$', '') .. '...' end
     hudTitle:setText(cleanTitle:sub(1, 80))
-    hudBody:setText(cleanBody:sub(1, 220))
+    hudBody:setText(cleanBody)
     hudTitle:setVisible(true)
     hudBody:setVisible(true)
     hudWindow:setVisible(true)

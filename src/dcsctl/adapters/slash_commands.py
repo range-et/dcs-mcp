@@ -4,7 +4,7 @@ import threading
 from typing import Any
 from dataclasses import dataclass
 import time
-from dcsctl.adapters import dcs_tools, mission_tools, dcs_runtime as runtime, flight_observation, highlight, tactical, coach, trace_store
+from dcsctl.adapters import dcs_tools, mission_tools, dcs_runtime as runtime, highlight, coach, flight_observation, trace_store
 from dcsctl.adapters.chat_store import ChatStore
 import json
 from pathlib import Path
@@ -12,10 +12,10 @@ import re
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.core.clickable import find_clickable_switch
-from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert
 from dcsctl.core.coach import CoachState, advance_coach_state
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.workflows import find_workflow_spec
+from dcsctl.core.aircraft_modules import split_aircraft_query
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_prelude
@@ -170,41 +170,29 @@ def _pending_reply(  # noqa: PLR0913, PLR0917
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
-# intent: Handle live cockpit Backseater slash commands: /where, /highlight, /unhighlight, /coach, /picture, and /divert.
-# contract: Deterministic typed helper for _backseater_slash.
-def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "") -> str | None:  # noqa: PLR0913
-    if head == "coach":
+# intent: Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), delegating tactical summaries to dcs_tools.tactical_brief.
+# contract: Keep <25 lines. Handle coach, where/highlight (passing profile as saved_games_dir to highlight.load_aircraft_clickable), unhighlight, and delegate picture/divert to dcs_tools.tactical_brief(profile, head)['summary'].
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '') -> str | None:  # noqa: PLR0913
+    if head == 'coach':
         return _coach_slash(profile, chat_key, aircraft, session, tail)
-    if head in ("where", "highlight"):
+    if head in ('where', 'highlight'):
         if not tail:
-            return "Usage: /where <switch name> (e.g. /where battery switch)"
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+            return 'Usage: /where <switch name> (e.g. /where battery switch)'
+        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
         if not switches:
-            return f"{aircraft} has no clickable 3D switches; try /bindings {tail}."
+            return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'
         matches = find_clickable_switch(switches, tail, limit=1)
         if not matches:
             return f"No 3D switch matching '{tail}' in {aircraft}."
         sw = matches[0]
         highlight.send_highlight(profile, 1, sw.element_name)
-        return f"Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear."
-    if head == "unhighlight":
+        return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'
+    if head == 'unhighlight':
         highlight.clear_highlight(profile, 1)
-        return "Cleared 3D cockpit highlight."
-    if head not in ("picture", "divert"):
-        return None
-    snap = tactical.fetch_tactical_snapshot(profile)
-    obs = flight_observation.snapshot(profile).get("fields", {})
-    own_x = float(obs.get("self.Position.x", 0.0) or 0.0)
-    own_z = float(obs.get("self.Position.z", 0.0) or 0.0)
-    own_hdg = float(obs.get("self.Heading", 0.0) or 0.0) * 57.2957795 % 360.0
-    if head == "picture":
-        return format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
-    fuel = obs.get("engine.fuel_internal")
-    fuel_kg = float(fuel) if fuel is not None else None
-    info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
-    if info is None:
-        return "No friendly airbases reported in current tactical snapshot."
-    return f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."
+        return 'Cleared 3D cockpit highlight.'
+    if head in ('picture', 'divert'):
+        return str(dcs_tools.tactical_brief(profile, head)['summary'])
+    return None
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_coach_slash
@@ -238,14 +226,14 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         bios_keys = [m.group(1) for chk in wf.steps[state.step_index].telemetry_checks if (m := re.match(r"^([A-Z][A-Z0-9_]+)", chk.strip()))]
         if bios_keys:
             try:
-                obs = dcs_tools.observe(profile, bios_keys).get("observed", {})
+                obs = (raw := dcs_tools.observe(profile, bios_keys)).get("observed") or raw.get("fields") or {}
                 for k, v in obs.items():
                     if isinstance(v, dict) and not v.get("unavailable") and v.get("value") is not None:
                         telemetry[k] = v["value"]
             except (DcsctlError, OSError, ValueError):
                 pass
         nxt, msg = advance_coach_state(state, wf, telemetry, force=(arg.lower() == "force"))
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
         if nxt.completed:
             highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
             with _lock:
@@ -259,7 +247,7 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
         return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures."
-    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft)
+    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
     boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
     state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
     with _lock:
@@ -273,17 +261,19 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_bindings_reply
-# intent: Format offline or live physical keyboard/HOTAS keybind search results for /bindings across all supported aircraft including F/A-18C Hornet.
-# contract: Keep <30 lines. cleaned = raw_query.strip(); first, _, rest = cleaned.partition(' '). prefixes = ('F-14', 'F14', 'F-15', 'F15', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'A-10', 'P-51', 'TF-51', 'AH-64', 'SU-', 'MIG-', 'TOMCAT', 'EAGLE', 'MUSTANG'). has_cat = bool(first) and ((profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file() or first.upper().startswith(prefixes)). data = dcs_tools.search_bindings(profile, rest.strip(), first) if has_cat else dcs_tools.search_bindings(profile, cleaned). controls = data.get('controls', []). If not controls: return f"{data['aircraft']}: no matching controls for '{cleaned}'.". shown = data.get('matched', data.get('count', len(controls))). lines = [f"{data['aircraft']} controls ({shown} shown):"]; for item in controls: binds = ', '.join(item.get('bindings') or []) or 'Unbound'; lines.append(f"- {item['label']} [{item['category']}]: {binds}"). Return '\n'.join(lines). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, use monkeypatch.setattr(dcs_tools, 'search_bindings', lambda *_a: {'aircraft': 'FA-18C_hornet', 'matched': 1, 'controls': [{'label': 'Select AMRAAM', 'category': 'HOTAS', 'bindings': ['TX16S: JOY_BTN13']}]}) and assert 'JOY_BTN13' in _bindings_reply(tmp_path, 'f18 amraam').
+# intent: Format offline or live physical keyboard/HOTAS keybind search results for /bindings across all supported aircraft using shared split_aircraft_query.
+# contract: Keep <25 lines. cleaned = raw_query.strip(); ac, rest = split_aircraft_query(cleaned). If not ac: first, _, tail = cleaned.partition(' '); (if first and (profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file(): ac, rest = first, tail.strip()). data = dcs_tools.search_bindings(profile, rest, ac) if ac else dcs_tools.search_bindings(profile, cleaned). controls = data.get('controls', []). If not controls: return f"{data['aircraft']}: no matching controls for '{cleaned}'.". shown = data.get('matched', data.get('count', len(controls))). lines = [f"{data['aircraft']} controls ({shown} shown):"]; for item in controls: binds = ', '.join(item.get('bindings') or []) or 'Unbound'; lines.append(f"- {item['label']} [{item['category']}]: {binds}"). Return '\n'.join(lines). Standard multi-line PEP-8, ZERO imports!
 def _bindings_reply(profile: Path, raw_query: str) -> str:
     cleaned = raw_query.strip()
-    first, _, rest = cleaned.partition(' ')
-    prefixes = ('F-14', 'F14', 'F-15', 'F15', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'A-10', 'P-51', 'TF-51', 'AH-64', 'SU-', 'MIG-', 'TOMCAT', 'EAGLE', 'MUSTANG')
-    has_cat = bool(first) and ((profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file() or first.upper().startswith(prefixes))
-    data = dcs_tools.search_bindings(profile, rest.strip(), first) if has_cat else dcs_tools.search_bindings(profile, cleaned)
+    ac, rest = split_aircraft_query(cleaned)
+    if not ac:
+        first, _, tail = cleaned.partition(' ')
+        if first and (profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file():
+            ac, rest = first, tail.strip()
+    data = dcs_tools.search_bindings(profile, rest, ac) if ac else dcs_tools.search_bindings(profile, cleaned)
     controls = data.get('controls', [])
     if not controls:
-        return f"{data['aircraft']}: no matching controls for '{cleaned}'"
+        return f"{data['aircraft']}: no matching controls for '{cleaned}'."
     shown = data.get('matched', data.get('count', len(controls)))
     lines = [f"{data['aircraft']} controls ({shown} shown):"]
     for item in controls:
@@ -366,25 +356,26 @@ def _value(text: str, tool: Tool) -> Any:
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_workflow_reply
-# intent: Format offline or live aircraft workflow listings (/workflows) and hydrated step-by-step protocols (/workflow [aircraft] <topic>) including F/A-18C Hornet.
-# contract: Keep <45 lines. cleaned = raw_query.strip(); first, _, rest = cleaned.partition(' '). prefixes = ('F-14', 'F14', 'F-15', 'F15', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'A-10', 'P-51', 'TF-51', 'SU-', 'MIG-', 'TOMCAT', 'EAGLE', 'MUSTANG'). has_ac = bool(first) and ((profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file() or first.upper().startswith(prefixes)). ac = first if has_ac else ''; topic = rest.strip() if has_ac else cleaned. If not topic: listing = dcs_tools.list_workflows(profile, ac); rows = [f"Workflows ({listing['aircraft']}):"]; (for w in listing.get('workflows', []): rows.append(f"- {w['workflow_id']} [{w['aircraft_family']}]: {w['title']} — {w['summary']}")); rows.append('Use /workflow [aircraft] <topic> (e.g. /workflow f18 radar_lock or /workflow f14 carrier_launch).'); return '\n'.join(rows). data = dcs_tools.get_workflow(profile, topic, ac); lines = [f"{data['title']} [{data['aircraft']}]", data['summary']]; for step in data.get('steps', []): lines.append(f"\n{step['phase']}: {step['instruction']}"); (for ctrl in step.get('resolved_controls', []): binds = ', '.join(ctrl.get('bindings') or []) or 'Unbound'; lines.append(f"  • {ctrl['label']}: {binds}")); (if step.get('telemetry_checks'): lines.append(f"  • Verify: {', '.join(step['telemetry_checks'])}")). Return '\n'.join(lines). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, use monkeypatch.setattr(dcs_tools, 'list_workflows', lambda *_a: {'aircraft': 'FA-18C_hornet', 'workflows': [{'workflow_id': 'radar_lock', 'aircraft_family': 'FA-18C_hornet', 'title': 'Hornet Radar Lock', 'summary': 'Lock enemy'}]}) and assert 'radar_lock' in _workflow_reply(tmp_path, 'f18').
+# intent: Format offline or live aircraft workflow listings (/workflows) and hydrated step-by-step protocols (/workflow [aircraft] <topic>) using shared split_aircraft_query.
+# contract: Keep <35 lines. cleaned = raw_query.strip(); ac, topic = split_aircraft_query(cleaned). If not ac: first, _, tail = cleaned.partition(' '); (if first and (profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file(): ac, topic = first, tail.strip()). If not topic: listing = dcs_tools.list_workflows(profile, ac); rows = [f"Workflows ({listing['aircraft']}):"]; (for w in listing.get('workflows', []): rows.append(f"- {w['workflow_id']} [{w['aircraft_family']}]: {w['title']} — {w['summary']}")); rows.append('Use /workflow [aircraft] <topic> (e.g. /workflow f16 cold_start or /workflow f18 radar_lock).'); return '\n'.join(rows). Try: data = dcs_tools.get_workflow(profile, topic, ac); except DcsctlError as exc: return str(exc). lines = [f"{data['title']} [{data['aircraft']}]", data['summary']]; for step in data.get('steps', []): lines.append(f"\n{step['phase']}: {step['instruction']}"); (for ctrl in step.get('resolved_controls', []): binds = ', '.join(ctrl.get('bindings') or []) or 'Unbound'; lines.append(f"  • {ctrl['label']}: {binds}")); (if step.get('telemetry_checks'): lines.append(f"  • Verify: {', '.join(step['telemetry_checks'])}")). Return '\n'.join(lines). Standard multi-line PEP-8, ZERO imports!
 def _workflow_reply(profile: Path, raw_query: str) -> str:
     cleaned = raw_query.strip()
-    first, _, rest = cleaned.partition(' ')
-    prefixes = ('F-14', 'F14', 'F-15', 'F15', 'FA-18', 'FA18', 'F-18', 'F18', 'F/A-18', 'HORNET', 'F-16', 'A-10', 'P-51', 'TF-51', 'SU-', 'MIG-', 'TOMCAT', 'EAGLE', 'MUSTANG')
-    has_ac = bool(first) and ((profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file() or first.upper().startswith(prefixes))
-    ac = first if has_ac else ''
-    topic = rest.strip() if has_ac else cleaned
-
+    ac, topic = split_aircraft_query(cleaned)
+    if not ac:
+        first, _, tail = cleaned.partition(' ')
+        if first and (profile / 'dcsctl' / f'catalog-{dcs_tools.normalize_aircraft(first)}.tsv').is_file():
+            ac, topic = first, tail.strip()
     if not topic:
         listing = dcs_tools.list_workflows(profile, ac)
         rows = [f"Workflows ({listing['aircraft']}):"]
         for w in listing.get('workflows', []):
             rows.append(f"- {w['workflow_id']} [{w['aircraft_family']}]: {w['title']} — {w['summary']}")
-        rows.append('Use /workflow [aircraft] <topic> (e.g. /workflow f18 radar_lock or /workflow f14 carrier_launch).')
+        rows.append('Use /workflow [aircraft] <topic> (e.g. /workflow f16 cold_start or /workflow f18 radar_lock).')
         return '\n'.join(rows)
-
-    data = dcs_tools.get_workflow(profile, topic, ac)
+    try:
+        data = dcs_tools.get_workflow(profile, topic, ac)
+    except DcsctlError as exc:
+        return str(exc)
     lines = [f"{data['title']} [{data['aircraft']}]", data['summary']]
     for step in data.get('steps', []):
         lines.append(f"\n{step['phase']}: {step['instruction']}")

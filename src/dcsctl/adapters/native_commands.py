@@ -27,7 +27,9 @@ class Binding:
 
 def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Binding]:
     if aircraft not in SUPPORTED:
-        raise InvalidInputError("Native catalogue requires FC3, P-51D/TF-51D or F-14.")
+        raise InvalidInputError(
+            "Native catalogue requires FC3, P-51D/TF-51D, F-14, FA-18C, F-16C, A-4E-C or F-22A."
+        )
     path = dcs_dir / "dcsctl" / f"catalog-{aircraft}.tsv"
     session = bridge_status(dcs_dir).get("session", "")
     if refresh or not path.exists():

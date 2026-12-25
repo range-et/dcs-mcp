@@ -470,6 +470,7 @@ def test_f14_jester_direct_device_bindings_allowed_and_dispatched(
         ("FA-18C_hornet", "Throttle Designator Controller - Depress", 13, 3022),
         ("FA-18C_hornet", "Undesignate/Nose Wheel Steer Switch", 13, 3001),
         ("FA-18C_hornet", "Sensor Control Switch - Fwd", 13, 3011),
+        ("F-16C_50", "ICP Master Mode Button - A-A", 17, 3001),
     ],
 )
 def test_momentary_cockpit_device_bindings_press_and_release(

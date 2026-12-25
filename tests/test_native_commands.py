@@ -112,7 +112,7 @@ def test_native_exec_is_one_shot_and_effect_unverified(
 @pytest.mark.parametrize(
     ("aircraft", "identifier", "allow", "expected", "guidance"),
     [
-        ("F-16C_50", "B1", True, "one", "requires FC3"),
+        ("A-10C_2", "B1", True, "one", "requires FC3"),
         ("F-15C", "UNKNOWN", True, "one", "Unknown native binding"),
         ("F-15C", "B2", True, "one", "no release"),
         ("F-15C", "B1", False, "one", "disabled or cancelled"),
