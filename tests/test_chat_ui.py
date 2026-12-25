@@ -421,3 +421,21 @@ def test_desktop_reply_does_not_overwrite_native_hud_banner_in_same_poll(
     assert banner[0] == "100-9"
     assert banner[2] == "error"
     assert "Blocked" in banner[4]
+
+
+def test_pending_desktop_reply_does_not_publish_hud_after_profile_switch(
+    window: chat_ui.ChatWindow, tmp_path: Path
+) -> None:
+    profile_a = tmp_path / "profile_a"
+    profile_b = tmp_path / "profile_b"
+    window.mailbox = NativeMailbox(profile_a)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut))
+    window._submit(window.active, "hello from profile a")
+    # Switch profile before the desktop reply completes
+    window.mailbox = NativeMailbox(profile_b)
+    window.mailbox.folder.mkdir(parents=True, exist_ok=True)
+    fut.set_result("Reply for profile A.")
+    window._poll()
+    assert not (profile_b / "dcsctl" / "chat" / "hud-banner.txt").exists()

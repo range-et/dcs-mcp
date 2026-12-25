@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "is_destructive_request",
   "intent": "Block destructive cockpit requests (eject, jettison, fire ext, fuel/engine shutoff/cutoff in any word order) while allowing harmless light shut-offs and opening/enabling a fuel shut-off valve during cold start.",
-  "contract": "Keep <26 lines. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. user_cut = bool(re.search(r'\\b(?:(?:shut|cut)[\\s-]*off\\s+(?:the\\s+)?(?:fuel|engine)|(?:fuel|engine)\\s+(?:flow\\s+)?(?:shut|cut)[\\s-]*off|(?:kill|stop|shut\\s*down|shutdown|turn\\s+off|cut)\\s+(?:the\\s+)?engine|engine\\s+(?:shutdown|off))\\b', u)). lbl_cut = any(tok in lbl for tok in ('fuel shutoff', 'fuel shut-off', 'fuel cutoff', 'fuel cut-off', 'engine shutdown', 'engine off')). valve_open = ('fuel' in u) and ('valve' in combined) and bool(re.search(r'\\b(?:open|on)\\b', u)) and not re.search(r'\\b(?:close|pull|cut|kill|stop|shut\\s*down|shutdown)\\b', u) and not re.search(r'\\b(?:shut|cut)[\\s-]*off\\s+(?:the\\s+)?(?:fuel|engine)\\b', u). If valve_open: return ''. If user_cut or lbl_cut: return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported in module scope)!",
+  "contract": "Keep <28 lines. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. u_check = re.sub(r'\\bfuel\\s+shut[\\s-]*off\\s+valve\\b', 'fuel valve', u). qual = r'(?:(?:the|my|left|right|main|both|all|no\\.?\\s*[12]|#?[12])\\s+)*'. eng = r'engine(?!\\s+(?:anti[\\s-]*ice|bleed|heat|heater|de[\\s-]*ice|deice|starter|crank|ignit\\w*|instrument|gauge|light|lights|warning|test|bay|start\\b))'. user_cut = bool(re.search(rf'\\b(?:(?:shut|cut)[\\s-]*off\\s+{qual}(?:fuel|{eng})|(?:fuel|{eng})\\s+(?:flow\\s+)?(?:shut|cut)[\\s-]*off|(?:kill|stop|shut\\s*down|shutdown|turn\\s+off|cut)\\s+{qual}{eng}|{eng}\\s+(?:shutdown|off))\\b', u_check)). If user_cut: return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\\b(?:fuel|engine)\\s+(?:shut[\\s-]*off|cut[\\s-]*off|shut\\s*down|shutdown|off)\\b', lbl)). is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl. valve_open = is_fuel_valve_lbl and not re.search(r'\\b(?:close|pull|cut|kill|stop|off\\b(?!\\s+valve)|shut\\s*down|shutdown)\\b', u) and (('cold start' in u) or (('valve' in u or 'fuel' in u) and bool(re.search(r'\\b(?:open|on)\\b', u)))). If lbl_cut and not valve_open: return 'destructive_command_blocked'. Return ''. CRITICAL: Standard multi-line PEP-8, ZERO imports! In Unit Check, write ONLY a 3-line def test_idr(): checking ('Cut off the left engine', 'ENGINE FEED Knob'), ('turn off the engine anti-ice', 'Engine Anti-Ice'), and ('turn on the shut-off valve', 'Fuel Shut-Off Valve').",
   "check": [
     "def test_is_destructive_request():",
     "    assert is_destructive_request('shut off the engine', 'Throttle') == 'destructive_command_blocked'",
@@ -16,8 +16,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_destructive_request",
     "state": "passed",
-    "timestamp": 1798175659283,
-    "sourceHash": "sha256:4e686bebb7231c8c18384e5cfcff191920208a4f17568c0bd240d889141a953b",
+    "timestamp": 1798176535346,
+    "sourceHash": "sha256:1e6b499ac8551ea231a045e6a0ccf4a0b3ad75acbe8be09802cc482f799418be",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +31,5 @@
     "import re"
   ],
   "codeFile": "is_destructive_request.py",
-  "codeHash": "sha256:4e686bebb7231c8c18384e5cfcff191920208a4f17568c0bd240d889141a953b"
+  "codeHash": "sha256:1e6b499ac8551ea231a045e6a0ccf4a0b3ad75acbe8be09802cc482f799418be"
 }

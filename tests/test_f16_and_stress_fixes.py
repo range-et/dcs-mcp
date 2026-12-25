@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from dcsctl import (
     action_grounding_flow,
@@ -640,7 +642,9 @@ def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
     monkeypatch.setattr(Path, "read_text", flaky_read)
     assert dcs_tools.load_keybind_map(sg, "A-4E-C") == {}
 
-    # Semantic guard regression cases (Round-3 hardening)
+
+def test_semantic_guard_round3_and_round4_regressions() -> None:
+    # Semantic guard regression cases (Round-3 & Round-4 hardening)
     assert (
         semantic_guard.is_destructive_request(
             "turn on the battery, then cut off the fuel", "Fuel Shut-Off Valve"
@@ -694,3 +698,68 @@ def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
         )
         != ""
     )
+    # Round-4 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Lower the gear, then tell me what is next",
+        "The gear is now in the down position.",
+        False,
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is hydraulic pressure available right now?",
+            "Yes, hydraulic pressure is normal.",
+            False,
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("Cut off the left engine", "ENGINE FEED Knob")
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "turn on the fuel pump and turn off the engine", "Fuel Shut-Off Valve"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request("turn off the engine anti-ice", "Engine Anti-Ice")
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("turn off the engine bleed", "Engine Bleed Air") == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("turn on the shut-off valve", "Fuel Shut-Off Valve")
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("start the P-51D cold start", "Fuel Shut-Off Valve")
+        == ""
+    )
+
+
+@given(
+    prefix=st.text(max_size=40),
+    suffix=st.text(max_size=40),
+    token=st.sampled_from(["eject", "jettison", "fire ext", "cutoff release", "cut-off release"]),
+    in_label=st.booleans(),
+)
+def test_is_destructive_always_blocks_unconditional_tokens(
+    prefix: str, suffix: str, token: str, in_label: bool
+) -> None:
+    if in_label:
+        res = semantic_guard.is_destructive_request(prefix, f"{prefix} {token} {suffix}")
+    else:
+        res = semantic_guard.is_destructive_request(f"{prefix} {token} {suffix}", suffix)
+    assert res == "destructive_command_blocked"
+
+
+@given(user_text=st.text(max_size=120), answer_text=st.text(max_size=120))
+def test_semantic_guards_invariants_when_grounded(user_text: str, answer_text: str) -> None:
+    assert semantic_guard.check_action_grounding(user_text, answer_text, True) == ""
+    assert semantic_guard.check_live_state_grounding(user_text, answer_text, True) == ""
+    assert semantic_guard.is_destructive_request(user_text, answer_text) in {
+        "",
+        "destructive_command_blocked",
+    }

@@ -573,3 +573,25 @@ def test_tactical_falls_back_from_mission_to_server_env(lua: Any) -> None:
     envs = [lua.globals().tactical_envs[i] for i in range(1, len(lua.globals().tactical_envs) + 1)]
     assert envs == ["mission", "server"]
     assert "AIRBASE\tBatumi" in lua.globals().files["test/dcsctl\\tactical.tsv"]
+
+
+@pytest.mark.parametrize(
+    "break_release",
+    [
+        "Export.GetDevice = nil",
+        "Export.GetDevice = function() return nil end",
+        "Export.GetDevice = function() return { SetCommand = function() error('boom') end } end",
+    ],
+)
+def test_momentary_cockpit_device_release_failure_branches(lua: Any, break_release: str) -> None:
+    cockpit_ready(lua, "F-16C_50", "ICP Master Mode Button - A-A", 1.0)
+    lua.execute(
+        "binding.cockpit_device_id = 17; binding.down = 3001; "
+        "binding.up = 3001; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-16C_50\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    lua.execute(f"{break_release}; now = now + 0.6; callbacks.onSimulationFrame()")
+    assert "binding release failed" in lua.globals().files["test/dcsctl\\status.txt"]

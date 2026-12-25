@@ -49,6 +49,7 @@ class ChatWindow:
         self.tts_pool = ThreadPoolExecutor(max_workers=1)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
+        self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
         self.progress_message = ""
         self.completion_job: Future[str] | None = None
         self.completion_request = ""
@@ -250,6 +251,7 @@ class ChatWindow:
             on_progress=self._set_progress,
         )
         self.jobs.append((future, chat, native_id))
+        self._job_mailboxes[future] = self.mailbox
         self.status.set("Pending · processing local command or chat…")
         self._refresh()
         self._render()
@@ -391,9 +393,8 @@ class ChatWindow:
                 text = f"Unavailable: {type(exc).__name__}: {exc}"
             try:
                 self.store.append(chat, "assistant", text[:8000])
-                if native_id and self.mailbox:
-                    self.mailbox.write(native_id, text)
-                if native_id or not wrote_native_hud:
+                job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
+                if (native_id or not wrote_native_hud) and job_mailbox is self.mailbox:
                     self._publish_hud(
                         infer_hud_tone(text),
                         "JOKER",
@@ -403,6 +404,8 @@ class ChatWindow:
                     )
                     if native_id:
                         wrote_native_hud = True
+                if native_id and self.mailbox:
+                    self.mailbox.write(native_id, text)
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)
