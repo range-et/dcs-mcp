@@ -6,7 +6,7 @@ from dcsctl.core.coach import evaluate_telemetry_check
 from dcsctl.core.tts import sanitize_for_speech
 from dcsctl.core.voice import clean_transcript
 from dcsctl.core.tactical import nearest_friendly_divert, normalize_fuel_kg, TacticalAirbase
-from dcsctl.core.workflows import family_for_aircraft, find_workflow_spec, WorkflowSpec
+from dcsctl.core.workflows import find_workflow_spec, WorkflowSpec
 
 
 # slate: nodes/dcsctl/_prelude
@@ -54,8 +54,8 @@ def format_voice_branch(for_tts: bool, text: str) -> str:
 
 
 # slate: flows/dcsctl/tactical_divert_flow
-def tactical_divert_flow(airbases: tuple[TacticalAirbase, ...], own_x: float, own_z: float, own_heading_deg: float, raw_fuel: float | int | None) -> dict[str, object] | None:
-    v_norm_fuel = normalize_fuel_kg(raw_fuel=raw_fuel)
+def tactical_divert_flow(airbases: tuple[TacticalAirbase, ...], own_x: float, own_z: float, own_heading_deg: float, raw_fuel: float | int | None, aircraft: str) -> dict[str, object] | None:
+    v_norm_fuel = normalize_fuel_kg(raw_fuel=raw_fuel, aircraft=aircraft)
     v_find_divert = nearest_friendly_divert(airbases=airbases, own_x=own_x, own_z=own_z, own_heading_deg=own_heading_deg, fuel_kg=v_norm_fuel)
     return v_find_divert
 
@@ -69,6 +69,5 @@ def voice_pipeline(raw_text: str) -> str:
 
 # slate: flows/dcsctl/workflow_family_flow
 def workflow_family_flow(aircraft: str, query: str) -> WorkflowSpec | None:
-    v_resolve_family = family_for_aircraft(aircraft=aircraft)
-    v_find_spec = find_workflow_spec(query=query, aircraft=v_resolve_family)
+    v_find_spec = find_workflow_spec(query=query, aircraft=aircraft)
     return v_find_spec

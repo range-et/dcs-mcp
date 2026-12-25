@@ -21,6 +21,10 @@
     {
       "name": "raw_fuel",
       "annotation": "float | int | None"
+    },
+    {
+      "name": "aircraft",
+      "annotation": "str"
     }
   ],
   "outputs": [
@@ -43,6 +47,10 @@
     {
       "from": "input:raw_fuel",
       "to": "norm_fuel.in:raw_fuel"
+    },
+    {
+      "from": "input:aircraft",
+      "to": "norm_fuel.in:aircraft"
     },
     {
       "from": "input:airbases",
@@ -77,7 +85,8 @@
         "own_x": 0.0,
         "own_z": 0.0,
         "own_heading_deg": 0.0,
-        "raw_fuel": 1.69
+        "raw_fuel": 1.69,
+        "aircraft": "F-16C_50"
       },
       "description": "Empty airbase list returns None without treating fractional fuel as kg",
       "expected": null

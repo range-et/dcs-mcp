@@ -56,16 +56,30 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
         "destructive_command_blocked"
     )
     assert command_safety_flow("gear up", "LG Handle - UP", "bind") == ""
-    assert tactical_divert_flow((), 0.0, 0.0, 0.0, 1.69) is None
+    assert tactical_divert_flow((), 0.0, 0.0, 0.0, 1.69, "F-16C_50") is None
     base = (TacticalAirbase(name="Vaziani", coalition=2, x=1852.0, y=0.0, z=0.0),)
-    divert = tactical_divert_flow(base, 0.0, 0.0, 0.0, 1.69)
+    divert = tactical_divert_flow(base, 0.0, 0.0, 0.0, 1.69, "F-16C_50")
     assert divert is not None
     assert divert["airbase"] == "Vaziani"
     assert divert.get("has_enough_fuel") is None
+    f15_low = tactical_divert_flow(base, 0.0, 0.0, 0.0, 3.5, "F-15C")
+    assert f15_low is not None
+    assert f15_low.get("has_enough_fuel") is False
 
     assert is_destructive_request("eject") == "destructive_command_blocked"
     assert is_destructive_request("fuel shut-off") == "destructive_command_blocked"
-    assert is_destructive_request("engine cut-off") == "destructive_command_blocked"
+    assert (
+        is_destructive_request("shut off the engine", "Throttle") == "destructive_command_blocked"
+    )
+    assert (
+        is_destructive_request("cut off the fuel", "ENGINE FEED Knob")
+        == "destructive_command_blocked"
+    )
+    assert is_destructive_request("shut off fuel flow", "ENGINE FEED Knob") == (
+        "destructive_command_blocked"
+    )
+    assert is_destructive_request("turn fuel shut-off valve on", "Fuel Shut-Off Valve") == ""
+    assert is_destructive_request("open fuel valve", "Fuel Shut-Off Valve") == ""
     assert is_destructive_request("shut off the landing lights", "Landing Lights") == ""
     assert is_destructive_request("master arm on") == ""
     assert check_command_semantics("eject", "Ejection", "bind") == "destructive_command_blocked"
@@ -75,6 +89,9 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
     assert check_action_grounding("arm", "Master arm engaged.", False).startswith(
         "No cockpit command"
     )
+    assert check_action_grounding(
+        "Could you lower the gear?", "The gear is now in the down position.", False
+    ).startswith("No cockpit command")
     assert (
         check_action_grounding(
             "How should the selector be set?", "The selector should be set to AUTO.", False
@@ -83,6 +100,9 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
     )
     assert check_action_grounding("hi", "Standing by.", False) == ""
     assert check_live_state_grounding("is master arm on?", "Master arm is ON.", False) != ""
+    assert (
+        check_live_state_grounding("How much fuel is available?", "You have 4000 lbs.", False) != ""
+    )
     assert check_live_state_grounding("Check my battery", "Battery is ON.", False) != ""
     assert check_live_state_grounding("Is the battery switch modeled?", "Yes.", False) == ""
     assert normalize_fuel_kg(None) is None
@@ -498,6 +518,9 @@ def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
     assert action_grounding_flow("lower gear", "Need clarification.", False) == ""
     assert workflow_family_flow("raptor", "cold_start") is not None
     assert workflow_family_flow("raptor", "nonexistent_xyz") is None
+    f86_flow = workflow_family_flow("F-86F_FC", "cold_start")
+    assert f86_flow is not None
+    assert all("RPM.right" not in c for s in f86_flow.steps for c in s.telemetry_checks)
     assert split_aircraft_query("viper cold_start") == ("viper", "cold_start")
     assert split_aircraft_query("cold_start") == ("", "cold_start")
     assert split_aircraft_query("   ") == ("", "")
@@ -598,3 +621,17 @@ def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
     ff_f5 = tmp_path / "Mods/aircraft/F-5E/Input/keyboard/default.lua"
     ff_f5.write_text("x", encoding="utf-8")
     assert ff_f5 not in dcs_tools._default_lua_paths(tmp_path, "F-5E-3_FC")
+
+    # load_keybind_map tolerates unreadable default.lua without raising OSError
+    (sg / "Mods/aircraft/A-4E-C/Input/keyboard").mkdir(parents=True, exist_ok=True)
+    bad_lua = sg / "Mods/aircraft/A-4E-C/Input/keyboard/default.lua"
+    bad_lua.write_text("x", encoding="utf-8")
+    orig_read = Path.read_text
+
+    def flaky_read(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == bad_lua:
+            raise OSError("locked")
+        return orig_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", flaky_read)
+    assert dcs_tools.load_keybind_map(sg, "A-4E-C") == {}

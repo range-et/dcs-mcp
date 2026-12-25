@@ -121,7 +121,7 @@ ban-relative-imports = "all"
 "dcsctl.cli".msg = "Only the entry point imports the CLI."
 
 [tool.ruff.lint.per-file-ignores]
-"src/dcsctl/__init__.py" = ["I001", "E501", "SIM108"]
+"src/dcsctl/__init__.py" = ["I001", "E501", "SIM108", "PLR0913", "PLR0917"]
 "src/dcsctl/core/**" = ["I001", "E501"]
 "src/dcsctl/core/control_index.py" = ["I001", "E501", "RUF005"]
 "src/dcsctl/adapters/**" = ["TID251", "I001", "E501"]
@@ -170,6 +170,6 @@ fail_under = 100
 source_paths = ["src"]
 # Evidence tests load the standalone evaluator and fixture generator in the sandbox.
 also_copy = ["scripts/", "design-tokens/build/"]
-only_mutate = ["src/dcsctl/core/axis.py", "src/dcsctl/core/lifecycle.py", "src/dcsctl/core/chat.py"]
+only_mutate = ["src/dcsctl/core/axis.py", "src/dcsctl/core/lifecycle.py", "src/dcsctl/core/chat.py", "src/dcsctl/core/hud_banner.py"]
 pytest_add_cli_args_test_selection = ["tests/"]
 pytest_add_cli_args = ["-p", "no:cacheprovider"]

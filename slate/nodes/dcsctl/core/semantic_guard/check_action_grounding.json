@@ -1,21 +1,21 @@
 {
   "slate": 3,
   "name": "check_action_grounding",
-  "intent": "Reject hallucinated cockpit-action confirmations or unexecuted imperative echoes when acted is False, without rejecting valid answers to questions or setup advice.",
-  "contract": "Keep <34 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. u = user_text.strip().lower(). non_action = ('?', 'how ', 'what ', 'why ', 'where ', 'which ', 'do not ', \"don't \", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain '). If any(t in u for t in non_action): return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete', 'fuel shutoff', 'master arm is on'). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). If any(c in ans for c in claims) or u.startswith(action_verbs): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports!",
+  "intent": "Reject hallucinated cockpit-action confirmations (even on polite questions like 'Could you lower the gear?') and unexecuted direct imperative echoes when acted is False, while allowing genuine setup/procedural advice.",
+  "contract": "Keep <36 lines. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). procedural_q = ('how do i', 'how to', 'how should', 'what should', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup', 'explain '). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete', 'fuel shutoff', 'master arm is on'). is_advisory = any(a in ans for a in advisory_ans) or any(p in u for p in procedural_q). If not is_advisory and any(c in ans for c in claims): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. non_cmd = ('?', 'how ', 'what ', 'why ', 'where ', 'which ', 'do not ', \"don't \", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure'). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). If u.startswith(action_verbs) and not any(t in u for t in non_cmd): return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test_check_action_grounding():",
-    "    assert check_action_grounding('turn master arm on', 'Master arm engaged.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('Extend flaps to landing', 'Extend flaps to landing and confirm climb rate.', False).startswith('No cockpit command')",
+    "    assert check_action_grounding('Could you lower the gear?', 'The gear is now in the down position.', False).startswith('No cockpit command')",
     "    assert check_action_grounding('How should the selector be set?', 'The selector should be set to AUTO.', False) == ''",
+    "    assert check_action_grounding('Extend flaps to landing', 'Extend flaps to landing and confirm climb rate.', False).startswith('No cockpit command')",
     "    assert check_action_grounding('lower gear', 'Need clarification.', False) == ''",
     "    assert check_action_grounding('turn master arm on', 'Master arm engaged.', True) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_action_grounding",
     "state": "passed",
-    "timestamp": 1798173283475,
-    "sourceHash": "sha256:164ef7b79ff79ab32fb4b4456802061bfaec9b3c8efab1990c07a74a93b97463",
+    "timestamp": 1798174531108,
+    "sourceHash": "sha256:2e73e33a6e0e140dfdac5b889e10d0a08fff97005b007b759035cd63b9b1227f",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,5 +26,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "check_action_grounding.py",
-  "codeHash": "sha256:164ef7b79ff79ab32fb4b4456802061bfaec9b3c8efab1990c07a74a93b97463"
+  "codeHash": "sha256:2e73e33a6e0e140dfdac5b889e10d0a08fff97005b007b759035cd63b9b1227f"
 }

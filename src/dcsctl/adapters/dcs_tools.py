@@ -483,24 +483,24 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
     except (DcsctlError, OSError):
         root = profile
     for p in _default_lua_paths(root, aircraft, profile if root != profile else None):
-        for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
-            append_unique(cmd, cb)
+        try:
+            for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
+                append_unique(cmd, cb)
+        except OSError:
+            pass
     low = aircraft.lower()
     allowed_dirs = {'default', low, low.replace('-', '')}
     if '_fc' not in low:
         allowed_dirs.add(low.split('_', 1)[0])
-    for needle, dirs in (
-        ('f-14', {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}),
-        ('18', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
-        ('hornet', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
-        ('16', {'f-16c', 'f-16c_50', 'f16c'}),
-        ('mig-29', {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}),
-        ('f-5e_fc', {'f-5e_fc', 'f-5e-3_fc'}),
-        ('f-5e-3_fc', {'f-5e_fc', 'f-5e-3_fc'}),
-        ('f-86_fc', {'f-86_fc', 'f-86f_fc'}),
-        ('f-86f_fc', {'f-86_fc', 'f-86f_fc'}),
+    for needles, dirs in (
+        (('f-14',), {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}),
+        (('18', 'hornet'), {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
+        (('16',), {'f-16c', 'f-16c_50', 'f16c'}),
+        (('mig-29',), {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}),
+        (('f-5e_fc', 'f-5e-3_fc'), {'f-5e_fc', 'f-5e-3_fc'}),
+        (('f-86_fc', 'f-86f_fc'), {'f-86_fc', 'f-86f_fc'}),
     ):
-        if needle in low:
+        if any(n in low for n in needles):
             allowed_dirs |= dirs
     input_root = profile / 'Config/Input'
     if input_root.is_dir():
@@ -513,13 +513,11 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
                             raw = {str(k): v for k, v in doc.value.items()}
                             dev = diff_file.stem.removesuffix('.diff').split('{', 1)[0].strip()
                             for cmd, rem in parse_diff_lua_removals(raw, dev).items():
-                                for c in rem:
-                                    removed_combos.add((cmd, c))
+                                removed_combos.update((cmd, c) for c in rem)
                                 if cmd in merged:
                                     merged[cmd] = [x for x in merged[cmd] if x not in rem]
                             for cmd, cb in parse_diff_lua_bindings(raw, dev).items():
-                                for c in cb:
-                                    removed_combos.discard((cmd, c))
+                                removed_combos.difference_update((cmd, c) for c in cb)
                                 append_unique(cmd, cb)
                     except (DcsctlError, OSError, UnicodeError, ValueError):
                         pass

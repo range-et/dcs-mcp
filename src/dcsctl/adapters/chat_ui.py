@@ -23,7 +23,7 @@ from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.hud_banner import HudTone, compact_hud_text, infer_hud_tone
-from dcsctl.core.voice import JOY_PTT_PRESETS, PTT_KEYS, VOICE_MODELS
+from dcsctl.core.voice import JOY_PTT_PRESETS, PTT_KEYS, VOICE_MODELS, parse_joy_ptt
 
 
 class ChatWindow:
@@ -268,12 +268,21 @@ class ChatWindow:
         except (ValueError, OSError, sqlite3.Error) as exc:
             self.status.set(str(exc))
 
-    def _publish_hud(self, tone: HudTone, title: str, body: str, ttl: int = 8) -> None:
+    def _publish_hud(
+        self,
+        tone: HudTone,
+        title: str,
+        body: str,
+        ttl: int = 8,
+        *,
+        banner_id: str | None = None,
+    ) -> None:
         if not self.mailbox:
             return
         self._hud_seq += 1
+        ident = banner_id or f"{int(time.time())}-{self._hud_seq}"
         with contextlib.suppress(OSError, ValueError):
-            self.mailbox.write_hud(f"{int(time.time())}-{self._hud_seq}", ttl, tone, title, body)
+            self.mailbox.write_hud(ident, ttl, tone, title, body)
 
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
@@ -383,7 +392,13 @@ class ChatWindow:
                 self.store.append(chat, "assistant", text[:8000])
                 if native_id and self.mailbox:
                     self.mailbox.write(native_id, text)
-                self._publish_hud(infer_hud_tone(text), "JOKER", compact_hud_text(text), ttl=8)
+                self._publish_hud(
+                    infer_hud_tone(text),
+                    "JOKER",
+                    compact_hud_text(text),
+                    ttl=8,
+                    banner_id=native_id,
+                )
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)
@@ -576,6 +591,11 @@ class ChatWindow:
                 )
                 return
             try:
+                raw_ptt = str(voice_ptt_key.get()).strip()
+                if raw_ptt not in PTT_KEYS and parse_joy_ptt(raw_ptt) is None:
+                    raise ValueError(
+                        f"Unsupported PTT binding '{raw_ptt}'. Use a preset key or Joy0..15:Btn1..32."
+                    )
                 updated = ChatSettings.model_validate(
                     {
                         "router": router.get(),
@@ -586,7 +606,7 @@ class ChatWindow:
                         "cockpit_commands": cockpit_commands.get(),
                         "debug_execution": debug_execution.get(),
                         "voice_auto_send": voice_auto_send.get(),
-                        "voice_ptt_key": voice_ptt_key.get(),
+                        "voice_ptt_key": raw_ptt,
                         "voice_model": voice_model.get(),
                         "voice_tts_enabled": voice_tts_enabled.get(),
                     }

@@ -406,22 +406,42 @@ def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) ->
 def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     g = chat_lua.globals()
     hud_title, hud_body = g.widgets[9], g.widgets[10]
-    utf8_body = ("A" * 104) + "°" + ("B" * 20)
-    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-5\n5\nok\nJOKER\n{utf8_body}"
+    # 104 ASCII + '°' (bytes 105..106) splits '°' -> cleanly drops it before '...'
+    utf8_split = ("A" * 104) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-5\n5\nok\nJOKER\n{utf8_split}"
     g.now = 22
     g.callbacks.onSimulationFrame()
-    assert hud_body.text.endswith("...")
-    hud_body.text.encode("utf-8")
+    assert hud_body.text == ("A" * 104) + "..."
+    # 103 ASCII + '°' (bytes 104..105) fits complete '°' inside 105 bytes -> keeps '°'
+    utf8_exact = ("A" * 103) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-6\n5\nok\nJOKER\n{utf8_exact}"
+    g.now = 22.5
+    g.callbacks.onSimulationFrame()
+    assert hud_body.text == ("A" * 103) + "°..."
 
+    # Matching-ID blocked HUD banner written with native-response.txt is NOT overwritten by ok.
     g.hotkey()
     entry = g.widgets[3]
     entry.setText(entry, "eject")
     entry.key(entry, "return")
     ident = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
     g.hotkey()  # hide chat while pending
-    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-6\n8\nwarn\nBLOCKED\nEject blocked"
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"{ident}\n8\nwarn\nBLOCKED\nEject blocked"
     g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident}\nRaw blocked reply"
     g.now = 23
     g.callbacks.onSimulationFrame()
     assert hud_title.text == "BLOCKED"
     assert hud_body.text == "Eject blocked"
+
+    # Unrelated HUD event (different ID, e.g. mic banner) does NOT suppress native reply fallback.
+    g.hotkey()
+    entry.setText(entry, "gear up")
+    entry.key(entry, "return")
+    ident2 = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
+    g.hotkey()
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "9999-1\n3\nlistening\nMIC\nListening"
+    g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident2}\nGear up sent"
+    g.now = 24
+    g.callbacks.onSimulationFrame()
+    assert hud_title.text == "JOKER"
+    assert hud_body.text == "Gear up sent"

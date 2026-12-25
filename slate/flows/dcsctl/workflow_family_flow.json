@@ -19,10 +19,6 @@
   ],
   "instances": [
     {
-      "id": "resolve_family",
-      "node": "dcsctl/core/workflows/family_for_aircraft"
-    },
-    {
       "id": "find_spec",
       "node": "dcsctl/core/workflows/find_workflow_spec"
     }
@@ -30,15 +26,11 @@
   "wires": [
     {
       "from": "input:aircraft",
-      "to": "resolve_family.in:aircraft"
+      "to": "find_spec.in:aircraft"
     },
     {
       "from": "input:query",
       "to": "find_spec.in:query"
-    },
-    {
-      "from": "resolve_family.out",
-      "to": "find_spec.in:aircraft"
     },
     {
       "from": "find_spec.out",

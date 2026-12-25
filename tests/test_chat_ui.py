@@ -148,6 +148,32 @@ def test_settings_key_is_persisted_separately_from_chat(
     assert window.api_key == ""
 
 
+def test_settings_rejects_mistyped_ptt_binding(
+    window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.store.save_settings(ChatSettings(voice_ptt_key="Joy0:Btn24"))
+    values = iter(["openrouter", "catalogue", "none", "Joy0:btn24", "base.en"])
+    monkeypatch.setattr(
+        tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
+    )
+    entries = [MagicMock() for _ in range(3)]
+    for entry, text in zip(entries, ["openrouter/free", "", ""], strict=True):
+        entry.get.return_value = text
+    monkeypatch.setattr(ttk, "Entry", MagicMock(side_effect=entries))
+    button = MagicMock()
+    monkeypatch.setattr(ttk, "Button", button)
+    errors: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        messagebox, "showerror", lambda title, msg, **_kw: errors.append((title, msg))
+    )
+    window._settings()
+    save = button.call_args.kwargs["command"]
+    save()
+    assert errors
+    assert "Unsupported PTT binding" in errors[0][1]
+    assert window.store.settings().voice_ptt_key == "Joy0:Btn24"
+
+
 def test_existing_history_profile_selection_and_desktop_launch(
     window: chat_ui.ChatWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

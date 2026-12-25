@@ -10,35 +10,140 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from dcsctl.adapters import dcs_tools, flight_observation, sim_assistant, tactical
 from dcsctl.adapters import voice as voice_adapter
+from dcsctl.core.aircraft_modules import split_aircraft_query
 from dcsctl.core.hud_banner import HudTone, compact_hud_text, format_hud_wire, infer_hud_tone
-from dcsctl.core.tactical import TacticalAirbase, TacticalContact, TacticalSnapshot
+from dcsctl.core.tactical import (
+    TacticalAirbase,
+    TacticalContact,
+    TacticalSnapshot,
+    normalize_fuel_kg,
+)
 from dcsctl.core.voice import normalize_ptt_key, parse_joy_ptt
 
 
 def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     assert compact_hud_text("**Lock** sent.\n[Debug] F-14B") == "Lock sent."
+    assert compact_hud_text("a_b#c*d   e\n\n  f") == "abcd e f"
     assert compact_hud_text("abc", max_chars=0) == ""
+    assert compact_hud_text("abc", max_chars=-1) == ""
     assert compact_hud_text("abcdef", max_chars=3) == "abc"
+    assert compact_hud_text("abcdef", max_chars=4) == "a..."
+    assert compact_hud_text("a   bcdefg", max_chars=7) == "a bc..."
+    assert compact_hud_text("abc   defgh", max_chars=7) == "abc..."
     assert compact_hud_text("abcdefghij", max_chars=7) == "abcd..."
+    assert compact_hud_text("abcd", max_chars=4) == "abcd"
 
-    assert infer_hud_tone("Blocked: invalid") == "error"
-    assert infer_hud_tone("OpenRouter returned HTTP 401") == "error"
-    assert infer_hud_tone("Cancelled.") == "warn"
+    for err_msg in (
+        "Unavailable: offline",
+        "Blocked: invalid",
+        "Command not confirmed: timeout",
+        "OpenRouter returned HTTP 401",
+        "Language model unavailable.",
+    ):
+        assert infer_hud_tone(err_msg) == "error"
+    for warn_msg in (
+        "Cancelled.",
+        "No matching control.",
+        "Not configured yet.",
+        "Action unavailable now.",
+        "Session expired.",
+        "Request timed out.",
+        "Hook did not accept command.",
+        "No speech detected.",
+    ):
+        assert infer_hud_tone(warn_msg) == "warn"
     assert infer_hud_tone("Radar - STT Lock Enemy Ahead: sent.") == "ok"
 
     wire = format_hud_wire("100-1", 8, "ok", "JOKER", "STT Lock sent.")
     assert wire == "100-1\n8\nok\nJOKER\nSTT Lock sent."
+    assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 260).startswith(
+        "1-0\n0\nlistening\n"
+    )
+    assert format_hud_wire("1-30", 30, "thinking", "JOKER", "Wait").startswith(
+        "1-30\n30\nthinking\n"
+    )
     with pytest.raises(ValueError, match="Invalid HUD banner ID"):
         format_hud_wire("bad id", 8, "ok", "JOKER", "x")
+    with pytest.raises(ValueError, match="Invalid HUD banner ID"):
+        format_hud_wire("1" * 65, 8, "ok", "JOKER", "x")
     with pytest.raises(ValueError, match="TTL"):
         format_hud_wire("1-1", True, "ok", "JOKER", "x")
+    with pytest.raises(ValueError, match="TTL"):
+        format_hud_wire("1-1", -1, "ok", "JOKER", "x")
     with pytest.raises(ValueError, match="TTL"):
         format_hud_wire("1-1", 31, "ok", "JOKER", "x")
     with pytest.raises(ValueError, match="Unsupported HUD tone"):
         format_hud_wire("1-1", 5, cast(HudTone, "loud"), "JOKER", "x")
+
+
+@given(text=st.text(max_size=300), max_chars=st.integers(min_value=-5, max_value=260))
+def test_compact_hud_text_properties(text: str, max_chars: int) -> None:
+    out = compact_hud_text(text, max_chars=max_chars)
+    if max_chars <= 0:
+        assert out == ""
+    else:
+        assert len(out) <= max_chars
+        assert "\n" not in out
+        assert "[Debug]" not in out
+        assert compact_hud_text(out, max_chars=max_chars) == out
+
+
+@given(
+    banner_id=st.from_regex(r"[0-9-]{1,32}", fullmatch=True),
+    ttl=st.integers(min_value=0, max_value=30),
+    tone=st.sampled_from(["listening", "thinking", "ok", "warn", "error"]),
+    title=st.text(max_size=80),
+    body=st.text(max_size=300),
+)
+def test_format_hud_wire_properties(
+    banner_id: str, ttl: int, tone: HudTone, title: str, body: str
+) -> None:
+    wire = format_hud_wire(banner_id, ttl, tone, title, body)
+    parts = wire.split("\n")
+    assert len(parts) == 5
+    assert parts[0] == banner_id
+    assert int(parts[1]) == ttl
+    assert parts[2] == tone
+    assert len(parts[3]) <= 48
+    assert len(parts[4]) <= 220
+
+
+@given(slot=st.integers(min_value=0, max_value=15), btn=st.integers(min_value=1, max_value=32))
+def test_parse_joy_ptt_round_trip(slot: int, btn: int) -> None:
+    binding = f"Joy{slot}:Btn{btn}"
+    assert parse_joy_ptt(binding) == (slot, btn)
+    assert normalize_ptt_key(binding) == binding
+
+
+@given(
+    slot=st.integers(min_value=-10, max_value=40),
+    btn=st.integers(min_value=-10, max_value=64),
+)
+def test_parse_joy_ptt_bounds(slot: int, btn: int) -> None:
+    valid = 0 <= slot <= 15 and 1 <= btn <= 32
+    got = parse_joy_ptt(f"Joy{slot}:Btn{btn}")
+    assert (got == (slot, btn)) if valid else (got is None)
+
+
+@given(val=st.floats(min_value=0.0, max_value=20000.0, allow_nan=False, allow_infinity=False))
+def test_normalize_fuel_kg_properties(val: float) -> None:
+    assert normalize_fuel_kg(val, "F-15C") == val
+    assert normalize_fuel_kg(val, "F-16C_50") is None
+
+
+@given(
+    prefix=st.sampled_from(["f16", "viper", "F-14B", "skyhawk", "raptor", "F-5E", "A-10"]),
+    rest=st.text(alphabet=st.characters(whitelist_categories=("L", "N", "Zs")), max_size=40),
+)
+def test_split_aircraft_query_properties(prefix: str, rest: str) -> None:
+    ac, query = split_aircraft_query(f"  {prefix} {rest}  ")
+    assert ac == prefix
+    assert query == rest.strip()
 
 
 def test_hotas_joystick_ptt_parsing_winmm_polling_and_edge_tracker(

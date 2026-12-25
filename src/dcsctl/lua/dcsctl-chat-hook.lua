@@ -57,14 +57,15 @@ end
 
 local function truncateUtf8(str, maxBytes)
     if #str <= maxBytes then return str end
+    local nextByte = str:byte(maxBytes + 1)
+    if not nextByte or nextByte < 128 or nextByte >= 192 then
+        return str:sub(1, maxBytes)
+    end
     local i = maxBytes
-    while i > 0 do
-        local b = str:byte(i)
-        if b < 128 then return str:sub(1, i) end
-        if b >= 192 then return str:sub(1, i - 1) end
+    while i > 0 and str:byte(i) >= 128 and str:byte(i) < 192 do
         i = i - 1
     end
-    return ''
+    return i > 1 and str:sub(1, i - 1) or ''
 end
 
 local function showHud(tone, title, body, ttl)
@@ -351,7 +352,7 @@ callbacks.onSimulationFrame = guard(function()
     if now < nextPoll then return end
     nextPoll = now + 0.25
     complete()
-    local hudUpdated = pollHud(now)
+    pollHud(now)
     if not pending then return end
     local file = io.open(responsePath, 'rb')
     if file then
@@ -361,7 +362,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
-            if hidden and not hudUpdated then showHud('ok', 'JOKER', truncateUtf8(text, 220), 8) end
+            if hidden and hudSeen ~= id then showHud('ok', 'JOKER', truncateUtf8(text, 220), 8) end
             pending = nil
         end
     end
