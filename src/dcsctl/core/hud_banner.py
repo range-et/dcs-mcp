@@ -35,10 +35,13 @@ def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
 
 
 # slate: nodes/dcsctl/core/hud_banner/infer_hud_tone
-# intent: Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact byte-for-byte parity with Lua 5.1 inferHudTone.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). low = reply_text.lstrip(' \t\r\n\v\f').translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('Blocked: x') == 'error' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('\ufeffBlocked: test') == 'ok' and infer_hud_tone('Sent.') == 'ok'
+# intent: Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact parity with Lua 5.1 inferHudTone.
+# contract: Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). i = 0; while i < len(reply_text) and (ord(reply_text[i]) == 32 or 9 <= ord(reply_text[i]) <= 13): i += 1. low = ''.join(c.lower() if c.isascii() else c for c in reply_text[i:]). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('  \tBLOCKED: x') == 'error' and infer_hud_tone('\ufeffBlocked: x') == 'ok' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('Sent.') == 'ok'
 def infer_hud_tone(reply_text: str) -> HudTone:
-    low = reply_text.lstrip(' \t\r\n\v\f').translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))
+    i = 0
+    while i < len(reply_text) and (ord(reply_text[i]) == 32 or 9 <= ord(reply_text[i]) <= 13):
+        i += 1
+    low = ''.join(c.lower() if c.isascii() else c for c in reply_text[i:])
     error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable')
     if low.startswith(error_prefixes):
         return 'error'

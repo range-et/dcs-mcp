@@ -1,14 +1,11 @@
 {
   "slate": 3,
   "name": "infer_hud_tone",
-  "intent": "Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact byte-for-byte parity with Lua 5.1 inferHudTone.",
-  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). low = reply_text.lstrip(' \\t\\r\\n\\v\\f').translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('Blocked: x') == 'error' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('\\ufeffBlocked: test') == 'ok' and infer_hud_tone('Sent.') == 'ok'",
+  "intent": "Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact parity with Lua 5.1 inferHudTone.",
+  "contract": "Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). i = 0; while i < len(reply_text) and (ord(reply_text[i]) == 32 or 9 <= ord(reply_text[i]) <= 13): i += 1. low = ''.join(c.lower() if c.isascii() else c for c in reply_text[i:]). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('  \\tBLOCKED: x') == 'error' and infer_hud_tone('\\ufeffBlocked: x') == 'ok' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('Sent.') == 'ok'",
   "cases": [
     {
-      "code": "assert infer_hud_tone('Blocked: invalid') == 'error'"
-    },
-    {
-      "code": "assert infer_hud_tone('  \\tBlocked: invalid') == 'error'"
+      "code": "assert infer_hud_tone('  \\t\\r\\n\\v\\fBLOCKED: invalid') == 'error'"
     },
     {
       "code": "assert infer_hud_tone('\\ufeffBlocked: test') == 'ok'"
@@ -25,18 +22,16 @@
   ],
   "check": [
     "def test_infer_hud_tone():",
-    "    assert infer_hud_tone('Blocked: invalid') == 'error'",
-    "    assert infer_hud_tone('  \\tBlocked: invalid') == 'error'",
-    "    assert infer_hud_tone('\\ufeffBlocked: test') == 'ok'",
-    "    assert infer_hud_tone('\\u2003Blocked: test') == 'ok'",
+    "    assert infer_hud_tone('  \\tBLOCKED: x') == 'error'",
+    "    assert infer_hud_tone('\\ufeffBlocked: x') == 'ok'",
     "    assert infer_hud_tone('Cancelled.') == 'warn'",
-    "    assert infer_hud_tone('Radar - STT Lock Enemy Ahead: sent.') == 'ok'"
+    "    assert infer_hud_tone('Sent.') == 'ok'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/hud_banner/infer_hud_tone",
     "state": "passed",
-    "timestamp": 1798186265933,
-    "sourceHash": "sha256:b1e0eaad97e181c9b796e462d28861d1d2165e553575fac74716c6287e8be99e",
+    "timestamp": 1798186937392,
+    "sourceHash": "sha256:de679e1b8924cbdddb1adf29f3fc1ac9bbca7ee2abd7fca6fb363cbe2bcde626",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -47,5 +42,5 @@
   "locked": false,
   "order": 2,
   "codeFile": "infer_hud_tone.py",
-  "codeHash": "sha256:b1e0eaad97e181c9b796e462d28861d1d2165e553575fac74716c6287e8be99e"
+  "codeHash": "sha256:de679e1b8924cbdddb1adf29f3fc1ac9bbca7ee2abd7fca6fb363cbe2bcde626"
 }

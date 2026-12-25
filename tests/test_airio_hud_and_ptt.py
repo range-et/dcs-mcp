@@ -61,6 +61,13 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     ):
         assert infer_hud_tone(warn_msg) == "warn"
     assert infer_hud_tone("Radar - STT Lock Enemy Ahead: sent.") == "ok"
+    # ASCII whitespace & case boundary checks (exact parity with Lua 5.1 inferHudTone)
+    for ws in ("\t", "\n", "\v", "\f", "\r", " ", "  \t\r\n"):
+        assert infer_hud_tone(f"{ws}BLOCKED: invalid") == "error"
+    for non_ws in ("\x08", "\x0e", "\x1f", "!", "\u00a0", "\u2003", "\ufeff", "\u212a"):
+        assert infer_hud_tone(f"{non_ws}Blocked: invalid") == "ok"
+    assert infer_hud_tone("UNAVAILABLE: offline") == "error"
+    assert infer_hud_tone("EXPIRED session") == "warn"
 
     wire = format_hud_wire("100-1", 8, "ok", "JOKER", "STT Lock sent.")
     assert wire == "100-1\n8\nok\nJOKER\nSTT Lock sent."

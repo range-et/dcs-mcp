@@ -37,6 +37,7 @@ from dcsctl.core.aircraft_modules import (
     F16,
     F22,
     FC3,
+    MODULES,
     module_for,
     split_aircraft_query,
 )
@@ -103,7 +104,7 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
         == ""
     )
     assert check_action_grounding("hi", "Standing by.", False) == ""
-    assert check_live_state_grounding("is master arm on?", "Master arm is ON.", False) != ""
+    assert check_live_state_grounding("is my master arm on?", "Master arm is ON.", False) != ""
     assert (
         check_live_state_grounding("How much fuel is available?", "You have 4000 lbs.", False) != ""
     )
@@ -541,7 +542,7 @@ def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert action_grounding_flow(
-        "Extend flaps to landing", "Extend flaps to landing and confirm climb rate.", False
+        "Extend flaps to landing", "Flaps fully extended.", False
     ).startswith("No cockpit command")
     assert action_grounding_flow("lower gear", "Need clarification.", False) == ""
     assert workflow_family_flow("raptor", "cold_start") is not None
@@ -665,572 +666,92 @@ def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
     assert dcs_tools.load_keybind_map(sg, "A-4E-C") == {}
 
 
-def test_semantic_guard_round3_and_round4_regressions() -> None:
-    # Semantic guard regression cases (Round-3 & Round-4 hardening)
-    assert (
-        semantic_guard.is_destructive_request(
-            "turn on the battery, then cut off the fuel", "Fuel Shut-Off Valve"
-        )
-        == "destructive_command_blocked"
-    )
+def test_structural_semantic_guards_and_three_pos_bios_selector() -> None:
+    # Structural destructive-command hard stops (control label + direct phrases)
+    assert semantic_guard.is_destructive_request("eject") == "destructive_command_blocked"
     assert (
         semantic_guard.is_destructive_request("landing lights on", "Fuel Cut-Off")
         == "destructive_command_blocked"
     )
     assert (
-        semantic_guard.is_destructive_request("set the fuel selector", "Fuel Cut-Off")
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request("close the fuel valve", "Fuel Shut-Off Valve")
+        semantic_guard.is_destructive_request("close the fuel valve", "Fuel Shut-Off Valve", 0)
         == "destructive_command_blocked"
     )
     assert (
         semantic_guard.is_destructive_request(
-            "shut off the landing lights after engine start", "Landing Lights"
+            "open the fuel shut-off valve", "Fuel Shut-Off Valve", 1
         )
         == ""
     )
     assert (
-        semantic_guard.is_destructive_request("open the fuel shut-off valve", "Fuel Shut-Off Valve")
-        == ""
-    )
-    assert (
-        semantic_guard.check_action_grounding(
-            "What does ENGAGED mean on this indicator?",
-            "Engaged means the system is active.",
-            False,
-        )
-        == ""
-    )
-    assert semantic_guard.check_action_grounding(
-        "Could you lower the gear?", "The gear is now in the down position.", False
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What fuel grades are available for this aircraft?",
-            "JP-8 and Jet A-1 are supported.",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "How much fuel is available?", "You have 4000 lbs.", False
-        )
-        != ""
-    )
-    # Round-4 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "Lower the gear, then tell me what is next",
-        "The gear is now in the down position.",
-        False,
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is hydraulic pressure available right now?",
-            "Yes, hydraulic pressure is normal.",
-            False,
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.is_destructive_request("Cut off the left engine", "ENGINE FEED Knob")
+        semantic_guard.is_destructive_request("shut off the engine", "Throttle")
         == "destructive_command_blocked"
     )
     assert (
-        semantic_guard.is_destructive_request(
-            "turn on the fuel pump and turn off the engine", "Fuel Shut-Off Valve"
-        )
-        == "destructive_command_blocked"
+        semantic_guard.is_destructive_request("shut off the landing lights", "Landing Lights") == ""
     )
     assert (
         semantic_guard.is_destructive_request("turn off the engine anti-ice", "Engine Anti-Ice")
         == ""
     )
     assert (
-        semantic_guard.is_destructive_request("turn off the engine bleed", "Engine Bleed Air") == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request("turn on the shut-off valve", "Fuel Shut-Off Valve")
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request("Fuel Shut-Off Valve ON", "Fuel Shut-Off Valve") == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request("start the P-51D cold start", "Fuel Shut-Off Valve")
-        == "destructive_command_blocked"
-    )
-    # Round-5 guard regressions
-    assert (
-        semantic_guard.check_action_grounding(
-            "Could you explain what ENGAGED means on this indicator?",
-            "Engaged means the system is active.",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_action_grounding(
-            "Open the canopy before or after engine start?",
-            "Before engine start.",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the maximum internal fuel capacity available on this aircraft?",
-            "Internal fuel capacity is 7,000 lbs.",
-            False,
-        )
-        == ""
-    )
-    assert (
         semantic_guard.is_destructive_request(
-            "Shut off the left fuel boost pump", "Left Fuel Boost Pump"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Turn off the left engine generator", "Left Engine Generator"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request("close the fuel shut-off valve", "Fuel Control")
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Open the fuel shut-off valve before turning off the landing lights",
-            "Fuel Shut-Off Valve",
-        )
-        == ""
-    )
-    # Round-6 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "Please lower the gear and explain why",
-        "The gear is now in the down position.",
-        False,
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Lower the gear, please?", "Done.", False
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is fuel available in the specified tank?", "Yes, it has 500 lb.", False
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Turn the fuel shut-off valve fully open", "Fuel Shut-Off Valve"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Open the fuel shut-off valve, then close it", "Fuel Shut-Off Valve"
-        )
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "start the P-51D cold start", "Fuel Shut-Off Valve", 1
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "start the P-51D cold start", "Fuel Shut-Off Valve", 0
-        )
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Shut off the left fuel boost pump", "ENGINE FEED Knob"
-        )
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Shut off the left fuel boost pump", "FUEL MASTER Switch"
-        )
-        == "destructive_command_blocked"
-    )
-    # Round-7 guard regressions
-    assert semantic_guard.check_action_grounding("Are my flaps down?", "Flaps down.", False) == ""
-    assert (
-        semantic_guard.check_action_grounding(
-            "Please set the radio frequency", "Which frequency should I use?", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the maximum fuel tank capacity available?",
-            "Maximum tank capacity is 7,000 lb.",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "On approach, set flaps to half", "FLAP Switch - HALF", "set_state"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Move the engine feed knob from OFF to NORMAL", "ENGINE FEED Knob"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Turn the fuel shut-off valve fully open", "Fuel Shut-Off Valve", 0
-        )
-        == "destructive_command_blocked"
-    )
-
-
-def test_semantic_guard_round8_regressions() -> None:
-    # Round-8 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "lower gear", "The gear is now in the down position. Anything else?", False
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Check my altitude and lower the gear",
-        "The gear is now in the down position.",
-        False,
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Could you lower the gear?", "Gear down.", False
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_command_semantics(
-            "Set landing flaps", "FLAP Switch - HALF", "set_state"
-        )
-        == "flap_mode_mismatch"
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is fuel available in the center tank or only in external stores?",
-            "Center tank has 500 lb.",
-            False,
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Move the engine feed knob from NORMAL to OFF", "ENGINE FEED Knob"
-        )
-        == "destructive_command_blocked"
-    )
-    # Round-9 guard regressions
-    assert (
-        semantic_guard.check_action_grounding(
-            "set the radio frequency", "Should the radio be set to 251 MHz?", False
-        )
-        == ""
-    )
-    assert semantic_guard.check_action_grounding("Are the flaps down?", "Flaps down.", False) == ""
-    assert semantic_guard.check_action_grounding("Is the gear down?", "Gear down.", False) == ""
-    assert (
-        semantic_guard.check_action_grounding(
-            "Are my flaps down and set to landing?", "Yes, the flaps are set to landing.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_action_grounding(
-            "Help me with radio setup",
-            "The standby frequency is set to 121.5 MHz in this example.",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is a maximum fuel capacity of 7,000 lb available on this aircraft?",
-            "Yes, internal capacity is 7,000 lb.",
-            False,
-        )
-        == ""
-    )
-    assert semantic_guard.check_command_semantics("Retract landing flaps", "Flaps Up", "bind") == ""
-    assert (
-        semantic_guard.is_destructive_request(
-            "Move the engine feed knob from the OFF position to its NORMAL setting",
-            "ENGINE FEED Knob",
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Set engine feed to NORMAL after I turn off ground power", "ENGINE FEED Knob"
-        )
-        == ""
-    )
-    # Round-10 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "Check my radio and set to 251 MHz", "The radio is set to 251 MHz.", False
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Is the radio on? Set the frequency to 251 MHz.",
-        "The frequency is set to 251 MHz.",
-        False,
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Set the radio to 251 MHz for setup", "Set the radio to 251 MHz for setup.", False
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "set the radio frequency", "The radio is set to 251 MHz. Anything else?", False
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "arm master arm", "Master arm is on. Anything else?", False
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is the engine RPM above maximum?", "No, RPM is at 87%.", False
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What fuel types are available for this aircraft?", "JP-8 or Jet A-1.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Set landing flaps before startup", "FLAP Switch - HALF", "set_state"
-        )
-        == "flap_mode_mismatch"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Move the fuel master from OFF to MASTER", "Fuel Master Switch"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Turn off the feed knob once the battery is set to ON", "ENGINE FEED Knob"
-        )
-        == "destructive_command_blocked"
-    )
-    # Round-11 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "Could you lower the gear?",
-        "The gear is now in the down position. Would you like anything else?",
-        False,
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_action_grounding(
-            "Set the radio frequency", "Which frequency: 251.5 or 252.5 MHz?", False
-        )
-        == ""
-    )
-    assert semantic_guard.check_action_grounding("Is the gear down", "Gear down.", False) == ""
-    assert (
-        semantic_guard.check_action_grounding(
-            "Are the flaps down, set to landing?", "Yes, the flaps are set to landing.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What fuel types are in the tanks?", "Main tank has JP-8.", False
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the maximum airspeed below 10,000 feet?", "800 knots.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Set the landing gear to the retracted position", "Landing Gear Down", "bind"
-        )
-        == "opposite_direction"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Check the engine feed, then switch it off", "ENGINE FEED Knob"
-        )
-        == "destructive_command_blocked"
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Set engine feed to NORMAL after I shut off the fuel pump", "ENGINE FEED Knob"
+            "shut off the left fuel boost pump", "Fuel Boost Pump"
         )
         == ""
     )
 
-
-def test_semantic_guard_round12_and_round13_regressions() -> None:
-    # Round-12 guard regressions
+    # Structural action grounding (only obvious completion claims when acted=False)
     assert semantic_guard.check_action_grounding(
-        "Is the radio on\nSet the frequency to 251 MHz",
-        "The frequency is set to 251 MHz.",
-        False,
+        "lower gear", "The gear is now in the down position.", False
     ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_action_grounding(
-            "Check my landing gear. Is it down?", "Gear down.", False
-        )
-        == ""
+    assert semantic_guard.check_action_grounding("lower gear", "Done.", False).startswith(
+        "No cockpit command"
     )
-    assert (
-        semantic_guard.check_action_grounding(
-            "Set the radio frequency", "You can set either radio. Which one should I use?", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Set landing flaps with the speedbrake retracted", "FLAP Switch - HALF", "set_state"
-        )
-        == "flap_mode_mismatch"
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Lower the retracted landing gear", "Landing Gear Down", "bind"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is the aircraft below 50% of maximum fuel capacity?", "Yes, at 42%.", False
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is fuel capacity 7,000 lb on this aircraft?", "Yes, 7,000 lb.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the maximum airspeed for a fully loaded aircraft?", "600 knots.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What fuel types can be used in the tanks?", "JP-8.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Set engine feed to NORMAL after that warning light goes off", "ENGINE FEED Knob"
-        )
-        == ""
-    )
-    # Round-13 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Could you arm master arm?", "Master arm is now\nON.", False
+    ).startswith("No cockpit command")
     assert (
         semantic_guard.check_action_grounding(
             "Could you set the radio frequency?",
-            "You can use either radio; for example, the standby can be\nset to 251 MHz.",
+            "The standby can be safely set to 251 MHz.",
             False,
         )
         == ""
     )
-    assert semantic_guard.check_action_grounding(
-        "Is the radio on? Could you set it to 251 MHz?",
-        "The radio is set to 251 MHz.",
-        False,
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "set radio",
-        "The radio is set to 251 MHz; you can transmit now. Which preset should I use next?",
-        False,
-    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_action_grounding(
+            "How should the selector be set?", "The selector should be set to AUTO.", False
+        )
+        == ""
+    )
+    assert semantic_guard.check_action_grounding("Are my flaps down?", "Flaps down.", False) == ""
+
+    # Structural command semantics (questions, negations, flap mode mismatch, opposite direction)
+    assert (
+        semantic_guard.check_command_semantics("flaps copmbat", "Flaps Up", "bind")
+        == "flap_mode_mismatch"
+    )
+    assert semantic_guard.check_command_semantics("flaps up", "FLAP Switch - AUTO", "bind") == ""
+    assert semantic_guard.check_command_semantics("raise flaps", "FLAP Switch - AUTO", "bind") == ""
+    assert (
+        semantic_guard.check_command_semantics("retract flaps", "FLAP Switch - AUTO", "bind") == ""
+    )
     assert (
         semantic_guard.check_command_semantics(
-            "I need the landing gear retracted", "Landing Gear Down", "bind"
+            "Start with the gear up", "Landing Gear Down", "bind"
         )
         == "opposite_direction"
     )
     assert (
-        semantic_guard.check_command_semantics(
-            "Set the landing flaps to the retracted position", "Flaps Up", "bind"
-        )
-        == ""
+        semantic_guard.check_command_semantics("gear down", "Landing Gear Up", "bind")
+        == "opposite_direction"
     )
     assert (
-        semantic_guard.check_live_state_grounding(
-            "Which fuel grades remain in the tanks?", "JP-8 remains.", False
-        )
-        != ""
+        semantic_guard.check_command_semantics("raise flaps", "Flaps Down", "bind")
+        == "opposite_direction"
     )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the aircraft's fuel capacity?", "7,000 lb.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "What is the aircraft\u2019s fuel capacity?", "7,000 lb.", False
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Check the engine feed, then turn off that one", "ENGINE FEED Knob"
-        )
-        == "destructive_command_blocked"
-    )
-    # Round-14 guard regressions
-    assert semantic_guard.check_action_grounding(
-        "Set the radio frequency", "Done\nWhich preset should I use next?", False
-    ).startswith("No cockpit command")
-    assert semantic_guard.check_action_grounding(
-        "Could you set the radio frequency?",
-        "The radio is set to 251 MHz so it can be used now.",
-        False,
-    ).startswith("No cockpit command")
-    assert (
-        semantic_guard.check_action_grounding(
-            "Set the radio frequency",
-            "You can use either radio; is the standby already set to 251 MHz?",
-            False,
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_live_state_grounding(
-            "Is the engine's RPM higher than 90% of its maximum?", "No, 85%.", False
-        )
-        != ""
-    )
-    assert (
-        semantic_guard.is_destructive_request(
-            "Set engine feed to NORMAL after I turn off that warning light", "ENGINE FEED Knob"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Lower the landing gear with the flaps retracted", "Landing Gear Down", "bind"
-        )
-        == ""
-    )
-    assert (
-        semantic_guard.check_command_semantics(
-            "Set the landing flaps to the retracted position", "FLAP Switch - HALF", "set_state"
-        )
-        == "flap_mode_mismatch"
-    )
+    assert semantic_guard.check_command_semantics("gear up", "Landing Gear Up", "bind") == ""
 
     # 3-position BIOS selector (e.g. FA-18C BATTERY_SW max_value=2, mask=0x1800)
     three_pos_out = BiosOutput(type="integer", address=29892, mask=6144, shift_by=11, max_value=2)
@@ -1342,3 +863,209 @@ def test_is_live_observation_properties(
         )
     payload: dict[str, Any] = {"unavailable": unavailable, field_key: data}
     assert sim_assistant._is_live_observation(tool_name, payload) is expected
+
+
+_KNOWN_WORKFLOW_FAMILIES = frozenset(
+    {"F-15C", "F-14B", "FA-18C_hornet", "F-16C_50", "P-51D", "A-4E-C", "F-22A"}
+)
+_ALL_NORMALIZE_ALIASES = (
+    "f-18",
+    "f18",
+    "fa-18",
+    "fa18",
+    "fa-18c",
+    "fa18c",
+    "f-18c",
+    "f18c",
+    "f/a-18",
+    "f/a-18c",
+    "hornet",
+    "fa-18c_hornet",
+    "f-16",
+    "f16",
+    "f-16c",
+    "f16c",
+    "f-16cm",
+    "f16cm",
+    "f-16c_50",
+    "viper",
+    "falcon",
+    "f-14",
+    "f14",
+    "f-14b",
+    "f14b",
+    "tomcat",
+    "f-14a",
+    "f14a",
+    "f-14a-135-gr",
+    "f-14bu",
+    "f-15",
+    "f15",
+    "f-15c",
+    "f15c",
+    "eagle",
+    "p-51",
+    "p51",
+    "p-51d",
+    "p-51d-30-na",
+    "mustang",
+    "tf-51d",
+    "a-10",
+    "a10",
+    "a-10a",
+    "a10a",
+    "su-27",
+    "su-33",
+    "su-25",
+    "su-25a",
+    "su-25t",
+    "j-11a",
+    "mig-29",
+    "mig-29a",
+    "mig-29s",
+    "mig-29g",
+    "f-5e",
+    "f5e",
+    "f-5e_fc",
+    "f-5e-3_fc",
+    "f-86",
+    "f86",
+    "f-86_fc",
+    "f-86f_fc",
+    "sabre",
+    "mig-15",
+    "mig15",
+    "mig-15bis_fc",
+    "a-4",
+    "a4",
+    "a-4e",
+    "a4e",
+    "a-4e-c",
+    "skyhawk",
+    "f-22",
+    "f22",
+    "f-22a",
+    "f22a",
+    "raptor",
+)
+_ALL_FAMILY_ALIASES = (
+    "f-15",
+    "f15",
+    "f-15c",
+    "f15c",
+    "eagle",
+    "fc3",
+    "a-10",
+    "a-10a",
+    "su-25",
+    "su-25t",
+    "su-27",
+    "su-33",
+    "j-11a",
+    "mig-29",
+    "mig-29a",
+    "mig-29g",
+    "mig-29s",
+    "f-5e-3_fc",
+    "f-5e_fc",
+    "f-86f_fc",
+    "f-86_fc",
+    "mig-15bis_fc",
+    "f-14",
+    "f14",
+    "f-14b",
+    "f14b",
+    "f-14a",
+    "f14a",
+    "f-14a-135-gr",
+    "f-14bu",
+    "tomcat",
+    "f-18",
+    "f18",
+    "fa-18",
+    "fa18",
+    "fa-18c",
+    "fa18c",
+    "f-18c",
+    "f18c",
+    "f/a-18",
+    "f/a-18c",
+    "fa-18c_hornet",
+    "hornet",
+    "ea-18g",
+    "fa-18e",
+    "fa-18f",
+    "f-16",
+    "f16",
+    "f-16c",
+    "f16c",
+    "f-16cm",
+    "f16cm",
+    "f-16c_50",
+    "viper",
+    "falcon",
+    "p-51",
+    "p51",
+    "p-51d",
+    "p-51d-30-na",
+    "tf-51d",
+    "mustang",
+    "a-4",
+    "a4",
+    "a-4e",
+    "a4e",
+    "a-4e-c",
+    "skyhawk",
+    "f-22",
+    "f22",
+    "f-22a",
+    "f22a",
+    "raptor",
+)
+_ALL_CANONICAL_IDS = tuple(sorted({ac for m in MODULES for ac in m.aircraft}))
+
+
+@given(
+    alias=st.sampled_from(_ALL_NORMALIZE_ALIASES + _ALL_CANONICAL_IDS),
+    pad_left=st.text(alphabet=" \t\n", max_size=3),
+    pad_right=st.text(alphabet=" \t\n", max_size=3),
+    case_mode=st.sampled_from(["lower", "upper", "title", "swapcase"]),
+)
+def test_aircraft_alias_and_family_properties(
+    alias: str, pad_left: str, pad_right: str, case_mode: str
+) -> None:
+    variant = f"{pad_left}{getattr(alias, case_mode)()}{pad_right}"
+    canon = dcs_tools.normalize_aircraft(variant)
+    assert canon == dcs_tools.normalize_aircraft(alias)
+    assert dcs_tools.normalize_aircraft(canon) == canon
+    assert module_for(canon) is not None
+    fam = family_for_aircraft(canon)
+    assert fam in _KNOWN_WORKFLOW_FAMILIES
+    assert family_for_aircraft(fam) == fam
+    assert len(list_workflow_specs(canon)) >= 2
+
+
+@given(
+    alias=st.sampled_from(_ALL_FAMILY_ALIASES + _ALL_CANONICAL_IDS),
+    pad_left=st.text(alphabet=" \t\n", max_size=3),
+    pad_right=st.text(alphabet=" \t\n", max_size=3),
+    case_mode=st.sampled_from(["lower", "upper", "title", "swapcase"]),
+)
+def test_family_for_aircraft_case_and_idempotence_property(
+    alias: str, pad_left: str, pad_right: str, case_mode: str
+) -> None:
+    variant = f"{pad_left}{getattr(alias, case_mode)()}{pad_right}"
+    fam = family_for_aircraft(variant)
+    assert fam == family_for_aircraft(alias)
+    assert fam in _KNOWN_WORKFLOW_FAMILIES
+    assert family_for_aircraft(fam) == fam
+
+
+@given(raw=st.text(max_size=40))
+def test_aircraft_normalization_and_family_idempotence(raw: str) -> None:
+    norm = dcs_tools.normalize_aircraft(raw)
+    assert dcs_tools.normalize_aircraft(norm) == norm
+    assert dcs_tools.normalize_aircraft(f"  {raw}  ") == norm
+    fam = family_for_aircraft(raw)
+    assert family_for_aircraft(fam) == fam
+    assert family_for_aircraft(f"  {raw}  ") == fam

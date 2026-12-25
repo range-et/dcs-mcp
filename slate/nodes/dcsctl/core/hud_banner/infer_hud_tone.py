@@ -1,5 +1,8 @@
 def infer_hud_tone(reply_text: str) -> HudTone:
-    low = reply_text.lstrip(' \t\r\n\v\f').translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))
+    i = 0
+    while i < len(reply_text) and (ord(reply_text[i]) == 32 or 9 <= ord(reply_text[i]) <= 13):
+        i += 1
+    low = ''.join(c.lower() if c.isascii() else c for c in reply_text[i:])
     error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable')
     if low.startswith(error_prefixes):
         return 'error'
