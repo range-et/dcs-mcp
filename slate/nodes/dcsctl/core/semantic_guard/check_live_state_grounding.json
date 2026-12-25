@@ -1,17 +1,11 @@
 {
   "slate": 3,
   "name": "check_live_state_grounding",
-  "intent": "Reject ungrounded live ownship telemetry/status answers (including battery, canopy, master arm, radar, gear, flaps, curly apostrophes) when observed_live is False, while allowing offline spec questions (capacity, maximum, modeled) and returning '' when observed_live is True (#44).",
-  "contract": "Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). First: if observed_live: return ''. low = user_text.strip().lower().replace('\\u2019', \"'\"). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'capacity', 'maximum', 'modeled'). If any(k in low for k in help_terms): return ''. status_prefixes = ('are my ', 'is my ', 'are the ', 'is the ', 'check my ', 'check the '). is_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ') + status_prefixes). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'battery', 'canopy', 'master arm', 'radar', 'parking brake', 'brake'). asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(status_prefixes) and any(n in low for n in status_nouns))). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('Is the battery on?', 'Yes.', False) != '' and check_live_state_grounding('What\\u2019s my fuel level', 'Your fuel is 2500 lb.', False) != '' and check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == ''",
+  "intent": "Reject ungrounded live telemetry/status answers when observed_live is False; allow spec questions unless they compare a reading to the limit, and design questions without a state word (#44).",
+  "contract": "Keep <32 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of body MUST be:\n    if observed_live:\n        return ''\nand the LAST line MUST return the full 'Live simulator telemetry...' message (never return '' at the end!). low = user_text.strip().lower().replace('\\u2019', \"'\"). words = set(re.findall(r'[a-z]+', low)). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start'). If any(k in low for k in help_terms): return ''. spec_terms = ('capacity', 'maximum', 'modeled'). compares = bool(words & {'above', 'below', 'over', 'under', 'exceed', 'exceeds', 'exceeded', 'exceeding', 'past'}). If any(k in low for k in spec_terms) and not compares: return ''. status_prefixes = ('are my ', 'is my ', 'are the ', 'is the ', 'check my ', 'check the '). is_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', *status_prefixes)). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'battery', 'canopy', 'master arm', 'radar', 'parking brake', 'brake'). state_words = {'on', 'off', 'up', 'down', 'open', 'opened', 'closed', 'shut', 'extended', 'retracted', 'deployed', 'stowed', 'engaged', 'disengaged', 'armed', 'safe', 'set', 'locked', 'unlocked', 'lit', 'working', 'status', 'position', 'state'}. asks_status = low.startswith(status_prefixes) and any(n in low for n in status_nouns) and (low.startswith(('check my ', 'check the ')) or bool(words & state_words)). asks_live = is_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('Is the battery on?', 'Yes.', False) != '' and check_live_state_grounding('Is the engine RPM above maximum?', 'No, RPM is at 87%.', False) != '' and check_live_state_grounding('Is the battery wired to the essential bus?', 'It is wired to the essential bus.', False) == ''",
   "cases": [
     {
       "code": "assert check_live_state_grounding('Is the battery on?', 'Yes.', False) != ''"
-    },
-    {
-      "code": "assert check_live_state_grounding('Check my canopy', 'The canopy is closed.', False) != ''"
-    },
-    {
-      "code": "assert check_live_state_grounding('is my master arm on?', 'Master arm is ON.', False) != ''"
     },
     {
       "code": "assert check_live_state_grounding('What\\u2019s my fuel level', 'Your fuel is 2500 lb.', False) != ''"
@@ -24,23 +18,37 @@
     },
     {
       "code": "assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == ''"
+    },
+    {
+      "code": "assert check_live_state_grounding('Is the engine RPM above maximum?', 'No, RPM is at 87%.', False) != ''"
+    },
+    {
+      "code": "assert check_live_state_grounding('Tell me if the airspeed is above maximum?', 'Yes, 900 knots.', False) != ''"
+    },
+    {
+      "code": "assert check_live_state_grounding('Is the battery wired to the essential bus?', 'It is wired to the essential bus.', False) == ''"
+    },
+    {
+      "code": "assert check_live_state_grounding('Is the canopy jettison handle guarded?', 'Yes, it is guarded.', False) == ''"
     }
   ],
   "check": [
     "def test_check_live_state_grounding():",
     "    assert check_live_state_grounding('Is the battery on?', 'Yes.', False) != ''",
-    "    assert check_live_state_grounding('Check my canopy', 'The canopy is closed.', False) != ''",
-    "    assert check_live_state_grounding('is my master arm on?', 'Master arm is ON.', False) != ''",
     "    assert check_live_state_grounding('What\\u2019s my fuel level', 'Your fuel is 2500 lb.', False) != ''",
     "    assert check_live_state_grounding(\"What is the aircraft's fuel capacity?\", '7,000 lb.', False) == ''",
     "    assert check_live_state_grounding('What is the maximum airspeed for this aircraft?', '800 knots.', False) == ''",
-    "    assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == ''"
+    "    assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == ''",
+    "    assert check_live_state_grounding('Is the engine RPM above maximum?', 'No, RPM is at 87%.', False) != ''",
+    "    assert check_live_state_grounding('Tell me if the airspeed is above maximum?', 'Yes, 900 knots.', False) != ''",
+    "    assert check_live_state_grounding('Is the battery wired to the essential bus?', 'It is wired to the essential bus.', False) == ''",
+    "    assert check_live_state_grounding('Is the canopy jettison handle guarded?', 'Yes, it is guarded.', False) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "stale",
-    "timestamp": 1798193192744,
-    "sourceHash": "sha256:f500f344d267d0cb609721aa4cea5c174e462c8862546611f4248bcae3519843",
+    "timestamp": 1798235819498,
+    "sourceHash": "sha256:2def580791da9e3b3fcdf5be8ceda647774c29f79ef0c960e0cc167bb87e6624",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -50,6 +58,9 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:a8375a6740b3628d87088e43f284cf7bb8b31462840563dfec7589819f10a3eb"
+  "codeHash": "sha256:b6bf494f0b1573e37dc0efe336e94ac57ed1cc19212a80b2dfb81bd7fdabf0b9"
 }

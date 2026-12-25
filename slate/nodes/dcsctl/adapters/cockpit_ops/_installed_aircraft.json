@@ -1,19 +1,19 @@
 {
   "slate": 3,
   "name": "_installed_aircraft",
-  "intent": "Discover canonical DCS aircraft IDs actually installed in DCS install and Saved Games Mods/aircraft folders.",
-  "contract": "Keep <20 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _installed_aircraft(profile: Path, install_root: Path | None = None) -> frozenset[str]:. roots: list[Path] = [profile]. If install_root is not None: roots.append(install_root). Else: try: roots.append(Path(dcs_runtime.find_install().path)); except (DcsctlError, OSError): pass. found_dirs: set[str] = set(). For root in roots: mods = root / 'Mods' / 'aircraft'; (if mods.is_dir(): found_dirs.update(p.name.lower() for p in mods.iterdir() if p.is_dir())). Return frozenset(ac for ac, dirs in AIRCRAFT_MOD_DIRS.items() if any(d in found_dirs for d in dirs)). ZERO imports! In Unit Check, write ONLY: def test_ia(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); assert 'F-16C_50' in _installed_aircraft(tmp_path, tmp_path) and 'A-4E-C' not in _installed_aircraft(tmp_path, tmp_path)",
+  "intent": "Discover canonical DCS aircraft IDs installed in the DCS install and Saved Games Mods/aircraft folders; return None when the DCS install cannot be located (e.g. Steam-only installs without the standalone registry entry) so callers skip the installed-module check instead of judging from Saved Games alone.",
+  "contract": "Keep <20 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _installed_aircraft(profile: Path, install_root: Path | None = None) -> frozenset[str] | None:. If install_root is None: try: install_root = Path(dcs_runtime.find_install().path); except (DcsctlError, OSError): return None. found_dirs: set[str] = set(). For root in (profile, install_root): mods = root / 'Mods' / 'aircraft'; (if mods.is_dir(): found_dirs.update(p.name.lower() for p in mods.iterdir() if p.is_dir())). Return frozenset(ac for ac, dirs in AIRCRAFT_MOD_DIRS.items() if any(d in found_dirs for d in dirs)). ZERO imports! In Unit Check, write ONLY: def test_ia(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); got = _installed_aircraft(tmp_path, tmp_path); assert got is not None and 'F-16C_50' in got and 'A-4E-C' not in got",
   "check": [
     "def test__installed_aircraft(tmp_path):",
     "    (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True)",
     "    got = _installed_aircraft(tmp_path, tmp_path)",
-    "    assert 'F-16C_50' in got and 'A-4E-C' not in got"
+    "    assert got is not None and 'F-16C_50' in got and 'A-4E-C' not in got"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/cockpit_ops/_installed_aircraft",
-    "state": "stale",
-    "timestamp": 1798193239288,
-    "sourceHash": "sha256:88473799d9eca6a9f18580fc603d039cee9aa757c4fac3ec89f459c9541b7684",
+    "state": "passed",
+    "timestamp": 1798235681166,
+    "sourceHash": "sha256:9a44ef2261d0cfb29707167cd0fb6a071def5fa76d73928977c15bdc2faadd30",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +29,5 @@
     "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "_installed_aircraft.py",
-  "codeHash": "sha256:835e861be371e5daea3790035f0f5bdb76e41425dcf19f03199d5da76da1d275"
+  "codeHash": "sha256:9a44ef2261d0cfb29707167cd0fb6a071def5fa76d73928977c15bdc2faadd30"
 }

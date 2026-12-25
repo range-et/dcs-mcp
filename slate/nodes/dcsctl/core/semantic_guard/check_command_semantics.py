@@ -25,8 +25,10 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
         if not req_up:
             after_flap = text[flap_match.end():]
             modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach')
+            label_keys = {'land': ('land', 'full', 'down')}
+            missing = {m[:4] for m in modes if not any(k in label for k in label_keys.get(m[:4], (m[:4],)))}
             pre = re.search(r'\b(combat|copmbat|takeoff|take-off|landing|approach)\s+flaps?\b', text)
-            if any(re.search(rf'\b{re.escape(m)}\b', after_flap) and m[:4] not in label for m in modes) or (pre and pre.group(1)[:4] not in label):
+            if any(re.search(rf'\b{re.escape(m)}\b', after_flap) and m[:4] in missing for m in modes) or (pre and pre.group(1)[:4] in missing):
                 return 'flap_mode_mismatch'
     if (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)):
         return 'opposite_direction'

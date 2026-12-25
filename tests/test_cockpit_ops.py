@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import array
 import json
+import math
+import re
 import subprocess
 import sys
+import tempfile
 import threading
 import wave
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from dcsctl.adapters import (
@@ -463,8 +467,17 @@ def _check_awacs_scenario_and_confirm_adapters(
         "find_install",
         lambda: (_ for _ in ()).throw(InvalidInputError("no registry")),
     )
-    assert "F-16C_50" in cockpit_ops._installed_aircraft(tmp_path)
-    assert "F-16C_50" in cockpit_ops._installed_aircraft(tmp_path / "empty", install_root=tmp_path)
+    # Unknown install (e.g. Steam without the standalone registry entry): skip the check
+    # instead of judging stock aircraft from Saved Games user mods alone.
+    assert cockpit_ops._installed_aircraft(tmp_path) is None
+    assert cockpit_ops.build_scenario(tmp_path, "a4e")["aircraft"] == "A-4E-C"
+    found = cockpit_ops._installed_aircraft(tmp_path / "empty", install_root=tmp_path)
+    assert found is not None
+    assert "F-16C_50" in found
+    install = tmp_path / "install"
+    (install / "Mods" / "aircraft" / "F-15C").mkdir(parents=True)
+    monkeypatch.setattr(dcs_runtime, "find_install", lambda: SimpleNamespace(path=str(install)))
+    assert cockpit_ops._installed_aircraft(tmp_path) == frozenset({"F-15C", "F-16C_50"})
     built = cockpit_ops.build_scenario(
         tmp_path, "f16", airfield="kobuleti", bandit_aircraft="mig-29"
     )
@@ -913,3 +926,162 @@ def test_scenario_builder_all_installed_aircraft_valid_lua_property(
     parsed = lua_data.parse(lua_src.replace("mission =", "return", 1)).value
     assert isinstance(parsed, dict)
     assert parsed["theatre"] == "Caucasus"
+
+
+_WINDOWS_DEVICE_NAMES = {"CON", "PRN", "AUX", "NUL"} | {
+    f"{dev}{n}" for dev in ("COM", "LPT") for n in range(1, 10)
+}
+
+
+@settings(max_examples=40, deadline=None)
+@given(filename=st.text(min_size=1, max_size=120))
+def test_write_scenario_miz_sanitizes_any_filename_property(filename: str) -> None:
+    assume(filename.strip())
+    stem = re.sub(r"[^A-Za-z0-9_-]+", "_", filename.strip().removesuffix(".miz")).strip("_")
+    assume(stem[:80].upper() not in _WINDOWS_DEVICE_NAMES)
+    spec = scenario_builder.ScenarioSpec(aircraft="F-16C_50")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        target = scenario_builder.write_scenario_miz(spec, root / "out", filename)
+        assert target.parent == root / "out"
+        assert re.fullmatch(r"[A-Za-z0-9_-]{1,80}\.miz", target.name)
+        assert sorted(p.name for p in target.parent.iterdir()) == [target.name]
+        with zipfile.ZipFile(target) as zf:
+            assert "mission" in zf.namelist()
+
+
+@settings(max_examples=15, deadline=None)
+@given(
+    count=st.integers(min_value=1, max_value=5),
+    aircraft=st.sampled_from(["F-16C_50", "F-15C", "A-4E-C"]),
+)
+def test_write_scenario_miz_default_names_never_overwrite_property(
+    count: int, aircraft: str
+) -> None:
+    spec = scenario_builder.ScenarioSpec(aircraft=aircraft)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        written: list[tuple[Path, bytes]] = []
+        for _ in range(count):
+            target = scenario_builder.write_scenario_miz(spec, root)
+            for earlier, data in written:
+                assert earlier.read_bytes() == data
+            written.append((target, target.read_bytes()))
+        names = [p.name for p, _ in written]
+        stem = names[0].removesuffix(".miz")
+        assert names == [f"{stem}.miz"] + [f"{stem}_{i}.miz" for i in range(2, count + 1)]
+        assert sorted(p.name for p in root.iterdir()) == sorted(names)
+
+
+@settings(max_examples=15, deadline=None)
+@given(
+    filename=st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,20}", fullmatch=True),
+    overwrite=st.booleans(),
+)
+def test_write_scenario_miz_explicit_existing_name_property(filename: str, overwrite: bool) -> None:
+    assume(filename.upper() not in _WINDOWS_DEVICE_NAMES)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        first = scenario_builder.write_scenario_miz(
+            scenario_builder.ScenarioSpec(aircraft="F-15C"), root, filename
+        )
+        before = first.read_bytes()
+        second_spec = scenario_builder.ScenarioSpec(aircraft="F-16C_50")
+        if overwrite:
+            second = scenario_builder.write_scenario_miz(
+                second_spec, root, filename, overwrite=True
+            )
+            assert second == first
+            with zipfile.ZipFile(second) as zf:
+                assert "F-16C_50" in zf.read("mission").decode("utf-8")
+        else:
+            with pytest.raises(InvalidInputError, match="already exists"):
+                scenario_builder.write_scenario_miz(second_spec, root, filename)
+            assert first.read_bytes() == before
+        assert [p.name for p in root.iterdir()] == [first.name]
+
+
+_TSV_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cs", "Cc", "Zl", "Zp")), max_size=12
+)
+_TSV_FLOAT = st.floats(allow_nan=False, allow_infinity=False, width=64)
+
+
+@given(
+    session=_TSV_TEXT.filter(lambda s: s.strip() == s),
+    model_time=_TSV_FLOAT,
+    player=st.one_of(st.none(), st.integers(min_value=0, max_value=2)),
+    bullseye=st.one_of(st.none(), st.tuples(_TSV_FLOAT, _TSV_FLOAT)),
+    contacts=st.lists(
+        st.tuples(_TSV_TEXT, _TSV_TEXT, st.integers(0, 2), *([_TSV_FLOAT] * 6)), max_size=4
+    ),
+    junk=st.lists(
+        st.sampled_from(["PLAYER", "BULLSEYE\t1.0", "CONTACT\ta\tb", "UNKNOWN\t1\t2", "AIRBASE"]),
+        max_size=3,
+    ),
+)
+def test_parse_tactical_tsv_round_trip_property(  # noqa: PLR0917
+    session: str,
+    model_time: float,
+    player: int | None,
+    bullseye: tuple[float, float] | None,
+    contacts: list[tuple[Any, ...]],
+    junk: list[str],
+) -> None:
+    lines = [f"1\t{session}\t{model_time!r}", *junk]
+    if player is not None:
+        lines.append(f"PLAYER\t{player}")
+    if bullseye is not None:
+        lines.append(f"BULLSEYE\t{bullseye[0]!r}\t{bullseye[1]!r}")
+    lines += [
+        "\t".join(["CONTACT", *(repr(v) if isinstance(v, float) else str(v) for v in c)])
+        for c in contacts
+    ]
+    snap = tactical.parse_tactical_tsv("\n".join(lines) + "\n")
+    assert snap.session == session
+    assert snap.model_time_s == model_time
+    assert snap.own_coalition == (2 if player is None else player)
+    assert (snap.bullseye_x, snap.bullseye_z) == (bullseye or (None, None))
+    assert [
+        (c.name, c.type_name, c.coalition, c.x, c.y, c.z, c.vx, c.vy, c.vz) for c in snap.contacts
+    ] == contacts
+    assert snap.airbases == ()
+
+
+@given(
+    own_coalition=st.sampled_from([0, 1, 2]),
+    coalitions=st.lists(st.sampled_from([0, 1, 2, 3]), max_size=9),
+    ranges_nm=st.lists(
+        st.integers(min_value=1, max_value=200), min_size=9, max_size=9, unique=True
+    ),
+    angles=st.lists(st.floats(min_value=0.0, max_value=6.28), min_size=9, max_size=9),
+)
+def test_format_gci_picture_lists_only_hostiles_nearest_first_property(
+    own_coalition: int, coalitions: list[int], ranges_nm: list[int], angles: list[float]
+) -> None:
+    contacts = tuple(
+        tactical.TacticalContact(
+            name=f"c{i}",
+            type_name=f"T{i}",
+            coalition=coal,
+            x=ranges_nm[i] * tactical.METERS_PER_NM * math.cos(angles[i]),
+            y=3000.0,
+            z=ranges_nm[i] * tactical.METERS_PER_NM * math.sin(angles[i]),
+        )
+        for i, coal in enumerate(coalitions)
+    )
+    out = tactical.format_gci_picture(contacts, own_coalition, 0.0, 0.0, 0.0)
+    hostile = [
+        c
+        for c in contacts
+        if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition
+    ]
+    listed = sorted(hostile, key=lambda h: ranges_nm[int(h.name[1:])])[
+        : len(tactical.GROUP_CALLSIGNS)
+    ]
+    for c in contacts:
+        assert (f"({c.type_name})" in out) == (c in listed)
+    if not listed:
+        assert "clean" in out.lower()
+    for call, c in zip(tactical.GROUP_CALLSIGNS, listed, strict=False):
+        assert f"{call} ({c.type_name})" in out

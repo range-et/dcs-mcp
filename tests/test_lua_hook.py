@@ -679,3 +679,96 @@ def test_tactical_script_emits_coalition_bullseye(lua: Any) -> None:
     tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
     assert "PLAYER\t2" in tsv
     assert "BULLSEYE\t-319340.8\t903865.7" in tsv
+
+
+def radio_view_ready(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      sent_cmds = {}
+      Export.LoSetCommand = function(id) table.insert(sent_cmds, id) end
+      callbacks.onSimulationStart()
+    """)
+
+
+def sent_commands(lua: Any) -> list[int]:
+    cmds = lua.globals().sent_cmds
+    return [cmds[i] for i in range(1, len(cmds) + 1)]
+
+
+def run_frames(lua: Any, count: int = 6) -> None:
+    lua.execute(f"for _ = 1, {count} do now = now + 0.3; callbacks.onSimulationFrame() end")
+
+
+def test_view_sends_allowlisted_desktop_view(lua: Any) -> None:
+    radio_view_ready(lua)
+    assert "view 7 sent" in lua.globals().request("1 1234-10000-0 1 10 view 7\n")
+    assert sent_commands(lua) == [7]
+
+
+@pytest.mark.parametrize(
+    ("arg", "change"),
+    [
+        ("999", ""),
+        ("abc", ""),
+        ("7", "multiplayer = true"),
+        ("7", "callbacks.onSimulationStop()"),
+        ("7", "Export.LoSetCommand = nil"),
+    ],
+)
+def test_view_rejections_send_nothing(lua: Any, arg: str, change: str) -> None:
+    radio_view_ready(lua)
+    lua.execute(change)
+    status = lua.globals().request(f"1 1234-10000-0 1 10 view {arg}\n")
+    assert "rejected: view command unavailable" in status
+    assert sent_commands(lua) == []
+
+
+@pytest.mark.parametrize(
+    ("arg", "change"),
+    [
+        ("999", ""),
+        ("179,abc", ""),
+        ("179,966,967,968,969,970,971", ""),
+        ("179", "multiplayer = true"),
+        ("179", "paused = true"),
+        ("179", "callbacks.onSimulationStop()"),
+        ("179", "Export.LoSetCommand = nil"),
+    ],
+)
+def test_radio_rejections_send_and_queue_nothing(lua: Any, arg: str, change: str) -> None:
+    radio_view_ready(lua)
+    lua.execute(change)
+    status = lua.globals().request(f"1 1234-10000-0 1 10 radio {arg}\n")
+    assert "rejected: radio command unavailable" in status
+    lua.execute("paused = false; multiplayer = false; callbacks.onSimulationStart()")
+    run_frames(lua)
+    assert sent_commands(lua) == []
+
+
+def test_radio_single_step_sends_now_and_leaves_no_queue(lua: Any) -> None:
+    radio_view_ready(lua)
+    assert "radio 179 sent" in lua.globals().request("1 1234-10000-0 1 10 radio 179\n")
+    run_frames(lua)
+    assert sent_commands(lua) == [179]
+    assert "radio 966 sent" in lua.globals().request("1 1234-10000-0 2 12 radio 966\n")
+    assert sent_commands(lua) == [179, 966]
+
+
+@pytest.mark.parametrize(
+    "interrupt",
+    [
+        "Export.LoGetSelfData = function() return {Name='P-51D'} end",
+        "paused = true; now = now + 0.3; callbacks.onSimulationFrame(); paused = false",
+        "callbacks.onSimulationStop(); now = now + 0.3; callbacks.onSimulationFrame();"
+        " callbacks.onSimulationStart()",
+    ],
+)
+def test_radio_queue_abandoned_on_session_change_pause_or_stop(lua: Any, interrupt: str) -> None:
+    radio_view_ready(lua)
+    assert "radio 179,970,966 sent" in lua.globals().request(
+        "1 1234-10000-0 1 10 radio 179,970,966\n"
+    )
+    assert sent_commands(lua) == [179]
+    lua.execute(interrupt)
+    run_frames(lua)
+    assert sent_commands(lua) == [179]

@@ -19,7 +19,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
         s = sent.strip()
         if not s or any(a in s for a in advisory):
             continue
-        engaged_claim = (not is_info_q) and bool(re.search(r'\bengaged\b', s)) and not bool(re.search(r'\b(?:when|if|while|once|stay|stays|remain|remains)\s+engaged\b', s))
+        engaged_claim = (not is_info_q) and bool(re.search(r'\bengaged\b', s))
         if engaged_claim or any(c in s for c in explicit_claims) or s in short_claims:
             return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
     return ''

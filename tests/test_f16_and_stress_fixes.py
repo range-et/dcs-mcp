@@ -835,6 +835,32 @@ def test_live_state_grounding_and_command_semantics_regressions() -> None:
         )
         == ""
     )
+    # Comparing a live reading against a limit still needs telemetry.
+    for q_txt, ans_txt in (
+        ("Is the engine RPM above maximum?", "No, RPM is at 87%."),
+        ("Tell me if the airspeed is above maximum?", "Yes, 900 knots."),
+        ("Has my altitude exceeded the maximum?", "No, 30,000 ft."),
+    ):
+        assert semantic_guard.check_live_state_grounding(q_txt, ans_txt, False).startswith(
+            "Live simulator telemetry"
+        )
+    # Design questions without a state word do not need telemetry.
+    for q_txt, ans_txt in (
+        ("Is the battery wired to the essential bus?", "It is wired to the essential bus."),
+        ("Is the canopy jettison handle guarded?", "Yes, it is guarded."),
+    ):
+        assert semantic_guard.check_live_state_grounding(q_txt, ans_txt, False) == ""
+
+    # Landing flaps match FULL / DOWN labels; takeoff flaps still do not.
+    for label, iface in (("FLAP Switch - FULL", "set_state"), ("Flaps Down", "bind")):
+        assert semantic_guard.check_command_semantics("Set landing flaps", label, iface) == ""
+        assert semantic_guard.check_command_semantics("flaps landing", label, iface) == ""
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set takeoff flaps", "FLAP Switch - FULL", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
 
     # Structural command semantics (questions, negations, flap mode mismatch, opposite direction)
     assert (
