@@ -15,9 +15,10 @@ def is_destructive_request(user_text: str, control_label: str = '', control_valu
     if user_cut:
         return 'destructive_command_blocked'
     lbl_feed_master = any(tok in lbl for tok in ('engine feed', 'fuel master'))
-    to_off = bool(re.search(r'\b(?:to\s+off|shut[\s-]*off|cut[\s-]*off|turn\s+off|pull|close)\b', u))
-    bare_off = bool(re.search(r'(?<!from )\boff\b', u)) and not re.search(r'\bto\s+(?:normal|norm|on|open)\b', u)
-    if lbl_feed_master and (to_off or bare_off):
+    moving_to_off = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?off\b', u))
+    moving_to_safe = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?(?:normal|norm|on|open)\b', u))
+    off_action = bool(re.search(r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|pull|close|off)\b', u))
+    if lbl_feed_master and (moving_to_off or (off_action and not moving_to_safe)):
         return 'destructive_command_blocked'
     lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b', lbl))
     is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl

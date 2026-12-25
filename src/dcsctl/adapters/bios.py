@@ -191,7 +191,12 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
         updated = memory.oldest_update(output.address, size)
         age = None if updated is None else round(finished - updated, 3)
         if value is not None:
-            state = "fresh" if age is not None and age <= 1 else "stale"
+            mirror_live = (
+                use_mirror
+                and memory.last_frame_at is not None
+                and finished - memory.last_frame_at <= 1.5
+            )
+            state = "fresh" if mirror_live or (age is not None and age <= 1) else "stale"
         if changed or mismatch:
             state, value = "session_mismatch", None
         fields[identifier] = {

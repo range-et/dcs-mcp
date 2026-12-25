@@ -513,6 +513,23 @@ def test_bios_mirror_live_catalog_and_snapshot(
         tmp_path, "F-16C_50", ["MMC_PWR_SW"], transport="tcp", wait_for_fields=True
     )
     assert snap3["aircraft"] == "F-16C_50"
+    assert isinstance(snap3["fields"], dict)
+    f3 = snap3["fields"]["MMC_PWR_SW"]
+    assert isinstance(f3, dict)
+    assert f3["state"] == "stale"
+
+    # Active TCP mirror with a fresh frame keeps unchanged static switches fresh even if age > 1s
+    mirror_mem = ExportMemory()
+    mirror_mem.apply(acft_write + sw_write, received_at=frozen_now - 4.0)
+    mirror_mem.apply(acft_write, received_at=frozen_now)
+    live_mem = mirror_mem
+    snap4 = bios.snapshot(
+        tmp_path, "F-16C_50", ["MMC_PWR_SW"], transport="tcp", wait_for_fields=True
+    )
+    assert isinstance(snap4["fields"], dict)
+    f4 = snap4["fields"]["MMC_PWR_SW"]
+    assert isinstance(f4, dict)
+    assert f4["state"] == "fresh"
 
 
 def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
@@ -907,6 +924,51 @@ def test_semantic_guard_round8_regressions() -> None:
             "Move the engine feed knob from NORMAL to OFF", "ENGINE FEED Knob"
         )
         == "destructive_command_blocked"
+    )
+    # Round-9 guard regressions
+    assert (
+        semantic_guard.check_action_grounding(
+            "set the radio frequency", "Should the radio be set to 251 MHz?", False
+        )
+        == ""
+    )
+    assert semantic_guard.check_action_grounding("Are the flaps down?", "Flaps down.", False) == ""
+    assert semantic_guard.check_action_grounding("Is the gear down?", "Gear down.", False) == ""
+    assert (
+        semantic_guard.check_action_grounding(
+            "Are my flaps down and set to landing?", "Yes, the flaps are set to landing.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "Help me with radio setup",
+            "The standby frequency is set to 121.5 MHz in this example.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is a maximum fuel capacity of 7,000 lb available on this aircraft?",
+            "Yes, internal capacity is 7,000 lb.",
+            False,
+        )
+        == ""
+    )
+    assert semantic_guard.check_command_semantics("Retract landing flaps", "Flaps Up", "bind") == ""
+    assert (
+        semantic_guard.is_destructive_request(
+            "Move the engine feed knob from the OFF position to its NORMAL setting",
+            "ENGINE FEED Knob",
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Set engine feed to NORMAL after I turn off ground power", "ENGINE FEED Knob"
+        )
+        == ""
     )
 
 
