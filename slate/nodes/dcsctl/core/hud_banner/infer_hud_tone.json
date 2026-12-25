@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "infer_hud_tone",
   "intent": "Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact parity with Lua 5.1 inferHudTone.",
-  "contract": "Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). i = 0; while i < len(reply_text) and (ord(reply_text[i]) == 32 or 9 <= ord(reply_text[i]) <= 13): i += 1. low = ''.join(c.lower() if c.isascii() else c for c in reply_text[i:]). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('  \\tBLOCKED: x') == 'error' and infer_hud_tone('\\ufeffBlocked: x') == 'ok' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('Sent.') == 'ok'",
+  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). Use a RAW string literal: rest = re.sub(r'^[ \\t\\n\\v\\f\\r]+', '', reply_text) (MUST be raw r'^[ \\t\\n\\v\\f\\r]+' with backslash escapes, NOT literal whitespace bytes!). low = ''.join(c.lower() if c.isascii() else c for c in rest). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('  \\tBLOCKED: x') == 'error' and infer_hud_tone('\\ufeffBlocked: x') == 'ok' and infer_hud_tone('bloc\\u212aed: x') == 'ok' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('Sent.') == 'ok'",
   "cases": [
     {
       "code": "assert infer_hud_tone('  \\t\\r\\n\\v\\fBLOCKED: invalid') == 'error'"
@@ -24,14 +24,15 @@
     "def test_infer_hud_tone():",
     "    assert infer_hud_tone('  \\tBLOCKED: x') == 'error'",
     "    assert infer_hud_tone('\\ufeffBlocked: x') == 'ok'",
+    "    assert infer_hud_tone('bloc\\u212aed: x') == 'ok'",
     "    assert infer_hud_tone('Cancelled.') == 'warn'",
     "    assert infer_hud_tone('Sent.') == 'ok'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/hud_banner/infer_hud_tone",
     "state": "passed",
-    "timestamp": 1798186937392,
-    "sourceHash": "sha256:de679e1b8924cbdddb1adf29f3fc1ac9bbca7ee2abd7fca6fb363cbe2bcde626",
+    "timestamp": 1798188261796,
+    "sourceHash": "sha256:b663b9ecd6001591399756d95857893f1cbf2db899641fa7eddb9d8a2d34a27d",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -41,6 +42,9 @@
   },
   "locked": false,
   "order": 2,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "infer_hud_tone.py",
-  "codeHash": "sha256:de679e1b8924cbdddb1adf29f3fc1ac9bbca7ee2abd7fca6fb363cbe2bcde626"
+  "codeHash": "sha256:b663b9ecd6001591399756d95857893f1cbf2db899641fa7eddb9d8a2d34a27d"
 }

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_live_state_grounding",
   "intent": "Reject obvious ungrounded live ownship telemetry or switch-status answers when observed_live is False, keeping the guard minimal and structural.",
-  "contract": "Keep <20 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start'). If any(k in low for k in help_terms), return ''. is_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery'). asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ')) and any(n in low for n in status_nouns))). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == '' and check_live_state_grounding('whats my fuel level', 'Your fuel is 2500 lb.', False) != '' and check_live_state_grounding('whats the chaff flare command', 'Press Delete.', False) == ''",
+  "contract": "Keep <20 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower().replace('\\u2019', \"'\"). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'capacity', 'maximum', 'modeled'). If any(k in low for k in help_terms), return ''. is_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are ', 'is ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ', 'is the ', 'are the ')) and any(n in low for n in status_nouns))). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == '' and check_live_state_grounding('What\\u2019s my fuel level', 'Your fuel is 2500 lb.', False) != '' and check_live_state_grounding('Is the battery on?', 'Yes.', False) != '' and check_live_state_grounding('What is the fuel capacity?', '7000 lb.', False) == ''",
   "cases": [
     {
       "code": "assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == ''"
@@ -23,16 +23,15 @@
   "check": [
     "def test_check_live_state_grounding():",
     "    assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == ''",
-    "    assert check_live_state_grounding('whats my fuel level', 'Your fuel is 2500 lb.', False) != ''",
-    "    assert check_live_state_grounding('whats the chaff flare command', 'Press Delete.', False) == ''",
-    "    assert check_live_state_grounding('check my battery', 'Battery is ON.', False) != ''",
-    "    assert check_live_state_grounding('is my master arm on?', 'Master arm is ON.', False) != ''"
+    "    assert check_live_state_grounding('What’s my fuel level', 'Your fuel is 2500 lb.', False) != ''",
+    "    assert check_live_state_grounding('Is the battery on?', 'Yes.', False) != ''",
+    "    assert check_live_state_grounding('What is the fuel capacity?', '7000 lb.', False) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "passed",
-    "timestamp": 1798186943246,
-    "sourceHash": "sha256:407060c4c050e0ba69ec07a6173106588daaed23646de79ed389a7702346cad8",
+    "timestamp": 1798188393894,
+    "sourceHash": "sha256:c8f12ca109addda24a415953187b192b908cf7a944609fd3a51d1692f7f163b3",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -43,5 +42,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:407060c4c050e0ba69ec07a6173106588daaed23646de79ed389a7702346cad8"
+  "codeHash": "sha256:c8f12ca109addda24a415953187b192b908cf7a944609fd3a51d1692f7f163b3"
 }

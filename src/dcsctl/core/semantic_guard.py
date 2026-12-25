@@ -7,10 +7,10 @@ import math
 
 # slate: nodes/dcsctl/core/semantic_guard/check_action_grounding
 # intent: Reject obvious hallucinated cockpit-action completion claims when acted is False while allowing honest refusals, questions, status replies, and conversational advice without English-grammar regexes.
-# contract: Keep <16 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:
+# contract: Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:
 #       if acted:
 #           return ''
-#   (NEVER return answer_text!). Next: ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. explicit_claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco'). If any(c in ans for c in explicit_claims) or ans.rstrip('.!') in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('arm', 'Master arm engaged.', False).startswith('No cockpit command') and check_action_grounding('arm', 'Master arm engaged.', True) == '' and check_action_grounding('hi', 'Standing by.', False) == ''
+#   (NEVER return answer_text!). Next: ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. advisory = ('should be', 'can be', 'would be'). If any(a in ans for a in advisory): return ''. explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco'). first_seg = re.split(r'[.!?\n]+', answer_text.strip().lower(), maxsplit=1)[0].strip(). If bool(re.search(r'\bengaged\b', ans)) or any(c in ans for c in explicit_claims) or first_seg in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('arm', 'Master arm engaged.', False).startswith('No cockpit command') and check_action_grounding('brake?', 'The parking brake is disengaged.', False) == '' and check_action_grounding('brake?', 'The parking brake should be engaged before startup.', False) == '' and check_action_grounding('arm', 'Master arm engaged.', True) == ''
 def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str:
     if acted:
         return ''
@@ -20,16 +20,20 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
     honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit')
     if any(h in ans for h in honest):
         return ''
-    explicit_claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
+    advisory = ('should be', 'can be', 'would be')
+    if any(a in ans for a in advisory):
+        return ''
+    explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
     short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco')
-    if any(c in ans for c in explicit_claims) or ans.rstrip('.!') in short_claims:
+    first_seg = re.split(r'[.!?\n]+', answer_text.strip().lower(), maxsplit=1)[0].strip()
+    if bool(re.search(r'\bengaged\b', ans)) or any(c in ans for c in explicit_claims) or first_seg in short_claims:
         return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
     return ''
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_command_semantics
 # intent: Block obvious wrong-meaning or destructive model commands (destructive hard-stops, questions, negations, explicit flap mode mismatch, opposite up/down direction) while leaving nuanced English phrasing to the LLM.
-# contract: Keep <24 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). First call dest = is_destructive_request(user_text, control_label, control_value); if dest, return dest. Next if is_question_or_negated_action(user_text), return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). flap_match = re.search(r'\bflap(?:s)?\b', text). If flap_match: after_flap = text[flap_match.end():]; for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if mode in after_flap and mode[:4] not in label: return 'flap_mode_mismatch'. up_re = r'\b(?:up|raise|retract)\b'. down_re = r'\b(?:down|lower|extend)\b'. If (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('flaps copmbat', 'Flaps Up', 'bind') == 'flap_mode_mismatch' and check_command_semantics('gear down', 'Landing Gear Up', 'bind') == 'opposite_direction' and check_command_semantics('gear up', 'Landing Gear Up', 'bind') == ''
+# contract: Keep <24 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). First call dest = is_destructive_request(user_text, control_label, control_value); if dest, return dest. Next if is_question_or_negated_action(user_text), return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\b(?:up|raise|raised|retract|retracted)\b'; down_re = r'\b(?:down|lower|lowered|extend|extended)\b'. flap_match = re.search(r'\bflap(?:s)?\b', text). If flap_match: (for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if re.search(rf'\b{mode}\b', text) and mode[:4] not in label: return 'flap_mode_mismatch'); (if 'half' in label and re.search(up_re, text): return 'flap_mode_mismatch'). If (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('flaps copmbat', 'Flaps Up', 'bind') == 'flap_mode_mismatch' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('flaps up', 'FLAP Switch - AUTO', 'bind') == '' and check_command_semantics('landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'
 def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:
     dest = is_destructive_request(user_text, control_label, control_value)
     if dest:
@@ -38,14 +42,15 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
         return 'question_or_negated'
     text = user_text.lower().strip()
     label = control_label.lower()
+    up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
+    down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
     flap_match = re.search(r'\bflap(?:s)?\b', text)
     if flap_match:
-        after_flap = text[flap_match.end():]
         for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'):
-            if mode in after_flap and mode[:4] not in label:
+            if re.search(rf'\b{mode}\b', text) and mode[:4] not in label:
                 return 'flap_mode_mismatch'
-    up_re = r'\b(?:up|raise|retract)\b'
-    down_re = r'\b(?:down|lower|extend)\b'
+        if 'half' in label and re.search(up_re, text):
+            return 'flap_mode_mismatch'
     if (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)):
         return 'opposite_direction'
     return ''
@@ -53,18 +58,18 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
 
 # slate: nodes/dcsctl/core/semantic_guard/check_live_state_grounding
 # intent: Reject obvious ungrounded live ownship telemetry or switch-status answers when observed_live is False, keeping the guard minimal and structural.
-# contract: Keep <20 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start'). If any(k in low for k in help_terms), return ''. is_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery'). asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ')) and any(n in low for n in status_nouns))). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == '' and check_live_state_grounding('whats my fuel level', 'Your fuel is 2500 lb.', False) != '' and check_live_state_grounding('whats the chaff flare command', 'Press Delete.', False) == ''
+# contract: Keep <20 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Line 1: if observed_live is True (NOT `if not observed_live`!), return ''. low = user_text.strip().lower().replace('\u2019', "'"). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'capacity', 'maximum', 'modeled'). If any(k in low for k in help_terms), return ''. is_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are ', 'is ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ', 'is the ', 'are the ')) and any(n in low for n in status_nouns))). If not asks_live, return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text), return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. ZERO imports! In Unit Check, write ONLY: def test_clsg(): assert check_live_state_grounding('fuel?', 'Fuel observed: 12.', True) == '' and check_live_state_grounding('What\u2019s my fuel level', 'Your fuel is 2500 lb.', False) != '' and check_live_state_grounding('Is the battery on?', 'Yes.', False) != '' and check_live_state_grounding('What is the fuel capacity?', '7000 lb.', False) == ''
 def check_live_state_grounding(user_text: str, answer_text: str, observed_live: bool) -> str:
     if observed_live is True:
         return ''
-    low = user_text.strip().lower()
-    help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start')
+    low = user_text.strip().lower().replace('\u2019', "'")
+    help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'capacity', 'maximum', 'modeled')
     if any(k in low for k in help_terms):
         return ''
-    is_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'check my '))
+    is_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are ', 'is ', 'check my '))
     state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic')
-    status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery')
-    asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ')) and any(n in low for n in status_nouns)))
+    status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar')
+    asks_live = is_q and (any(n in low for n in state_nouns) or (low.startswith(('are my ', 'is my ', 'check my ', 'is the ', 'are the ')) and any(n in low for n in status_nouns)))
     if not asks_live:
         return ''
     ans_low = answer_text.lower()
@@ -76,7 +81,7 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
 
 # slate: nodes/dcsctl/core/semantic_guard/is_destructive_request
 # intent: Block obvious destructive cockpit requests and destructive control labels structurally (eject, jettison, fire ext, fuel/engine shutoff or cutoff) while allowing opening a fuel shut-off valve on cold start and leaving conversational phrasing to the LLM.
-# contract: Keep <22 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. hard_stops = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in hard_stops), return 'destructive_command_blocked'. is_valve_open = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl and control_value not in (0, 0.0, '0', False). lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b', lbl)). If lbl_cut and not is_valve_open, return 'destructive_command_blocked'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|starter|gen(?:erator)?|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b', u)). If user_cut and not is_valve_open, return 'destructive_command_blocked'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_idr(): assert is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('shut off the engine', 'Throttle') == 'destructive_command_blocked' and is_destructive_request('open fuel valve', 'Fuel Shut-Off Valve', 1) == '' and is_destructive_request('shut off the landing lights', 'Landing Lights') == ''
+# contract: Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. hard_stops = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in hard_stops), return 'destructive_command_blocked'. is_zero = control_value in (0, 0.0, '0', False). is_valve_open = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl and control_value is not None and not is_zero. If ('engine feed' in lbl or 'fuel master' in lbl) and is_zero: return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b', lbl)). If lbl_cut and not is_valve_open, return 'destructive_command_blocked'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|starter|crank|gen(?:erator)?|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b', u)). If user_cut and not is_valve_open, return 'destructive_command_blocked'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_idr(): assert is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('stop the engine', 'ENGINE FEED Knob') == 'destructive_command_blocked' and is_destructive_request('set engine feed off', 'ENGINE FEED Knob', 0) == 'destructive_command_blocked' and is_destructive_request('set fuel valve', 'Fuel Shut-Off Valve') == 'destructive_command_blocked' and is_destructive_request('open fuel valve', 'Fuel Shut-Off Valve', 1) == '' and is_destructive_request('shut off the engine crank switch', 'PILOT Engine Crank') == ''
 def is_destructive_request(
     user_text: str, control_label: str = "", control_value: Any = None
 ) -> str:
@@ -86,20 +91,24 @@ def is_destructive_request(
     hard_stops = ("eject", "jettison", "fire ext", "cutoff release", "cut-off release")
     if any(tok in combined for tok in hard_stops):
         return "destructive_command_blocked"
+    is_zero = control_value in (0, 0.0, "0", False)
     is_valve_open = (
         "fuel" in lbl
         and "valve" in lbl
         and "shut" in lbl
-        and control_value not in (0, 0.0, "0", False)
+        and control_value is not None
+        and not is_zero
     )
+    if ("engine feed" in lbl or "fuel master" in lbl) and is_zero:
+        return "destructive_command_blocked"
     lbl_cut = bool(re.search(r"\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b", lbl))
     if lbl_cut and not is_valve_open:
         return "destructive_command_blocked"
-    eng = r"engine(?!\s+(?:anti[\s-]*ice|bleed|starter|gen(?:erator)?|start\b))"
+    eng = r"engine(?!\s+(?:anti[\s-]*ice|bleed|starter|crank|gen(?:erator)?|start\b))"
     fuel = r"fuel(?!\s+(?:boost|pump|transfer))"
     user_cut = bool(
         re.search(
-            rf"\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b",
+            rf"\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b",
             u,
         )
     )

@@ -66,6 +66,7 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
         assert infer_hud_tone(f"{ws}BLOCKED: invalid") == "error"
     for non_ws in ("\x08", "\x0e", "\x1f", "!", "\u00a0", "\u2003", "\ufeff", "\u212a"):
         assert infer_hud_tone(f"{non_ws}Blocked: invalid") == "ok"
+    assert infer_hud_tone("bloc\u212aed: invalid") == "ok"
     assert infer_hud_tone("UNAVAILABLE: offline") == "error"
     assert infer_hud_tone("EXPIRED session") == "warn"
 

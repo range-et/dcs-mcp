@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_command_semantics",
   "intent": "Block obvious wrong-meaning or destructive model commands (destructive hard-stops, questions, negations, explicit flap mode mismatch, opposite up/down direction) while leaving nuanced English phrasing to the LLM.",
-  "contract": "Keep <24 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). First call dest = is_destructive_request(user_text, control_label, control_value); if dest, return dest. Next if is_question_or_negated_action(user_text), return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: after_flap = text[flap_match.end():]; for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if mode in after_flap and mode[:4] not in label: return 'flap_mode_mismatch'. up_re = r'\\b(?:up|raise|retract)\\b'. down_re = r'\\b(?:down|lower|extend)\\b'. If (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('flaps copmbat', 'Flaps Up', 'bind') == 'flap_mode_mismatch' and check_command_semantics('gear down', 'Landing Gear Up', 'bind') == 'opposite_direction' and check_command_semantics('gear up', 'Landing Gear Up', 'bind') == ''",
+  "contract": "Keep <24 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). First call dest = is_destructive_request(user_text, control_label, control_value); if dest, return dest. Next if is_question_or_negated_action(user_text), return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\\b(?:up|raise|raised|retract|retracted)\\b'; down_re = r'\\b(?:down|lower|lowered|extend|extended)\\b'. flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: (for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if re.search(rf'\\b{mode}\\b', text) and mode[:4] not in label: return 'flap_mode_mismatch'); (if 'half' in label and re.search(up_re, text): return 'flap_mode_mismatch'). If (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('flaps copmbat', 'Flaps Up', 'bind') == 'flap_mode_mismatch' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('flaps up', 'FLAP Switch - AUTO', 'bind') == '' and check_command_semantics('landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'",
   "context": [
     "dcsctl/core/semantic_guard/is_destructive_request",
     "dcsctl/core/semantic_guard/is_question_or_negated_action"
@@ -53,8 +53,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_command_semantics",
     "state": "passed",
-    "timestamp": 1798186967384,
-    "sourceHash": "sha256:0f7a3829922be4bccd13fd378f1d845df3efa759c4d17530152bdd0d5bde9f11",
+    "timestamp": 1798188299148,
+    "sourceHash": "sha256:bbcb890b097e7de09f75ec1c743c763f7bda9acbb562ce8680ad8c6ea21a5c30",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -69,5 +69,5 @@
     "from typing import Any"
   ],
   "codeFile": "check_command_semantics.py",
-  "codeHash": "sha256:0f7a3829922be4bccd13fd378f1d845df3efa759c4d17530152bdd0d5bde9f11"
+  "codeHash": "sha256:bbcb890b097e7de09f75ec1c743c763f7bda9acbb562ce8680ad8c6ea21a5c30"
 }
