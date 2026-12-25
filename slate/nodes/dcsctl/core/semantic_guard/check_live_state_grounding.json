@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_live_state_grounding",
   "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' while allowing modeling/capability questions.",
-  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure', 'tank'). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|grades?|types?|kinds?|variants?|options?|weapons?|stores?|modes?|features?)\\b', low)). If any(k in low for k in help_terms) or ('available' in low and has_cap and not any(q in low for q in live_now)): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.",
+  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure'). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|grades?|types?|kinds?|variants?|options?|weapons?|stores?|modes?|features?)\\b', low)). If any(k in low for k in help_terms) or ('available' in low and has_cap and not any(q in low for q in live_now)): return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.",
   "check": [
     "def test_check_live_state_grounding():",
     "    assert check_live_state_grounding('How much fuel is available?', 'You have 4000 lbs.', False) != ''",
@@ -13,8 +13,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "passed",
-    "timestamp": 1798178333676,
-    "sourceHash": "sha256:18f9d63628109c4686d0b0145cdb1e5afec94d33e73e379154a214d5dc5ecc89",
+    "timestamp": 1798179307483,
+    "sourceHash": "sha256:39e59b037e713db7562574b3ba8625628b298124a375b72cf25843ba9afd93ef",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,5 +28,5 @@
     "import re"
   ],
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:18f9d63628109c4686d0b0145cdb1e5afec94d33e73e379154a214d5dc5ecc89"
+  "codeHash": "sha256:39e59b037e713db7562574b3ba8625628b298124a375b72cf25843ba9afd93ef"
 }

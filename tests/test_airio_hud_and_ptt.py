@@ -89,6 +89,49 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
         format_hud_wire("1-1", 5, cast(HudTone, "loud"), "JOKER", "x")
 
 
+@given(
+    prefix=st.sampled_from(
+        [
+            "unavailable:",
+            "blocked:",
+            "command not confirmed:",
+            "openrouter",
+            "language model unavailable",
+        ]
+    ),
+    pad=st.text(alphabet=" \t\n", max_size=4),
+    rest=st.text(max_size=80),
+)
+def test_infer_hud_tone_error_prefix_property(prefix: str, pad: str, rest: str) -> None:
+    assert infer_hud_tone(f"{pad}{prefix.upper()}{rest}") == "error"
+
+
+@given(
+    term=st.sampled_from(
+        [
+            "cancelled",
+            "no matching",
+            "not configured",
+            "unavailable",
+            "expired",
+            "timed out",
+            "did not accept",
+            "no speech",
+        ]
+    ),
+    before=st.text(alphabet="abcdefghij ", max_size=20),
+    after=st.text(max_size=40),
+)
+def test_infer_hud_tone_warn_term_property(term: str, before: str, after: str) -> None:
+    msg = f"Note {before} {term} {after}"
+    assert infer_hud_tone(msg) == "warn"
+
+
+@given(text=st.text(max_size=200))
+def test_infer_hud_tone_domain_property(text: str) -> None:
+    assert infer_hud_tone(text) in {"ok", "warn", "error"}
+
+
 @given(text=st.text(max_size=300), max_chars=st.integers(min_value=-5, max_value=260))
 def test_compact_hud_text_properties(text: str, max_chars: int) -> None:
     out = compact_hud_text(text, max_chars=max_chars)

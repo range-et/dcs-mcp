@@ -839,6 +839,40 @@ def test_semantic_guard_round3_and_round4_regressions() -> None:
         )
         == "destructive_command_blocked"
     )
+    # Round-7 guard regressions
+    assert semantic_guard.check_action_grounding("Are my flaps down?", "Flaps down.", False) == ""
+    assert (
+        semantic_guard.check_action_grounding(
+            "Please set the radio frequency", "Which frequency should I use?", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the maximum fuel tank capacity available?",
+            "Maximum tank capacity is 7,000 lb.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "On approach, set flaps to half", "FLAP Switch - HALF", "set_state"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Move the engine feed knob from OFF to NORMAL", "ENGINE FEED Knob"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Turn the fuel shut-off valve fully open", "Fuel Shut-Off Valve", 0
+        )
+        == "destructive_command_blocked"
+    )
 
 
 @given(

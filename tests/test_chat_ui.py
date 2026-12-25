@@ -469,4 +469,5 @@ def test_pending_native_reply_writes_back_to_original_profile_after_switch(
     assert (profile_a / "dcsctl" / "chat" / "native-response.txt").read_text(
         encoding="utf-8"
     ) == "777-1\nGear down sent."
+    assert not (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()
     assert not (profile_b / "dcsctl" / "chat" / "native-response.txt").exists()

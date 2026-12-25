@@ -15,11 +15,13 @@ def is_destructive_request(user_text: str, control_label: str = '', control_valu
     if user_cut:
         return 'destructive_command_blocked'
     lbl_feed_master = any(tok in lbl for tok in ('engine feed', 'fuel master'))
-    if lbl_feed_master and re.search(r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|off|close|pull)\b', u) and not re.search(r'\b(?:norm|on|open)\b', u):
+    if lbl_feed_master and re.search(r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|off|close|pull)\b', u) and not re.search(r'\b(?:normal|norm|on|open)\b', u):
         return 'destructive_command_blocked'
     lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b', lbl))
     is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl
+    val_closes = control_value in (0, 0.0, '0', False)
     cold_start_open = is_fuel_valve_lbl and ('cold start' in u) and not has_close_valve and control_value in (1, 1.0, '1', True)
-    if lbl_cut and not (is_fuel_valve_lbl and (open_valve or cold_start_open)):
+    valve_allowed = is_fuel_valve_lbl and not val_closes and (open_valve or cold_start_open)
+    if lbl_cut and not valve_allowed:
         return 'destructive_command_blocked'
     return ''
