@@ -112,13 +112,38 @@ local f16_safe_categories = {
   ['AUDIO 2 Control Panel']=true, ['UHF Backup Control Panel']=true,
   ['TEST Switch Panel']=true, ['Systems']=true,
 }
+local a4e_safe_categories = {
+  ['AFCS Control Panel']=true, ['AN/APG-53A Radar']=true,
+  ['AN/APG-53A Radar Indicator']=true, ['AN/APN-141 Radar Altimeter']=true,
+  ['AN/APN-153 Doppler Navigation Radar']=true, ['AN/APR-25 RHWS (ECM)']=true,
+  ['AN/ARA-63 MCL (ICLS)']=true, ['AN/ARC-51A UHF Radio']=true,
+  ['AN/ARN-52 TACAN']=true, ['AN/ASN-41 Navigation Computer']=true,
+  ['AN/ALE-29A Chaff Dispensing System']=true, ['APC Control Panel']=true,
+  ['Armament Panel']=true, ['AWE-1 Aircraft Weapons Release System']=true,
+  ['Exterior Lights Panel']=true, ['Flight Control']=true,
+  ['Gunsight Panel']=true, ['Interior Lights Panel']=true,
+  ['Miscellaneous Switches Panel']=true, ['Sensors']=true,
+  ['Systems']=true, ['Throttle Grip']=true,
+}
+local f22_safe_categories = {
+  ['F-22A HOTAS']=true, ['F-22A ICP']=true, ['F-22A MFD Center']=true,
+  ['F-22A MFD Left']=true, ['F-22A MFD Right']=true, ['F-22A PMFD']=true,
+  ['F-22A Systems']=true, ['External Lights']=true, ['Flight Control']=true,
+  ['Sensors']=true, ['Systems']=true, ['Modes']=true, ['Countermeasures']=true,
+}
+local unsafe_categories = {['Emergency']=true, ['Debug']=true}
 local function has_safe_category(c, allowed)
   local cat = c.category
-  if type(cat) == 'string' then return allowed[cat] == true end
+  if type(cat) == 'string' then return not unsafe_categories[cat] and allowed[cat] == true end
   if type(cat) == 'table' then
+    local matched = false
     for _, item in ipairs(cat) do
-      if type(item) == 'string' and allowed[item] == true then return true end
+      if type(item) == 'string' then
+        if unsafe_categories[item] then return false end
+        if allowed[item] == true then matched = true end
+      end
     end
+    return matched
   end
   return false
 end
@@ -129,8 +154,10 @@ local function is_destructive_name(name)
     or low:find('jettison', 1, true) ~= nil
     or low:find('shutoff', 1, true) ~= nil
     or low:find('shut off', 1, true) ~= nil
+    or low:find('shut-off', 1, true) ~= nil
     or low:find('cutoff', 1, true) ~= nil
     or low:find('cut off', 1, true) ~= nil
+    or low:find('cut-off', 1, true) ~= nil
     or low:find('fire ext', 1, true) ~= nil
 end
 local f14_oneshot = {
@@ -196,7 +223,8 @@ local function reviewed_device_binding(c, aircraft)
   local f14 = aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
   local fa18 = aircraft == 'FA-18C_hornet'
   local f16 = aircraft == 'F-16C_50'
-  local community = aircraft == 'A-4E-C' or aircraft == 'F-22A'
+  local a4e = aircraft == 'A-4E-C'
+  local f22 = aircraft == 'F-22A'
   local name = c.name
   local base = finite(c.cockpit_device_id) and c.cockpit_device_id >= 1
     and c.cockpit_device_id <= 255 and c.cockpit_device_id == math.floor(c.cockpit_device_id)
@@ -217,7 +245,8 @@ local function reviewed_device_binding(c, aircraft)
   local in_family = (f14 and has_safe_category(c, f14_safe_categories))
     or (fa18 and has_safe_category(c, fa18_safe_categories))
     or (f16 and has_safe_category(c, f16_safe_categories))
-    or community
+    or (a4e and has_safe_category(c, a4e_safe_categories))
+    or (f22 and has_safe_category(c, f22_safe_categories))
   return in_family and (oneshot_ok or momentary_ok)
 end
 local function binding_reason(c, aircraft)

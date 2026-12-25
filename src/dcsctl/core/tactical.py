@@ -169,12 +169,28 @@ def nearest_friendly_divert(
 
 
 # slate: nodes/dcsctl/core/tactical/normalize_fuel_kg
-# intent: Distinguish DCS kilograms vs fractional 0..1/drop-tank internal fuel readings so divert math never treats a fraction as kilograms.
-# contract: Keep <14 lines. If raw_fuel is None or isinstance(raw_fuel, bool): return None. val = float(raw_fuel). If not math.isfinite(val) or val <= 5.0: return None (values <= 5.0 are 0..1 internal fractions, >1 drop-tank fractions, or unpowered 0.0, not kg). Return val. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_nfk(): assert normalize_fuel_kg(1.69) is None and normalize_fuel_kg(3478.0) == 3478.0 and normalize_fuel_kg(None) is None
-def normalize_fuel_kg(raw_fuel: float | int | None) -> float | None:
+# intent: Normalize DCS LoGetEngineInfo fuel_internal to kilograms using aircraft unit knowledge so low/zero kg readings remain valid while fractional 0..1/drop-tank readings return None.
+# contract: Keep <28 lines. EXACT signature: def normalize_fuel_kg(raw_fuel: float | int | None, aircraft: str = '') -> float | None:. If raw_fuel is None or isinstance(raw_fuel, bool): return None. val = float(raw_fuel). If not math.isfinite(val) or val < 0.0: return None. ac = aircraft.strip().lower(). kg_aircraft = {'f-15c', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33', 'j-11a', 'mig-29a', 'mig-29g', 'mig-29s', 'f-22a'}. frac_aircraft = {'f-16c_50', 'fa-18c_hornet', 'f-14b', 'f-14a-135-gr', 'f-14bu', 'p-51d', 'p-51d-30-na', 'tf-51d', 'a-4e-c', 'f-5e-3_fc', 'f-86f_fc', 'mig-15bis_fc'}. If ac in kg_aircraft: return val. If ac in frac_aircraft: return None. If 0.0 < val <= 5.0: return None. Return val. Standard multi-line PEP-8, ZERO imports!
+def normalize_fuel_kg(raw_fuel: float | int | None, aircraft: str = "") -> float | None:
     if raw_fuel is None or isinstance(raw_fuel, bool):
         return None
     val = float(raw_fuel)
-    if not math.isfinite(val) or val <= 5.0:
+    if not math.isfinite(val) or val < 0.0:
+        return None
+    ac = aircraft.strip().lower()
+    kg_aircraft = {
+        'f-15c', 'a-10a', 'su-25', 'su-25t', 'su-27', 'su-33',
+        'j-11a', 'mig-29a', 'mig-29g', 'mig-29s', 'f-22a'
+    }
+    frac_aircraft = {
+        'f-16c_50', 'fa-18c_hornet', 'f-14b', 'f-14a-135-gr', 'f-14bu',
+        'p-51d', 'p-51d-30-na', 'tf-51d', 'a-4e-c', 'f-5e-3_fc',
+        'f-86f_fc', 'mig-15bis_fc'
+    }
+    if ac in kg_aircraft:
+        return val
+    if ac in frac_aircraft:
+        return None
+    if 0.0 < val <= 5.0:
         return None
     return val

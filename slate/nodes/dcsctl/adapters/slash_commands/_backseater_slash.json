@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_backseater_slash",
-  "intent": "Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), delegating tactical summaries to dcs_tools.tactical_brief.",
-  "contract": "Keep <25 lines. Handle coach, where/highlight (passing profile as saved_games_dir to highlight.load_aircraft_clickable), unhighlight, and delegate picture/divert to dcs_tools.tactical_brief(profile, head)['summary'].",
+  "intent": "Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), gracefully falling back to Saved Games profile when DCS install registry is absent.",
+  "contract": "Keep <28 lines. 1) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail). 2) If head in ('where', 'highlight'): if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'; try: install_root = Path(runtime.find_install().path); except (DcsctlError, OSError): install_root = profile; switches = highlight.load_aircraft_clickable(install_root, aircraft, profile); if not switches: return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'; matches = find_clickable_switch(switches, tail, limit=1); if not matches: return f\"No 3D switch matching '{tail}' in {aircraft}.\"; sw = matches[0]; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'. 3) If head == 'unhighlight': highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 4) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 5) Return None. Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test__backseater_slash(tmp_path):",
     "    assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None",
@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_backseater_slash",
     "state": "stale",
-    "timestamp": 1798145936555,
-    "sourceHash": "sha256:269edb0756b2cce199e3aedc6f381dd47781126f5f3ba24d11459a1b5e5b5dd9",
+    "timestamp": 1798173438686,
+    "sourceHash": "sha256:f4b78235d35a668f7e1234033383ba54268cf847c619a1fb52ffaafe3c0f35f1",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,8 +29,9 @@
   ],
   "uses": [
     "dcsctl/adapters/slash_commands/_coach_slash",
-    "dcsctl/core/clickable/find_clickable_switch"
+    "dcsctl/core/clickable/find_clickable_switch",
+    "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "_backseater_slash.py",
-  "codeHash": "sha256:d32e409e2bdebcb889f3e14275d7e2ed6f347588d8ba7ac17d7d418102af8182"
+  "codeHash": "sha256:2036ae936ad444521b4f04f4298751d8de65ad9670d53ddfaf1e0892ff28dbb5"
 }

@@ -1,4 +1,4 @@
-def tactical_brief(profile: Path, mode: str = "picture") -> dict[str, Any]:
+def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
     snap = tactical.fetch_tactical_snapshot(profile)
@@ -9,7 +9,8 @@ def tactical_brief(profile: Path, mode: str = "picture") -> dict[str, Any]:
     if mode == 'picture':
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
-    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'))
+    aircraft = str(obs.get('self.Name', '') or '')
+    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft)
     info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}

@@ -55,14 +55,26 @@ local function hideHud()
     if hudBody then hudBody:setVisible(false) end
 end
 
+local function truncateUtf8(str, maxBytes)
+    if #str <= maxBytes then return str end
+    local i = maxBytes
+    while i > 0 do
+        local b = str:byte(i)
+        if b < 128 then return str:sub(1, i) end
+        if b >= 192 then return str:sub(1, i - 1) end
+        i = i - 1
+    end
+    return ''
+end
+
 local function showHud(tone, title, body, ttl)
     if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
     if skin then hudTitle:setSkin(skin) end
     local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
     local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
-    if #cleanBody > 108 then cleanBody = cleanBody:sub(1, 105):gsub('%s+$', '') .. '...' end
-    hudTitle:setText(cleanTitle:sub(1, 80))
+    if #cleanBody > 108 then cleanBody = truncateUtf8(cleanBody, 105):gsub('%s+$', '') .. '...' end
+    hudTitle:setText(truncateUtf8(cleanTitle, 80))
     hudBody:setText(cleanBody)
     hudTitle:setVisible(true)
     hudBody:setVisible(true)
@@ -73,15 +85,16 @@ end
 local function pollHud(now)
     if hudExpires > 0 and now >= hudExpires then hideHud() end
     local file = io.open(hudPath, 'rb')
-    if not file then return end
+    if not file then return false end
     local wire = file:read(600) or ''
     file:close()
     local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
-    if not id or id == hudSeen then return end
+    if not id or id == hudSeen then return false end
     hudSeen = id
     local ttl = tonumber(ttlStr) or 0
-    if ttl <= 0 then hideHud(); return end
+    if ttl <= 0 then hideHud(); return true end
     showHud(tone, title, body, ttl)
+    return true
 end
 
 local function hide()
@@ -338,7 +351,7 @@ callbacks.onSimulationFrame = guard(function()
     if now < nextPoll then return end
     nextPoll = now + 0.25
     complete()
-    pollHud(now)
+    local hudUpdated = pollHud(now)
     if not pending then return end
     local file = io.open(responsePath, 'rb')
     if file then
@@ -348,7 +361,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
-            if hidden then showHud('ok', 'JOKER', text:sub(1, 220), 8) end
+            if hidden and not hudUpdated then showHud('ok', 'JOKER', truncateUtf8(text, 220), 8) end
             pending = nil
         end
     end
@@ -365,5 +378,6 @@ callbacks.onSimulationStop = guard(function()
     pending = nil
     os.remove(requestPath)
     os.remove(responsePath)
+    os.remove(hudPath)
 end)
 api.setUserCallbacks(callbacks)

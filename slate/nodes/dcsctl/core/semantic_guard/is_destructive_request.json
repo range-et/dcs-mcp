@@ -1,19 +1,21 @@
 {
   "slate": 3,
   "name": "is_destructive_request",
-  "intent": "Block destructive cockpit requests (eject, jettison, fuel shutoff/cutoff, fire extinguisher) uniformly across native and DCS-BIOS actuators.",
-  "contract": "Keep <16 lines. combined = f'{user_text} {control_label}'.lower(). tokens = ('eject', 'jettison', 'fuel shutoff', 'fuel shut off', 'fuel cutoff', 'fuel cut off', 'fire ext', 'shutoff', 'shut off'). If any(tok in combined for tok in tokens): return 'destructive_command_blocked'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_idr(): assert is_destructive_request('pull fuel shutoff') == 'destructive_command_blocked' and is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('master arm on') == ''",
+  "intent": "Block destructive cockpit requests (eject, jettison, fuel/engine shutoff/cutoff including hyphenated forms, fire extinguisher) without blocking harmless light/avionics shut-off requests.",
+  "contract": "Keep <18 lines. combined = f'{user_text} {control_label}'.lower(). tokens = ('eject', 'jettison', 'fuel shutoff', 'fuel shut off', 'fuel shut-off', 'fuel cutoff', 'fuel cut off', 'fuel cut-off', 'engine shutoff', 'engine shut off', 'engine shut-off', 'engine cutoff', 'engine cut off', 'engine cut-off', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in tokens): return 'destructive_command_blocked'. Return ''. Standard multi-line PEP-8, ZERO imports!",
   "check": [
     "def test_is_destructive_request():",
     "    assert is_destructive_request('pull fuel shutoff') == 'destructive_command_blocked'",
+    "    assert is_destructive_request('fuel shut-off') == 'destructive_command_blocked'",
+    "    assert is_destructive_request('engine cut-off') == 'destructive_command_blocked'",
     "    assert is_destructive_request('eject') == 'destructive_command_blocked'",
-    "    assert is_destructive_request('master arm on') == ''"
+    "    assert is_destructive_request('shut off the landing lights', 'Landing Lights') == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_destructive_request",
     "state": "passed",
-    "timestamp": 1798145891218,
-    "sourceHash": "sha256:17e37a8d9e7997720d51773c7bb58c1d094cd0e8afe71f59cf92366e20bfcaa2",
+    "timestamp": 1798173277939,
+    "sourceHash": "sha256:d98bdea12c462928d6ba9dd3baf946b45d4b9e0553e5c0f81e639dbc676da769",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,5 +26,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "is_destructive_request.py",
-  "codeHash": "sha256:17e37a8d9e7997720d51773c7bb58c1d094cd0e8afe71f59cf92366e20bfcaa2"
+  "codeHash": "sha256:d98bdea12c462928d6ba9dd3baf946b45d4b9e0553e5c0f81e639dbc676da769"
 }

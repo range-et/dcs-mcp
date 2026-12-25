@@ -33,7 +33,7 @@ def _a4ec_workflows() -> tuple[WorkflowSpec, ...]:
                 phase='1. Lineup, Rotate & Clean Up',
                 instruction='Set Flaps HALF, hold brakes to 100% RPM, release and rotate smoothly at ~130 kt, then raise Landing Gear Handle and Flaps UP on positive climb before 220 kt.',
                 control_queries=('Flaps', 'Landing Gear', 'Throttle'),
-                telemetry_checks=('ias_mps > 65', 'vertical_speed_mps > 2', 'mechanical.gear.value'),
+                telemetry_checks=('ias_mps > 65', 'vertical_speed_mps > 2', 'mechanical.gear.value < 0.1'),
             ),
         ),
     )

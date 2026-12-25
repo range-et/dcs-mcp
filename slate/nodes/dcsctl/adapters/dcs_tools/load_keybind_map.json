@@ -23,5 +23,5 @@
     "from dcsctl.core.errors import DcsctlError"
   ],
   "codeFile": "load_keybind_map.py",
-  "codeHash": "sha256:c803a551a1100262d40f30811b6647dd9fcd552d20137c600fc6cb901e594ddd"
+  "codeHash": "sha256:86d37c2022afb2cddc8b83851ca81e76751cf705f5324571150dfe99522d2aea"
 }

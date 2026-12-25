@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import math
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -123,6 +124,8 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
     wait_for_fields: bool = False,
     expected_values: dict[str, int] | None = None,
 ) -> dict[str, JsonValue]:
+    if not math.isfinite(seconds) or not 0 < seconds <= 60:
+        raise InvalidInputError("DCS-BIOS read duration must be finite and in (0, 60] seconds.")
     catalog = load_catalog(definitions(dcs_dir), aircraft)
     before = bridge_status(dcs_dir)
     started = time.monotonic()
@@ -141,9 +144,7 @@ def snapshot(  # noqa: PLR0913 - bounded collection and optional confirmation cr
                 value = output.read(memory)
                 size = min(len(value) + 1, output.max_length) if isinstance(value, str) else 2
                 updated = memory.oldest_update(output.address, size)
-                if updated is None:
-                    return False
-                if not use_mirror and time.monotonic() - updated > 1:
+                if updated is None or (not use_mirror and time.monotonic() - updated > 1):
                     return False
             if (
                 expected_values

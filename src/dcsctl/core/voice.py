@@ -73,16 +73,13 @@ _SILENCE_TOKENS = frozenset(
 
 
 # slate: nodes/dcsctl/core/voice/parse_joy_ptt
-# intent: Parse a HOTAS joystick button PTT binding like 'Joy0:Btn24' into (slot, button) or None.
-# contract: Keep <10 lines. match = _JOY_PTT_RE.fullmatch(key_name.strip()). If not match: return None. Return (int(match.group(1)), int(match.group(2))). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!
-_JUST_PTT_RE = re.compile(r'^Joy(\d{1,2}):Btn(\d{1,2})$')
-
+# intent: Parse a HOTAS joystick button PTT binding like 'Joy0:Btn24' into (slot, button) or None using _JOY_PTT_RE (rejecting Btn0 and zero-padded numbers).
+# contract: Keep <8 lines. FORBIDDEN: Do NOT define any new regex — you MUST use the module-level _JOY_PTT_RE already defined in _prelude! match = _JOY_PTT_RE.fullmatch(key_name.strip()). If not match: return None. Return (int(match.group(1)), int(match.group(2))). Standard multi-line PEP-8, ZERO imports!
 def parse_joy_ptt(key_name: str) -> tuple[int, int] | None:
-    match = _JUST_PTT_RE.fullmatch(key_name.strip())
+    match = _JOY_PTT_RE.fullmatch(key_name.strip())
     if not match:
         return None
-    slot, btn = int(match.group(1)), int(match.group(2))
-    return (slot, btn) if slot <= 15 and btn <= 32 else None
+    return int(match.group(1)), int(match.group(2))
 
 
 # slate: nodes/dcsctl/core/voice/ptt_vk_code

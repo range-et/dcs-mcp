@@ -1,10 +1,14 @@
-def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '') -> str | None:  # noqa: PLR0913
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "") -> str | None:  # noqa: PLR0913
     if head == 'coach':
         return _coach_slash(profile, chat_key, aircraft, session, tail)
     if head in ('where', 'highlight'):
         if not tail:
             return 'Usage: /where <switch name> (e.g. /where battery switch)'
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
+        try:
+            install_root = Path(runtime.find_install().path)
+        except (DcsctlError, OSError):
+            install_root = profile
+        switches = highlight.load_aircraft_clickable(install_root, aircraft, profile)
         if not switches:
             return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'
         matches = find_clickable_switch(switches, tail, limit=1)

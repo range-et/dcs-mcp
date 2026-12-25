@@ -47,7 +47,8 @@ from dcsctl.core.semantic_guard import (
     is_destructive_request,
 )
 from dcsctl.core.tactical import TacticalAirbase, normalize_fuel_kg
-from dcsctl.core.workflows import family_for_aircraft, list_workflow_specs
+from dcsctl.core.voice import parse_joy_ptt
+from dcsctl.core.workflows import family_for_aircraft, find_workflow_spec, list_workflow_specs
 
 
 def test_compiled_slate_flows_and_safety_guards() -> None:
@@ -60,9 +61,12 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
     divert = tactical_divert_flow(base, 0.0, 0.0, 0.0, 1.69)
     assert divert is not None
     assert divert["airbase"] == "Vaziani"
-    assert divert.get("fuel_sufficient") is None
+    assert divert.get("has_enough_fuel") is None
 
     assert is_destructive_request("eject") == "destructive_command_blocked"
+    assert is_destructive_request("fuel shut-off") == "destructive_command_blocked"
+    assert is_destructive_request("engine cut-off") == "destructive_command_blocked"
+    assert is_destructive_request("shut off the landing lights", "Landing Lights") == ""
     assert is_destructive_request("master arm on") == ""
     assert check_command_semantics("eject", "Ejection", "bind") == "destructive_command_blocked"
     assert check_action_grounding("arm", "Master arm engaged.", True) == ""
@@ -71,13 +75,28 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
     assert check_action_grounding("arm", "Master arm engaged.", False).startswith(
         "No cockpit command"
     )
+    assert (
+        check_action_grounding(
+            "How should the selector be set?", "The selector should be set to AUTO.", False
+        )
+        == ""
+    )
     assert check_action_grounding("hi", "Standing by.", False) == ""
     assert check_live_state_grounding("is master arm on?", "Master arm is ON.", False) != ""
+    assert check_live_state_grounding("Check my battery", "Battery is ON.", False) != ""
+    assert check_live_state_grounding("Is the battery switch modeled?", "Yes.", False) == ""
     assert normalize_fuel_kg(None) is None
     assert normalize_fuel_kg(True) is None
     assert normalize_fuel_kg(float("nan")) is None
+    assert normalize_fuel_kg(-1.0) is None
     assert normalize_fuel_kg(1.69) is None
+    assert normalize_fuel_kg(1.69, "F-16C_50") is None
+    assert normalize_fuel_kg(0.0, "F-15C") == 0.0
+    assert normalize_fuel_kg(3.5, "F-15C") == 3.5
     assert normalize_fuel_kg(3478.0) == 3478.0
+    assert parse_joy_ptt("Joy0:Btn0") is None
+    assert parse_joy_ptt("Joy00:Btn01") is None
+    assert parse_joy_ptt("Joy0:Btn1") == (0, 1)
 
 
 def test_f16c_fc2024_and_mod_registration_and_clickable_parsing(tmp_path: Path) -> None:
@@ -90,7 +109,26 @@ def test_f16c_fc2024_and_mod_registration_and_clickable_parsing(tmp_path: Path) 
     assert family_for_aircraft("F-5E-3_FC") == "F-15C"
     assert len(list_workflow_specs("f16")) == 4
     assert dcs_tools.normalize_aircraft("f-5e_fc") == "F-5E-3_FC"
+    assert dcs_tools.normalize_aircraft("A-4") == "A-4E-C"
+    assert dcs_tools.normalize_aircraft("F22") == "F-22A"
     assert dcs_tools.normalize_aircraft("raptor") == "F-22A"
+
+    # Single-engine FC2024 cold start & unambiguous gear checks
+    f86_cs = find_workflow_spec("cold_start", "F-86F_FC")
+    assert f86_cs is not None
+    assert all("RPM.right" not in c for s in f86_cs.steps for c in s.telemetry_checks)
+    f16_to = find_workflow_spec("takeoff", "F-16C_50")
+    f16_ld = find_workflow_spec("landing", "F-16C_50")
+    assert f16_to is not None
+    assert "GEAR_HANDLE == 0" in f16_to.steps[0].telemetry_checks
+    assert f16_ld is not None
+    assert "GEAR_HANDLE == 1" in f16_ld.steps[0].telemetry_checks
+    a4_to = find_workflow_spec("takeoff", "A-4E-C")
+    f22_to = find_workflow_spec("takeoff", "F-22A")
+    assert a4_to is not None
+    assert "mechanical.gear.value < 0.1" in a4_to.steps[0].telemetry_checks
+    assert f22_to is not None
+    assert "mechanical.gear.value < 0.1" in f22_to.steps[0].telemetry_checks
 
     # Bare-string clickabledata (A-4E-C format) + Saved Games lookup (F-22A)
     raw = 'elements["PNT_8"] = default_2_position_tumb("Landing Gear Handle", 1, 3001, 8)\n'
@@ -126,7 +164,7 @@ def test_step_tool_pins_live_aircraft_for_search_commands(
         return {"aircraft": args["aircraft"], "commands": []}
 
     monkeypatch.setattr(sim_assistant, "call", fake_call)
-    # 1. Live Su-33 overrides guessed F-15C
+    # 1. Live Su-33 overrides guessed F-15C when user didn't mention F-15C
     monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "Su-33", "session": "s1"})
     sim_assistant._step_tool(
         store,
@@ -141,8 +179,35 @@ def test_step_tool_pins_live_aircraft_for_search_commands(
         False,
         {},
         threading.Event(),
+        user_text="Extend flaps to landing",
     )
     assert seen[-1]["aircraft"] == "Su-33"
+    # 1b. Explicit user mention of F-16 while sitting in Hornet preserves F-16C_50
+    monkeypatch.setattr(
+        dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "s1"}
+    )
+    sim_assistant._step_tool(
+        store,
+        store.settings(),
+        {
+            "function": {
+                "name": "search_commands",
+                "arguments": '{"query":"master arm","aircraft":"F-16C_50"}',
+            }
+        },
+        "k",
+        False,
+        {},
+        threading.Event(),
+        user_text="What is the F-16 master arm command?",
+    )
+    assert seen[-1]["aircraft"] == "F-16C_50"
+    assert not sim_assistant._is_live_observation(
+        "read_telemetry", {"fields": {"SW": {"state": "stale", "value": 1}}}
+    )
+    assert sim_assistant._is_live_observation(
+        "read_telemetry", {"fields": {"SW": {"state": "fresh", "value": 1}}}
+    )
     # 2. Empty live aircraft keeps explicit aircraft
     monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "", "session": "s1"})
     sim_assistant._step_tool(
@@ -246,9 +311,11 @@ def test_catalog_actions_delta_stream_sends_after_live_aircraft_match(
 
 
 class _ScriptedSocket:
-    """In-memory TCP socket stub for deterministic BiosMirror unit tests."""
+    """Barrier-synchronized in-memory TCP socket stub for deterministic BiosMirror tests."""
 
-    def __init__(self, chunks: list[bytes | Exception | threading.Event]) -> None:
+    def __init__(
+        self, chunks: list[bytes | Exception | threading.Event | Callable[[], None]]
+    ) -> None:
         self._chunks = list(chunks)
         self.closed = False
 
@@ -259,7 +326,10 @@ class _ScriptedSocket:
         while self._chunks:
             item = self._chunks.pop(0)
             if isinstance(item, threading.Event):
-                item.wait(1.0)
+                item.wait(5.0)
+                continue
+            if callable(item):
+                item()
                 continue
             if isinstance(item, Exception):
                 raise item
@@ -275,11 +345,13 @@ def _frame(writes: bytes) -> bytes:
 
 
 def test_bios_mirror_lifecycle_and_session_reset() -> None:
-    # Exercise connect retry, timeout, partial bytes, frame apply, NONE reset, OSError, and EOF.
+    # Deterministic barrier-synchronized connect retry, timeout, frame, NONE reset, OSError, stop.
     acft_write = b"\x00\x00\x0a\x00F-16C_50\x00\x00"
     sw_write = b"\x14\x00\x02\x00\x01\x00"
     none_write = b"\x00\x00\x06\x00NONE\x00\x00"
     release_none = threading.Event()
+    entered_third_sock = threading.Event()
+    release_stop = threading.Event()
     socks: list[Any] = [
         OSError("not listening yet"),
         _ScriptedSocket(
@@ -292,6 +364,7 @@ def test_bios_mirror_lifecycle_and_session_reset() -> None:
             ]
         ),
         _ScriptedSocket([OSError("peer reset")]),
+        _ScriptedSocket([entered_third_sock.set, release_stop, TimeoutError()]),
     ]
     calls = 0
 
@@ -303,27 +376,25 @@ def test_bios_mirror_lifecycle_and_session_reset() -> None:
             raise item
         return item
 
-    mirror = bios_mirror.BiosMirror(connect_fn=fake_connect, retry_delay=0.01)
+    mirror = bios_mirror.BiosMirror(connect_fn=fake_connect, retry_delay=0.005)
     try:
-        mem, frames = mirror.observe_stream("s1", "F-16C_50", 1.0, lambda m: m.u16(20) == 1)
+        mem, frames = mirror.observe_stream("s1", "F-16C_50", 5.0, lambda m: m.u16(20) == 1)
         assert frames >= 1
         assert mem.u16(20) == 1
         release_none.set()
-        # Wait briefly for NONE reset + reconnect OSError + EOF cycle
-        mirror.observe_stream("s1", "F-16C_50", 0.15, lambda m: m.u16(20) is None)
-        # Session change wipes memory; cancelled stop event exits immediately
+        assert entered_third_sock.wait(5.0)
         stop_ev = threading.Event()
         stop_ev.set()
         mem2, frames2 = mirror.observe_stream("s2", "F-16C_50", 0.5, lambda _m: False, stop_ev)
         assert frames2 == 0
         assert mem2.u16(20) is None
-        # Timeout path when predicate stays False & thread reuse on same session
-        mirror.observe_stream("s2", "F-16C_50", 0.03, lambda _m: False)
+        mirror.observe_stream("s2", "F-16C_50", 0.01, lambda _m: False)
         mirror.ensure("s2", "F-16C_50")
+        release_stop.set()
     finally:
         mirror.stop()
     mirror.stop()
-    assert calls >= 2
+    assert calls >= 4
 
     bios_mirror.stop_mirror()
     m_single = bios_mirror.get_mirror()
@@ -362,11 +433,17 @@ def test_bios_mirror_live_catalog_and_snapshot(
     for name, doc in docs.items():
         (folder / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
 
+    # Reject NaN / out-of-range snapshot durations before mirror wait
+    with pytest.raises(InvalidInputError, match="duration"):
+        bios.snapshot(tmp_path, "F-16C_50", ["MMC_PWR_SW"], seconds=float("nan"), transport="tcp")
+
     acft_write = b"\x00\x00\x0a\x00F-16C_50\x00\x00"
     sw_write = b"\x14\x00\x02\x00\x01\x00"
+    frozen_now = 100.0
+    monkeypatch.setattr("dcsctl.adapters.bios.time.monotonic", lambda: frozen_now)
+    monkeypatch.setattr("dcsctl.adapters.catalog_actions.time.monotonic", lambda: frozen_now)
     live_mem = ExportMemory()
-    now = time.monotonic()
-    live_mem.apply(acft_write + sw_write, received_at=now)
+    live_mem.apply(acft_write + sw_write, received_at=frozen_now)
 
     class _FakeMirror:
         def observe_stream(
@@ -393,23 +470,18 @@ def test_bios_mirror_live_catalog_and_snapshot(
     )
     fields = snap["fields"]
     assert isinstance(fields, dict)
-    assert (
-        fields["MMC_PWR_SW"]
-        == {
-            "state": "fresh",
-            "value": 1,
-            "description": "",
-            "age_seconds": fields["MMC_PWR_SW"]["age_seconds"],
-        }
-        if isinstance(fields["MMC_PWR_SW"], dict)
-        else False
-    )
+    assert fields["MMC_PWR_SW"] == {
+        "state": "fresh",
+        "value": 1,
+        "description": "",
+        "age_seconds": 0.0,
+    }
     snap2 = bios.snapshot(
         tmp_path, "F-16C_50", ["MMC_PWR_SW"], transport="tcp", wait_for_fields=False
     )
     assert snap2["frames"] == 1
     stale_mem = ExportMemory()
-    stale_mem.apply(acft_write + sw_write, received_at=now - 5.0)
+    stale_mem.apply(acft_write + sw_write, received_at=frozen_now - 5.0)
     live_mem = stale_mem
     snap3 = bios.snapshot(
         tmp_path, "F-16C_50", ["MMC_PWR_SW"], transport="tcp", wait_for_fields=True
@@ -466,7 +538,7 @@ def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
     monkeypatch.setattr("dcsctl.adapters.dcs_runtime.time.sleep", lambda _s: None)
     assert dcs_runtime.send_request(tmp_path, "unpause") == 2
 
-    # _bindings_reply & _workflow_reply cached TSV fallback when prefix not in split list
+    # _bindings_reply & _workflow_reply cached TSV fallback + Saved Games fallback without registry
     (folder / "catalog-CUSTOMX.tsv").write_text("1\ts1\tCUSTOMX\n", encoding="utf-8")
     monkeypatch.setattr(
         dcs_tools,
@@ -480,3 +552,49 @@ def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
         lambda _p, ac="": {"aircraft": ac or "X", "workflows": []},
     )
     assert "Workflows (CUSTOMX)" in slash_commands._workflow_reply(tmp_path, "CUSTOMX")
+
+
+def test_saved_games_coach_bios_freshness_and_fc2024_keybind_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sg = tmp_path / "sg"
+    (sg / "Mods/aircraft/f-22a/Cockpit/Scripts").mkdir(parents=True, exist_ok=True)
+    (sg / "Mods/aircraft/f-22a/Cockpit/Scripts/clickabledata.lua").write_text(
+        'elements["BATTERY_PNT"] = default_2_position_tumb("Battery", 1, 3001, 1)\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(dcs_runtime, "find_install", lambda: (_ for _ in ()).throw(OSError("none")))
+    monkeypatch.setattr(highlight, "send_highlight", lambda *_a: None)
+    monkeypatch.setattr(highlight, "clear_highlight", lambda *_a: None)
+    monkeypatch.setattr("dcsctl.adapters.coach.send_highlight", lambda *_a: None)
+    monkeypatch.setattr("dcsctl.adapters.coach.clear_highlight", lambda *_a: None)
+    boxed = slash_commands._backseater_slash(sg, "F-22A", "where", "battery")
+    assert boxed is not None
+    assert "BATTERY_PNT" in boxed
+    coached = slash_commands._coach_slash(sg, ("k", "c"), "F-22A", "s1", "cold_start")
+    assert "F-22A Raptor Cold Start" in coached
+    # Stale or wrong-session BIOS readings must not advance coach
+    monkeypatch.setattr(
+        dcs_tools,
+        "observe",
+        lambda *_a: {"session": "wrong", "fields": {"MAIN_PWR_SW": {"state": "fresh", "value": 2}}},
+    )
+    slash_commands._coach_slash(sg, ("k", "c2"), "F-16C_50", "s1", "cold_start")
+    monkeypatch.setattr(
+        "dcsctl.adapters.flight_observation.snapshot",
+        lambda *_a: {"fields": {"engine.RPM.left": 61.0}},
+    )
+    stayed = slash_commands._coach_slash(sg, ("k", "c2"), "F-16C_50", "s1", "next")
+    assert stayed.startswith("Step 1/")
+    monkeypatch.setattr(
+        dcs_tools,
+        "observe",
+        lambda *_a: {"session": "s1", "fields": {"MAIN_PWR_SW": {"state": "stale", "value": 2}}},
+    )
+    stayed2 = slash_commands._coach_slash(sg, ("k", "c2"), "F-16C_50", "s1", "next")
+    assert stayed2.startswith("Step 1/")
+    # FC2024 default.lua never mixes full-fidelity F-5E shortcuts
+    (tmp_path / "Mods/aircraft/F-5E/Input/keyboard").mkdir(parents=True)
+    ff_f5 = tmp_path / "Mods/aircraft/F-5E/Input/keyboard/default.lua"
+    ff_f5.write_text("x", encoding="utf-8")
+    assert ff_f5 not in dcs_tools._default_lua_paths(tmp_path, "F-5E-3_FC")

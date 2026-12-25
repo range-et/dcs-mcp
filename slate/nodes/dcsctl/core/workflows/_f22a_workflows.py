@@ -33,7 +33,7 @@ def _f22a_workflows() -> tuple[WorkflowSpec, ...]:
                 phase='1. Roll, Rotate & Gear Up',
                 instruction='Confirm Canopy closed, advance Throttle Both to MIL or AB, rotate smoothly at ~145 kt to 10 deg pitch, and command Landing Gear Up on positive climb.',
                 control_queries=('Throttle Both', 'Landing Gear Up', 'Canopy'),
-                telemetry_checks=('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value')
+                telemetry_checks=('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value < 0.1')
             ),
         )
     )

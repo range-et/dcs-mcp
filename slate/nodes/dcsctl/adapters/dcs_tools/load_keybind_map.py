@@ -11,21 +11,22 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
     except (DcsctlError, OSError):
         root = profile
     for p in _default_lua_paths(root, aircraft, profile if root != profile else None):
-        try:
-            for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
-                append_unique(cmd, cb)
-        except OSError:
-            pass
+        for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
+            append_unique(cmd, cb)
     low = aircraft.lower()
-    allowed_dirs = {'default', low, low.replace('-', ''), low.split('_', 1)[0]}
+    allowed_dirs = {'default', low, low.replace('-', '')}
+    if '_fc' not in low:
+        allowed_dirs.add(low.split('_', 1)[0])
     for needle, dirs in (
         ('f-14', {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}),
         ('18', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
         ('hornet', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
         ('16', {'f-16c', 'f-16c_50', 'f16c'}),
         ('mig-29', {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}),
-        ('f-5e', {'f-5e_fc', 'f-5e-3_fc', 'f-5e'}),
-        ('f-86', {'f-86_fc', 'f-86f_fc', 'f-86f'}),
+        ('f-5e_fc', {'f-5e_fc', 'f-5e-3_fc'}),
+        ('f-5e-3_fc', {'f-5e_fc', 'f-5e-3_fc'}),
+        ('f-86_fc', {'f-86_fc', 'f-86f_fc'}),
+        ('f-86f_fc', {'f-86_fc', 'f-86f_fc'}),
     ):
         if needle in low:
             allowed_dirs |= dirs
@@ -50,7 +51,6 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
                                 append_unique(cmd, cb)
                     except (DcsctlError, OSError, UnicodeError, ValueError):
                         pass
-
     try:
         for b in catalog_tools.cached_bindings(profile, aircraft):
             if b.combos:

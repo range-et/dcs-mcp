@@ -12,8 +12,8 @@ import re
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.core.clickable import find_clickable_switch
-from dcsctl.core.coach import CoachState, advance_coach_state
 from dcsctl.core.errors import DcsctlError
+from dcsctl.core.coach import CoachState, advance_coach_state
 from dcsctl.core.workflows import find_workflow_spec
 from dcsctl.core.aircraft_modules import split_aircraft_query
 
@@ -170,15 +170,19 @@ def _pending_reply(  # noqa: PLR0913, PLR0917
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
-# intent: Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), delegating tactical summaries to dcs_tools.tactical_brief.
-# contract: Keep <25 lines. Handle coach, where/highlight (passing profile as saved_games_dir to highlight.load_aircraft_clickable), unhighlight, and delegate picture/divert to dcs_tools.tactical_brief(profile, head)['summary'].
-def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '') -> str | None:  # noqa: PLR0913
+# intent: Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), gracefully falling back to Saved Games profile when DCS install registry is absent.
+# contract: Keep <28 lines. 1) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail). 2) If head in ('where', 'highlight'): if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'; try: install_root = Path(runtime.find_install().path); except (DcsctlError, OSError): install_root = profile; switches = highlight.load_aircraft_clickable(install_root, aircraft, profile); if not switches: return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'; matches = find_clickable_switch(switches, tail, limit=1); if not matches: return f"No 3D switch matching '{tail}' in {aircraft}."; sw = matches[0]; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'. 3) If head == 'unhighlight': highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 4) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 5) Return None. Standard multi-line PEP-8, ZERO imports!
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "") -> str | None:  # noqa: PLR0913
     if head == 'coach':
         return _coach_slash(profile, chat_key, aircraft, session, tail)
     if head in ('where', 'highlight'):
         if not tail:
             return 'Usage: /where <switch name> (e.g. /where battery switch)'
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
+        try:
+            install_root = Path(runtime.find_install().path)
+        except (DcsctlError, OSError):
+            install_root = profile
+        switches = highlight.load_aircraft_clickable(install_root, aircraft, profile)
         if not switches:
             return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'
         matches = find_clickable_switch(switches, tail, limit=1)
@@ -199,13 +203,16 @@ def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, cha
 # intent: Handle /coach <workflow>|next|force|stop commands scoped by chat, aircraft, and DCS session with bounded TTL cache and flight + DCS-BIOS telemetry.
 # contract: Deterministic typed helper for _coach_slash.
 def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str) -> str:
-    arg = tail.strip()
-    now = time.monotonic()
+    arg, now = tail.strip(), time.monotonic()
     if arg.lower() == "stop":
         with _lock:
             _coach_sessions.pop(chat_key, None)
         highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
         return "Coach session stopped and 3D highlight cleared."
+    try:
+        install_root = Path(runtime.find_install().path)
+    except (DcsctlError, OSError):
+        install_root = profile
     if arg.lower() in ("", "next", "check", "force"):
         with _lock:
             expired_own = _coach_sessions.get(chat_key) if (chat_key in _coach_sessions and _coach_sessions[chat_key][4] < now) else None
@@ -226,38 +233,35 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         bios_keys = [m.group(1) for chk in wf.steps[state.step_index].telemetry_checks if (m := re.match(r"^([A-Z][A-Z0-9_]+)", chk.strip()))]
         if bios_keys:
             try:
-                obs = (raw := dcs_tools.observe(profile, bios_keys)).get("observed") or raw.get("fields") or {}
-                for k, v in obs.items():
-                    if isinstance(v, dict) and not v.get("unavailable") and v.get("value") is not None:
-                        telemetry[k] = v["value"]
+                raw = dcs_tools.observe(profile, bios_keys)
+                if raw.get("session") in (None, "", session):
+                    for k, v in (raw.get("observed") or raw.get("fields") or {}).items():
+                        if isinstance(v, dict) and not v.get("unavailable") and v.get("state", "fresh") == "fresh" and v.get("value") is not None:
+                            telemetry[k] = v["value"]
             except (DcsctlError, OSError, ValueError):
                 pass
         nxt, msg = advance_coach_state(state, wf, telemetry, force=(arg.lower() == "force"))
-        switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
         if nxt.completed:
             highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
             with _lock:
                 _coach_sessions.pop(chat_key, None)
             return msg
-        boxed = coach.highlight_for_step(profile, wf.steps[nxt.step_index], switches)
-        nxt = nxt.model_copy(update={"active_highlight": boxed})
+        switches = highlight.load_aircraft_clickable(install_root, aircraft, profile)
+        nxt = nxt.model_copy(update={"active_highlight": coach.highlight_for_step(profile, wf.steps[nxt.step_index], switches)})
         with _lock:
             _coach_sessions[chat_key] = (nxt, wf, aircraft, session, now + 3600)
         return msg
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
         return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures."
-    switches = highlight.load_aircraft_clickable(Path(runtime.find_install().path), aircraft, profile)
-    boxed = coach.highlight_for_step(profile, wf.steps[0], switches) if wf.steps else ""
-    state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=boxed)
+    state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=coach.highlight_for_step(profile, wf.steps[0], highlight.load_aircraft_clickable(install_root, aircraft, profile)) if wf.steps else "")
     with _lock:
         for old in [k for k, v in _coach_sessions.items() if v[4] < now]:
             del _coach_sessions[old]
         if chat_key not in _coach_sessions and len(_coach_sessions) >= 100:
             del _coach_sessions[next(iter(_coach_sessions))]
         _coach_sessions[chat_key] = (state, wf, aircraft, session, now + 3600)
-    first = wf.steps[0]
-    return f"Coach started: {wf.title}. Step 1/{len(wf.steps)} ({first.phase}): {first.instruction}"
+    return f"Coach started: {wf.title}. Step 1/{len(wf.steps)} ({wf.steps[0].phase}): {wf.steps[0].instruction}"
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_bindings_reply

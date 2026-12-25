@@ -534,7 +534,7 @@ class ChatWindow:
             voice_frame,
             textvariable=voice_ptt_key,
             values=(*PTT_KEYS, *JOY_PTT_PRESETS),
-            state="readonly",
+            state="normal",
         ).pack(fill="x", pady=3)
         voice_model = tk.StringVar(value=settings.voice_model)
         ttk.Label(voice_frame, text="Offline STT model (CPU int8)").pack(anchor="w")

@@ -105,17 +105,21 @@ def _complete(model: str, key: str, messages: list[dict[str, Any]], local: bool 
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_is_live_observation
-# intent: Return True when a read_telemetry tool result contains at least one fresh non-null observed value.
-# contract: Keep <12 lines. If tname != 'read_telemetry' or res.get('unavailable'): return False. data = res.get('observed') or res.get('fields'). If not isinstance(data, dict): return False. Return any((not isinstance(v, dict) and v is not None) or (isinstance(v, dict) and not v.get('unavailable') and v.get('value') is not None) for v in data.values()). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_live(): assert _is_live_observation('read_telemetry', {'observed': {'F': {'value': 1}}}) and not _is_live_observation('search_commands', {})
+# intent: Return True only when a read_telemetry tool result contains at least one fresh/observed non-null value (rejecting stale/session_mismatch/unobserved BIOS fields).
+# contract: Keep <14 lines. If tname != 'read_telemetry' or res.get('unavailable'): return False. data = res.get('observed') or res.get('fields'). If not isinstance(data, dict): return False. bad_states = {'stale', 'unobserved', 'unsupported', 'session_mismatch'}. Return any((not isinstance(v, dict) and v is not None) or (isinstance(v, dict) and not v.get('unavailable') and v.get('state') not in bad_states and v.get('value') is not None) for v in data.values()). Standard multi-line PEP-8, ZERO imports!
 def _is_live_observation(tname: str, res: dict[str, Any]) -> bool:
     if tname != 'read_telemetry' or res.get('unavailable'):
         return False
     data = res.get('observed') or res.get('fields')
     if not isinstance(data, dict):
         return False
+    bad_states = {'stale', 'unobserved', 'unsupported', 'session_mismatch'}
     return any(
         (not isinstance(v, dict) and v is not None) or
-        (isinstance(v, dict) and not v.get('unavailable') and v.get('value') is not None)
+        (isinstance(v, dict) and
+         not v.get('unavailable') and
+         v.get('state') not in bad_states and
+         v.get('value') is not None)
         for v in data.values()
     )
 
@@ -157,19 +161,9 @@ def _local_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_step_tool
-# intent: Execute one assistant tool call with semantic/destructive guard, live-state & action grounding checks, live-aircraft pinning, command discovery tracking, and cloud escalation.
-# contract: Keep <58 lines. Inside try: arguments = json.loads(item['function']['arguments']); (if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.')); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); (if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.')); ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False); (if ungrounded: return ungrounded, local, {}); return msg[:8000], local, {}. If name == 'escalate': (if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}); suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. If name == 'execute_command': cid = arguments.get('command_id'); (if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.')); aircraft, session, label, iface = discovered.pop(cid); (if label and user_text.strip(): reason = check_command_semantics(user_text, label, iface); (if reason: raise ValueError(reason))); (if store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.')); (try: executed = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop); return executed, local, {}; except (DcsctlError, OSError, ValueError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', local, {}). If name == 'search_commands' and arguments.get('aircraft'): (try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); (if live_ac: arguments = {**arguments, 'aircraft': live_ac}); except (DcsctlError, OSError): pass). result = call(Path(settings.dcs_dir), name, arguments); (for row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); (if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))))); return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: return None, local, {'unavailable': str(exc)}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_st(tmp_path): s = ChatStore(tmp_path); assert _step_tool(s, s.settings(), {'function': {'name': 'answer', 'arguments': '{"message": "hi"}'}}, 'k', False, {}, threading.Event())[0] == 'hi'
-def _step_tool(
-    store: ChatStore,
-    settings: Any,
-    item: dict[str, Any],
-    key: str,
-    local: bool,
-    discovered: dict[str, tuple[str, str, str, str]],
-    stop: threading.Event,
-    user_text: str = "",
-    observed_live: bool = False,
-) -> tuple[str | None, bool, dict[str, Any]]:
+# intent: Execute one assistant tool call with semantic/destructive guard, live-state & action grounding checks, smart live-aircraft pinning (preserving explicit offline aircraft queries), command discovery tracking, and cloud escalation.
+# contract: STRICT JPL-60 LIMIT: MUST be <= 55 total lines (1-line def signature, ZERO blank lines!). Inside try: arguments = json.loads(item['function']['arguments']); if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.'); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.'); ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False); return (ungrounded or msg[:8000]), local, {}. If name == 'escalate': if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}; suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. If name == 'execute_command': cid = arguments.get('command_id'); if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'); aircraft, session, label, iface = discovered.pop(cid); reason = check_command_semantics(user_text, label, iface) if label and user_text.strip() else ''; if reason: raise ValueError(reason); if store.settings() != settings: raise ValueError('Settings changed during interpretation. Repeat the request.'); try: return dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop), local, {}; except (DcsctlError, OSError, ValueError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', local, {}. If name == 'search_commands' and arguments.get('aircraft'): req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft'])); mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.')); if not mentioned: try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); if live_ac: arguments = {**arguments, 'aircraft': live_ac}; except (DcsctlError, OSError): pass. result = call(Path(settings.dcs_dir), name, arguments); for row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))). return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: return None, local, {'unavailable': str(exc)}. Standard multi-line PEP-8, ZERO imports!
+def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -180,9 +174,7 @@ def _step_tool(
             if not isinstance(msg, str) or not msg.strip():
                 raise ValueError('Answer requires a nonempty message.')
             ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, False)
-            if ungrounded:
-                return ungrounded, local, {}
-            return msg[:8000], local, {}
+            return (ungrounded or msg[:8000]), local, {}
         if name == 'escalate':
             if local and key:
                 return None, False, {'status': 'escalated to cloud; preserve the original request'}
@@ -193,24 +185,25 @@ def _step_tool(
             if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered:
                 raise ValueError('Discover the command in this turn before executing it.')
             aircraft, session, label, iface = discovered.pop(cid)
-            if label and user_text.strip():
-                reason = check_command_semantics(user_text, label, iface)
-                if reason:
-                    raise ValueError(reason)
+            reason = check_command_semantics(user_text, label, iface) if label and user_text.strip() else ''
+            if reason:
+                raise ValueError(reason)
             if store.settings() != settings:
                 raise ValueError('Settings changed during interpretation. Repeat the request.')
             try:
-                executed = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop)
-                return executed, local, {}
+                return dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop), local, {}
             except (DcsctlError, OSError, ValueError) as exc:
                 return f'Command not confirmed: {exc}. No automatic retry.', local, {}
         if name == 'search_commands' and arguments.get('aircraft'):
-            try:
-                live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', '')
-                if live_ac:
-                    arguments = {**arguments, 'aircraft': live_ac}
-            except (DcsctlError, OSError):
-                pass
+            req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft']))
+            mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.'))
+            if not mentioned:
+                try:
+                    live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', '')
+                    if live_ac:
+                        arguments = {**arguments, 'aircraft': live_ac}
+                except (DcsctlError, OSError):
+                    pass
         result = call(Path(settings.dcs_dir), name, arguments)
         for row in result.get('commands', result.get('controls', [])):
             row_id = row.get('id') or row.get('control_id')

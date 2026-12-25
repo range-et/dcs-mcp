@@ -129,12 +129,14 @@ def observe(profile: Path, identifiers: list[str]) -> dict[str, Any]:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/_default_lua_paths
-# intent: Locate installed DCS base and aircraft-specific keyboard default.lua files across install and Saved Games mod roots (including F-16C, FA-18C, F-14, FC3, FC2024, P-51D, A-4E-C, F-22A).
-# contract: Keep <42 lines. EXACT signature: def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path | None = None) -> list[Path]:. low = aircraft.lower(); base = low.split('_', 1)[0]; match_keys = {low, low.replace('-', ''), base, base.replace('-', '')}. If aircraft.upper().startswith('F-14'): match_keys |= {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}. If '18' in low or 'hornet' in low: match_keys |= {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}. If '16' in low or 'viper' in low: match_keys |= {'f-16c', 'f-16c_50', 'f16c'}. If aircraft.upper().startswith('MIG-29'): match_keys |= {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}. If 'f-5e' in low: match_keys |= {'f-5e_fc', 'f-5e-3_fc', 'f-5e'}. If 'f-86' in low: match_keys |= {'f-86_fc', 'f-86f_fc', 'f-86f'}. Start candidates = [install_root / 'Config/Input/Aircrafts/base_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/common_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/Common/keyboard/default.lua']. roots = [r for r in (install_root, saved_games_dir) if r is not None]. For root in roots: for p in sorted(root.glob('Mods/aircraft/*/Input/keyboard/default.lua')): if p.parents[2].name.lower() in match_keys: candidates.append(p); for p in sorted(root.glob('Mods/aircraft/*/Input/*/keyboard/default.lua')): if p.parents[1].name.lower() in match_keys or p.parents[3].name.lower() in match_keys: candidates.append(p). Deduplicate while keeping only c.is_file() in order and return list. Standard multi-line PEP-8, ZERO imports!
+# intent: Locate installed DCS base and aircraft-specific keyboard default.lua files across install and Saved Games mod roots without mixing FC2024 and full-fidelity variants.
+# contract: Keep <42 lines. EXACT signature: def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path | None = None) -> list[Path]:. low = aircraft.lower(); match_keys = {low, low.replace('-', '')}. If '_fc' not in low: base = low.split('_', 1)[0]; match_keys |= {base, base.replace('-', '')}. If aircraft.upper().startswith('F-14'): match_keys |= {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}. If '18' in low or 'hornet' in low: match_keys |= {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}. If '16' in low or 'viper' in low: match_keys |= {'f-16c', 'f-16c_50', 'f16c'}. If aircraft.upper().startswith('MIG-29'): match_keys |= {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}. If low in ('f-5e_fc', 'f-5e-3_fc'): match_keys |= {'f-5e_fc', 'f-5e-3_fc'}. If low in ('f-86_fc', 'f-86f_fc'): match_keys |= {'f-86_fc', 'f-86f_fc'}. Start candidates = [install_root / 'Config/Input/Aircrafts/base_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/common_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/Common/keyboard/default.lua']. roots = [r for r in (install_root, saved_games_dir) if r is not None]. For root in roots: for p in sorted(root.glob('Mods/aircraft/*/Input/keyboard/default.lua')): if p.parents[2].name.lower() in match_keys: candidates.append(p); for p in sorted(root.glob('Mods/aircraft/*/Input/*/keyboard/default.lua')): if p.parents[1].name.lower() in match_keys or p.parents[3].name.lower() in match_keys: candidates.append(p). Deduplicate while keeping only c.is_file() in order and return list. Standard multi-line PEP-8, ZERO trailing spaces, ZERO imports!
 def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path | None = None) -> list[Path]:
     low = aircraft.lower()
-    base = low.split('_', 1)[0]
-    match_keys = {low, low.replace('-', ''), base, base.replace('-', '')}
+    match_keys = {low, low.replace('-', '')}
+    if '_fc' not in low:
+        base = low.split('_', 1)[0]
+        match_keys |= {base, base.replace('-', '')}
 
     if aircraft.upper().startswith('F-14'):
         match_keys |= {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}
@@ -144,15 +146,15 @@ def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path 
         match_keys |= {'f-16c', 'f-16c_50', 'f16c'}
     if aircraft.upper().startswith('MIG-29'):
         match_keys |= {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}
-    if 'f-5e' in low:
-        match_keys |= {'f-5e_fc', 'f-5e-3_fc', 'f-5e'}
-    if 'f-86' in low:
-        match_keys |= {'f-86_fc', 'f-86f_fc', 'f-86f'}
+    if low in ('f-5e_fc', 'f-5e-3_fc'):
+        match_keys |= {'f-5e_fc', 'f-5e-3_fc'}
+    if low in ('f-86_fc', 'f-86f_fc'):
+        match_keys |= {'f-86_fc', 'f-86f_fc'}
 
     candidates = [
         install_root / 'Config/Input/Aircrafts/base_keyboard_binding.lua',
         install_root / 'Config/Input/Aircrafts/common_keyboard_binding.lua',
-        install_root / 'Config/Input/Aircrafts/Common/keyboard/default.lua'
+        install_root / 'Config/Input/Aircrafts/Common/keyboard/default.lua',
     ]
 
     roots = [r for r in (install_root, saved_games_dir) if r is not None]
@@ -165,11 +167,11 @@ def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path 
             if p.parents[1].name.lower() in match_keys or p.parents[3].name.lower() in match_keys:
                 candidates.append(p)
 
-    seen = set()
-    result = []
+    seen: set[Path] = set()
+    result: list[Path] = []
     for c in candidates:
-        if c.is_file() and str(c) not in seen:
-            seen.add(str(c))
+        if c.is_file() and c not in seen:
+            seen.add(c)
             result.append(c)
     return result
 
@@ -481,21 +483,22 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
     except (DcsctlError, OSError):
         root = profile
     for p in _default_lua_paths(root, aircraft, profile if root != profile else None):
-        try:
-            for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
-                append_unique(cmd, cb)
-        except OSError:
-            pass
+        for cmd, cb in parse_default_lua_bindings(p.read_text(encoding='utf-8', errors='replace')).items():
+            append_unique(cmd, cb)
     low = aircraft.lower()
-    allowed_dirs = {'default', low, low.replace('-', ''), low.split('_', 1)[0]}
+    allowed_dirs = {'default', low, low.replace('-', '')}
+    if '_fc' not in low:
+        allowed_dirs.add(low.split('_', 1)[0])
     for needle, dirs in (
         ('f-14', {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}),
         ('18', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
         ('hornet', {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}),
         ('16', {'f-16c', 'f-16c_50', 'f16c'}),
         ('mig-29', {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}),
-        ('f-5e', {'f-5e_fc', 'f-5e-3_fc', 'f-5e'}),
-        ('f-86', {'f-86_fc', 'f-86f_fc', 'f-86f'}),
+        ('f-5e_fc', {'f-5e_fc', 'f-5e-3_fc'}),
+        ('f-5e-3_fc', {'f-5e_fc', 'f-5e-3_fc'}),
+        ('f-86_fc', {'f-86_fc', 'f-86f_fc'}),
+        ('f-86f_fc', {'f-86_fc', 'f-86f_fc'}),
     ):
         if needle in low:
             allowed_dirs |= dirs
@@ -520,7 +523,6 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
                                 append_unique(cmd, cb)
                     except (DcsctlError, OSError, UnicodeError, ValueError):
                         pass
-
     try:
         for b in catalog_tools.cached_bindings(profile, aircraft):
             if b.combos:
@@ -531,8 +533,8 @@ def load_keybind_map(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/normalize_aircraft
-# intent: Normalize pilot shorthand aircraft names (F/A-18C, F-16C, F-14, F-15C, FC3, FC2024, P-51D, A-4E-C, F-22A) to canonical DCS unit names.
-# contract: Keep <45 lines. Do NOT check isinstance(aircraft, str). cleaned = aircraft.strip(); if not cleaned: return ''. mapping = {'f-18': 'FA-18C_hornet', 'f18': 'FA-18C_hornet', 'fa-18': 'FA-18C_hornet', 'fa18': 'FA-18C_hornet', 'fa-18c': 'FA-18C_hornet', 'fa18c': 'FA-18C_hornet', 'f-18c': 'FA-18C_hornet', 'f18c': 'FA-18C_hornet', 'f/a-18': 'FA-18C_hornet', 'f/a-18c': 'FA-18C_hornet', 'hornet': 'FA-18C_hornet', 'fa-18c_hornet': 'FA-18C_hornet', 'f-16': 'F-16C_50', 'f16': 'F-16C_50', 'f-16c': 'F-16C_50', 'f16c': 'F-16C_50', 'f-16cm': 'F-16C_50', 'f16cm': 'F-16C_50', 'f-16c_50': 'F-16C_50', 'viper': 'F-16C_50', 'falcon': 'F-16C_50', 'f-14': 'F-14B', 'f14': 'F-14B', 'f-14b': 'F-14B', 'f14b': 'F-14B', 'tomcat': 'F-14B', 'f-14a': 'F-14A-135-GR', 'f14a': 'F-14A-135-GR', 'f-14bu': 'F-14BU', 'f-15': 'F-15C', 'f15': 'F-15C', 'f-15c': 'F-15C', 'f15c': 'F-15C', 'eagle': 'F-15C', 'p-51': 'P-51D', 'p51': 'P-51D', 'p-51d': 'P-51D', 'mustang': 'P-51D', 'tf-51d': 'TF-51D', 'a-10': 'A-10A', 'a-10a': 'A-10A', 'su-27': 'Su-27', 'su-33': 'Su-33', 'su-25': 'Su-25', 'su-25a': 'Su-25', 'su-25t': 'Su-25T', 'j-11a': 'J-11A', 'mig-29': 'MiG-29A', 'mig-29a': 'MiG-29A', 'mig-29s': 'MiG-29S', 'mig-29g': 'MiG-29G', 'f-5e': 'F-5E-3_FC', 'f-5e_fc': 'F-5E-3_FC', 'f-5e-3_fc': 'F-5E-3_FC', 'f-86': 'F-86F_FC', 'f-86_fc': 'F-86F_FC', 'f-86f_fc': 'F-86F_FC', 'sabre': 'F-86F_FC', 'mig-15': 'MiG-15bis_FC', 'mig-15bis_fc': 'MiG-15bis_FC', 'a-4e': 'A-4E-C', 'a-4e-c': 'A-4E-C', 'skyhawk': 'A-4E-C', 'f-22': 'F-22A', 'f-22a': 'F-22A', 'raptor': 'F-22A'}. Return mapping.get(cleaned.lower(), cleaned). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_na(): assert normalize_aircraft('f16') == 'F-16C_50' and normalize_aircraft('f-5e_fc') == 'F-5E-3_FC'
+# intent: Normalize pilot shorthand aircraft names (F/A-18C, F-16C, F-14, F-15C, FC3, FC2024, P-51D, A-4E-C, F-22A, including unhyphenated aliases) to canonical DCS unit names.
+# contract: Keep <45 lines. Do NOT check isinstance(aircraft, str). cleaned = aircraft.strip(); if not cleaned: return ''. mapping = {'f-18': 'FA-18C_hornet', 'f18': 'FA-18C_hornet', 'fa-18': 'FA-18C_hornet', 'fa18': 'FA-18C_hornet', 'fa-18c': 'FA-18C_hornet', 'fa18c': 'FA-18C_hornet', 'f-18c': 'FA-18C_hornet', 'f18c': 'FA-18C_hornet', 'f/a-18': 'FA-18C_hornet', 'f/a-18c': 'FA-18C_hornet', 'hornet': 'FA-18C_hornet', 'fa-18c_hornet': 'FA-18C_hornet', 'f-16': 'F-16C_50', 'f16': 'F-16C_50', 'f-16c': 'F-16C_50', 'f16c': 'F-16C_50', 'f-16cm': 'F-16C_50', 'f16cm': 'F-16C_50', 'f-16c_50': 'F-16C_50', 'viper': 'F-16C_50', 'falcon': 'F-16C_50', 'f-14': 'F-14B', 'f14': 'F-14B', 'f-14b': 'F-14B', 'f14b': 'F-14B', 'tomcat': 'F-14B', 'f-14a': 'F-14A-135-GR', 'f14a': 'F-14A-135-GR', 'f-14bu': 'F-14BU', 'f-15': 'F-15C', 'f15': 'F-15C', 'f-15c': 'F-15C', 'f15c': 'F-15C', 'eagle': 'F-15C', 'p-51': 'P-51D', 'p51': 'P-51D', 'p-51d': 'P-51D', 'mustang': 'P-51D', 'tf-51d': 'TF-51D', 'a-10': 'A-10A', 'a10': 'A-10A', 'a-10a': 'A-10A', 'a10a': 'A-10A', 'su-27': 'Su-27', 'su-33': 'Su-33', 'su-25': 'Su-25', 'su-25a': 'Su-25', 'su-25t': 'Su-25T', 'j-11a': 'J-11A', 'mig-29': 'MiG-29A', 'mig-29a': 'MiG-29A', 'mig-29s': 'MiG-29S', 'mig-29g': 'MiG-29G', 'f-5e': 'F-5E-3_FC', 'f5e': 'F-5E-3_FC', 'f-5e_fc': 'F-5E-3_FC', 'f-5e-3_fc': 'F-5E-3_FC', 'f-86': 'F-86F_FC', 'f86': 'F-86F_FC', 'f-86_fc': 'F-86F_FC', 'f-86f_fc': 'F-86F_FC', 'sabre': 'F-86F_FC', 'mig-15': 'MiG-15bis_FC', 'mig15': 'MiG-15bis_FC', 'mig-15bis_fc': 'MiG-15bis_FC', 'a-4': 'A-4E-C', 'a4': 'A-4E-C', 'a-4e': 'A-4E-C', 'a4e': 'A-4E-C', 'a-4e-c': 'A-4E-C', 'skyhawk': 'A-4E-C', 'f-22': 'F-22A', 'f22': 'F-22A', 'f-22a': 'F-22A', 'f22a': 'F-22A', 'raptor': 'F-22A'}. Return mapping.get(cleaned.lower(), cleaned). Standard multi-line PEP-8, ZERO imports!
 def normalize_aircraft(aircraft: str) -> str:
     mapping = {
         'f-18': 'FA-18C_hornet', 'f18': 'FA-18C_hornet', 'fa-18': 'FA-18C_hornet',
@@ -545,12 +547,15 @@ def normalize_aircraft(aircraft: str) -> str:
         'tomcat': 'F-14B', 'f-14a': 'F-14A-135-GR', 'f14a': 'F-14A-135-GR', 'f-14bu': 'F-14BU',
         'f-15': 'F-15C', 'f15': 'F-15C', 'f-15c': 'F-15C', 'f15c': 'F-15C', 'eagle': 'F-15C',
         'p-51': 'P-51D', 'p51': 'P-51D', 'p-51d': 'P-51D', 'mustang': 'P-51D', 'tf-51d': 'TF-51D',
-        'a-10': 'A-10A', 'a-10a': 'A-10A', 'su-27': 'Su-27', 'su-33': 'Su-33', 'su-25': 'Su-25',
-        'su-25a': 'Su-25', 'su-25t': 'Su-25T', 'j-11a': 'J-11A', 'mig-29': 'MiG-29A',
-        'mig-29a': 'MiG-29A', 'mig-29s': 'MiG-29S', 'mig-29g': 'MiG-29G', 'f-5e': 'F-5E-3_FC',
-        'f-5e_fc': 'F-5E-3_FC', 'f-5e-3_fc': 'F-5E-3_FC', 'f-86': 'F-86F_FC', 'f-86_fc': 'F-86F_FC',
-        'f-86f_fc': 'F-86F_FC', 'sabre': 'F-86F_FC', 'mig-15': 'MiG-15bis_FC', 'mig-15bis_fc': 'MiG-15bis_FC',
-        'a-4e': 'A-4E-C', 'a-4e-c': 'A-4E-C', 'skyhawk': 'A-4E-C', 'f-22': 'F-22A', 'f-22a': 'F-22A',
+        'a-10': 'A-10A', 'a10': 'A-10A', 'a-10a': 'A-10A', 'a10a': 'A-10A',
+        'su-27': 'Su-27', 'su-33': 'Su-33', 'su-25': 'Su-25', 'su-25a': 'Su-25',
+        'su-25t': 'Su-25T', 'j-11a': 'J-11A', 'mig-29': 'MiG-29A', 'mig-29a': 'MiG-29A',
+        'mig-29s': 'MiG-29S', 'mig-29g': 'MiG-29G', 'f-5e': 'F-5E-3_FC', 'f5e': 'F-5E-3_FC',
+        'f-5e_fc': 'F-5E-3_FC', 'f-5e-3_fc': 'F-5E-3_FC', 'f-86': 'F-86F_FC', 'f86': 'F-86F_FC',
+        'f-86_fc': 'F-86F_FC', 'f-86f_fc': 'F-86F_FC', 'sabre': 'F-86F_FC',
+        'mig-15': 'MiG-15bis_FC', 'mig15': 'MiG-15bis_FC', 'mig-15bis_fc': 'MiG-15bis_FC',
+        'a-4': 'A-4E-C', 'a4': 'A-4E-C', 'a-4e': 'A-4E-C', 'a4e': 'A-4E-C', 'a-4e-c': 'A-4E-C',
+        'skyhawk': 'A-4E-C', 'f-22': 'F-22A', 'f22': 'F-22A', 'f-22a': 'F-22A', 'f22a': 'F-22A',
         'raptor': 'F-22A'
     }
     cleaned = aircraft.strip()
@@ -606,9 +611,9 @@ def search_bindings(profile: Path, query: str = "", aircraft: str = "", only_bou
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/tactical_brief
-# intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using normalized fuel units.
-# contract: Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal')). info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check!
-def tactical_brief(profile: Path, mode: str = "picture") -> dict[str, Any]:
+# intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using aircraft-aware normalized fuel units.
+# contract: Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. Standard multi-line PEP-8, ZERO imports!
+def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
     snap = tactical.fetch_tactical_snapshot(profile)
@@ -619,7 +624,8 @@ def tactical_brief(profile: Path, mode: str = "picture") -> dict[str, Any]:
     if mode == 'picture':
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
-    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'))
+    aircraft = str(obs.get('self.Name', '') or '')
+    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft)
     info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}
