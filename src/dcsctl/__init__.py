@@ -33,8 +33,8 @@ def action_grounding_flow(user_text: str, answer_text: str, acted: bool) -> str:
 
 
 # slate: flows/dcsctl/command_safety_flow
-def command_safety_flow(user_text: str, control_label: str, control_interface: str) -> str:
-    v_sem_check = check_command_semantics(user_text=user_text, control_label=control_label, control_interface=control_interface)
+def command_safety_flow(user_text: str, control_label: str, control_interface: str, control_value: object) -> str:
+    v_sem_check = check_command_semantics(user_text=user_text, control_label=control_label, control_interface=control_interface, control_value=control_value)
     return v_sem_check
 
 

@@ -13,6 +13,10 @@
     {
       "name": "control_interface",
       "annotation": "str"
+    },
+    {
+      "name": "control_value",
+      "annotation": "object"
     }
   ],
   "outputs": [
@@ -41,6 +45,10 @@
       "to": "sem_check.in:control_interface"
     },
     {
+      "from": "input:control_value",
+      "to": "sem_check.in:control_value"
+    },
+    {
       "from": "sem_check.out",
       "to": "output:reason"
     }
@@ -51,17 +59,41 @@
       "inputs": {
         "user_text": "pull fuel shutoff",
         "control_label": "External Fuel Control Switch",
-        "control_interface": "set_state"
+        "control_interface": "set_state",
+        "control_value": 0
       },
       "description": "Blocks destructive fuel shutoff request uniformly",
       "expected": "destructive_command_blocked"
+    },
+    {
+      "id": "blocks_engine_feed_zero",
+      "inputs": {
+        "user_text": "set engine feed to off",
+        "control_label": "ENGINE FEED Knob",
+        "control_interface": "set_state",
+        "control_value": 0
+      },
+      "description": "Blocks zero-valued ENGINE FEED Knob cutoff",
+      "expected": "destructive_command_blocked"
+    },
+    {
+      "id": "allows_opening_fuel_valve",
+      "inputs": {
+        "user_text": "open fuel valve",
+        "control_label": "Fuel Shut-Off Valve",
+        "control_interface": "set_state",
+        "control_value": 1
+      },
+      "description": "Allows explicitly opening Fuel Shut-Off Valve on cold start",
+      "expected": ""
     },
     {
       "id": "allows_valid_gear_up",
       "inputs": {
         "user_text": "gear up",
         "control_label": "LG Handle - UP",
-        "control_interface": "bind"
+        "control_interface": "bind",
+        "control_value": null
       },
       "description": "Allows valid F-16C gear up command",
       "expected": ""
