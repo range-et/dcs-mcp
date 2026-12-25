@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "_lua_unit",
+  "intent": "Format one DCS mission Lua aircraft unit entry.",
+  "contract": "Deterministic typed Lua formatter for a DCS mission aircraft unit.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "codeFile": "_lua_unit.py",
+  "codeHash": "sha256:aad4dcf0c442486e29ada91ae60bae5f79b39dab571e89c613fa75423c8af06a"
+}

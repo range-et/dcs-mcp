@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "confirm_destructive",
+  "intent": "Consume and execute a staged destructive cockpit command for the live session upon explicit pilot confirmation.",
+  "contract": "Keep <16 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def confirm_destructive(settings: ChatSettings, conversation_id: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). With _CONFIRM_LOCK: item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, state['session']). If item is None: return 'No pending confirmation (none staged or expired).'. Return dcs_tools.execute(settings, item.command_id, item.value, item.aircraft, item.session, stop, user_text=''). ZERO imports! In Unit Check, write ONLY: def test_cd(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, confirm_destructive, ChatSettings(), 'c1', ev)",
+  "check": [
+    "def test_confirm_destructive():",
+    "    ev = threading.Event()",
+    "    ev.set()",
+    "    with pytest.raises(InterruptedError):",
+    "        confirm_destructive(ChatSettings(), 'c1', ev)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/cockpit_ops/confirm_destructive",
+    "state": "stale",
+    "timestamp": 1798190321786,
+    "sourceHash": "sha256:5c62f05aacf519bb5275fc1a97d2dc9484b8db4496a13159e6354974a0d3a20d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "uses": [
+    "dcsctl/adapters/cockpit_ops/_prelude"
+  ],
+  "codeFile": "confirm_destructive.py",
+  "codeHash": "sha256:c004a943c8c4f10e05eb1bdf31e2c330565f75832eb28f1b1cbc67d208e65e85"
+}

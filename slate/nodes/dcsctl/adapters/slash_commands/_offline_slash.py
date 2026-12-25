@@ -10,6 +10,8 @@ def _offline_slash(store: ChatStore, profile: Path, chat: str, text: str, stop: 
         return _mission_reply(store, text, stop)
     if text == '/bindings' or text.startswith('/bindings '):
         return _bindings_reply(profile, text[9:].strip())
-    if text in ('/workflow', '/workflows') or text.startswith(('/workflow ', '/workflows ')):
+    if low in ('/workflow', '/workflows') or low.startswith(('/workflow ', '/workflows ')):
         return _workflow_reply(profile, text.partition(' ')[2].strip())
+    if low == '/scenario' or low.startswith('/scenario '):
+        return _ops_slash(store, profile, chat, 'scenario', text.partition(' ')[2].strip(), stop)
     return None

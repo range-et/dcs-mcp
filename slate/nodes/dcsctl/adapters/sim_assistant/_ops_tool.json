@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_ops_tool",
+  "intent": "Dispatch Joker cockpit ops LLM tool calls (send_radio_menu, trigger_view, command_jester, build_scenario, confirm_pending_action) cleanly from sim_assistant.",
+  "contract": "Keep <34 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant') -> tuple[str | None, dict[str, Any] | None]:. CRITICAL: ZERO inline imports! cockpit_ops is already imported! If name == 'send_radio_menu': steps = arguments.get('steps'); (if not isinstance(steps, str) or not steps.strip(): raise ValueError('send_radio_menu requires a steps string.')); return cockpit_ops.send_radio(settings, steps, stop), {}. If name == 'trigger_view': vname = arguments.get('name'); (if not isinstance(vname, str) or not vname.strip(): raise ValueError('trigger_view requires a view name string.')); return cockpit_ops.send_view(settings, vname, stop), {}. If name == 'command_jester': action = arguments.get('action'); (if not isinstance(action, str) or not action.strip(): raise ValueError('command_jester requires an action string.')); return cockpit_ops.send_jester(settings, action, stop), {}. If name == 'confirm_pending_action': return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}. If name == 'build_scenario': ac = arguments.get('aircraft'); (if not isinstance(ac, str) or not ac.strip(): raise ValueError('build_scenario requires an aircraft string.')); res = cockpit_ops.build_scenario(Path(settings.dcs_dir), ac, airfield=str(arguments.get('airfield', 'vaziani')), start_mode=str(arguments.get('start_mode', 'cold')), time_of_day=str(arguments.get('time_of_day', 'sunset')), bandit_aircraft=str(arguments.get('bandit_aircraft', '')), bandit_count=int(arguments.get('bandit_count', 1)), include_awacs=bool(arguments.get('include_awacs', True)), include_tanker=bool(arguments.get('include_tanker', False))); return None, res. Return None, None. In Unit Check, write ONLY: def test_wt(tmp_path): s = ChatStore(tmp_path); assert _ops_tool(s, s.settings(), 'other', {}, threading.Event()) == (None, None)",
+  "check": [
+    "def test__ops_tool(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    assert _ops_tool(s, s.settings(), \"other\", {}, threading.Event()) == (None, None)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_ops_tool",
+    "state": "stale",
+    "timestamp": 1798190483248,
+    "sourceHash": "sha256:77a9238e3c888959adde80acd46407334ac9114c2f2d42cc97a26954796cb492",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import threading",
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import cockpit_ops",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "codeFile": "_ops_tool.py",
+  "codeHash": "sha256:02fc8e13947cf20cc8e2fb104b3cc2f1345977e24b993b44326720fe623d6c3f"
+}

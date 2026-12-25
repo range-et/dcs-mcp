@@ -1,0 +1,46 @@
+{
+  "slate": 3,
+  "name": "format_awacs_call",
+  "intent": "Format NATO brevity AWACS/GCI calls (bogey_dope, picture, declare, bullseye, divert) from live DCS tactical contacts and airbases.",
+  "contract": "Keep <42 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_awacs_call(mode: str, contacts: tuple[TacticalContact, ...], airbases: tuple[TacticalAirbase, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float, bullseye_x: float = 0.0, bullseye_z: float = 0.0, fuel_kg: float | None = None) -> str:. m = mode.strip().lower().replace('-', '_'). If m in ('divert', 'vector_home', 'home'): div = nearest_friendly_divert(airbases, own_x, own_z, own_heading_deg, fuel_kg); (if div is None: return 'Overlord: no friendly airbases available.'); fuel_note = '' if div['has_enough_fuel'] is None else (', fuel good.' if div['has_enough_fuel'] else ', BINGO warning.'); return f\"Overlord: vector {div['airbase']}, bearing {round(float(div['bearing_deg'])):03d} for {float(div['range_nm']):.1f} NM, turn {div['turn']}{fuel_note or '.'}\". hostiles = [c for c in contacts if c.coalition != own_coalition]. If m == 'declare': (if not contacts: return 'Overlord: clean, no radar contacts ahead.'); ranked_all = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in contacts), key=lambda pair: (abs((float(pair[0]['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), float(pair[0]['range_nm']))); bra, c = ranked_all[0]; tag = 'FRIENDLY' if c.coalition == own_coalition else 'HOSTILE'; return f\"Overlord: {tag}, {c.type_name}, BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft.\". If not hostiles: return 'Overlord: picture clean.'. ranked = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles), key=lambda pair: float(pair[0]['range_nm'])). If m == 'bullseye': bra, c = ranked[0]; bull = compute_bra(bullseye_x, bullseye_z, 0.0, c.x, c.y, c.z); asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); return f\"Overlord: Bullseye {round(float(bull['bearing_deg'])):03d}/{float(bull['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {asp['aspect']}, {asp['speed_kt']} kt, {c.type_name}.\". If m == 'bogey_dope': bra, c = ranked[0]; asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); return f\"Overlord: BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, {int(bra['altitude_ft'])} ft, {asp['aspect']}, {asp['speed_kt']} kt, {c.type_name}.\". parts: list[str] = []. For idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)]): asp = compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz); parts.append(f\"{GROUP_CALLSIGNS[idx]} ({c.type_name}): BRAA {round(float(bra['bearing_deg'])):03d}/{float(bra['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {asp['aspect']}.\"). Return 'Overlord picture: ' + ' '.join(parts). ZERO imports! In Unit Check, write ONLY: def test_fac(): c = (TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=18520.0, y=5000.0, z=0.0, vx=-200.0, vz=0.0),); assert 'HOT' in format_awacs_call('bogey_dope', c, (), 2, 0.0, 0.0, 0.0) and 'clean' in format_awacs_call('picture', (), (), 2, 0.0, 0.0, 0.0).lower()",
+  "cases": [
+    {
+      "code": "c = (TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=18520.0, y=5000.0, z=0.0, vx=-200.0, vz=0.0),); assert 'BRAA 000/10.0' in format_awacs_call('bogey_dope', c, (), 2, 0.0, 0.0, 0.0)"
+    },
+    {
+      "code": "assert format_awacs_call('picture', (), (), 2, 0.0, 0.0, 0.0) == 'Overlord: picture clean.'"
+    }
+  ],
+  "check": [
+    "def test_format_awacs_call():",
+    "    c = (TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=18520.0, y=5000.0, z=0.0, vx=-200.0, vz=0.0),)",
+    "    assert 'HOT' in format_awacs_call('bogey_dope', c, (), 2, 0.0, 0.0, 0.0)",
+    "    assert 'clean' in format_awacs_call('picture', (), (), 2, 0.0, 0.0, 0.0).lower()",
+    "    assert format_awacs_call('picture', (), (), 2, 0.0, 0.0, 0.0) == 'Overlord: picture clean.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/format_awacs_call",
+    "state": "stale",
+    "timestamp": 1798190074917,
+    "sourceHash": "sha256:f91ad833e813a695bd3b72156943c42b184167462f58499906ce81ebc2e4185f",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "uses": [
+    "dcsctl/core/tactical/_prelude",
+    "dcsctl/core/tactical/TacticalContact",
+    "dcsctl/core/tactical/TacticalAirbase",
+    "dcsctl/core/tactical/compute_bra",
+    "dcsctl/core/tactical/compute_aspect",
+    "dcsctl/core/tactical/nearest_friendly_divert"
+  ],
+  "codeFile": "format_awacs_call.py",
+  "codeHash": "sha256:df6cb5eaefd0b12b8704297e8d9180add933771d0f22fe7d482a41d7be5b6df9"
+}

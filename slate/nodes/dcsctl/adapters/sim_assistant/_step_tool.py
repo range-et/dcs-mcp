@@ -15,12 +15,17 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 return None, False, {'status': 'escalated to cloud; preserve the original request'}
             suffix = 'OpenRouter escalation needs a saved key.' if not key else ''
             return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}
+        wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop)
+        if wt_msg is not None or wt_res is not None:
+            return wt_msg, local, (wt_res or {})
         if name == 'execute_command':
             cid = arguments.get('command_id')
             if set(arguments) != {'command_id', 'value'} or not isinstance(cid, str) or cid not in discovered:
                 raise ValueError('Discover the command in this turn before executing it.')
             aircraft, session, label, iface = discovered.pop(cid)
             reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''
+            if reason == 'destructive_command_blocked':
+                return cockpit_ops.stage_destructive('assistant', cid, aircraft, session, label, arguments['value']), local, {}
             if reason:
                 raise ValueError(reason)
             if store.settings() != settings:

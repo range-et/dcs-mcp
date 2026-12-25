@@ -174,3 +174,47 @@ def execute_jester(  # noqa: PLR0913, PLR0917 - explicit session and authorizati
         sequence = send_request(dcs_dir, wire, expected_session=expected_session)
         _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
     return f"{binding.description}: sent. Jester response and aircraft effect unverified; no retry."
+
+
+def execute_view(  # noqa: PLR0913 - explicit session and authorization boundary
+    dcs_dir: Path,
+    command_id: int,
+    label: str,
+    allow: bool,
+    stop: threading.Event,
+    *,
+    expected_session: str,
+) -> str:
+    if not allow or stop.is_set():
+        raise InvalidInputError("View commands are disabled or cancelled.")
+    with _action_lock(dcs_dir):
+        if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
+            raise InvalidInputError("Session changed or request cancelled before view command.")
+        wire = f"view {command_id}"
+        sequence = send_request(dcs_dir, wire, expected_session=expected_session)
+        ack = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if ack.startswith("Cancelled"):
+        return ack
+    return f"{label}: sent."
+
+
+def execute_radio_menu(
+    dcs_dir: Path,
+    command_ids: tuple[int, ...],
+    allow: bool,
+    stop: threading.Event,
+    *,
+    expected_session: str,
+) -> str:
+    if not allow or stop.is_set() or not command_ids:
+        raise InvalidInputError("Radio commands require opt-in and at least one menu step.")
+    payload = ",".join(str(cid) for cid in command_ids)
+    with _action_lock(dcs_dir):
+        if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
+            raise InvalidInputError("Session changed or request cancelled before radio command.")
+        wire = f"radio {payload}"
+        sequence = send_request(dcs_dir, wire, expected_session=expected_session)
+        ack = _wait(dcs_dir, expected_session, sequence, wire + " sent", stop)
+    if ack.startswith("Cancelled"):
+        return ack
+    return f"Radio menu sequence ({len(command_ids)} steps): sent."

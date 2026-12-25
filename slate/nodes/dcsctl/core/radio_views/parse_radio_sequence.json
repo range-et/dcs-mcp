@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "parse_radio_sequence",
+  "intent": "Parse a comma- or space-separated radio comms menu sequence or preset name into bounded verified DCS LoSetCommand IDs.",
+  "contract": "Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). raw = steps.strip().lower(). If not raw: raise InvalidInputError('Radio menu steps are required (e.g. open,f5,f1 or atc).'). raw_tokens = [t for t in raw.replace(',', ' ').split() if t]. expanded: list[str] = []. For tok in raw_tokens: (if tok in RADIO_PRESETS: expanded.extend(RADIO_PRESETS[tok]); elif tok.isdigit() and 1 <= int(tok) <= 12: expanded.append(f'f{int(tok)}'); else: expanded.append(tok)). If len(expanded) > MAX_RADIO_STEPS: raise InvalidInputError(f'At most {MAX_RADIO_STEPS} radio menu steps are allowed per request.'). ids: list[int] = []. For tok in expanded: (if tok not in RADIO_MENU_IDS: raise InvalidInputError(f'Unknown radio menu step: {tok}. Use open, f1..f12, back, exit, switch, or a preset (atc, awacs, tanker, ground_crew, wingman, flight, f10_other).'); ids.append(RADIO_MENU_IDS[tok])). Return tuple(ids). ZERO imports! In Unit Check, write ONLY: def test_prs(): assert parse_radio_sequence('atc,1,1') == (179, 970, 966, 966) and parse_radio_sequence('open f10 f2') == (179, 975, 967)",
+  "cases": [
+    {
+      "code": "assert parse_radio_sequence('open,f5,f1') == (179, 970, 966)"
+    },
+    {
+      "code": "assert parse_radio_sequence('atc 1 1') == (179, 970, 966, 966)"
+    },
+    {
+      "code": "assert parse_radio_sequence('f10_other, 2') == (179, 975, 967)"
+    }
+  ],
+  "check": [
+    "def test_parse_radio_sequence():",
+    "    assert parse_radio_sequence('open,f5,f1') == (179, 970, 966)",
+    "    assert parse_radio_sequence('atc 1 1') == (179, 970, 966, 966)",
+    "    assert parse_radio_sequence('f10_other, 2') == (179, 975, 967)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radio_views/parse_radio_sequence",
+    "state": "stale",
+    "timestamp": 1798190053079,
+    "sourceHash": "sha256:3195fdc3835006326bd91cf156c15bebb15dba0188a979173ebfabf53b95a597",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/radio_views/_prelude"
+  ],
+  "codeFile": "parse_radio_sequence.py",
+  "codeHash": "sha256:ae16cad9fbcc42a10c9e0297c429f2c03fa8bdc378267e08cae7ab3e80dd545b"
+}

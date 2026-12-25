@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_ops_slash",
+  "intent": "Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /confirm, /scenario) with uniform formatting and validation.",
+  "contract": "Keep <42 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. CRITICAL: ZERO inline imports! cockpit_ops is already imported! If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split()[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'confirm': return cockpit_ops.confirm_destructive(store.settings(), chat, stop). If head == 'scenario': tokens = tail.split(); (if not tokens: return 'Usage: /scenario <aircraft> [cold|hot|runway|airborne] [dawn|morning|noon|sunset|night] [vaziani|batumi|kobuleti] [vs <bandit>]'); aircraft = tokens[0]; start_mode = 'cold'; tod = 'sunset'; airfield = 'vaziani'; bandit = ''; idx = 1; while idx < len(tokens): tok = tokens[idx].lower(); (if tok == 'vs' and idx + 1 < len(tokens): bandit = tokens[idx + 1]; idx += 2; continue); (if tok in ('cold', 'hot', 'runway', 'airborne'): start_mode = tok); (elif tok in ('dawn', 'morning', 'noon', 'sunset', 'night'): tod = tok); (elif tok in ('vaziani', 'batumi', 'kobuleti'): airfield = tok); idx += 1; res = cockpit_ops.build_scenario(profile, aircraft, airfield=airfield, start_mode=start_mode, time_of_day=tod, bandit_aircraft=bandit); return f\"Scenario ready: {res['path']} ({res['aircraft']}, {res['airfield']}, {res['start_mode']}, {res['time_of_day']}).\". Return None. In Unit Check, write ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Usage' in (_ops_slash(s, tmp_path, 'c', 'radio', '', threading.Event()) or '')",
+  "check": [
+    "def test__ops_slash(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None",
+    "    assert 'Usage' in (_ops_slash(s, tmp_path, 'c', 'radio', '', threading.Event()) or '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_ops_slash",
+    "state": "stale",
+    "timestamp": 1798190502177,
+    "sourceHash": "sha256:3da4a595c8135dd1c3c9efa4fd1ff992b5b2e3d55cee9cc0a7f7807230a25c77",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "imports": [
+    "import threading",
+    "from pathlib import Path",
+    "from dcsctl.adapters import cockpit_ops",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "codeFile": "_ops_slash.py",
+  "codeHash": "sha256:da332ac54c3d31be348688e2073596b5b2ec09181f00563f45c43574920fce53"
+}

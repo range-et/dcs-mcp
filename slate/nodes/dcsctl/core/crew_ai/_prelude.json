@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Verified F-14A/B/BU Jester and Iceman Heatblur proxy action table (excludes RIO eject).",
+  "contract": "Deterministic typed prelude for dcsctl/core/crew_ai.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import F14"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:18e91b6e6517bfcef4717d3ad48604a240e76de363f42a300497e29f616a93ec"
+}

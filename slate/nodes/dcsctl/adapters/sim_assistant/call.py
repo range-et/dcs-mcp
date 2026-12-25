@@ -8,19 +8,17 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return dcs_tools.list_workflows(profile, ac)
     if name == 'get_workflow' and set(arguments) <= {'workflow', 'aircraft'}:
         wf, ac = arguments.get('workflow'), arguments.get('aircraft', '')
-        if not isinstance(wf, str) or not wf.strip() or not isinstance(ac, str):
+        if not (isinstance(wf, str) and wf.strip()) or not isinstance(ac, str):
             raise ValueError('Workflow lookup requires a workflow string.')
         return dcs_tools.get_workflow(profile, wf, ac)
     if name == 'search_commands' and set(arguments) <= {'query', 'offset', 'aircraft'}:
         query, offset, ac = arguments.get('query'), arguments.get('offset', 0), arguments.get('aircraft', '')
         if not isinstance(query, str) or type(offset) is not int or not isinstance(ac, str):
             raise ValueError('Search needs a query and integer offset.')
-        if ac:
-            return dcs_tools.list_commands(profile, query, offset, ac)
-        return dcs_tools.list_commands(profile, query, offset)
+        return dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset)
     if name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}:
         query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False)
-        if not isinstance(query, str) or not isinstance(ac, str) or not isinstance(ob, bool):
+        if not (isinstance(query, str) and isinstance(ac, str) and isinstance(ob, bool)):
             raise ValueError('Search bindings requires string query/aircraft and boolean only_bound.')
         return dcs_tools.search_bindings(profile, query, ac, ob)
     if name == 'search_telemetry' and set(arguments) <= {'query', 'offset'}:
@@ -38,4 +36,9 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(mode, str) or mode not in ('picture', 'divert'):
             raise ValueError('tactical_picture requires mode picture or divert.')
         return dcs_tools.tactical_brief(profile, mode)
+    if name == 'awacs_call' and set(arguments) == {'mode'}:
+        mode = arguments['mode']
+        if not isinstance(mode, str):
+            raise ValueError('awacs_call requires a mode string.')
+        return cockpit_ops.awacs_call(profile, mode)
     raise ValueError('Unknown read tool or invalid arguments.')

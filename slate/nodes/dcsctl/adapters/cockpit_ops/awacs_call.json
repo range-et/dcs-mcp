@@ -1,0 +1,30 @@
+{
+  "slate": 3,
+  "name": "awacs_call",
+  "intent": "Fetch live tactical snapshot and ownship observation, then format a NATO brevity AWACS call (picture, bogey_dope, declare, bullseye, divert).",
+  "contract": "Keep <18 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:. CRITICAL: NEVER write any import statement inside the function! tactical, flight_observation, format_awacs_call, normalize_fuel_kg, _AWACS_MODES, InvalidInputError are ALL already pre-imported from _prelude! m = mode.strip().lower().replace('-', '_'). If m not in _AWACS_MODES: raise InvalidInputError(f'Unsupported AWACS mode: {mode!r}. Use picture, bogey_dope, declare, bullseye, or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0; aircraft = str(obs.get('self.Name', '') or ''); fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). summary = format_awacs_call(m, snap.contacts, snap.airbases, snap.own_coalition, own_x, own_z, own_hdg, fuel_kg=fuel_kg). Return {'mode': m, 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. In Unit Check, write ONLY: def test_ac(): pytest.raises(InvalidInputError, awacs_call, Path('.'), 'bad_mode')",
+  "check": [
+    "def test_awacs_call():",
+    "    pytest.raises(InvalidInputError, awacs_call, Path('.'), 'bad_mode')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/cockpit_ops/awacs_call",
+    "state": "stale",
+    "timestamp": 1798190464191,
+    "sourceHash": "sha256:dc456f3ce0df7e440de048a5a998019ac4baca4ca97c61fc606c932d4ce96f4b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/adapters/cockpit_ops/_prelude"
+  ],
+  "codeFile": "awacs_call.py",
+  "codeHash": "sha256:cbe220e45237a5c635ca7ca74986bb71d472dcaf777ba49d3d8f95a23b2c1d7c"
+}

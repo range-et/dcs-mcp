@@ -69,6 +69,33 @@ native_profiles['A-4E-C'] = 'A-4E-C'
 native_profiles['F-22A'] = 'F-22A'
 local release = nil
 local flight_step = nil
+local radio_queue = nil
+local allowed_views = {
+  [7]=true, [8]=true, [9]=true, [11]=true, [12]=true, [13]=true, [14]=true,
+  [15]=true, [149]=true, [150]=true, [177]=true, [261]=true, [326]=true,
+  [360]=true, [816]=true, [1587]=true,
+}
+local allowed_radio = {
+  [179]=true, [966]=true, [967]=true, [968]=true, [969]=true, [970]=true,
+  [971]=true, [972]=true, [973]=true, [974]=true, [975]=true, [976]=true,
+  [977]=true, [979]=true,
+}
+local function step_radio_queue()
+  if not radio_queue or api.getRealTime() < radio_queue.next_at then return end
+  if state.session ~= radio_queue.session or state.phase ~= 'simulation' or api.getPause() then
+    radio_queue = nil
+    return
+  end
+  local id = table.remove(radio_queue.ids, 1)
+  if id and Export and Export.LoSetCommand then
+    pcall(Export.LoSetCommand, id)
+  end
+  if #radio_queue.ids == 0 then
+    radio_queue = nil
+  else
+    radio_queue.next_at = api.getRealTime() + 0.25
+  end
+end
 local function field(v)
   if type(v) == 'table' then v = table.concat(v, ', ') end
   return tostring(v or ''):gsub('[\t\r\n]', ' ')
@@ -622,6 +649,38 @@ local function poll()
       Export.LoSetCommand(175)
       state.last = "navlights accepted"
     end
+  elseif cmd == "view" then
+    local id = tonumber(arg:match("^(%d+)$"))
+    if state.phase ~= "simulation" or api.isMultiplayer() or not id or not allowed_views[id]
+        or not Export or not Export.LoSetCommand then
+      state.last = "rejected: view command unavailable"
+    else
+      Export.LoSetCommand(id)
+      state.last = "view " .. tostring(id) .. " sent"
+    end
+  elseif cmd == "radio" then
+    local ids = {}
+    for tok in arg:gmatch("[^,]+") do
+      local id = tonumber(tok:match("^(%d+)$"))
+      if not id or not allowed_radio[id] or #ids >= 6 then
+        ids = {}
+        break
+      end
+      ids[#ids + 1] = id
+    end
+    if state.phase ~= "simulation" or api.isMultiplayer() or api.getPause()
+        or #ids == 0 or not Export or not Export.LoSetCommand then
+      state.last = "rejected: radio command unavailable"
+    else
+      local first = table.remove(ids, 1)
+      Export.LoSetCommand(first)
+      if #ids > 0 then
+        radio_queue = {ids=ids, session=state.session, next_at=api.getRealTime() + 0.25}
+      else
+        radio_queue = nil
+      end
+      state.last = "radio " .. arg .. " sent"
+    end
   elseif cmd == "highlight" then
     local hid, elem = arg:match("^(%d+)_([A-Za-z0-9_%-]+)$")
     hid = tonumber(hid)
@@ -753,6 +812,7 @@ function cb.onSimulationFrame()
   end
   pcall(release_binding)
   pcall(finish_step)
+  pcall(step_radio_queue)
   if now < next_poll then return end
   next_poll = now + 0.5
   local ok, err = pcall(poll)
@@ -763,6 +823,7 @@ function cb.onMissionLoadBegin()
   binding_catalogues = {}
   release = nil
   flight_step = nil
+  radio_queue = nil
   generation = generation + 1
   state.session = boot .. "-" .. tostring(generation)
   state.request_seq = 0

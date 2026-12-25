@@ -214,6 +214,12 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "mission_briefing",
             "observe_after",
             "flight_step",
+            "send_radio_menu",
+            "trigger_view",
+            "command_jester",
+            "awacs_call",
+            "build_scenario",
+            "confirm_pending_action",
         }
         response = await session.call_tool("simulator_status")
         assert not response.isError

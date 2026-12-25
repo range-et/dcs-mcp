@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "_lua_group",
+  "intent": "Format one DCS mission Lua aircraft group table entry.",
+  "contract": "Deterministic typed Lua formatter for a DCS mission group.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "codeFile": "_lua_group.py",
+  "codeHash": "sha256:21a4def46660f17154dd6eacd9db931c2ebf9f38b7fcd27b50b900d62785b611"
+}

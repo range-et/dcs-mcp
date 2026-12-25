@@ -9,7 +9,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import JsonValue
 
-from dcsctl.adapters import dcs_tools, mission_tools, slash_commands
+from dcsctl.adapters import dcs_tools, mission_tools, slash_commands, cockpit_ops
 from dcsctl.adapters.chat_store import ChatStore, default_home
 from dcsctl.core.errors import InvalidInputError
 
@@ -151,6 +151,8 @@ def create_server(store: ChatStore) -> FastMCP:
             store.settings(), command_id, value, aircraft, session, threading.Event()
         )
 
+    _register_ops_tools(server, store, profile)
+
     @server.tool()
     def command_prompt(text: str, conversation_id: str) -> str:
         """Use Joker's /control -> option -> value workflow; /cancel discards a prompt.
@@ -162,6 +164,65 @@ def create_server(store: ChatStore) -> FastMCP:
         )
 
     return server
+
+
+def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None:
+    @server.tool()
+    def send_radio_menu(steps: str) -> str:
+        """Send a bounded DCS radio comms menu sequence or preset (e.g. 'atc,1,1' or 'open,f10,f2')."""
+        return cockpit_ops.send_radio(store.settings(), steps, threading.Event())
+
+    @server.tool()
+    def trigger_view(name: str) -> str:
+        """Switch desktop DCS camera view or utility (cockpit, external, flyby, chase, map, kneeboard, active_pause; no VR)."""
+        return cockpit_ops.send_view(store.settings(), name, threading.Event())
+
+    @server.tool()
+    def command_jester(action: str) -> str:
+        """Issue a verified Heatblur F-14A/B/BU Jester or Iceman command (e.g. break_lock, tid_100, wcs_tws, iceman_hold)."""
+        return cockpit_ops.send_jester(store.settings(), action, threading.Event())
+
+    @server.tool()
+    def awacs_call(mode: str = "bogey_dope") -> dict[str, Any]:
+        """NATO brevity AWACS/GCI call: picture, bogey_dope, declare, bullseye, or divert."""
+        return cockpit_ops.awacs_call(profile(), mode)
+
+    @server.tool()
+    def build_scenario(  # noqa: PLR0913, PLR0917 - explicit MCP scenario parameters
+        aircraft: str,
+        airfield: str = "vaziani",
+        start_mode: str = "cold",
+        time_of_day: str = "sunset",
+        bandit_aircraft: str = "",
+        bandit_count: int = 1,
+        bandit_distance_nm: float = 35.0,
+        bandit_altitude_ft: float = 18000.0,
+        include_awacs: bool = True,
+        include_tanker: bool = False,
+        filename: str = "",
+    ) -> dict[str, Any]:
+        """Generate a launchable Caucasus .miz scenario for an installed DCS aircraft under Saved Games/DCS/Missions/Joker."""
+        return cockpit_ops.build_scenario(
+            profile(),
+            aircraft,
+            airfield=airfield,
+            start_mode=start_mode,
+            time_of_day=time_of_day,
+            bandit_aircraft=bandit_aircraft,
+            bandit_count=bandit_count,
+            bandit_distance_nm=bandit_distance_nm,
+            bandit_altitude_ft=bandit_altitude_ft,
+            include_awacs=include_awacs,
+            include_tanker=include_tanker,
+            filename=filename,
+        )
+
+    @server.tool()
+    def confirm_pending_action(conversation_id: str) -> str:
+        """Confirm and execute a staged destructive cockpit command within its 20s TTL."""
+        return cockpit_ops.confirm_destructive(
+            store.settings(), "mcp:" + conversation_id, threading.Event()
+        )
 
 
 def main() -> None:

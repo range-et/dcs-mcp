@@ -11,6 +11,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
     if low == '/cancel':
         with _lock:
             _pending.pop(key, None)
+        cockpit_ops.cancel_destructive(chat)
         return 'Cancelled.'
     settings = store.settings()
     profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.')
@@ -28,15 +29,9 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
         _pending.pop(key, None)
     query = text[1:].strip()
     head, _, tail = query.partition(' ')
-    if head == 'status':
-        return json.dumps(state, ensure_ascii=False, indent=2)
-    if head == 'telemetry':
-        return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2)
-    if head == 'read':
-        return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2)
-    backseater = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'])
-    if backseater is not None:
-        return backseater
+    special = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'], state=state, store=store, chat=chat, stop=stop)
+    if special is not None:
+        return special
     if head in ('commands', 'help'):
         query = tail
     tools = dcs_tools.commands(profile, state['aircraft'])
@@ -47,7 +42,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
             return 'This command takes no value.'
         return _finish(store, key, prompt, exact_id[0], tail or None, stop)
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
-    if head not in ("commands", "help") and query and len(selected) == 1:
+    if head not in ('commands', 'help') and query and len(selected) == 1:
         return _finish(store, key, prompt, selected[0], None, stop)
     if not selected and tail and head not in ('commands', 'help'):
         inl = _inline_value_match(tools, query, head, tail)

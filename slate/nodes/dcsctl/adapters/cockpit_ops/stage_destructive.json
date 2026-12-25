@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "stage_destructive",
+  "intent": "Thread-safely stage a 2-step pending destructive cockpit command confirmation for a conversation and live aircraft session.",
+  "contract": "Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def stage_destructive(conversation_id: str, command_id: str, aircraft: str, session: str, label: str, value: Any = None) -> str:. With _CONFIRM_LOCK: item = stage_confirmation(_PENDING_CONFIRMATIONS, conversation_id, command_id, aircraft, session, label, value). val_note = '' if item.value is None else f' (value={item.value})'. Return f'CONFIRM REQUIRED (20s): {item.label}{val_note} on {item.aircraft}. Reply /confirm to execute, or /cancel to abort.'. ZERO imports! In Unit Check, write ONLY: def test_sd(): msg = stage_destructive('c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1); assert 'CONFIRM REQUIRED' in msg and cancel_destructive('c1') is True",
+  "check": [
+    "def test_stage_destructive():",
+    "    msg = stage_destructive('c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1)",
+    "    assert 'CONFIRM REQUIRED' in msg and cancel_destructive('c1') is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/cockpit_ops/stage_destructive",
+    "state": "stale",
+    "timestamp": 1798190300110,
+    "sourceHash": "sha256:f25835ce9f92a4f887c19cb947c49754d81f94d87ff99ff05bd779eed2b86800",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "uses": [
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/adapters/cockpit_ops/cancel_destructive"
+  ],
+  "codeFile": "stage_destructive.py",
+  "codeHash": "sha256:d8d943fed045cc8e1770d19fde76f858d8a07462b7af3cbb46c19f6808cf5336"
+}

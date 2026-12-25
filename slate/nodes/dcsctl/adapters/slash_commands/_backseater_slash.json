@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_backseater_slash",
-  "intent": "Handle live cockpit Backseater slash commands (/where, /highlight, /unhighlight, /coach, /picture, /divert), gracefully falling back to Saved Games profile when DCS install registry is absent.",
-  "contract": "Keep <28 lines. 1) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail). 2) If head in ('where', 'highlight'): if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'; try: install_root = Path(runtime.find_install().path); except (DcsctlError, OSError): install_root = profile; switches = highlight.load_aircraft_clickable(install_root, aircraft, profile); if not switches: return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'; matches = find_clickable_switch(switches, tail, limit=1); if not matches: return f\"No 3D switch matching '{tail}' in {aircraft}.\"; sw = matches[0]; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'. 3) If head == 'unhighlight': highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 4) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 5) Return None. Standard multi-line PEP-8, ZERO imports!",
+  "intent": "Handle live cockpit status/telemetry/read, Joker cockpit ops, and Backseater slash commands.",
+  "contract": "Keep <38 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail). 6) If head in ('where', 'highlight'): if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'; try: install_root = Path(runtime.find_install().path); except (DcsctlError, OSError): install_root = profile; switches = highlight.load_aircraft_clickable(install_root, aircraft, profile); if not switches: return f'{aircraft} has no clickable 3D switches; try /bindings {tail}.'; matches = find_clickable_switch(switches, tail, limit=1); if not matches: return f\"No 3D switch matching '{tail}' in {aircraft}.\"; sw = matches[0]; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in 3D cockpit. Use /unhighlight to clear.'. 7) If head == 'unhighlight': highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 8) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 9) Return None. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')",
   "check": [
     "def test__backseater_slash(tmp_path):",
     "    assert _backseater_slash(tmp_path, 'F-16C_50', 'other', '') is None",
@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_backseater_slash",
     "state": "stale",
-    "timestamp": 1798173438686,
-    "sourceHash": "sha256:f4b78235d35a668f7e1234033383ba54268cf847c619a1fb52ffaafe3c0f35f1",
+    "timestamp": 1798190834492,
+    "sourceHash": "sha256:039619bcb867a38cfb5e21eb6cc1c7909c8ad35a722a66c0b0667f017e7a5272",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,14 +24,19 @@
   "locked": false,
   "order": 8,
   "imports": [
+    "import json",
+    "import threading",
     "from pathlib import Path",
-    "from dcsctl.adapters import dcs_runtime as runtime, dcs_tools, highlight"
+    "from typing import Any",
+    "from dcsctl.adapters import dcs_runtime as runtime, dcs_tools, highlight",
+    "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "uses": [
     "dcsctl/adapters/slash_commands/_coach_slash",
+    "dcsctl/adapters/slash_commands/_ops_slash",
     "dcsctl/core/clickable/find_clickable_switch",
     "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "_backseater_slash.py",
-  "codeHash": "sha256:2036ae936ad444521b4f04f4298751d8de65ad9670d53ddfaf1e0892ff28dbb5"
+  "codeHash": "sha256:b85c163027f7606d0b32b498efe8d5e0d7a87ad381e5427e6d5605811dbb16a7"
 }

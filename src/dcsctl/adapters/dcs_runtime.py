@@ -201,6 +201,7 @@ def uninstall_bridge(dcs_dir: Path) -> list[str]:
 def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = None) -> int:
     if not re.fullmatch(
         r"(?:pause|unpause|quit|navlights|tactical|gear (?:up|down)|shot [A-Za-z0-9_-]{1,40}|"
+        r"view [0-9]{1,4}|radio [0-9]{3}(?:,[0-9]{3}){0,5}|"
         r"highlight [1-9][0-9]?_[A-Za-z0-9_-]{1,64}|unhighlight [1-9][0-9]?|"
         r"catalog [A-Za-z0-9_-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
         r"axis axis_[A-Za-z0-9_.-]{1,160}_-?[0-9.]{1,15}|jester [0-9]{5}_[0-9.-]{1,15}|"
