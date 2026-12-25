@@ -445,3 +445,75 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     g.callbacks.onSimulationFrame()
     assert hud_title.text == "JOKER"
     assert hud_body.text == "Gear up sent"
+
+    # Lead-byte boundary (nextByte >= 192: 105 ASCII + '°') keeps all 105 ASCII bytes,
+    # and empty title falls back to 'JOKER'.
+    utf8_lead = ("A" * 105) + "°" + ("B" * 20)
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-7\n5\nok\n\n{utf8_lead}"
+    g.now = 25
+    g.callbacks.onSimulationFrame()
+    assert hud_title.text == "JOKER"
+    assert hud_body.text == ("A" * 105) + "..."
+
+
+@pytest.mark.parametrize(
+    ("screen_fn", "expected_x"),
+    [
+        ("function() return 2560, 1440 end", 820),
+        ("function() error('no screen') end", 500),
+    ],
+)
+def test_hud_screen_size_centering_and_error_fallback(screen_fn: str, expected_x: int) -> None:
+    lua = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    lua.execute(
+        r"""
+      files = {}; widgets = {}; now = 10; logs = {}
+      os.time = function() return 1234 end
+      os.remove = function(p) files[p] = nil; return true end
+      os.rename = function(a,b) files[b] = files[a]; files[a] = nil; return true end
+      lfs = {writedir=function() return 'test/' end, mkdir=function() end}
+      net = {log=function(s) table.insert(logs,s) end}
+      io.open = function() return nil end
+      DCS = {getRealTime=function() return now end,
+        setUserCallbacks=function(c) callbacks=c end,
+        lockKeyboardInput=function() end, unlockKeyboardInput=function() end}
+      local function noop() end
+      local function widget(text)
+        local w = {text=text or '', visible=true}
+        for _, name in ipairs({'setDraggable','setResizable','setZOrder',
+          'setMultiline','setTextWrapping','setReadOnly','setHasCursor','insertWidget',
+          'setSkin','addKeyDownCallback','addMouseUpCallback','addFocusCallback',
+          'addHotKeyCallback','setFocused'}) do
+          w[name] = noop
+        end
+        function w:setBounds(x,y,width,height) self.bounds={x,y,width,height} end
+        function w:getBounds() return unpack(self.bounds) end
+        function w:getSkin() return {} end
+        function w:setText(s) self.text=s end
+        function w:getText() return self.text end
+        function w:setVisible(v) self.visible=v end
+        table.insert(widgets, w); return w
+      end
+      package.preload.Window = function() return {new=function(x,y,w,h,t)
+        local obj=widget(t); obj:setBounds(x,y,w,h); return obj end} end
+      package.preload.EditBox = function() return {new=widget} end
+      package.preload.Button = function() return {new=widget} end
+      package.preload.Static = function() return {new=widget} end
+      package.preload.Skin = function() return setmetatable({},
+        {__index=function() return function()
+          return {skinData={states={released={{text={}}}}}}
+        end end}) end
+      package.preload.Input = function() return {
+        getDeviceKeys=function() return {1,2,3} end,
+        getKeyboardDeviceName=function() return 'keyboard' end,
+        getEnvTable=function() return {Actions={}} end} end
+      package.preload.dxgui = function() return {
+        AddMouseCallback=function(_,f) mouse=f end,
+        GetScreenSize="""
+        + screen_fn
+        + " } end\n"
+    )
+    lua.execute(Path("src/dcsctl/lua/dcsctl-chat-hook.lua").read_text(encoding="utf-8"))
+    lua.globals().callbacks.onSimulationFrame()
+    hud_win = lua.globals().widgets[8]
+    assert hud_win.bounds[1] == expected_x

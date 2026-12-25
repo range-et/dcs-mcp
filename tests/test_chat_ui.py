@@ -439,3 +439,14 @@ def test_pending_desktop_reply_does_not_publish_hud_after_profile_switch(
     fut.set_result("Reply for profile A.")
     window._poll()
     assert not (profile_b / "dcsctl" / "chat" / "hud-banner.txt").exists()
+    assert fut not in window._job_mailboxes
+
+    # Failed store.append still pops future from _job_mailboxes without leaking
+    fut2: Future[str] = Future()
+    window.pool = MagicMock(submit=MagicMock(return_value=fut2))
+    window._submit(window.active, "save fails")
+    assert fut2 in window._job_mailboxes
+    fut2.set_result("reply")
+    window.store.append = MagicMock(side_effect=OSError("locked"))  # type: ignore[method-assign]
+    window._poll()
+    assert fut2 not in window._job_mailboxes

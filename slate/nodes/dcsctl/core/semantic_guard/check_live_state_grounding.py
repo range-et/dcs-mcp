@@ -2,7 +2,7 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
     if not observed_live:
         low = user_text.strip().lower()
         help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated')
-        cap_nouns = ('grade', 'grades', 'type', 'types', 'kind', 'kinds', 'variant', 'variants', 'option', 'options', 'weapon', 'weapons', 'store', 'stores', 'mode', 'modes', 'feature', 'features')
+        cap_nouns = ('capacity', 'maximum', 'spec', 'specs', 'grade', 'grades', 'type', 'types', 'kind', 'kinds', 'variant', 'variants', 'option', 'options', 'weapon', 'weapons', 'store', 'stores', 'mode', 'modes', 'feature', 'features')
         live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure')
         if any(k in low for k in help_terms):
             return ''

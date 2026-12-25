@@ -391,9 +391,11 @@ class ChatWindow:
                 text = future.result()
             except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
                 text = f"Unavailable: {type(exc).__name__}: {exc}"
+            job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
             try:
                 self.store.append(chat, "assistant", text[:8000])
-                job_mailbox = self._job_mailboxes.pop(future, self.mailbox)
+                if native_id and self.mailbox:
+                    self.mailbox.write(native_id, text)
                 if (native_id or not wrote_native_hud) and job_mailbox is self.mailbox:
                     self._publish_hud(
                         infer_hud_tone(text),
@@ -404,8 +406,6 @@ class ChatWindow:
                     )
                     if native_id:
                         wrote_native_hud = True
-                if native_id and self.mailbox:
-                    self.mailbox.write(native_id, text)
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
                     self.tts_pool.submit(self.speech.speak_next)

@@ -734,7 +734,58 @@ def test_semantic_guard_round3_and_round4_regressions() -> None:
         == ""
     )
     assert (
+        semantic_guard.is_destructive_request("Fuel Shut-Off Valve ON", "Fuel Shut-Off Valve") == ""
+    )
+    assert (
         semantic_guard.is_destructive_request("start the P-51D cold start", "Fuel Shut-Off Valve")
+        == "destructive_command_blocked"
+    )
+    # Round-5 guard regressions
+    assert (
+        semantic_guard.check_action_grounding(
+            "Could you explain what ENGAGED means on this indicator?",
+            "Engaged means the system is active.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "Open the canopy before or after engine start?",
+            "Before engine start.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What is the maximum internal fuel capacity available on this aircraft?",
+            "Internal fuel capacity is 7,000 lbs.",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Shut off the left fuel boost pump", "Left Fuel Boost Pump"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Turn off the left engine generator", "Left Engine Generator"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request("close the fuel shut-off valve", "Fuel Control")
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Open the fuel shut-off valve before turning off the landing lights",
+            "Fuel Shut-Off Valve",
+        )
         == ""
     )
 
