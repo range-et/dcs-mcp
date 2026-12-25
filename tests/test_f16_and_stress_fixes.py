@@ -1190,6 +1190,47 @@ def test_semantic_guard_round12_and_round13_regressions() -> None:
         )
         == "destructive_command_blocked"
     )
+    # Round-14 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Set the radio frequency", "Done\nWhich preset should I use next?", False
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Could you set the radio frequency?",
+        "The radio is set to 251 MHz so it can be used now.",
+        False,
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_action_grounding(
+            "Set the radio frequency",
+            "You can use either radio; is the standby already set to 251 MHz?",
+            False,
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is the engine's RPM higher than 90% of its maximum?", "No, 85%.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Set engine feed to NORMAL after I turn off that warning light", "ENGINE FEED Knob"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Lower the landing gear with the flaps retracted", "Landing Gear Down", "bind"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set the landing flaps to the retracted position", "FLAP Switch - HALF", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
 
     # 3-position BIOS selector (e.g. FA-18C BATTERY_SW max_value=2, mask=0x1800)
     three_pos_out = BiosOutput(type="integer", address=29892, mask=6144, shift_by=11, max_value=2)

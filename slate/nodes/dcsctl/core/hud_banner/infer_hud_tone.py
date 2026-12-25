@@ -1,5 +1,5 @@
 def infer_hud_tone(reply_text: str) -> HudTone:
-    low = reply_text.strip().lower()
+    low = reply_text.lstrip(' \t\r\n\v\f').translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))
     error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable')
     if low.startswith(error_prefixes):
         return 'error'

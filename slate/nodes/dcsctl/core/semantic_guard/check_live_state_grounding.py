@@ -6,8 +6,8 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
     live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure', 'onboard', 'on board')
     in_tanks = bool(re.search(r'\b(?:are|is|remain\w*|left)\s+(?:currently\s+|now\s+)?in\s+(?:the\s+|my\s+)?tanks?\b|\b(?:currently\s+loaded|weapons?\s+loaded|is\s+loaded)\b', low))
     live_subj = bool(re.search(r"\b(?:is|are)\s+(?:the\s+|my\s+)?(?:(?:aircraft|plane|jet|ship|engine)(?!'s\b)|current|rpm|airspeed|speed|altitude|aoa|fuel(?!\s+(?:capacity|spec|type|grade|limit))|hydraulic)\b", low))
-    live_cmp = bool(re.search(r'\b(?:above|below|over|under|exceed\w*|past|within)\s+(?:the\s+|its\s+)?(?:max\w*|limit|redline|cap\w*)\b', low))
-    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\b', low)) and not live_subj and not live_cmp and not in_tanks and not any(q in low for q in live_now)
+    is_live_cmp = low.startswith(('is ', 'are ')) and bool(re.search(r'\b(?:above|below|over|under|higher|lower|greater|less|exceed\w*|past|within)\b', low))
+    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\b', low)) and not live_subj and not is_live_cmp and not in_tanks and not any(q in low for q in live_now)
     if any(k in low for k in help_terms) or has_cap:
         return ''
     state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my '))
