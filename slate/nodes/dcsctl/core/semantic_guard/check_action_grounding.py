@@ -8,7 +8,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
     if any(h in ans for h in honest):
         return ''
     u_low = user_text.strip().lower()
-    is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'what is ', "what's ", 'whats ', 'should the ', 'should my ', 'why '))
+    is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'what is ', "what's ", 'whats ', 'should the ', 'should my ', 'why ', 'check my ', 'check the '))
     advisory = ('should be', 'can be', 'would be')
     explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
     short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco')

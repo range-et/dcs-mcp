@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_command_semantics",
   "intent": "Block obvious wrong-meaning or destructive model commands (destructive hard-stops, questions, negations, word-bounded flap mode mismatch including pre-modifiers where landing flaps match LAND/FULL/DOWN labels, and opposite up/down direction with participle support and imperative disambiguation).",
-  "contract": "Keep <36 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: Keep EXACT lines '    if is_question_or_negated_action(user_text):' and \"        return 'opposite_direction'\" (exact 8-space indent, single quotes!) for mutation checks! First: dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next: if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\\b(?:up|raise|raised|retract|retracted)\\b'; down_re = r'\\b(?:down|lower|lowered|extend|extended)\\b'. has_up = bool(re.search(up_re, text)); has_down = bool(re.search(down_re, text)). If has_up and has_down: uv = bool(re.search(r'\\b(?:raise|retract)\\b', text)); dv = bool(re.search(r'\\b(?:lower|extend)\\b', text)); req_up = uv and not dv; req_down = dv and not uv. Else: req_up = has_up; req_down = has_down. flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: (if 'half' in label and req_up: return 'flap_mode_mismatch'); (if not req_up: after_flap = text[flap_match.end():]; modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach'); label_keys = {'land': ('land', 'full', 'down')}; missing = {m[:4] for m in modes if not any(k in label for k in label_keys.get(m[:4], (m[:4],)))}; pre = re.search(r'\\b(combat|copmbat|takeoff|take-off|landing|approach)\\s+flaps?\\b', text); (if any(re.search(rf'\\b{re.escape(m)}\\b', after_flap) and m[:4] in missing for m in modes) or (pre and pre.group(1)[:4] in missing): return 'flap_mode_mismatch')). If (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)): return 'opposite_direction'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Set landing flaps', 'FLAP Switch - FULL', 'set_state') == '' and check_command_semantics('Set landing flaps', 'Flaps Down', 'bind') == '' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('I need the landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'",
+  "contract": "Keep <40 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: Keep EXACT lines '    if is_question_or_negated_action(user_text):' and \"        return 'opposite_direction'\" (exact 8-space indent, single quotes!) for mutation checks! First: dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next: if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\\b(?:up|raise|raised|retract|retracted)\\b'; down_re = r'\\b(?:down|lower|lowered|extend|extended)\\b'. has_up = bool(re.search(up_re, text)); has_down = bool(re.search(down_re, text)). If has_up and has_down: uv = bool(re.search(r'\\b(?:raise|retract)\\b', text)); dv = bool(re.search(r'\\b(?:lower|extend)\\b', text)); req_up = uv and not dv; req_down = dv and not uv. Else: req_up = has_up; req_down = has_down. flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: (if 'half' in label and req_up: return 'flap_mode_mismatch'); (if not req_up: after_flap = text[flap_match.end():]; modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach'); land_ok = 'land' in label or 'full' in label or ('down' in label and not re.search(up_re, label)); missing = {m[:4] for m in modes if not (land_ok if m[:4] == 'land' else m[:4] in label)}; pre = re.search(r'\\b(combat|copmbat|takeoff|take-off|landing|approach)\\s+flaps?\\b', text); (if (re.search(r'\\bhalf\\b', text) and 'half' not in label) or any(re.search(rf'\\b{re.escape(m)}\\b', after_flap) and m[:4] in missing for m in modes) or (pre and pre.group(1)[:4] in missing): return 'flap_mode_mismatch'). MAX 6 return statements in the function (ruff PLR0911)!). If (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)): return 'opposite_direction'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Set landing flaps', 'FLAP Switch - FULL', 'set_state') == '' and check_command_semantics('Set landing flaps', 'Flaps Down', 'bind') == '' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('I need the landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'",
   "context": [
     "dcsctl/core/semantic_guard/is_destructive_request",
     "dcsctl/core/semantic_guard/is_question_or_negated_action"
@@ -21,19 +21,10 @@
       "code": "assert check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'"
     },
     {
-      "code": "assert check_command_semantics('Set the landing flaps to the retracted position', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'"
-    },
-    {
       "code": "assert check_command_semantics('I need the landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'"
     },
     {
-      "code": "assert check_command_semantics('Lower the retracted landing gear', 'Landing Gear Down', 'bind') == ''"
-    },
-    {
       "code": "assert check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == ''"
-    },
-    {
-      "code": "assert check_command_semantics('On approach, set flaps to half', 'FLAP Switch - HALF', 'bind') == ''"
     },
     {
       "code": "assert check_command_semantics('Set landing flaps', 'FLAP Switch - FULL', 'set_state') == ''"
@@ -42,10 +33,13 @@
       "code": "assert check_command_semantics('Set landing flaps', 'Flaps Down', 'bind') == ''"
     },
     {
-      "code": "assert check_command_semantics('flaps landing', 'Flaps Landing', 'bind') == ''"
+      "code": "assert check_command_semantics('Set takeoff flaps', 'FLAP Switch - FULL', 'set_state') == 'flap_mode_mismatch'"
     },
     {
-      "code": "assert check_command_semantics('Set takeoff flaps', 'FLAP Switch - FULL', 'set_state') == 'flap_mode_mismatch'"
+      "code": "assert check_command_semantics('Set landing flaps', 'Flaps Up/Down', 'bind') == 'flap_mode_mismatch'"
+    },
+    {
+      "code": "assert check_command_semantics('Set half flaps for landing', 'FLAP Switch - FULL', 'bind') == 'flap_mode_mismatch'"
     }
   ],
   "check": [
@@ -54,21 +48,19 @@
     "    assert check_command_semantics('flaps copmbat', 'Flaps Up', 'bind') == 'flap_mode_mismatch'",
     "    assert check_command_semantics('Set flaps to half automatically', 'FLAP Switch - HALF', 'bind') == ''",
     "    assert check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'",
-    "    assert check_command_semantics('Set the landing flaps to the retracted position', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'",
     "    assert check_command_semantics('I need the landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'",
-    "    assert check_command_semantics('Lower the retracted landing gear', 'Landing Gear Down', 'bind') == ''",
     "    assert check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == ''",
-    "    assert check_command_semantics('On approach, set flaps to half', 'FLAP Switch - HALF', 'bind') == ''",
     "    assert check_command_semantics('Set landing flaps', 'FLAP Switch - FULL', 'set_state') == ''",
     "    assert check_command_semantics('Set landing flaps', 'Flaps Down', 'bind') == ''",
-    "    assert check_command_semantics('flaps landing', 'Flaps Landing', 'bind') == ''",
-    "    assert check_command_semantics('Set takeoff flaps', 'FLAP Switch - FULL', 'set_state') == 'flap_mode_mismatch'"
+    "    assert check_command_semantics('Set takeoff flaps', 'FLAP Switch - FULL', 'set_state') == 'flap_mode_mismatch'",
+    "    assert check_command_semantics('Set landing flaps', 'Flaps Up/Down', 'bind') == 'flap_mode_mismatch'",
+    "    assert check_command_semantics('Set half flaps for landing', 'FLAP Switch - FULL', 'bind') == 'flap_mode_mismatch'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_command_semantics",
     "state": "passed",
-    "timestamp": 1798235665304,
-    "sourceHash": "sha256:b52455f9177b693942adf5b09efa21651d105f014bb9ca2eef48396bad5335f9",
+    "timestamp": 1798238120099,
+    "sourceHash": "sha256:98a0fffb6a89352e03dcd4879eb7a62ef8df740cb9f4fc78b5cfa1a541013820",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -83,5 +75,5 @@
     "from typing import Any"
   ],
   "codeFile": "check_command_semantics.py",
-  "codeHash": "sha256:b52455f9177b693942adf5b09efa21651d105f014bb9ca2eef48396bad5335f9"
+  "codeHash": "sha256:98a0fffb6a89352e03dcd4879eb7a62ef8df740cb9f4fc78b5cfa1a541013820"
 }

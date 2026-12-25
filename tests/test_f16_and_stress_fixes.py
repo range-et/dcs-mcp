@@ -855,11 +855,21 @@ def test_live_state_grounding_and_command_semantics_regressions() -> None:
     for label, iface in (("FLAP Switch - FULL", "set_state"), ("Flaps Down", "bind")):
         assert semantic_guard.check_command_semantics("Set landing flaps", label, iface) == ""
         assert semantic_guard.check_command_semantics("flaps landing", label, iface) == ""
+    for text, label in (
+        ("Set takeoff flaps", "FLAP Switch - FULL"),
+        ("Set landing flaps", "Flaps Up/Down"),
+        ("Set half flaps for landing", "FLAP Switch - FULL"),
+        ("Set half flaps for landing", "Flaps Down"),
+    ):
+        assert semantic_guard.check_command_semantics(text, label, "bind") == "flap_mode_mismatch"
+    assert semantic_guard.check_live_state_grounding(
+        "Is my canopy latched?", "Yes, it is latched.", False
+    ).startswith("Live simulator telemetry")
     assert (
-        semantic_guard.check_command_semantics(
-            "Set takeoff flaps", "FLAP Switch - FULL", "set_state"
+        semantic_guard.check_action_grounding(
+            "Check my parking brake", "The parking brake remains engaged.", False
         )
-        == "flap_mode_mismatch"
+        == ""
     )
 
     # Structural command semantics (questions, negations, flap mode mismatch, opposite direction)
