@@ -109,6 +109,17 @@ def test_native_exec_is_one_shot_and_effect_unverified(
     assert "effect unverified" in text
 
 
+def test_wait_tolerates_transient_empty_bridge_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    states = iter([{}, {"session": "one", "request_seq": "1", "last": "bind B1 sent"}])
+    monkeypatch.setattr(native_commands, "bridge_status", lambda _p: next(states))
+    assert (
+        native_commands._wait(tmp_path, "one", 1, "bind B1 sent", threading.Event())
+        == "bind B1 sent"
+    )
+
+
 @pytest.mark.parametrize(
     ("aircraft", "identifier", "allow", "expected", "guidance"),
     [

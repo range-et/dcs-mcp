@@ -61,6 +61,8 @@ def _wait(dcs_dir: Path, session: str, sequence: int, prefix: str, stop: threadi
         if stop.wait(0.1):
             return "Cancelled after sending; outcome unverified. No automatic retry."
         state = bridge_status(dcs_dir)
+        if not state:
+            continue
         if state.get("session") != session:
             raise InvalidInputError("Session changed; outcome unverified. No automatic retry.")
         if state.get("request_seq") != str(sequence):

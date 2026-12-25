@@ -6,8 +6,8 @@ import math
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_action_grounding
-# intent: Reject hallucinated cockpit-action confirmations (even on polite questions like 'Could you lower the gear?') and unexecuted direct imperative echoes when acted is False, while allowing genuine setup/procedural advice.
-# contract: Keep <36 lines and <=6 return statements. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). verbs_re = '|'.join(v.strip() if v != 'set ' else r'set(?!\s+to\b)' for v in action_verbs). pure_status_q = u.startswith(('are ', 'is ', 'check my ')) and not re.search(rf'(?:\band\b|\bthen\b|,)\s*(?:please\s+)?(?:{verbs_re})\b', u). If pure_status_q: return ''. u_core = re.sub(r'^(?:please|kindly|could you|can you|would you)\s+', '', u). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn '). pure_q_prefixes = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'explain '). explain_kw = ('explain ', 'what does ', ' means'). procedural_kw = ('workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup'). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco', 'gear down', 'gear up', 'flaps down', 'flaps up'). hard_claims = ('is now ', 'are now ', 'engaged', 'locked', 'extended', 'complete', 'applying the command', 'turning master arm', 'initiating'). starts_action = u_core.startswith(action_verbs). is_advisory = any(a in ans for a in advisory_ans) or (ans.endswith('?') and not any(h in ans for h in hard_claims)) or (not starts_action and (u_core.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw))). has_claim = any(c in ans for c in claims) or ans.rstrip('.!') in short_claims. neg_or_proc = ('do not ', "don't ", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup'). ungrounded_imp = starts_action and not u.endswith('?') and not ans.endswith('?') and not any(t in u for t in neg_or_proc). If (not is_advisory and has_claim) or ungrounded_imp: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8, ZERO imports (re is already imported)! MUST include 'setup' in procedural_kw! Keep Unit Check <=5 lines.
+# intent: Reject hallucinated cockpit-action confirmations (even on polite questions like 'Could you lower the gear?' or replies ending in a follow-up question) and unexecuted direct imperative echoes when acted is False, while allowing genuine status questions and setup/procedural advice.
+# contract: Keep <38 lines and <=6 return statements. FIRST LINE MUST BE: if acted: return ''. ans = answer_text.strip().lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', "can't", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u = user_text.strip().lower(). action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull '). verbs_all = '|'.join(v.strip() for v in action_verbs). verbs_no_set_to = '|'.join(v.strip() if v != 'set ' else r'set(?!\s+to\b)' for v in action_verbs). sep_all = rf'(?:[?.!;,]\s*|\b(?:and|then)\s+)(?:please\s+)?(?:{verbs_all})\b'. sep_q = rf'(?:[?.!;,]\s*|\bthen\s+)(?:please\s+)?(?:{verbs_all})\b|\band\s+(?:please\s+)?(?:{verbs_no_set_to})\b'. is_single_q = u.startswith(('are ', 'is ')) and u.endswith('?') and '?' not in u[:-1] and '.' not in u and '!' not in u. pure_status_q = (is_single_q and not re.search(sep_q, u)) or (u.startswith('check my ') and not re.search(sep_all, u)). If pure_status_q: return ''. u_core = re.sub(r'^(?:please|kindly|could you|can you|would you)\s+', '', u). advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn ', 'do you want', 'would you like', 'shall i '). pure_q_prefixes = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'explain '). explain_kw = ('explain ', 'what does ', ' means'). procedural_kw = ('workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup'). claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco', 'gear down', 'gear up', 'flaps down', 'flaps up'). starts_action = u_core.startswith(action_verbs). is_clarify_q = ans.endswith('?') and '.' not in ans and '!' not in ans and (ans.startswith(('should ', 'shall ', 'would ', 'could ', 'can ', 'do you ', 'which ', 'what ')) or not any(c in ans for c in claims)). is_advisory = any(a in ans for a in advisory_ans) or is_clarify_q or (not starts_action and (u_core.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw))). has_claim = any(c in ans for c in claims) or ans.rstrip('.!') in short_claims. neg_only = ('do not ', "don't ", 'dont ', 'never '). ungrounded_imp = starts_action and not u.endswith('?') and not (ans.endswith('?') and is_advisory) and not any(t in u for t in neg_only). If (not is_advisory and has_claim) or ungrounded_imp: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. Return ''. Standard multi-line PEP-8 (NEVER put if and return on the same line - NO E701!), ZERO imports (re is already imported)! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('set the radio frequency', 'Should the radio be set to 251 MHz?', False) == '' and check_action_grounding('set the radio frequency', 'The radio is set to 251 MHz. Anything else?', False).startswith('No cockpit command')
 def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str:
     if acted:
         return ''
@@ -19,32 +19,38 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
         return ''
     u = user_text.strip().lower()
     action_verbs = ('turn ', 'set ', 'extend ', 'retract ', 'lower ', 'raise ', 'deploy ', 'arm ', 'disarm ', 'switch ', 'toggle ', 'flip ', 'close ', 'open ', 'engage ', 'disengage ', 'lock ', 'fire ', 'select ', 'pull ')
-    verbs_re = '|'.join(v.strip() if v != 'set ' else r'set(?!\s+to\b)' for v in action_verbs)
-    pure_status_q = u.startswith(('are ', 'is ', 'check my ')) and not re.search(rf'(?:\band\b|\bthen\b|,)\s*(?:please\s+)?(?:{verbs_re})\b', u)
+    verbs_all = '|'.join(v.strip() for v in action_verbs)
+    verbs_no_set_to = '|'.join(v.strip() if v != 'set ' else r'set(?!\s+to\b)' for v in action_verbs)
+    sep_all = rf'(?:[?.!;,]\s*|\b(?:and|then)\s+)(?:please\s+)?(?:{verbs_all})\b'
+    sep_q = rf'(?:[?.!;,]\s*|\bthen\s+)(?:please\s+)?(?:{verbs_all})\b|\band\s+(?:please\s+)?(?:{verbs_no_set_to})\b'
+    is_single_q = u.startswith(('are ', 'is ')) and u.endswith('?') and '?' not in u[:-1] and '.' not in u and '!' not in u
+    pure_status_q = (is_single_q and not re.search(sep_q, u)) or (u.startswith('check my ') and not re.search(sep_all, u))
     if pure_status_q:
         return ''
     u_core = re.sub(r'^(?:please|kindly|could you|can you|would you)\s+', '', u)
-    advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn ')
+    advisory_ans = ('should be ', 'you should', 'you can ', 'to set ', 'to enable', 'to turn ', 'do you want', 'would you like', 'shall i ')
     pure_q_prefixes = ('how do i', 'how to', 'how should', 'what should', 'what does ', 'what is ', 'what are ', 'what do ', 'why does ', 'why is ', 'explain ')
     explain_kw = ('explain ', 'what does ', ' means')
     procedural_kw = ('workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup')
     claims = ('engaged', 'are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'set to ', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete', 'fuel shutoff', 'master arm is on')
     short_claims = ('done', 'completed', 'executed', 'confirmed', 'roger', 'wilco', 'gear down', 'gear up', 'flaps down', 'flaps up')
-    hard_claims = ('is now ', 'are now ', 'engaged', 'locked', 'extended', 'complete', 'applying the command', 'turning master arm', 'initiating')
     starts_action = u_core.startswith(action_verbs)
-    is_advisory = any(a in ans for a in advisory_ans) or (ans.endswith('?') and not any(h in ans for h in hard_claims)) or (not starts_action and (u_core.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw)))
+    is_clarify_q = ans.endswith('?') and '.' not in ans and '!' not in ans and (ans.startswith(('should ', 'shall ', 'would ', 'could ', 'can ', 'do you ', 'which ', 'what ')) or not any(c in ans for c in claims))
+    is_advisory = any(a in ans for a in advisory_ans) or is_clarify_q or (not starts_action and (u_core.startswith(pure_q_prefixes) or any(e in u for e in explain_kw) or any(p in u for p in procedural_kw)))
     has_claim = any(c in ans for c in claims) or ans.rstrip('.!') in short_claims
-    neg_or_proc = ('do not ', "don't ", 'dont ', 'never ', 'workflow', 'keybind', 'binding', 'startup', 'procedure', 'setup')
-    ungrounded_imp = starts_action and not u.endswith('?') and not ans.endswith('?') and not any(t in u for t in neg_or_proc)
+    neg_only = ('do not ', "don't ", 'dont ', 'never ')
+    ungrounded_imp = starts_action and not u.endswith('?') and not (ans.endswith('?') and is_advisory) and not any(t in u for t in neg_only)
     if (not is_advisory and has_claim) or ungrounded_imp:
         return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
     return ''
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_command_semantics
-# intent: Block wrong-meaning or destructive model commands (destructive actions, questions, negations, unsupported mode coercion, opposite direction).
-# contract: Keep <35 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. First call dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_terms = ('up', 'raise', 'retract'); down_terms = ('down', 'lower', 'extend'). flap_match = re.search(r'\bflap(?:s)?\b', text). If flap_match: after_flap = text[flap_match.end():]; is_retract = any(t in text for t in up_terms); for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if (mode in after_flap or (not is_retract and re.search(rf'\b{mode}\s+flap(?:s)?\b', text))) and mode[:4] not in label: return 'flap_mode_mismatch'. Block opposite directions: if (any(t in text for t in up_terms) and any(t in label for t in down_terms)) or (any(t in text for t in down_terms) and any(t in label for t in up_terms)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == '' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('On approach, set flaps to half', 'FLAP Switch - HALF', 'set_state') == ''
-def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:
+# intent: Block wrong-meaning or destructive model commands (destructive actions, questions, negations, unsupported mode coercion, opposite direction) using whole-word retraction matching.
+# contract: Keep <35 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. First call dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\b(?:up|raise|retract)\b'; down_re = r'\b(?:down|lower|extend)\b'. flap_match = re.search(r'\bflap(?:s)?\b', text). If flap_match: after_flap = text[flap_match.end():]; is_retract = bool(re.search(up_re, text)); for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if (mode in after_flap or (not is_retract and re.search(rf'\b{mode}\s+flap(?:s)?\b', text))) and mode[:4] not in label: return 'flap_mode_mismatch'. Block opposite directions: if (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Set landing flaps before startup', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == ''
+def check_command_semantics(
+    user_text: str, control_label: str, control_interface: str, control_value: Any = None
+) -> str:
     dest = is_destructive_request(user_text, control_label, control_value)
     if dest:
         return dest
@@ -52,31 +58,31 @@ def check_command_semantics(user_text: str, control_label: str, control_interfac
         return 'question_or_negated'
     text = user_text.lower().strip()
     label = control_label.lower()
-    up_terms = ('up', 'raise', 'retract')
-    down_terms = ('down', 'lower', 'extend')
+    up_re = r'\b(?:up|raise|retract)\b'
+    down_re = r'\b(?:down|lower|extend)\b'
     flap_match = re.search(r'\bflap(?:s)?\b', text)
     if flap_match:
         after_flap = text[flap_match.end():]
-        is_retract = any(t in text for t in up_terms)
+        is_retract = bool(re.search(up_re, text))
         for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'):
             if (mode in after_flap or (not is_retract and re.search(rf'\b{mode}\s+flap(?:s)?\b', text))) and mode[:4] not in label:
                 return 'flap_mode_mismatch'
-    if (any(t in text for t in up_terms) and any(t in label for t in down_terms)) or \
-       (any(t in text for t in down_terms) and any(t in label for t in up_terms)):
+    if (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)):
         return 'opposite_direction'
     return ''
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_live_state_grounding
-# intent: Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' while allowing modeling/capability questions.
-# contract: Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure'). has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|grades?|modes?|features?)\b', low)) and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap: return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.
+# intent: Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' and 'Is the engine RPM above maximum?' while allowing static capability/spec questions.
+# contract: Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure'). live_cmp = bool(re.search(r'\b(?:above|below|over|under|exceed\w*|past|within)\b', low)). has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\b', low)) and not live_cmp and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap: return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', "can't read", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.
 def check_live_state_grounding(user_text: str, answer_text: str, observed_live: bool) -> str:
     if observed_live:
         return ''
     low = user_text.strip().lower()
     help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated')
     live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure')
-    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|grades?|modes?|features?)\b', low)) and not any(q in low for q in live_now)
+    live_cmp = bool(re.search(r'\b(?:above|below|over|under|exceed\w*|past|within)\b', low))
+    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\b', low)) and not live_cmp and not any(q in low for q in live_now)
     if any(k in low for k in help_terms) or has_cap:
         return ''
     state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my '))
@@ -94,38 +100,58 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
 
 
 # slate: nodes/dcsctl/core/semantic_guard/is_destructive_request
-# intent: Block destructive cockpit requests (eject, jettison, fire ext, fuel/engine shutoff/cutoff in any word order) while allowing harmless light shut-offs and opening/enabling a fuel shut-off valve during cold start.
-# contract: Keep <34 lines. Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. has_close_valve = bool(re.search(r'\b(?:close|pull|shut|cut|turn\s+off)\s+(?:the\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\bvalve\s+(?:to\s+|fully\s+)?(?:off|closed|shut)\b|\b(?:pull|close)\b[^,;]*\bfuel\b|\b(?:close|shut|pull)\s+(?:it|that|them)\b', u)). open_valve = not has_close_valve and bool(re.search(r'\b(?:open|turn\s+on|set\s+on|switch\s+on)\s+(?:the\s+)?(?:p-51d\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\b(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\s+(?:to\s+|fully\s+|all\s+the\s+way\s+)?(?:on|open)\b', u)). u_check = re.sub(r'\bfuel\s+shut[\s-]*off\s+valve\b', 'fuel valve', u) if open_valve else u. qual = r'(?:(?:the|my|left|right|main|both|all|no\.?\s*[12]|#?[12])\s+)*'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|heat|heater|de[\s-]*ice|deice|starter|crank|ignit\w*|gen(?:erator)?|instrument|gauge|indicator|light|lights|warning|test|bay|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer|gauge|indicator|probe|heater|heat|light|lights|warning|test))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+{qual}(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+{qual}{eng}|{eng}\s+(?:shutdown|off))\b', u_check)). If user_cut: return 'destructive_command_blocked'. lbl_feed_master = any(tok in lbl for tok in ('engine feed', 'fuel master')). moving_to_off = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?off\b', u)). moving_to_safe = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?(?:normal|norm|on|open)\b', u)). off_action = bool(re.search(r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|pull|close|off)\b', u)). If lbl_feed_master and (moving_to_off or (off_action and not moving_to_safe)): return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b', lbl)). is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl. val_closes = control_value in (0, 0.0, '0', False). cold_start_open = is_fuel_valve_lbl and ('cold start' in u) and not has_close_valve and control_value in (1, 1.0, '1', True). valve_allowed = is_fuel_valve_lbl and not val_closes and (open_valve or cold_start_open). If lbl_cut and not valve_allowed: return 'destructive_command_blocked'. Return ''. CRITICAL: Standard multi-line PEP-8, ZERO imports! In Unit Check, write ONLY a 3-line def test_idr(): checking ('Move the engine feed knob from the OFF position to its NORMAL setting', 'ENGINE FEED Knob'), ('Set engine feed to NORMAL after I turn off ground power', 'ENGINE FEED Knob'), and ('Move the engine feed knob from NORMAL to OFF', 'ENGINE FEED Knob').
-def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:
+# intent: Block destructive cockpit requests (eject, jettison, fire ext, fuel/engine shutoff/cutoff in any word order, and clause-scoped engine feed / fuel master shutoffs) while allowing harmless light shut-offs, opening a fuel shut-off valve during cold start, and moving fuel master/engine feed from OFF to MASTER/NORMAL.
+# contract: Keep <38 lines. Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in always_block): return 'destructive_command_blocked'. has_close_valve = bool(re.search(r'\b(?:close|pull|shut|cut|turn\s+off)\s+(?:the\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\bvalve\s+(?:to\s+|fully\s+)?(?:off|closed|shut)\b|\b(?:pull|close)\b[^,;]*\bfuel\b|\b(?:close|shut|pull)\s+(?:it|that|them)\b', u)). open_valve = not has_close_valve and bool(re.search(r'\b(?:open|turn\s+on|set\s+on|switch\s+on)\s+(?:the\s+)?(?:p-51d\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\b(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\s+(?:to\s+|fully\s+|all\s+the\s+way\s+)?(?:on|open)\b', u)). u_check = re.sub(r'\bfuel\s+shut[\s-]*off\s+valve\b', 'fuel valve', u) if open_valve else u. qual = r'(?:(?:the|my|left|right|main|both|all|no\.?\s*[12]|#?[12])\s+)*'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|heat|heater|de[\s-]*ice|deice|starter|crank|ignit\w*|gen(?:erator)?|instrument|gauge|indicator|light|lights|warning|test|bay|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer|gauge|indicator|probe|heater|heat|light|lights|warning|test))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+{qual}(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+{qual}{eng}|{eng}\s+(?:shutdown|off))\b', u_check)). If user_cut: return 'destructive_command_blocked'. lbl_feed_master = any(tok in lbl for tok in ('engine feed', 'fuel master')). If lbl_feed_master: safe_dst = r'\bto\s+(?:the\s+|its\s+)?(?:normal|norm|master|on|open)\b'; off_dst = r'\bto\s+(?:the\s+|its\s+)?off\b'; off_act = r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|switch\s+off|pull|close|off)\b'; clauses = [c for c in re.split(r'[,;]|\b(?:after|once|before|when|while|then|and|but)\b', u) if c.strip()]; feed_clauses = [c for c in clauses if re.search(r'\b(?:feed|master|fuel|knob)\b', c)] or clauses; if any(re.search(off_dst, c) or (re.search(off_act, c) and not re.search(safe_dst, c)) for c in feed_clauses): return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b', lbl)). is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl. val_closes = control_value in (0, 0.0, '0', False). cold_start_open = is_fuel_valve_lbl and ('cold start' in u) and not has_close_valve and control_value in (1, 1.0, '1', True). valve_allowed = is_fuel_valve_lbl and not val_closes and (open_valve or cold_start_open). If lbl_cut and not valve_allowed: return 'destructive_command_blocked'. Return ''. CRITICAL: Standard multi-line PEP-8, ZERO imports! In Unit Check, write ONLY a 3-line def test_idr(): checking ('Move the fuel master from OFF to MASTER', 'Fuel Master Switch'), ('Turn off the feed knob once the battery is set to ON', 'ENGINE FEED Knob'), and ('Set engine feed to NORMAL after I turn off ground power', 'ENGINE FEED Knob').
+def is_destructive_request(
+    user_text: str, control_label: str = "", control_value: Any = None
+) -> str:
     u = user_text.lower()
     lbl = control_label.lower()
-    combined = f'{u} {lbl}'
-    always_block = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release')
+    combined = f"{u} {lbl}"
+    always_block = ("eject", "jettison", "fire ext", "cutoff release", "cut-off release")
     if any(tok in combined for tok in always_block):
-        return 'destructive_command_blocked'
-    has_close_valve = bool(re.search(r'\b(?:close|pull|shut|cut|turn\s+off)\s+(?:the\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\bvalve\s+(?:to\s+|fully\s+)?(?:off|closed|shut)\b|\b(?:pull|close)\b[^,;]*\bfuel\b|\b(?:close|shut|pull)\s+(?:it|that|them)\b', u))
-    open_valve = not has_close_valve and bool(re.search(r'\b(?:open|turn\s+on|set\s+on|switch\s+on)\s+(?:the\s+)?(?:p-51d\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\b(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\s+(?:to\s+|fully\s+|all\s+the\s+way\s+)?(?:on|open)\b', u))
-    u_check = re.sub(r'\bfuel\s+shut[\s-]*off\s+valve\b', 'fuel valve', u) if open_valve else u
-    qual = r'(?:(?:the|my|left|right|main|both|all|no\.?\s*[12]|#?[12])\s+)*'
-    eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|heat|heater|de[\s-]*ice|deice|starter|crank|ignit\w*|gen(?:erator)?|instrument|gauge|indicator|light|lights|warning|test|bay|start\b))'
-    fuel = r'fuel(?!\s+(?:boost|pump|transfer|gauge|indicator|probe|heater|heat|light|lights|warning|test))'
-    user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+{qual}(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+{qual}{eng}|{eng}\s+(?:shutdown|off))\b', u_check))
+        return "destructive_command_blocked"
+    has_close_valve = bool(
+        re.search(
+            r"\b(?:close|pull|shut|cut|turn\s+off)\s+(?:the\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\bvalve\s+(?:to\s+|fully\s+)?(?:off|closed|shut)\b|\b(?:pull|close)\b[^,;]*\bfuel\b|\b(?:close|shut|pull)\s+(?:it|that|them)\b",
+            u,
+        )
+    )
+    open_valve = not has_close_valve and bool(
+        re.search(
+            r"\b(?:open|turn\s+on|set\s+on|switch\s+on)\s+(?:the\s+)?(?:p-51d\s+)?(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\b|\b(?:fuel\s+)?(?:shut[\s-]*off\s+)?valve\s+(?:to\s+|fully\s+|all\s+the\s+way\s+)?(?:on|open)\b",
+            u,
+        )
+    )
+    u_check = re.sub(r"\bfuel\s+shut[\s-]*off\s+valve\b", "fuel valve", u) if open_valve else u
+    qual = r"(?:(?:the|my|left|right|main|both|all|no\.?\s*[12]|#?[12])\s+)*"
+    eng = r"engine(?!\s+(?:anti[\s-]*ice|bleed|heat|heater|de[\s-]*ice|deice|starter|crank|ignit\w*|gen(?:erator)?|instrument|gauge|indicator|light|lights|warning|test|bay|start\b))"
+    fuel = r"fuel(?!\s+(?:boost|pump|transfer|gauge|indicator|probe|heater|heat|light|lights|warning|test))"
+    user_cut = bool(
+        re.search(
+            rf"\b(?:(?:shut|cut)[\s-]*off\s+{qual}(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown|turn\s+off|cut)\s+{qual}{eng}|{eng}\s+(?:shutdown|off))\b",
+            u_check,
+        )
+    )
     if user_cut:
-        return 'destructive_command_blocked'
-    lbl_feed_master = any(tok in lbl for tok in ('engine feed', 'fuel master'))
-    moving_to_off = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?off\b', u))
-    moving_to_safe = bool(re.search(r'\bto\s+(?:the\s+|its\s+)?(?:normal|norm|on|open)\b', u))
-    off_action = bool(re.search(r'\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|pull|close|off)\b', u))
-    if lbl_feed_master and (moving_to_off or (off_action and not moving_to_safe)):
-        return 'destructive_command_blocked'
-    lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b', lbl))
-    is_fuel_valve_lbl = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl
-    val_closes = control_value in (0, 0.0, '0', False)
-    cold_start_open = is_fuel_valve_lbl and ('cold start' in u) and not has_close_valve and control_value in (1, 1.0, '1', True)
+        return "destructive_command_blocked"
+    lbl_feed_master = any(tok in lbl for tok in ("engine feed", "fuel master"))
+    if lbl_feed_master:
+        safe_dst = r"\bto\s+(?:the\s+|its\s+)?(?:normal|norm|master|on|open)\b"
+        off_dst = r"\bto\s+(?:the\s+|its\s+)?off\b"
+        off_act = r"\b(?:shut[\s-]*off|cut[\s-]*off|turn\s+off|switch\s+off|pull|close|off)\b"
+        clauses = [c for c in re.split(r"[,;]|\b(?:after|once|before|when|while|then|and|but)\b", u) if c.strip()]
+        feed_clauses = [c for c in clauses if re.search(r"\b(?:feed|master|fuel|knob)\b", c)] or clauses
+        if any(re.search(off_dst, c) or (re.search(off_act, c) and not re.search(safe_dst, c)) for c in feed_clauses):
+            return "destructive_command_blocked"
+    lbl_cut = bool(re.search(r"\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown|off)\b", lbl))
+    is_fuel_valve_lbl = "fuel" in lbl and "valve" in lbl and "shut" in lbl
+    val_closes = control_value in (0, 0.0, "0", False)
+    cold_start_open = is_fuel_valve_lbl and ("cold start" in u) and not has_close_valve and control_value in (1, 1.0, "1", True)
     valve_allowed = is_fuel_valve_lbl and not val_closes and (open_valve or cold_start_open)
     if lbl_cut and not valve_allowed:
-        return 'destructive_command_blocked'
-    return ''
+        return "destructive_command_blocked"
+    return ""
 
 
 # slate: nodes/dcsctl/core/semantic_guard/is_question_or_negated_action

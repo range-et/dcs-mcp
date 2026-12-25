@@ -517,8 +517,12 @@ def test_bios_mirror_live_catalog_and_snapshot(
     f3 = snap3["fields"]["MMC_PWR_SW"]
     assert isinstance(f3, dict)
     assert f3["state"] == "stale"
+    assert (
+        bios.snapshot(tmp_path, "F-16C_50", [], transport="tcp", wait_for_fields=True)["frames"]
+        == 1
+    )
 
-    # Active TCP mirror with a fresh frame keeps unchanged static switches fresh even if age > 1s
+    # Newer metadata on the TCP mirror still leaves an unrefreshed switch (>1s old) stale
     mirror_mem = ExportMemory()
     mirror_mem.apply(acft_write + sw_write, received_at=frozen_now - 4.0)
     mirror_mem.apply(acft_write, received_at=frozen_now)
@@ -529,7 +533,7 @@ def test_bios_mirror_live_catalog_and_snapshot(
     assert isinstance(snap4["fields"], dict)
     f4 = snap4["fields"]["MMC_PWR_SW"]
     assert isinstance(f4, dict)
-    assert f4["state"] == "fresh"
+    assert f4["state"] == "stale"
 
 
 def test_new_flows_aircraft_split_fc3_titles_and_dcs_runtime_tmp_retry(
@@ -969,6 +973,54 @@ def test_semantic_guard_round8_regressions() -> None:
             "Set engine feed to NORMAL after I turn off ground power", "ENGINE FEED Knob"
         )
         == ""
+    )
+    # Round-10 guard regressions
+    assert semantic_guard.check_action_grounding(
+        "Check my radio and set to 251 MHz", "The radio is set to 251 MHz.", False
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Is the radio on? Set the frequency to 251 MHz.",
+        "The frequency is set to 251 MHz.",
+        False,
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "Set the radio to 251 MHz for setup", "Set the radio to 251 MHz for setup.", False
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "set the radio frequency", "The radio is set to 251 MHz. Anything else?", False
+    ).startswith("No cockpit command")
+    assert semantic_guard.check_action_grounding(
+        "arm master arm", "Master arm is on. Anything else?", False
+    ).startswith("No cockpit command")
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "Is the engine RPM above maximum?", "No, RPM is at 87%.", False
+        )
+        != ""
+    )
+    assert (
+        semantic_guard.check_live_state_grounding(
+            "What fuel types are available for this aircraft?", "JP-8 or Jet A-1.", False
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "Set landing flaps before startup", "FLAP Switch - HALF", "set_state"
+        )
+        == "flap_mode_mismatch"
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Move the fuel master from OFF to MASTER", "Fuel Master Switch"
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.is_destructive_request(
+            "Turn off the feed knob once the battery is set to ON", "ENGINE FEED Knob"
+        )
+        == "destructive_command_blocked"
     )
 
 

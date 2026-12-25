@@ -459,6 +459,50 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     assert hud_body.text == ("A" * 105) + "..."
 
 
+def test_hud_infer_tone_distinguishes_warn_error_and_ok(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    entry, hud_title, hud_body = g.widgets[3], g.widgets[9], g.widgets[10]
+    # Capture distinct Lua skin tables for ok, warn, and error (warn/error share color).
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-1\n5\nok\nOK\nOk baseline"
+    g.now = 30
+    g.callbacks.onSimulationFrame()
+    ok_skin = hud_title.skin
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-2\n5\nwarn\nWARN\nWarn baseline"
+    g.now = 31
+    g.callbacks.onSimulationFrame()
+    warn_skin = hud_title.skin
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "300-3\n5\nerror\nERR\nError baseline"
+    g.now = 32
+    g.callbacks.onSimulationFrame()
+    err_skin = hud_title.skin
+    assert warn_skin != err_skin
+    assert warn_skin != ok_skin
+    lua_same = chat_lua.eval("function(a, b) return rawequal(a, b) end")
+    assert not lua_same(warn_skin, err_skin)
+    assert not lua_same(warn_skin, ok_skin)
+
+    for step, (reply, expected_skin) in enumerate(
+        [
+            ("Blocked: destructive command", err_skin),
+            ("Request timed out waiting for sim", warn_skin),
+            ("No matching command found", warn_skin),
+            ("Gear down confirmed", ok_skin),
+        ],
+        start=1,
+    ):
+        g.hotkey()
+        entry.setText(entry, f"cmd {step}")
+        entry.key(entry, "return")
+        ident = g.files["test/dcsctl\\chat\\native-request.txt"].split("\n")[0]
+        g.hotkey()
+        g.files["test/dcsctl\\chat\\native-response.txt"] = f"{ident}\n{reply}"
+        g.now = 33 + step
+        g.callbacks.onSimulationFrame()
+        assert hud_title.text == "JOKER"
+        assert hud_body.text == reply
+        assert lua_same(hud_title.skin, expected_skin)
+
+
 @pytest.mark.parametrize(
     ("screen_fn", "expected_x"),
     [

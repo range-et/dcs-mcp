@@ -4,7 +4,8 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
     low = user_text.strip().lower()
     help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated')
     live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure')
-    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|grades?|modes?|features?)\b', low)) and not any(q in low for q in live_now)
+    live_cmp = bool(re.search(r'\b(?:above|below|over|under|exceed\w*|past|within)\b', low))
+    has_cap = bool(re.search(r'\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\b', low)) and not live_cmp and not any(q in low for q in live_now)
     if any(k in low for k in help_terms) or has_cap:
         return ''
     state_q = low.endswith('?') or low.startswith(('what ', 'whats ', "what's ", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my '))

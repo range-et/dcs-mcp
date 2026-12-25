@@ -1,20 +1,21 @@
 {
   "slate": 3,
   "name": "check_live_state_grounding",
-  "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' while allowing modeling/capability questions.",
-  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure'). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|grades?|modes?|features?)\\b', low)) and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap: return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.",
+  "intent": "Reject ungrounded live ownship telemetry or cockpit switch-state answers when observed_live is False, requiring live readings for 'How much fuel is available?' and 'Is the engine RPM above maximum?' while allowing static capability/spec questions.",
+  "contract": "Keep <25 lines, ZERO blank lines. Line 1: if observed_live: return ''. low = user_text.strip().lower(). help_terms = ('keybind', 'binding', 'command', 'button', 'hotkey', 'shortcut', 'workflow', 'procedure', 'how do i', 'how to', 'startup', 'cold start', 'modeled', 'modelled', 'supported', 'installed', 'exist', 'clickable', 'simulated'). live_now = ('how much', 'how many', 'remaining', 'left', 'right now', 'currently', 'current', 'my ', 'pressure'). live_cmp = bool(re.search(r'\\b(?:above|below|over|under|exceed\\w*|past|within)\\b', low)). has_cap = bool(re.search(r'\\b(?:capacity|maximum|specs?|types?|grades?|modes?|features?)\\b', low)) and not live_cmp and not any(q in low for q in live_now). If any(k in low for k in help_terms) or has_cap: return ''. state_q = low.endswith('?') or low.startswith(('what ', 'whats ', \"what's \", 'how much ', 'how many ', 'are my ', 'is my ', 'is ', 'are ', 'check my ')). state_nouns = ('fuel', 'altitude', 'airspeed', 'heading', 'rpm', 'aoa', 'missile', 'missiles', 'ammo', 'loadout', 'bingo', 'hydraulic'). status_nouns = ('gear', 'flaps', 'hook', 'speedbrake', 'airbrake', 'lights', 'master arm', 'battery', 'canopy', 'radar'). asks_status = low.startswith(('are my ', 'is my ', 'is ', 'are ', 'check my ')) and any(n in low for n in status_nouns). asks_live = state_q and (any(n in low for n in state_nouns) or asks_status). If not asks_live: return ''. ans_low = answer_text.lower(). honest = ('unavailable', 'not observed', 'no active', 'offline', 'not connected', 'cannot read', \"can't read\", 'unknown'). If any(h in ans_low for h in honest) and not any(ch.isdigit() for ch in answer_text): return ''. Return 'Live simulator telemetry was not observed in this turn (no active cockpit reading). Connect to an active DCS flight or use /telemetry <topic> and /read <field_id>.'. Standard multi-line PEP-8, ZERO imports (re is already imported)! Keep Unit Check <=5 lines.",
   "check": [
     "def test_check_live_state_grounding():",
+    "    assert check_live_state_grounding('Is the engine RPM above maximum?', 'No, RPM is at 87%.', False) != ''",
+    "    assert check_live_state_grounding('What fuel types are available for this aircraft?', 'JP-8 or Jet A-1.', False) == ''",
+    "    assert check_live_state_grounding('Is a maximum fuel capacity of 7,000 lb available on this aircraft?', 'Yes, internal fuel capacity is about 7,000 lb.', False) == ''",
     "    assert check_live_state_grounding('How much fuel is available?', 'You have 4000 lbs.', False) != ''",
-    "    assert check_live_state_grounding('check my battery', 'Battery is ON.', False) != ''",
-    "    assert check_live_state_grounding('Is the battery switch modeled?', 'Yes, it is modeled.', False) == ''",
     "    assert check_live_state_grounding('is master arm on?', 'Master arm is ON.', True) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_live_state_grounding",
     "state": "passed",
-    "timestamp": 1798180717294,
-    "sourceHash": "sha256:75af2d1331d6ff2042b33409a27e30dfdf0cc90c34ddc67a35876f77552de050",
+    "timestamp": 1798181994298,
+    "sourceHash": "sha256:ad6515c27ec7a3ee2c2006ed40b9463832d7385448c7b19489141b5e169327c1",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,5 +29,5 @@
     "import re"
   ],
   "codeFile": "check_live_state_grounding.py",
-  "codeHash": "sha256:75af2d1331d6ff2042b33409a27e30dfdf0cc90c34ddc67a35876f77552de050"
+  "codeHash": "sha256:ad6515c27ec7a3ee2c2006ed40b9463832d7385448c7b19489141b5e169327c1"
 }

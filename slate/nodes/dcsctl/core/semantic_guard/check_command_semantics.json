@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "check_command_semantics",
-  "intent": "Block wrong-meaning or destructive model commands (destructive actions, questions, negations, unsupported mode coercion, opposite direction).",
-  "contract": "Keep <35 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. First call dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_terms = ('up', 'raise', 'retract'); down_terms = ('down', 'lower', 'extend'). flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: after_flap = text[flap_match.end():]; is_retract = any(t in text for t in up_terms); for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if (mode in after_flap or (not is_retract and re.search(rf'\\b{mode}\\s+flap(?:s)?\\b', text))) and mode[:4] not in label: return 'flap_mode_mismatch'. Block opposite directions: if (any(t in text for t in up_terms) and any(t in label for t in down_terms)) or (any(t in text for t in down_terms) and any(t in label for t in up_terms)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == '' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('On approach, set flaps to half', 'FLAP Switch - HALF', 'set_state') == ''",
+  "intent": "Block wrong-meaning or destructive model commands (destructive actions, questions, negations, unsupported mode coercion, opposite direction) using whole-word retraction matching.",
+  "contract": "Keep <35 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. First call dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\\b(?:up|raise|retract)\\b'; down_re = r'\\b(?:down|lower|extend)\\b'. flap_match = re.search(r'\\bflap(?:s)?\\b', text). If flap_match: after_flap = text[flap_match.end():]; is_retract = bool(re.search(up_re, text)); for mode in ('combat', 'copmbat', 'takeoff', 'auto', 'landing', 'approach', 'take-off'): if (mode in after_flap or (not is_retract and re.search(rf'\\b{mode}\\s+flap(?:s)?\\b', text))) and mode[:4] not in label: return 'flap_mode_mismatch'. Block opposite directions: if (re.search(up_re, text) and re.search(down_re, label)) or (re.search(down_re, text) and re.search(up_re, label)): return 'opposite_direction'. Return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Set landing flaps before startup', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == ''",
   "context": [
     "dcsctl/core/semantic_guard/is_destructive_request",
     "dcsctl/core/semantic_guard/is_question_or_negated_action"
@@ -16,6 +16,9 @@
     },
     {
       "code": "assert check_command_semantics('whats my fuel level', 'Flaps Up', 'bind') != ''"
+    },
+    {
+      "code": "assert check_command_semantics('Set landing flaps before startup', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'"
     },
     {
       "inputs": [
@@ -38,13 +41,15 @@
     "def test_check_command_semantics():",
     "    assert check_command_semantics('pull fuel shutoff', 'Tank Switch', 'set_state') == 'destructive_command_blocked'",
     "    assert check_command_semantics('flaps copmbat', 'Flaps Landing', 'bind') == 'flap_mode_mismatch'",
+    "    assert check_command_semantics('Set landing flaps before startup', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch'",
+    "    assert check_command_semantics('Retract landing flaps', 'Flaps Up', 'bind') == ''",
     "    assert check_command_semantics('gear up', 'Landing Gear Up', 'bind') == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_command_semantics",
     "state": "passed",
-    "timestamp": 1798180730388,
-    "sourceHash": "sha256:3f857061ae2b27efc73bb32da8f26533995d029bfd51a828d832e973e9225ec9",
+    "timestamp": 1798182040612,
+    "sourceHash": "sha256:7ade36569eca3259ab2ff26084fd49dbcb970486290c6dc5019fd38faf2738fc",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -59,5 +64,5 @@
     "from typing import Any"
   ],
   "codeFile": "check_command_semantics.py",
-  "codeHash": "sha256:3f857061ae2b27efc73bb32da8f26533995d029bfd51a828d832e973e9225ec9"
+  "codeHash": "sha256:7ade36569eca3259ab2ff26084fd49dbcb970486290c6dc5019fd38faf2738fc"
 }

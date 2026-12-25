@@ -516,7 +516,20 @@ def test_safe_family_categories_unlock_table_category(lua: Any) -> None:
     )
 
 
-@pytest.mark.parametrize("dangerous", ["Eject", "Fuel Shutoff - Left - PULL", "Emergency Jettison"])
+@pytest.mark.parametrize(
+    "dangerous",
+    [
+        "Eject",
+        "Fuel Shutoff - Left - PULL",
+        "Fuel Shut-Off Valve",
+        "Fuel Shut Off Switch",
+        "Engine Cutoff Release",
+        "Engine Cut-Off Lever",
+        "Engine Cut Off",
+        "Fire Ext Discharge",
+        "Emergency Jettison",
+    ],
+)
 def test_destructive_controls_stay_blocked_in_safe_categories(lua: Any, dangerous: str) -> None:
     cockpit_ready(lua, "F-14B", dangerous, 1.0)
     lua.execute(
