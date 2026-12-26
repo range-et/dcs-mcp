@@ -8,10 +8,16 @@ from typing import Any
 
 import pytest
 
-from dcsctl.adapters import chat_cli, chat_ui, credentials, dcs_runtime, launcher
+from dcsctl.adapters import chat_cli, chat_ui, credentials, dcs_runtime, launcher, transactions
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import IoError, NotFoundError
+
+
+@pytest.fixture(autouse=True)
+def closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The hook installer's lock re-checks for a running DCS; keep tests off the live OS.
+    monkeypatch.setattr(transactions, "running_dcs", lambda: ())
 
 
 def _no_lfm(monkeypatch: pytest.MonkeyPatch) -> None:
