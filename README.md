@@ -33,28 +33,26 @@ or both.
    uv sync
    ```
 
-2. With DCS closed, install the Joker bridge (telemetry and cockpit commands) and the
-   in-game chat panel into your profile:
+2. Optionally set `OPENROUTER_API_KEY` for natural language; you can also save a key
+   in Settings later. For the local model, install the llama.cpp server and the LFM
+   model file first ([setup](docs/chat.md#running-lfm-locally)).
+
+3. With DCS closed, start Joker:
 
    ```powershell
-   uv run dcsctl bridge install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
-   uv run joker2 native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+   uv run joker2 up
    ```
 
-3. Optionally set up a language model for natural language. For OpenRouter, set
-   `OPENROUTER_API_KEY` now, or save a key in Settings once the window is open. The
-   local model needs the llama.cpp server and the LFM model file installed first
-   ([setup](docs/chat.md#running-lfm-locally)); then start it with
-   `./scripts/start_lfm.ps1` and, in step 4, choose local interpreter `lfm` in Settings.
+   It checks your Saved Games DCS profile, DCS-BIOS, the language model setup and
+   cockpit command permission, installs or updates the Joker bridge and in-game chat
+   panel hooks, starts the local model when you chose it, then opens the companion
+   window. Keep the window running; it relays the in-game panel. Pass
+   `--dcs-dir PATH` for a profile outside `Saved Games\DCS`, or `--check` to report
+   without changing anything.
 
-4. Open the companion window and keep it running; it relays the in-game panel:
-
-   ```powershell
-   uv run joker2 open --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
-   ```
-
-   In Settings, select your profile and tick **Enable cockpit commands
-   (single-player)** if you want Joker to operate the aircraft.
+4. In Settings, tick **Enable cockpit commands (single-player)** if you want Joker to
+   operate the aircraft, and choose local interpreter `lfm` if you installed it. The
+   next `joker2 up` starts the local model for you.
 
 5. Start a single-player mission in DCS and press **Ctrl+Alt+J** to open the in-game
    panel. Try `/commands`, `/gear` to list the gear options, a question such as
