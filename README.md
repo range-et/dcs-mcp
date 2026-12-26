@@ -41,10 +41,11 @@ or both.
    uv run joker2 native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
    ```
 
-3. Set up a language model. For OpenRouter, set `OPENROUTER_API_KEY` or save a key in
-   Settings. For the local model, start the llama.cpp server with
-   `./scripts/start_lfm.ps1` and choose local interpreter `lfm` in Settings
-   ([details](docs/chat.md#running-lfm-locally)).
+3. Optionally set up a language model for natural language. For OpenRouter, set
+   `OPENROUTER_API_KEY` now, or save a key in Settings once the window is open. The
+   local model needs the llama.cpp server and the LFM model file installed first
+   ([setup](docs/chat.md#running-lfm-locally)); then start it with
+   `./scripts/start_lfm.ps1` and, in step 4, choose local interpreter `lfm` in Settings.
 
 4. Open the companion window and keep it running; it relays the in-game panel:
 
@@ -56,9 +57,11 @@ or both.
    (single-player)** if you want Joker to operate the aircraft.
 
 5. Start a single-player mission in DCS and press **Ctrl+Alt+J** to open the in-game
-   panel. Try `/commands`, `/gear`, then `/gear up`, a question such as
-   `what's my fuel?`, `/awacs picture`, or `/coach cold_start`. Destructive
-   controls ask you to `/confirm` first.
+   panel. Try `/commands`, `/gear` to list the gear options, a question such as
+   `what's my fuel?`, `/awacs picture`, or `/coach cold_start`. Gear retraction
+   works only once airborne, more than 5 m above the ground. Slash commands run as
+   soon as you send them; when the assistant acts on a natural-language request,
+   destructive controls ask you to `/confirm` first.
 
 **Voice (optional):** run `uv sync --extra voice`, then hold the window's Mic button
 or the push-to-talk key (F8 by default) to speak. The window's TTS button reads replies aloud.
@@ -149,6 +152,18 @@ Exit codes: 0 ok, 2 usage (argparse, plain text on stderr), 3 invalid input,
   Edit the nodes, not the compiled files (see [AGENTS.md](AGENTS.md)).
 
 ## Development checks
+
+The Slate checks need the `slate-tool` submodule, Node.js 22 and a compiled Slate
+extension. Set them up once:
+
+```text
+git submodule update --init
+npm ci --prefix slate-tool --ignore-scripts
+npm ci --prefix slate-tool/vscode-extension
+npx --prefix slate-tool/vscode-extension tsc -p slate-tool/vscode-extension
+```
+
+Then run:
 
 ```text
 node slate-tool/scripts/compile-slate.js . src

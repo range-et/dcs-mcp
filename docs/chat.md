@@ -99,9 +99,11 @@ Settings has two routes and an optional local model:
   Anything else goes to the assistant, which asks a language model with the installed
   aircraft catalogue as tools. Each tool call passes the same semantic, permission,
   aircraft and session checks as a slash command.
-- **relay:** a supervising assistant inspects each request and replies through the CLI
-  below. This is a supervised local relay, not a permanent API connection. Requests
-  expire after 150 seconds, and an absent supervisor is reported as unavailable.
+- **relay (not available in the desktop window):** a supervising assistant inspects
+  each request and replies through the CLI below. The window offers only catalogue
+  and resets a saved `relay` route to catalogue when it opens, so relay requests do
+  not reach `joker2 pending` from the window today. When used, requests expire after
+  150 seconds, and an absent supervisor is reported as unavailable.
 - **Local interpreter `lfm`:** the assistant uses LFM2.5-1.2B-Instruct through a local
   llama.cpp server (see below). If the local server fails or returns no usable answer
   and an OpenRouter key is configured, the request moves to OpenRouter.
