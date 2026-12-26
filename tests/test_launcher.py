@@ -333,6 +333,10 @@ def test_read_settings_relative_home_and_interrupted_setup(
     with closing(sqlite3.connect(partial / "chat.sqlite3")) as db:
         db.execute("CREATE TABLE chats(id TEXT PRIMARY KEY)")
     assert read_settings(partial) == ChatSettings()
+    with closing(sqlite3.connect(partial / "chat.sqlite3")) as db:
+        db.execute("CREATE TABLE settings(id INTEGER PRIMARY KEY)")
+    with pytest.raises(sqlite3.OperationalError, match="no such column"):
+        read_settings(partial)
 
 
 def test_lfm_ready_needs_health_200(monkeypatch: pytest.MonkeyPatch) -> None:

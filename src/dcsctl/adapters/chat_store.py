@@ -30,8 +30,10 @@ def read_settings(home: Path) -> ChatSettings:
     db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
     try:
         row = db.execute("SELECT value FROM settings WHERE id=1").fetchone()
-    except sqlite3.OperationalError:  # schema not created yet: an interrupted first run
-        row = None
+    except sqlite3.OperationalError as exc:
+        if "no such table" not in str(exc):  # locked or damaged: never guess defaults
+            raise
+        row = None  # schema not created yet: an interrupted first run
     finally:
         db.close()
     return ChatSettings.model_validate_json(row[0]) if row else ChatSettings()
