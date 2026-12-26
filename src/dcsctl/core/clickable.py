@@ -81,3 +81,14 @@ def validate_highlight_target(highlight_id: int, element_name: str) -> str:
     if not ELEMENT_RE.fullmatch(cleaned):
         raise InvalidInputError(f"Invalid cockpit element name: {element_name!r}")
     return f"{highlight_id}_{cleaned}"
+
+
+# slate: nodes/dcsctl/core/clickable/build_highlight_wire
+# intent: Validate and serialize the top ranked ClickableSwitch into the DCS 3D cockpit highlight wire string, or return empty string when no match exists.
+# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_highlight_wire(matches: tuple[ClickableSwitch, ...], highlight_id: int = 1) -> str:. If not matches: return ''. Return validate_highlight_target(highlight_id, matches[0].element_name). In Unit Check, write ONLY: def test_bhw(): assert build_highlight_wire(()) == '' and build_highlight_wire((ClickableSwitch(element_name='PNT_392', hint='HMCS'),), 1) == '1_PNT_392'
+def build_highlight_wire(
+    matches: tuple[ClickableSwitch, ...], highlight_id: int = 1
+) -> str:
+    if not matches:
+        return ''
+    return validate_highlight_target(highlight_id, matches[0].element_name)

@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "PowerStep",
+  "kind": "class",
+  "intent": "One ordered cockpit control action inside an aircraft power-mode preset.",
+  "contract": "Immutable StrictModel for PowerStep.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "PowerStep.py",
+  "codeHash": "sha256:77d30c28c1a9285b713d73b7e3ea23e1d838a9fd80242015a3740053a15f837c"
+}

@@ -9,6 +9,7 @@ the memory of a DCS process, and nothing here touches a DCS process it did not s
 
 import json
 import math
+import os
 import re
 import shutil
 import socket
@@ -67,7 +68,10 @@ class DcsProcess(StrictModel):
 
 
 def find_install() -> DcsInstall:  # pragma: no cover - live OS boundary
-    """The standalone install recorded by the DCS installer in the current user's registry."""
+    """Resolve DCS install from DCS_INSTALL_DIR env var or standalone Windows registry."""
+    env_dir = os.environ.get("DCS_INSTALL_DIR", "").strip()
+    if env_dir:
+        return describe_install(Path(env_dir))
     # Both branches sit under a platform check so mypy accepts either platform.
     if sys.platform == "win32":
         import winreg  # noqa: PLC0415
@@ -200,7 +204,8 @@ def uninstall_bridge(dcs_dir: Path) -> list[str]:
 
 def send_request(dcs_dir: Path, line: str, *, expected_session: str | None = None) -> int:
     if not re.fullmatch(
-        r"(?:pause|unpause|quit|navlights|tactical|gear (?:up|down)|shot [A-Za-z0-9_-]{1,40}|"
+        r"(?:pause|unpause|quit|navlights|tactical|gear (?:up|down)|"
+        r"shot [A-Za-z0-9_-]{1,40}|load [A-Za-z0-9_-]{1,40}|"
         r"view [0-9]{1,4}|radio [0-9]{3}(?:,[0-9]{3}){0,5}|"
         r"highlight [1-9][0-9]?_[A-Za-z0-9_-]{1,64}|unhighlight [1-9][0-9]?|"
         r"catalog [A-Za-z0-9_-]{1,30}|bind [A-Za-z0-9_.-]{1,160}|"
@@ -263,6 +268,69 @@ def bridge_status(dcs_dir: Path) -> dict[str, str]:
             if attempt < 7:
                 time.sleep(0.025)
     return {}
+
+
+def fresh_bridge_status(
+    profile: Path,
+    max_age_s: float = 3.0,
+    *,
+    now: float | None = None,
+) -> dict[str, str] | None:
+    """Return parsed bridge status if fresher than ``max_age_s``, else None."""
+    try:
+        ts = time.time() if now is None else now
+        if ts - status_mtime_ns(profile) / 1e9 > max_age_s:
+            return None
+        status = bridge_status(profile)
+    except (DcsctlError, OSError, ValueError):
+        return None
+    return status or None
+
+
+def stage_and_load_mission(
+    dcs_dir: Path,
+    mission: Path,
+    *,
+    stage_name: str = "active",
+    timeout: float = 120.0,
+) -> dict[str, str]:
+    """Copy a .miz into ``dcsctl/stage`` and ask the live single-player hook to hot-load it."""
+    if mission.suffix.casefold() != ".miz" or not mission.is_file():
+        raise InvalidInputError(f"Not a .miz file: {mission}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", stage_name):
+        raise InvalidInputError(f"Invalid stage name: {stage_name!r}")
+    stage_dir = dcs_dir / "dcsctl" / "stage"
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    tmp = stage_dir / f"{stage_name}.miz.tmp"
+    dest = stage_dir / f"{stage_name}.miz"
+    try:
+        shutil.copy2(mission, tmp)
+        tmp.replace(dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    old_session = ""
+    for _ in range(3):
+        old_session = bridge_status(dcs_dir).get("session", "")
+        if old_session:
+            break
+        time.sleep(0.05)
+    send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
+
+    def _loaded() -> bool:
+        st = bridge_status(dcs_dir)
+        last = st.get("last", "")
+        if last.startswith("rejected:"):
+            raise IoError(f"Hot-load mission rejected: {last}")
+        return (
+            st.get("phase") == "simulation"
+            and bool(st.get("aircraft"))
+            and st.get("session", "") != old_session
+        )
+
+    if not wait_for(_loaded, timeout, 1.0):
+        raise IoError(f"Hot-load mission timed out after {timeout:.0f}s.")
+    return bridge_status(dcs_dir)
 
 
 # --- observation -------------------------------------------------------------------------

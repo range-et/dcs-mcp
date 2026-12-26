@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "_resolve_assets",
+  "classOwner": "dcsctl/adapters/tts/KokoroBackend",
+  "intent": "Locate cached Kokoro ONNX model and voices binary pair inside self.model_dir, or return None if absent.",
+  "contract": "Keep <10 lines, ZERO blank lines. Use module-level KOKORO_ASSET_PAIRS (already defined; never redefine it). Format EVERY if-return across 2 lines (NO E701!). For model_name, voices_name in KOKORO_ASSET_PAIRS: mp = self.model_dir / model_name; vp = self.model_dir / voices_name; if mp.is_file() and vp.is_file(): return mp, vp. Return None. ZERO imports! In Unit Check, write ONLY: def test_ra(): assert True",
+  "check": [
+    "def test_resolve_assets(tmp_path):",
+    "    kb = KokoroBackend(model_dir=tmp_path)",
+    "    assert kb._resolve_assets() is None",
+    "    (tmp_path / 'kokoro-v1.0.int8.onnx').write_bytes(b'x')",
+    "    (tmp_path / 'voices-v1.0.bin').write_bytes(b'y')",
+    "    got = kb._resolve_assets()",
+    "    assert got is not None and got[0].name == 'kokoro-v1.0.int8.onnx'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/KokoroBackend/_resolve_assets",
+    "state": "passed",
+    "timestamp": 1798274620856,
+    "sourceHash": "sha256:0b596d3f975ff62014bd3a48f90ef9a03355c59fad81e039af950831d0b49af5",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/adapters/tts/_prelude",
+    "dcsctl/adapters/tts/KokoroBackend/__init__"
+  ],
+  "codeFile": "_resolve_assets.py",
+  "codeHash": "sha256:0b596d3f975ff62014bd3a48f90ef9a03355c59fad81e039af950831d0b49af5"
+}

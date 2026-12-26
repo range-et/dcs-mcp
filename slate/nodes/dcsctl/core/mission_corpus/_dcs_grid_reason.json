@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "_dcs_grid_reason",
+  "intent": "Return an explicit prune reason string if a capability is inapplicable for a DCS aircraft, or empty string if applicable.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _dcs_grid_reason(aircraft: str, cap: str) -> str:. caps = capabilities_for_aircraft(aircraft). checks = (('carrier_ops', not caps.carrier_capable, 'non_carrier_aircraft'), ('bvr_radar', caps.aa_radar != 'bvr', 'no_bvr_radar'), ('wvr_acm_guns', not caps.armed, 'unarmed_aircraft'), ('air_to_ground', not caps.ag_capable, 'no_ag_capability'), ('aar_refuel', caps.aar_type == 'none', 'no_aar_capability'), ('auto_cms_rwr', not (caps.has_cms and caps.has_rwr), 'no_rwr_or_cms')). For name, bad, reason in checks: (if cap == name and bad: return reason). Return ''. In Unit Check, write ONLY: def test_dgr(): assert _dcs_grid_reason('F-16C_50', 'carrier_ops') == 'non_carrier_aircraft' and _dcs_grid_reason('FA-18C_hornet', 'carrier_ops') == ''",
+  "check": [
+    "def test_dgr():",
+    "    assert _dcs_grid_reason('F-16C_50', 'carrier_ops') == 'non_carrier_aircraft'",
+    "    assert _dcs_grid_reason('FA-18C_hornet', 'carrier_ops') == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/_dcs_grid_reason",
+    "state": "passed",
+    "timestamp": 1798309744444,
+    "sourceHash": "sha256:12776e07b1a4da429d438465ef976f008d1ff3567f4c375450a8ff5df1f856ee",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import capabilities_for_aircraft"
+  ],
+  "codeFile": "_dcs_grid_reason.py",
+  "codeHash": "sha256:12776e07b1a4da429d438465ef976f008d1ff3567f4c375450a8ff5df1f856ee"
+}

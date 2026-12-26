@@ -546,7 +546,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 18
+    assert len(sim_assistant.schemas()) == 22
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }
@@ -736,6 +736,34 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     )
     assert "CONFIRM REQUIRED" in staged_mcp
     assert tools_map["confirm_pending_action"](conversation_id="m1") == "Jettison: executed."
+    # Eager execution mode skips 2-step confirmation in both chat/voice and MCP
+    eager_settings = settings.model_copy(update={"confirm_destructive": False})
+    store.save_settings(eager_settings)
+    eager_disc = {"cid_eager": ("F-14B", "s1", "Jettison Stores", "bind")}
+    eager_msg, _, _ = sim_assistant._step_tool(
+        store,
+        eager_settings,
+        {
+            "function": {
+                "name": "execute_command",
+                "arguments": json.dumps({"command_id": "cid_eager", "value": None}),
+            }
+        },
+        "k",
+        False,
+        eager_disc,
+        stop,
+        user_text="jettison stores",
+        chat="chat_eager",
+    )
+    assert eager_msg == "Jettison: executed."
+    assert (
+        tools_map["execute_command"](
+            command_id=jid, aircraft="F-14B", session="s1", conversation_id="m_eager"
+        )
+        == "Jettison: executed."
+    )
+    store.save_settings(settings)
     # Unconfigured profile rejected by MCP build_scenario and sim_assistant build_scenario
     store.save_settings(ChatSettings(dcs_dir="", cockpit_commands=True))
     with pytest.raises(InvalidInputError, match="Configure the DCS profile"):

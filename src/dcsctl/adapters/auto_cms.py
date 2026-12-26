@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Deterministic bounded Auto-CMS (Training Wheels) co-pilot controller across all enabled sims."""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+from dcsctl.adapters import dcs_runtime, dcs_tools, sim_registry
+from dcsctl.adapters.catalog_tools import Tool
+from dcsctl.core.assists import (
+    AssistDecision,
+    CmsActionKind,
+    CombatBrainProfile,
+    FlightContext,
+    ThreatState,
+    decide_auto_cms,
+    parse_dcs_flight_context,
+)
+from dcsctl.core.chat import ChatSettings
+from dcsctl.core.errors import DcsctlError
+from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.sims import SimPlugin
+
+_BINGO_REPEAT_S = 15.0
+_DCS_FRESH_S = 3.0
+_NON_DISPENSE_WORDS = (
+    "off",
+    "power",
+    "mode",
+    "select",
+    "jett",
+    "continuously",
+    "decrease",
+    "increase",
+    "interval",
+    "salvo",
+    "burst",
+    "program",
+    "knob",
+    "cover",
+    "guard",
+    "reset",
+    "test",
+    "lamp",
+    "light",
+    "display",
+)
+_CMS_QUERIES: dict[CmsActionKind, tuple[str, ...]] = {
+    "flare": (
+        "countermeasures flares dispense",
+        "dispense switch - aft",
+        "chaff/flare dispense button",
+        "countermeasures release",
+        "countermeasure dispense",
+    ),
+    "chaff": (
+        "countermeasures chaff dispense",
+        "dispense switch - forward",
+        "chaff/flare dispense button",
+        "countermeasures release",
+        "countermeasure dispense",
+    ),
+    "both": (
+        "chaff/flare dispense button",
+        "countermeasures release",
+    ),
+}
+
+
+def _eligible_cms_tools(profile: Path, aircraft: str) -> list[Tool]:
+    return [
+        t
+        for t in dcs_tools.commands(profile, aircraft)
+        if not t.unavailable
+        and not t.value_schema
+        and not is_destructive_request("", t.label)
+        and not any(bad in t.label.lower() for bad in _NON_DISPENSE_WORDS)
+    ]
+
+
+def _first_match(tools: list[Tool], queries: tuple[str, ...]) -> tuple[str, str] | None:
+    for query in queries:
+        for tool in tools:
+            if dcs_tools.matches(tool.label, query):
+                return dcs_tools.command_id(tool), tool.label
+    return None
+
+
+def pick_dcs_cms_command(
+    profile: Path, aircraft: str, action: CmsActionKind
+) -> tuple[str, str] | None:
+    """Select the best available countermeasure command ID + label for the active DCS aircraft."""
+    cmds = pick_dcs_cms_commands(profile, aircraft, action)
+    return cmds[0] if cmds else None
+
+
+def pick_dcs_cms_commands(
+    profile: Path,
+    aircraft: str,
+    action: CmsActionKind,
+    threat: ThreatState | None = None,
+) -> tuple[tuple[str, str], ...]:
+    """Select one or two CMS dispense commands (supports separate FC3 chaff + flare binds)."""
+    if action == "none":
+        return ()
+    tools = _eligible_cms_tools(profile, aircraft)
+    if not tools:
+        return ()
+    if action != "both":
+        hit = _first_match(tools, _CMS_QUERIES[action])
+        return (hit,) if hit is not None else ()
+    combined = _first_match(tools, _CMS_QUERIES["both"])
+    if combined is not None:
+        return (combined,)
+    picks: list[tuple[str, str]] = []
+    if threat is None or threat.flare_count != 0:
+        fl = _first_match(tools, _CMS_QUERIES["flare"])
+        if fl is not None:
+            picks.append(fl)
+    if threat is None or threat.chaff_count != 0:
+        ch = _first_match(tools, _CMS_QUERIES["chaff"])
+        if ch is not None and ch not in picks:
+            picks.append(ch)
+    return tuple(picks)
+
+
+def read_dcs_state(
+    dcs_dir: str, now: float | None = None
+) -> tuple[FlightContext, ThreatState] | None:
+    """Read fresh DCS bridge status.txt into (FlightContext, ThreatState) or None if offline."""
+    if not dcs_dir.strip():
+        return None
+    status = dcs_runtime.fresh_bridge_status(Path(dcs_dir), _DCS_FRESH_S, now=now)
+    if not status or not status.get("aircraft") or not status.get("session"):
+        return None
+    return parse_dcs_flight_context(status)
+
+
+class AutoCmsController:
+    """Stateful cooldown-guarded Auto-CMS co-pilot loop for DCS, Falcon BMS, and Nuclear Option."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.last_dispense_at = float("-inf")
+        self.last_launch_at = float("-inf")
+        self.last_bingo_alert_at = float("-inf")
+        self._session = ""
+        self._cms_cap_cache: dict[tuple[str, str], bool] = {}
+
+    def _has_dcs_cms(self, dcs_dir: str, aircraft: str) -> bool:
+        key = (dcs_dir, aircraft)
+        cached = self._cms_cap_cache.get(key)
+        if cached is not None:
+            return cached
+        try:
+            capable = bool(pick_dcs_cms_commands(Path(dcs_dir), aircraft, "both"))
+        except (DcsctlError, OSError, ValueError):
+            capable = False
+        self._cms_cap_cache[key] = capable
+        return capable
+
+    def _active_state(
+        self, settings: ChatSettings, wall_now: float | None
+    ) -> tuple[SimPlugin | None, FlightContext, ThreatState] | None:
+        if "dcs" in settings.enabled_sims:
+            dcs_state = read_dcs_state(settings.dcs_dir, now=wall_now)
+            if dcs_state is not None:
+                return None, dcs_state[0], dcs_state[1]
+        return sim_registry.active_optional_sim(settings.enabled_sims)
+
+    def step(
+        self,
+        settings: ChatSettings,
+        stop: threading.Event,
+        *,
+        now: float | None = None,
+        wall_now: float | None = None,
+        profile: CombatBrainProfile | None = None,
+    ) -> AssistDecision | None:
+        """Evaluate live threat state, dispense CMS when equipped, and emit Virtual RIO callouts."""
+        if stop.is_set() or not settings.auto_countermeasures or not settings.commands_enabled:
+            return None
+        ts = time.monotonic() if now is None else now
+        active = self._active_state(settings, wall_now)
+        if active is None:
+            return None
+        plugin, ctx, threat = active
+        eff_profile = profile if profile is not None else CombatBrainProfile()
+        if (
+            plugin is None
+            and eff_profile.auto_dispense
+            and not self._has_dcs_cms(settings.dcs_dir, ctx.aircraft)
+        ):
+            eff_profile = eff_profile.model_copy(update={"auto_dispense": False})
+        with self._lock:
+            if ctx.session != self._session:
+                self._session = ctx.session
+                self.last_dispense_at = float("-inf")
+                self.last_launch_at = float("-inf")
+                self.last_bingo_alert_at = float("-inf")
+            decision = decide_auto_cms(
+                ctx,
+                threat,
+                self.last_dispense_at,
+                ts,
+                enabled=True,
+                profile=eff_profile,
+                last_launch_at=self.last_launch_at,
+            )
+            is_launch = threat.missile_launch or threat.ir_threat
+            if decision.action != "none":
+                dispatched = self._dispatch(settings, plugin, ctx, threat, decision.action, stop)
+                done_ts = time.monotonic() if now is None else ts
+                self.last_dispense_at = done_ts
+                if is_launch:
+                    self.last_launch_at = done_ts
+                if decision.bingo_alert:
+                    self.last_bingo_alert_at = done_ts
+                if dispatched:
+                    return decision
+                return (
+                    AssistDecision(
+                        action="none",
+                        callout=decision.callout,
+                        reason="advisory",
+                        bingo_alert=decision.bingo_alert,
+                    )
+                    if decision.callout
+                    else None
+                )
+            return self._record_non_dispense(decision, ts, is_launch)
+
+    def _record_non_dispense(
+        self, decision: AssistDecision, ts: float, is_launch: bool
+    ) -> AssistDecision | None:
+        if not decision.callout and not (
+            decision.bingo_alert and ts - self.last_bingo_alert_at >= _BINGO_REPEAT_S
+        ):
+            return None
+        if decision.callout:
+            self.last_dispense_at = ts
+            if is_launch:
+                self.last_launch_at = ts
+        if decision.bingo_alert:
+            if ts - self.last_bingo_alert_at < _BINGO_REPEAT_S:
+                decision = decision.model_copy(update={"bingo_alert": ""})
+            else:
+                self.last_bingo_alert_at = ts
+        return decision
+
+    def _dispatch(  # noqa: PLR0913, PLR0917
+        self,
+        settings: ChatSettings,
+        plugin: SimPlugin | None,
+        ctx: FlightContext,
+        threat: ThreatState,
+        action: CmsActionKind,
+        stop: threading.Event,
+    ) -> bool:
+        try:
+            if plugin is not None:
+                plugin.dispense_cms(action, threat)
+                return True
+            picks = pick_dcs_cms_commands(Path(settings.dcs_dir), ctx.aircraft, action, threat)
+            if not picks:
+                return False
+            for cid, _label in picks:
+                dcs_tools.execute(settings, cid, None, ctx.aircraft, ctx.session, stop)
+            return True
+        except (DcsctlError, OSError, ValueError):
+            return False

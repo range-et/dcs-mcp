@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "default_kokoro_dir",
+  "intent": "Return the local cache directory for optional Kokoro ONNX voice model weights (%LOCALAPPDATA%/dcsctl/models/kokoro).",
+  "contract": "Keep <8 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def default_kokoro_dir() -> Path:. base = os.environ.get('LOCALAPPDATA', '').strip(). If base: return Path(base) / 'dcsctl' / 'models' / 'kokoro'. Return Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'kokoro'. ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_dkd(): assert default_kokoro_dir().name == 'kokoro'",
+  "check": [
+    "def test_default_kokoro_dir(monkeypatch):",
+    "    monkeypatch.setenv('LOCALAPPDATA', 'C:/TestAppData')",
+    "    assert default_kokoro_dir() == Path('C:/TestAppData/dcsctl/models/kokoro')",
+    "    monkeypatch.delenv('LOCALAPPDATA', raising=False)",
+    "    assert default_kokoro_dir().name == 'kokoro'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/default_kokoro_dir",
+    "state": "passed",
+    "timestamp": 1798274477009,
+    "sourceHash": "sha256:ef1bf58c7b7f1c12261d710430c13fd9364a41066cf18d3fb0396dc7c7ac0680",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import os",
+    "from pathlib import Path"
+  ],
+  "codeFile": "default_kokoro_dir.py",
+  "codeHash": "sha256:ef1bf58c7b7f1c12261d710430c13fd9364a41066cf18d3fb0396dc7c7ac0680"
+}

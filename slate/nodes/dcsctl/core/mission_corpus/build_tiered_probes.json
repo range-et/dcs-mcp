@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "build_tiered_probes",
+  "intent": "Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for a ScenarioSpec's situation, aircraft family, and lighting/weather.",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. Choose catalog key: ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': key = 'bvr_f14' if ac in F14 else ('bvr_click' if ac in CLICKABLE_AIRCRAFT else 'bvr_fc3'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if ac in WARBIRD_AIRCRAFT else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if ac in CLICKABLE_AIRCRAFT else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): ps = build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='guns_dogfight')); assert [p.tier for p in ps] == ['simple', 'complex', 'weird']",
+  "check": [
+    "def test_build_tiered_probes():",
+    "    ps = build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='guns_dogfight'))",
+    "    assert [p.tier for p in ps] == ['simple', 'complex', 'weird']",
+    "    assert all(p.spoken_text.startswith('Hey Joker,') for p in ps)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/build_tiered_probes",
+    "state": "passed",
+    "timestamp": 1798283892219,
+    "sourceHash": "sha256:edd226605f18b9b4317a659b5224f8255ab03c9ca214e31bd09aaffc29198081",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec",
+    "dcsctl/core/mission_corpus/PilotProbe"
+  ],
+  "codeFile": "build_tiered_probes.py",
+  "codeHash": "sha256:edd226605f18b9b4317a659b5224f8255ab03c9ca214e31bd09aaffc29198081"
+}

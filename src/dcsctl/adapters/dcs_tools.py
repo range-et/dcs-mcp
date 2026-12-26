@@ -5,7 +5,7 @@ from pathlib import Path
 from dcsctl.adapters.dcs_runtime import bridge_status, status_mtime_ns
 import hashlib
 import json
-from dcsctl.adapters import catalog_tools, bios, dcs_runtime, flight_observation, tactical
+from dcsctl.adapters import catalog_tools, bios, sim_registry, dcs_runtime, flight_observation, tactical
 from typing import Literal, Any
 import re
 import os
@@ -334,12 +334,15 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
 # intent: Validate permissions, live session, semantic intent, and throttle percentage conversion, execute the control, and include keybind feedback.
-# contract: Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
-def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = "") -> str:
+# contract: Keep <54 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value); (if err and not (eager and err == 'destructive_command_blocked'): raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = '') -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
+    eager = not getattr(settings, 'confirm_destructive', True)
+    if identifier.startswith('sim:'):
+        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager)
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -352,7 +355,7 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value)
-        if err:
+        if err and not (eager and err == 'destructive_command_blocked'):
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))
@@ -361,7 +364,7 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         if value is not None or not settings.gear_enabled:
             raise InvalidInputError('Gear arguments or execution permission are invalid.')
         result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft)
-        return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."
+        return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}"
     action = tool.proposal({'value': value} if tool.value_schema else {})
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
@@ -445,7 +448,7 @@ def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_workflows
 # intent: List manual-grounded workflow protocols for the live, cached, or specified aircraft.
-# contract: Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 5
+# contract: Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 8
 def list_workflows(profile: Path, aircraft: str = "") -> dict[str, Any]:
     ac, sess, live = '', 'offline', False
     try:

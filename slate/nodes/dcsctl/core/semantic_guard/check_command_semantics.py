@@ -1,11 +1,11 @@
 def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:
-    dest = is_destructive_request(user_text, control_label, control_value)
+    dest = is_destructive_request(user_text, control_label, control_value) or is_mechanical_lock_mismatch(user_text, control_label)
     if dest:
         return dest
     if is_question_or_negated_action(user_text):
         return 'question_or_negated'
     text = user_text.lower().strip()
-    label = control_label.lower()
+    label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]
     up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
     down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
     has_up = bool(re.search(up_re, text))

@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "speak",
+  "classOwner": "dcsctl/adapters/tts/KokoroBackend",
+  "intent": "Synthesize and play speech with Kokoro ONNX (applying VHF radio filter when enabled), falling back cleanly to Windows SAPI when optional deps or model assets are absent.",
+  "contract": "Keep <34 lines, ZERO blank lines, MAX 4 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. If not text.strip(): return. assets = self._resolve_assets(). If assets is None: self._fallback.speak(text); return. Try: kokoro_mod = importlib.import_module('kokoro_onnx'); np = importlib.import_module('numpy'); sd = importlib.import_module('sounddevice'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); samples, sr = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us'); if self.radio_effect: pcm16 = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes(); filtered = apply_radio_filter_pcm(pcm16, sample_rate=int(sr)); sd.play(np.frombuffer(filtered, dtype='<i2'), samplerate=int(sr), blocking=True); else: sd.play(samples, samplerate=int(sr), blocking=True). Except Exception: self._fallback.speak(text). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_ks(): assert True",
+  "check": [
+    "def test_kb_speak(tmp_path):",
+    "    seen = []",
+    "    fb = type('F', (), {'speak': lambda self, t: seen.append(t)})()",
+    "    kb = KokoroBackend(model_dir=tmp_path, fallback=fb)",
+    "    kb.speak('   ')",
+    "    assert seen == []",
+    "    kb.speak('hello')",
+    "    assert seen == ['hello']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/KokoroBackend/speak",
+    "state": "passed",
+    "timestamp": 1798276905570,
+    "sourceHash": "sha256:215de4bfd754333187ee25621d149a2bfcd4a54d131caa0d2ac6cdceae4872b4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import importlib",
+    "from dcsctl.core.tts import apply_radio_filter_pcm"
+  ],
+  "uses": [
+    "dcsctl/adapters/tts/_prelude",
+    "dcsctl/adapters/tts/KokoroBackend/__init__",
+    "dcsctl/adapters/tts/KokoroBackend/_resolve_assets"
+  ],
+  "codeFile": "speak.py",
+  "codeHash": "sha256:215de4bfd754333187ee25621d149a2bfcd4a54d131caa0d2ac6cdceae4872b4"
+}

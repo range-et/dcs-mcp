@@ -1,11 +1,14 @@
 {
   "slate": 3,
   "name": "_lua_mission_envelope",
-  "intent": "Format the outer Caucasus DCS mission Lua table wrapping blue and red coalition groups.",
+  "intent": "Format the outer Caucasus DCS mission Lua table wrapping weather, optional carrier ships, and blue/red aircraft groups.",
   "contract": "Deterministic typed Lua formatter for a standalone Caucasus DCS mission table.",
   "describedBy": "human",
   "locked": false,
   "order": 5,
+  "uses": [
+    "dcsctl/core/scenario_builder/_lua_weather"
+  ],
   "codeFile": "_lua_mission_envelope.py",
-  "codeHash": "sha256:a999ce0229e0c9adc4db3c42f045e181ebd5cc0d86b4915039df65c55f667f57"
+  "codeHash": "sha256:63b282693e7aa93231b0c9b84082e434f6e3dd18c02540c3909d2bc21e59e427"
 }

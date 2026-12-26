@@ -1,0 +1,566 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for env_config, capabilities, Flight Engineer, Chuck's workflows, grid, and spend."""
+
+from __future__ import annotations
+
+import os
+import threading
+from concurrent.futures import Future
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from dcsctl import flight_engineer_flow, grid_matrix_flow
+from dcsctl.adapters import (
+    auto_cms,
+    chat_ui,
+    dcs_tools,
+    flight_engineer,
+    launcher,
+    mcp_server,
+    sim_assistant,
+    sim_registry,
+    slash_commands,
+    trace_store,
+)
+from dcsctl.adapters.catalog_tools import Tool
+from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft
+from dcsctl.core.assists import FlightContext, format_flight_context, parse_dcs_flight_state
+from dcsctl.core.chat import ChatSettings
+from dcsctl.core.env_config import load_dotenv, parse_dotenv, parse_steam_library_paths
+from dcsctl.core.errors import DcsctlError, InvalidInputError
+from dcsctl.core.flight_engineer import (
+    EngineAssistDecision,
+    EngineAssistProfile,
+    decide_engine_assist,
+    normalize_power_mode,
+    plan_power_mode,
+)
+from dcsctl.core.mission_corpus import (
+    build_coverage_grid,
+    summarize_coverage_grid,
+)
+from dcsctl.core.semantic_guard import check_command_semantics, is_mechanical_lock_mismatch
+from dcsctl.core.workflows import PROTOCOL_NOTE, find_workflow_spec, list_workflow_specs
+from dcsctl.sims import SIM_INSTALL_SPECS, discover_sim_install
+from dcsctl.sims.bms import BmsSimPlugin
+from dcsctl.sims.nuclear_option import NuclearOptionPlugin
+
+
+def test_env_config_and_portable_sim_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed = parse_dotenv(
+        "# comment\n"
+        "\n"
+        'export FOO="bar"\n'
+        "SINGLE='baz'\n"
+        "INLINE=val # trailing comment\n"
+        "INVALID_LINE\n"
+        "123BAD=nope\n"
+    )
+    assert parsed == {"FOO": "bar", "SINGLE": "baz", "INLINE": "val"}
+
+    missing = tmp_path / "missing.env"
+    assert load_dotenv(missing) == {}
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "JOKER_NEW_VAR=alpha\nJOKER_EXISTING=override\nEMPTY_VAR=\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("JOKER_NEW_VAR", raising=False)
+    monkeypatch.setenv("JOKER_EXISTING", "keep")
+    loaded = load_dotenv(env_file)
+    assert loaded == {"JOKER_NEW_VAR": "alpha"}
+    assert os.environ["JOKER_NEW_VAR"] == "alpha"
+    assert os.environ["JOKER_EXISTING"] == "keep"
+
+    monkeypatch.setattr(Path, "read_text", MagicMock(side_effect=OSError("locked")))
+    assert load_dotenv(env_file) == {}
+    monkeypatch.undo()
+
+    vdf = '"path"\t"C:\\\\Steam"\n"path"\t"C:\\\\Steam"\n"path"\t""\n"path"\t"G:\\\\Games"\n'
+    libs = parse_steam_library_paths(vdf)
+    assert libs == (Path(r"C:\Steam"), Path(r"G:\Games"))
+
+    monkeypatch.setenv("DCS_PROFILE_DIR", str(tmp_path / "env_dcs"))
+    assert launcher.resolve_profile(None, "") == tmp_path / "env_dcs"
+    monkeypatch.delenv("DCS_PROFILE_DIR", raising=False)
+
+    assert discover_sim_install("dcs") is None
+    bms_dir = tmp_path / "bms_env"
+    (bms_dir / "User" / "Config").mkdir(parents=True)
+    monkeypatch.setenv("FALCON_BMS_DIR", str(bms_dir))
+    assert discover_sim_install("bms") == bms_dir
+    monkeypatch.delenv("FALCON_BMS_DIR", raising=False)
+
+    os_dir = tmp_path / "bms_os"
+    (os_dir / "User" / "Config").mkdir(parents=True)
+    monkeypatch.setattr("dcsctl.sims._os_sim_candidates", lambda _s: [tmp_path / "nope", os_dir])
+    assert discover_sim_install("bms") == os_dir
+
+    monkeypatch.setattr("dcsctl.sims._os_sim_candidates", lambda _s: [])
+    assert discover_sim_install("bms", specs={"bms": ((str(os_dir), "User/Config"),)}) == os_dir
+    assert (
+        discover_sim_install("bms", specs={"bms": ((str(tmp_path / "none"), "User/Config"),)})
+        is None
+    )
+    assert discover_sim_install("bms", search_dirs=(tmp_path / "none", os_dir)) == os_dir
+    assert discover_sim_install("bms", search_dirs=(tmp_path / "none",)) is None
+    assert "bms" in SIM_INSTALL_SPECS
+
+
+def test_capabilities_energy_telemetry_and_mechanical_lock_guard() -> None:
+    for ac in SUPPORTED:
+        caps = capabilities_for_aircraft(ac)
+        assert caps.aa_radar in ("bvr", "wvr", "none")
+
+    assert capabilities_for_aircraft("P-51D").is_warbird is True
+    assert capabilities_for_aircraft("P-51D").aa_radar == "none"
+    assert capabilities_for_aircraft("TF-51D").armed is False
+    assert capabilities_for_aircraft("F-5E-3_FC").aa_radar == "wvr"
+    assert capabilities_for_aircraft("A-4E-C").carrier_capable is True
+    assert capabilities_for_aircraft("A-4E-C").aa_radar == "none"
+    assert capabilities_for_aircraft("A-10A").aar_type == "boom"
+    assert capabilities_for_aircraft("Su-25T").aar_type == "none"
+    assert capabilities_for_aircraft("F-15C").ag_capable is False
+    assert capabilities_for_aircraft("F-16C_50").aar_type == "boom"
+    assert capabilities_for_aircraft("Su-33").carrier_capable is True
+    assert capabilities_for_aircraft("Su-27").aa_radar == "bvr"
+
+    ctx = parse_dcs_flight_state(
+        {
+            "aircraft": "P-51D",
+            "session": "s1",
+            "flight.ias_mps": "120",
+            "flight.altitude_agl_m": "1000",
+            "flight.aoa_raw": "0.2",
+            "flight.mach": "0.42",
+            "flight.accel.y": "3.4",
+            "flight.engine.RPM.left": "2700",
+            "flight.engine.RPM.right": "2650",
+            "flight.engine.fuel_internal": "500",
+            "flight.engine.Temperature.left": "116",
+        }
+    )
+    assert ctx.mach == pytest.approx(0.42)
+    assert ctx.g_load == pytest.approx(3.4)
+    assert ctx.rpm_pct == pytest.approx(2700.0)
+    assert ctx.coolant_temp_c == pytest.approx(116.0)
+    rendered = format_flight_context(ctx.model_copy(update={"oil_temp_c": 82.0}))
+    assert "3.4G" in rendered
+    assert "M0.42" in rendered
+    assert "RPM 2700" in rendered
+    assert "temp 116C" in rendered
+    assert "oil 82C" in rendered
+    assert "K-14" in rendered
+
+    assert is_mechanical_lock_mismatch("lock him up", "Lock Throttle") == "mechanical_lock_mismatch"
+    assert is_mechanical_lock_mismatch("lock the bandit", "Lock Throttle") == (
+        "mechanical_lock_mismatch"
+    )
+    assert is_mechanical_lock_mismatch("lock onto him.", "Gun fire") == "lock_weapon_fire_mismatch"
+    assert (
+        is_mechanical_lock_mismatch("lock him up", "Throttle Designator Controller - Depress") == ""
+    )
+    prop_lock = is_mechanical_lock_mismatch("lock that guy", "Lock Propeller & Mixture")
+    assert prop_lock == "mechanical_lock_mismatch"
+    assert is_mechanical_lock_mismatch("lock throttle", "Lock Throttle") == ""
+    assert is_mechanical_lock_mismatch("lock him up", "Target Lock") == ""
+    sem = check_command_semantics("lock him up", "Lock Throttle", "set_state")
+    assert sem == "mechanical_lock_mismatch"
+    assert "fuel 500 kg" in rendered
+    bms_rendered = format_flight_context(
+        FlightContext(sim="bms", aircraft="F-16C_50", fuel_internal=4000.0)
+    )
+    assert "fuel 4000 lb" in bms_rendered
+
+
+def test_flight_engineer_core_presets_and_flow() -> None:
+    assert normalize_power_mode("") is None
+    assert normalize_power_mode("combat power") == "combat"
+    assert normalize_power_mode("climb power") == "climb"
+    assert normalize_power_mode("max continuous") == "max_continuous"
+    assert normalize_power_mode("cruise") == "cruise"
+    assert normalize_power_mode("radiators auto") == "radiators_auto"
+    assert normalize_power_mode("open radiators") == "radiators_open"
+    assert normalize_power_mode("approach power") == "approach"
+    assert normalize_power_mode("flight idle") == "idle"
+    assert normalize_power_mode("nonsense") is None
+
+    with pytest.raises(ValueError, match="Unknown power mode"):
+        plan_power_mode("P-51D", "warp speed")
+
+    p51_wep = plan_power_mode("P-51D", "combat power")
+    assert p51_wep.steps[0].control_query == "Propeller RPM"
+    assert p51_wep.steps[-1].control_query == "Throttle Both"
+    p51_climb = plan_power_mode("P-51D", "climb power")
+    assert p51_climb.steps[0].control_query == "Throttle Both"
+    f14_rad = plan_power_mode("F-14B", "radiators auto")
+    assert f14_rad.steps[0].control_query == "Wing Sweep Auto Mode"
+    assert plan_power_mode("F-16C_50", "radiators auto").steps == ()
+    assert plan_power_mode("A-4E-C", "approach").steps[0].control_query == "APC"
+    assert plan_power_mode("Su-33", "approach").steps[0].control_query == "Autothrust"
+    assert plan_power_mode("FA-18C_hornet", "approach").steps[0].control_query == "Auto Throttle"
+    assert plan_power_mode("A-10A", "combat power").steps[0].value == -1.0
+
+    no_ctx = FlightContext(sim="nuclear_option", airborne=True, coolant_temp_c=130.0)
+    assert decide_engine_assist(no_ctx, 0.0, 20.0).action == "none"
+
+    hot_c = decide_engine_assist(
+        FlightContext(aircraft="P-51D", airborne=True, coolant_temp_c=118.0), 0.0, 20.0
+    )
+    assert hot_c.action == "radiators_open"
+    assert "Coolant" in hot_c.callout
+
+    hot_o = decide_engine_assist(
+        FlightContext(aircraft="P-51D", airborne=True, oil_temp_c=90.0),
+        0.0,
+        20.0,
+        profile=EngineAssistProfile(auto_radiators=False),
+    )
+    assert hot_o.action == "advisory"
+    assert "Oil" in hot_o.callout
+
+    low_e = decide_engine_assist(
+        FlightContext(aircraft="F-16C_50", airborne=True, aoa_deg=20.0, ias_kt=150.0), 0.0, 20.0
+    )
+    assert low_e.reason == "low_energy"
+    bingo_lbs = decide_engine_assist(
+        FlightContext(aircraft="F-16C_50", airborne=True, fuel_internal=250.0), 0.0, 20.0
+    )
+    assert bingo_lbs.reason == "bingo_fuel"
+    bingo_frac = decide_engine_assist(
+        FlightContext(aircraft="F-16C_50", airborne=True, fuel_internal=0.08), 0.0, 20.0
+    )
+    assert bingo_frac.reason == "bingo_fuel"
+    ext_tank = decide_engine_assist(
+        FlightContext(aircraft="F-16C_50", airborne=True, fuel_internal=1.05), 0.0, 20.0
+    )
+    assert ext_tank.reason == "nominal"
+    nom = decide_engine_assist(
+        FlightContext(aircraft="F-16C_50", airborne=True, fuel_internal=3000.0), 0.0, 20.0
+    )
+    assert nom.reason == "nominal"
+
+    # Compiled Slate flight_engineer_flow coverage.
+    flow_dec = flight_engineer_flow(
+        {
+            "aircraft": "P-51D",
+            "flight.ias_mps": "100",
+            "flight.altitude_agl_m": "500",
+            "flight.engine.Temperature.left": "118",
+        },
+        0.0,
+        30.0,
+        True,
+    )
+    assert flow_dec.action == "radiators_open"
+
+
+def test_flight_engineer_adapter_and_controller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = threading.Event()
+    ev_set = threading.Event()
+    ev_set.set()
+    with pytest.raises(InterruptedError):
+        flight_engineer.execute_power_mode(ChatSettings(cockpit_commands=True), "combat", ev_set)
+    with pytest.raises(InvalidInputError):
+        flight_engineer.execute_power_mode(ChatSettings(cockpit_commands=False), "combat", stop)
+
+    settings = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, auto_engine_management=True
+    )
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "F-16C_50", "session": "s1"})
+    no_rad = flight_engineer.execute_power_mode(settings, "radiators auto", stop).lower()
+    assert "no manual radiator" in no_rad
+
+    thr = Tool(
+        "axis",
+        "axis_a2004cdnil",
+        "axis",
+        "Throttle Both",
+        "Axis",
+        '{"type":"number","minimum":-1,"maximum":1}',
+    )
+    prop = Tool(
+        "bios",
+        "PROPELLER_RPM",
+        "set_state",
+        "Propeller RPM",
+        "Engine",
+        '{"type":"integer","minimum":0,"maximum":65535}',
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: ())
+    assert "No matching writable" in flight_engineer.execute_power_mode(settings, "combat", stop)
+
+    fuzzy_thr = Tool("axis", "axis_f", "axis", "Engine Throttle", "Axis", '{"type":"number"}')
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (fuzzy_thr,))
+    monkeypatch.setattr(dcs_tools, "execute", MagicMock(side_effect=ValueError("fail")))
+    assert "No matching writable" in flight_engineer.execute_power_mode(settings, "combat", stop)
+
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (thr,))
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_k: "ok")
+    assert "Applied: Throttle Both" in flight_engineer.execute_power_mode(settings, "combat", stop)
+
+    def cancel_on_exec(*_a: Any, **_k: Any) -> str:
+        stop.set()
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "P-51D", "session": "s1"})
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (prop, thr))
+    monkeypatch.setattr(dcs_tools, "execute", cancel_on_exec)
+    with pytest.raises(InterruptedError):
+        flight_engineer.execute_power_mode(settings, "combat", stop)
+    stop.clear()
+
+
+def test_flight_engineer_controller_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stop = threading.Event()
+    settings = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, auto_engine_management=True
+    )
+    ctrl = flight_engineer.FlightEngineerController()
+    assert ctrl.step(ChatSettings(cockpit_commands=False), stop) is None
+    monkeypatch.setattr(auto_cms, "read_dcs_state", lambda *_a, **_k: None)
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda *_a: None)
+    assert ctrl.step(settings, stop, now=20.0) is None
+
+    bms_ctx = FlightContext(
+        sim="bms", aircraft="F-16C_50", session="b1", airborne=True, fuel_internal=200.0
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda *_a: (MagicMock(), bms_ctx, MagicMock()),
+    )
+    bms_settings = settings.model_copy(update={"enabled_sims": ("bms",)})
+    bms_dec = ctrl.step(bms_settings, stop, now=20.0)
+    assert bms_dec is not None
+    assert bms_dec.reason == "bingo_fuel"
+    assert ctrl.step(bms_settings, stop, now=21.0) is None
+    ctrl.reset()
+
+    hot_ctx = FlightContext(
+        sim="dcs", aircraft="P-51D", session="s1", airborne=True, coolant_temp_c=119.0
+    )
+    monkeypatch.setattr(auto_cms, "read_dcs_state", lambda *_a, **_k: (hot_ctx, MagicMock()))
+    monkeypatch.setattr(
+        flight_engineer, "execute_power_mode", MagicMock(side_effect=DcsctlError("err"))
+    )
+    assert ctrl.step(settings, stop, now=50.0) is None
+    monkeypatch.setattr(flight_engineer, "execute_power_mode", lambda *_a: "radiators open")
+    dcs_dec = ctrl.step(settings, stop, now=50.0)
+    assert dcs_dec is not None
+    assert dcs_dec.action == "radiators_open"
+
+
+def test_flight_engineer_slash_assistant_and_mcp_wiring(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = threading.Event()
+    settings = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, auto_engine_management=True
+    )
+    monkeypatch.setattr(flight_engineer, "execute_power_mode", lambda *_a: "radiators open")
+
+    store = ChatStore(tmp_path / "chat")
+    store.save_settings(settings)
+    cid = store.new_chat()
+    assert "enabled" in (slash_commands.reply(store, cid, "/assist engine on", stop) or "")
+    assert "disabled" in (slash_commands.reply(store, cid, "/assist engine off", stop) or "")
+    assert "Usage: /power" in (slash_commands.reply(store, cid, "/power", stop) or "")
+    assert slash_commands.reply(store, cid, "/power combat", stop) == "radiators open"
+
+    # Compound ops toggles preserve earlier settings updates instead of clobbering.
+    s0 = store.settings()
+    sim_assistant._ops_tool(store, s0, "set_auto_cms", {"enabled": True}, stop)
+    eng_res = sim_assistant._ops_tool(store, s0, "set_engine_assist", {"enabled": True}, stop)
+    assert eng_res == ("Flight Engineer assist enabled.", {})
+    assert store.settings().auto_countermeasures is True
+    assert store.settings().auto_engine_management is True
+
+    pwr_res = sim_assistant._ops_tool(
+        store, store.settings(), "set_power_mode", {"mode": "combat"}, stop
+    )
+    assert pwr_res == ("radiators open", {})
+    with pytest.raises(ValueError, match="requires a mode string"):
+        sim_assistant._ops_tool(store, store.settings(), "set_power_mode", {"mode": ""}, stop)
+    with pytest.raises(ValueError, match="question"):
+        sim_assistant._ops_tool(
+            store,
+            store.settings(),
+            "set_power_mode",
+            {"mode": "combat"},
+            stop,
+            "c1",
+            "how do I get more power?",
+        )
+
+    # Slash _finish stages destructive controls when confirm_destructive=True.
+    eject_tool = Tool("native", "d83", "bind", "Eject (3 times)", "Emergency")
+    staged = slash_commands._finish(
+        store,
+        ("k", cid),
+        slash_commands.Prompt("F-16C_50", "s1", (), 9e9),
+        eject_tool,
+        None,
+        stop,
+    )
+    assert "CONFIRM REQUIRED" in staged
+
+    server = mcp_server.create_server(store)
+    tools_map = {t.name: t.fn for t in server._tool_manager.list_tools()}
+    assert "enabled" in tools_map["set_engine_assist"](enabled=True)
+    assert "disabled" in tools_map["set_engine_assist"](enabled=False)
+    assert tools_map["set_power_mode"](mode="combat") == "radiators open"
+
+
+def test_flight_engineer_ui_poll_and_paused_multisim_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stop = threading.Event()
+    settings = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, auto_engine_management=True
+    )
+    store = ChatStore(tmp_path / "chat")
+    store.save_settings(settings)
+
+    win = MagicMock(spec=chat_ui.ChatWindow)
+    win.store = store
+    win.stop = stop
+    win.status = MagicMock()
+    win.mailbox = MagicMock()
+    win.eng_job = Future()
+    win.assist_pool = MagicMock()
+    win.flight_engineer = flight_engineer.FlightEngineerController()
+    chat_ui.ChatWindow._poll_flight_engineer(win)
+    done_fut: Future[EngineAssistDecision | None] = Future()
+    done_fut.set_result(
+        EngineAssistDecision(action="advisory", callout="Bingo fuel!", reason="bingo_fuel")
+    )
+    win.eng_job = done_fut
+    updated = settings.model_copy(
+        update={"voice_tts_enabled": True, "auto_engine_management": True}
+    )
+    store.save_settings(updated)
+    chat_ui.ChatWindow._poll_flight_engineer(win)
+    win._speak.assert_called_once_with("Bingo fuel!", priority="urgent")
+    win.assist_pool.submit.assert_called_once()
+    quiet_fut: Future[EngineAssistDecision | None] = Future()
+    quiet_fut.set_result(
+        EngineAssistDecision(action="advisory", callout="Check oil!", reason="oil_overheat")
+    )
+    win.eng_job = quiet_fut
+    store.save_settings(settings.model_copy(update={"voice_tts_enabled": False}))
+    chat_ui.ChatWindow._poll_flight_engineer(win)
+    assert win._speak.call_count == 1
+    empty_fut: Future[EngineAssistDecision | None] = Future()
+    empty_fut.set_result(None)
+    win.eng_job = empty_fut
+    chat_ui.ChatWindow._poll_flight_engineer(win)
+    assert win._speak.call_count == 1
+
+
+def test_paused_multisim_guards(monkeypatch: pytest.MonkeyPatch) -> None:
+    paused_ctx = FlightContext(sim="bms", aircraft="F-16C_50", session="bms-1", paused=True)
+    fake_plug = MagicMock()
+    fake_plug.display_name = "Falcon BMS"
+    fake_plug.sim_id = "bms"
+    fake_plug.read_state.return_value = (paused_ctx, MagicMock())
+    monkeypatch.setattr(sim_registry, "load_plugin", lambda _sid: fake_plug)
+    with pytest.raises(InvalidInputError, match="paused"):
+        sim_registry.execute_sim_control("sim:bms:SimGear", ("bms",))
+
+    bms_plug = BmsSimPlugin(reader=lambda _n, _s: None)
+    monkeypatch.setattr(bms_plug, "read_state", lambda: (paused_ctx, MagicMock()))
+    with pytest.raises(InvalidInputError, match="paused"):
+        bms_plug._guard_not_multiplayer()
+
+    no_plug = NuclearOptionPlugin()
+    no_paused = FlightContext(sim="nuclear_option", aircraft="FS-12", session="n1", paused=True)
+    monkeypatch.setattr(no_plug, "read_state", lambda: (no_paused, MagicMock()))
+    with pytest.raises(InvalidInputError, match="paused"):
+        no_plug._guard_not_multiplayer()
+
+
+def test_chucks_workflows_and_300_cell_multisim_grid() -> None:
+    all_wf = list_workflow_specs()
+    assert len(all_wf) == 56
+    f15_land = find_workflow_spec("landing", "F-15C")
+    assert f15_land is not None
+    assert f15_land.tool_protocol == PROTOCOL_NOTE
+
+    assert "radar_lock" not in {w.workflow_id for w in list_workflow_specs("A-10A")}
+    assert "radar_lock" not in {w.workflow_id for w in list_workflow_specs("a-10a")}
+    assert "radar_lock" not in {w.workflow_id for w in list_workflow_specs("P-51D")}
+    assert "weapons_attack" not in {w.workflow_id for w in list_workflow_specs("tf-51d")}
+    assert "carrier_launch" not in {w.workflow_id for w in list_workflow_specs("F-15C")}
+    assert "carrier_launch" in {w.workflow_id for w in list_workflow_specs("Su-33")}
+    assert "radar_lock" in {w.workflow_id for w in list_workflow_specs("F-22A")}
+    assert "air_to_ground" not in {w.workflow_id for w in list_workflow_specs("F-15C")}
+    assert "air_to_ground" in {w.workflow_id for w in list_workflow_specs("F-16C_50")}
+    assert find_workflow_spec("merlin power rpm", "P-51D") is not None
+    assert find_workflow_spec("air to air refueling", "F-16C_50") is not None
+
+    grid = build_coverage_grid()
+    summary = summarize_coverage_grid(grid)
+    assert summary == grid_matrix_flow()
+    assert summary["total"] == 300
+    assert summary["applicable"] == 246
+    assert summary["pruned"] == 54
+    assert summary["canonical_live"] == 196
+    assert summary["by_sim"] == {"dcs": 228, "bms": 11, "nuclear_option": 7}
+
+    for cell in grid:
+        if cell.applicable:
+            assert cell.situation
+            assert len(cell.voice_prompts) >= 2
+            assert cell.prune_reason == ""
+        else:
+            assert cell.prune_reason
+            assert cell.canonical_live is False
+
+
+def test_llm_usage_and_spend_tracking(tmp_path: Path) -> None:
+    store = ChatStore(tmp_path)
+    cid = store.new_chat()
+    assert trace_store.usage_summary(store)["total_calls"] == 0
+
+    trace_store.record_llm_usage(
+        store, "lfm", "lfm", {"prompt_tokens": 500, "completion_tokens": 50}
+    )
+    trace_store.record_llm_usage(
+        store,
+        "openrouter",
+        "openai/gpt-4.1-mini",
+        {"prompt_tokens": 2000, "completion_tokens": 100},
+    )
+    trace_store.record_llm_usage(
+        store,
+        "openrouter",
+        "openai/gpt-4.1-mini",
+        {"prompt_tokens": 1000, "completion_tokens": 50, "cost": 0.0025},
+    )
+    trace_store.record_llm_usage(
+        store,
+        "openrouter",
+        "openrouter/free",
+        {"prompt_tokens": "bad", "completion_tokens": True, "cost": float("inf")},
+    )
+    summary = trace_store.usage_summary(store)
+    assert summary["total_calls"] == 4
+    assert summary["lfm_calls"] == 1
+    assert summary["cloud_calls"] == 3
+    assert summary["prompt_tokens"] == 3500
+    assert summary["completion_tokens"] == 200
+    assert summary["cost_usd"] > 0.0025
+    assert "LLM spend:" in summary["summary"]
+
+    debrief = trace_store.debrief_report(store, cid)
+    assert "LLM spend:" in debrief

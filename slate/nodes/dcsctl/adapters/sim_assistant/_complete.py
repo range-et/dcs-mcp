@@ -6,7 +6,7 @@ def _complete(model: str, key: str, messages: list[dict[str, Any]], local: bool 
         headers = {'Content-Type': 'application/json'}
         handlers = [NoRedirect(), urllib.request.ProxyHandler({})]
     else:
-        payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': True, 'max_tokens': 2500, 'tool_choice': 'auto'}
+        payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': False, 'max_tokens': 2500, 'tool_choice': 'auto'}
         url = 'https://openrouter.ai/api/v1/chat/completions'
         headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}
         handlers = [NoRedirect()]
@@ -15,7 +15,9 @@ def _complete(model: str, key: str, messages: list[dict[str, Any]], local: bool 
         raw = response.read(131073)
         if len(raw) > 131072:
             raise ValueError('Provider response exceeded the size limit.')
-        message = json.loads(raw)['choices'][0]['message']
+        body = json.loads(raw)
+        _LAST_USAGE.value = body.get('usage') if isinstance(body.get('usage'), dict) else None
+        message = body['choices'][0]['message']
         if not isinstance(message, dict):
             raise ValueError('Invalid provider message.')
         if local:

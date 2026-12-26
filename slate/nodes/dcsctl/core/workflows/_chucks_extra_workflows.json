@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "_chucks_extra_workflows",
+  "intent": "Materialize all 28 Chuck's Guide extra WorkflowSpec definitions (engine power, air-to-ground, AAR, TACAN/ILS, carrier launch, F-22A radar, F-14 takeoff, emergency eject) from CHUCKS_EXTRA_ROWS.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Signature: def _chucks_extra_workflows() -> tuple[WorkflowSpec, ...]:. Build and return tuple(WorkflowSpec(workflow_id=wid, aircraft_family=fam, title=title, summary=summary, tags=tags, tool_protocol=PROTOCOL_NOTE, steps=tuple(WorkflowStep(phase=p, instruction=i, control_queries=cq, telemetry_checks=tc) for p, i, cq, tc in raw_steps)) for wid, fam, title, summary, tags, raw_steps in CHUCKS_EXTRA_ROWS). In Unit Check, write ONLY: def test_cew(): assert len(_chucks_extra_workflows()) == 28",
+  "check": [
+    "def test_cew():",
+    "    assert len(_chucks_extra_workflows()) == 28"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/workflows/_chucks_extra_workflows",
+    "state": "passed",
+    "timestamp": 1798309593951,
+    "sourceHash": "sha256:5166df66ce4c5af4ccdf6ac233e94836c769ed2eaa6f05395d817efb7b17ce07",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "uses": [
+    "dcsctl/core/workflows/_prelude",
+    "dcsctl/core/workflows/WorkflowSpec",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
+  "codeFile": "_chucks_extra_workflows.py",
+  "codeHash": "sha256:5166df66ce4c5af4ccdf6ac233e94836c769ed2eaa6f05395d817efb7b17ce07"
+}

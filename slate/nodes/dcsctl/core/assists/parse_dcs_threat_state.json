@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "parse_dcs_threat_state",
+  "intent": "Parse raw DCS bridge status.txt threat and countermeasure fields into a normalized ThreatState.",
+  "contract": "Keep <22 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). NEVER use try/except ValueError: pass — use `with contextlib.suppress(ValueError):` (ruff SIM105). math and contextlib are imported at module level. Signature: def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:. nums: dict[str, float] = {}; for k in ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare'): raw = status.get(k, ''); (if raw: with contextlib.suppress(ValueError): v = float(raw); if math.isfinite(v): nums[k] = v). bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'. Return ThreatState(radar_lock=status.get('flight.threat.radar_lock') == 'true', missile_launch=status.get('flight.threat.missile_launch') == 'true', bearing_deg=nums.get('flight.threat.bearing_deg'), bearing_frame=bf, emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0, chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None). ZERO imports! In Unit Check, write ONLY: def test_pdts(): t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '60', 'flight.threat.emitters': '2'}); assert t.missile_launch and t.bearing_deg == 60.0 and t.emitters == 2",
+  "check": [
+    "def test_parse_dcs_threat_state():",
+    "    t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '60', 'flight.threat.emitters': '2', 'flight.snares.chaff': '30'})",
+    "    assert t.missile_launch is True and t.bearing_deg == 60.0 and t.emitters == 2 and t.chaff_count == 30",
+    "    t2 = parse_dcs_threat_state({'flight.threat.bearing_deg': 'nan', 'flight.threat.emitters': 'bad'})",
+    "    assert t2.bearing_deg is None and t2.emitters == 0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/parse_dcs_threat_state",
+    "state": "passed",
+    "timestamp": 1798278634749,
+    "sourceHash": "sha256:a6e9968b7012683f9284dd4a1230d81ad4867cb197c4140090b36475b123d6c4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import contextlib",
+    "import math",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/core/assists/ThreatState"
+  ],
+  "codeFile": "parse_dcs_threat_state.py",
+  "codeHash": "sha256:a6e9968b7012683f9284dd4a1230d81ad4867cb197c4140090b36475b123d6c4"
+}

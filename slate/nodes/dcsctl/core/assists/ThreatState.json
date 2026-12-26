@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "ThreatState",
+  "kind": "class",
+  "intent": "Normalized simulator-agnostic RWR/MWS threat warning and countermeasure stock state.",
+  "contract": "Immutable StrictModel for ThreatState.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/assists/_prelude",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "ThreatState.py",
+  "codeHash": "sha256:d4d54dd923a1981a14d1ab5c12a1574536b6f798b27f2e7b0d8ea08062bfa784"
+}

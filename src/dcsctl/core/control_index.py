@@ -89,26 +89,33 @@ class ControlEntry(StrictModel):
 
 
 # slate: nodes/dcsctl/core/control_index/expand_query_tokens
-# intent: Split a query into primary keywords and synonym-expanded tokens for DCS controls.
-# contract: Keep <25 lines, ZERO blank lines, ZERO trailing spaces, standard PEP-8 spacing after commas. Find r'[a-z0-9]+' in query.lower(), drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start expanded = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'), and expand groups ({'nav', 'navigation', 'position', 'exterior'}, {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'}): if expanded intersects a group, union that group into expanded. Return (primary, expanded). ZERO imports!
+# intent: Split a query into primary keywords and synonym-expanded tokens for DCS controls across carrier, night/lighting, guns/BFM, BVR, CMS, brakes, and radar.
+# contract: Keep <32 lines, ZERO blank lines, ZERO trailing spaces, standard PEP-8 spacing after commas. Find r'[a-z0-9]+' in query.lower(), drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start seed = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'), and expanded = set(seed). Expand groups ({'nav', 'navigation', 'position', 'exterior', 'outside', 'external'}, {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'}, {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'}, {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'}, {'master', 'arm', 'hot', 'safe'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'}, {'unlock', 'deselect', 'break', 'clear'}, {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'}, {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}): check `if seed & group: expanded |= group` (check against `seed`, NOT `expanded`, so overlapping groups do not transitively chain). Return (set(primary), expanded). ZERO imports!
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     tokens = re.findall(r'[a-z0-9]+', query.lower())
     stop_words = {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}
     primary = [t for t in tokens if t not in stop_words]
-    expanded = set(primary)
+    seed = set(primary)
     for tok in primary:
         if len(tok) > 3 and tok.endswith('s'):
-            expanded.add(tok[:-1])
-    groups = (
-        {'nav', 'navigation', 'position', 'exterior'},
+            seed.add(tok[:-1])
+    expanded = set(seed)
+    groups = [
+        {'nav', 'navigation', 'position', 'exterior', 'outside', 'external'},
         {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},
+        {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'},
+        {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'},
         {'startup', 'start', 'crank', 'apu', 'battery', 'power'},
         {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'},
-        {'airbrake', 'speedbrake', 'brake', 'spd', 'brk'},
-        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'}
-    )
+        {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'},
+        {'master', 'arm', 'hot', 'safe'},
+        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'},
+        {'unlock', 'deselect', 'break', 'clear'},
+        {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
+        {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}
+    ]
     for group in groups:
-        if expanded & group:
+        if seed & group:
             expanded |= group
     return (set(primary), expanded)
 

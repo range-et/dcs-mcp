@@ -16,3 +16,12 @@ coverage*.json
 coverage.xml
 htmlcov/
 mutants/
+plugins/**/bin/
+plugins/**/obj/
+.smoke/
+greptile-mutations.json
+.env
+.env.*
+!.env.example
+HANDOVER.md
+

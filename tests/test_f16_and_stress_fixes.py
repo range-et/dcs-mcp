@@ -137,7 +137,7 @@ def test_f16c_fc2024_and_mod_registration_and_clickable_parsing(tmp_path: Path) 
     assert module_for("F-16C_50") is not None
     assert family_for_aircraft("viper") == "F-16C_50"
     assert family_for_aircraft("F-5E-3_FC") == "F-15C"
-    assert len(list_workflow_specs("f16")) == 4
+    assert len(list_workflow_specs("f16")) == 8
     assert dcs_tools.normalize_aircraft("f-5e_fc") == "F-5E-3_FC"
     assert dcs_tools.normalize_aircraft("A-4") == "A-4E-C"
     assert dcs_tools.normalize_aircraft("F22") == "F-22A"

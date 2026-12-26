@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "resolve_profile",
-  "intent": "Choose the Saved Games DCS profile: explicit flag, then saved setting, then the default Saved Games\\DCS folder.",
-  "contract": "Keep <10 lines. If explicit is not None: return explicit. If saved.strip(): return Path(saved.strip()). Try: return saved_games_dir() / 'DCS'. Except DcsctlError: return Path.home() / 'Saved Games' / 'DCS'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "intent": "Choose the Saved Games DCS profile: explicit flag, then saved setting, then DCS_PROFILE_DIR env var, then the default Saved Games\\DCS folder.",
+  "contract": "Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_profile(explicit: Path | None, saved: str) -> Path:. If explicit is not None: return explicit. If saved.strip(): return Path(saved.strip()). env_dir = os.environ.get('DCS_PROFILE_DIR', '').strip(). If env_dir: return Path(env_dir). Try: return saved_games_dir() / 'DCS'. Except DcsctlError: return Path.home() / 'Saved Games' / 'DCS'. ZERO imports!",
   "check": [
     "def test_resolve_profile():",
     "    import socket",
@@ -17,8 +17,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/resolve_profile",
     "state": "passed",
-    "timestamp": 1798245920662,
-    "sourceHash": "sha256:0000586900c960f64abad9e6be59d48f3b8f3ecd09939c9941f710187d898067",
+    "timestamp": 1798308912246,
+    "sourceHash": "sha256:9abe863213864d5e8b9139c28d73846abb580d3d0a0edd2527948c3790a97393",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -49,5 +49,5 @@
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "resolve_profile.py",
-  "codeHash": "sha256:0000586900c960f64abad9e6be59d48f3b8f3ecd09939c9941f710187d898067"
+  "codeHash": "sha256:9abe863213864d5e8b9139c28d73846abb580d3d0a0edd2527948c3790a97393"
 }

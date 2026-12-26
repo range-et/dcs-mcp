@@ -4,15 +4,19 @@ import math
 import threading
 from pathlib import Path
 from typing import Any
-from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical
+from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight
 from dcsctl.core.radio_views import PendingConfirmation
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
+from dcsctl.core.clickable import find_clickable_switch
+from dcsctl.core import errors as core_errors
+from dcsctl.core.assists import format_flight_context, parse_dcs_flight_context
+from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError, DcsctlError
 from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command, stage_confirmation, consume_confirmation, cancel_confirmation
 from dcsctl.core.crew_ai import resolve_jester_action
 from dcsctl.core.tactical import format_awacs_call, normalize_fuel_kg
-from dcsctl.core.scenario_builder import ScenarioSpec, write_scenario_miz
+from dcsctl.core.scenario_builder import ScenarioSpec, generate_random_situation, write_scenario_miz
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/_prelude
@@ -122,9 +126,9 @@ def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/build_scenario
-# intent: Validate configured DCS profile and installed aircraft module, then write a non-overwriting launchable Caucasus .miz into <profile>/Missions/Joker.
-# contract: Keep <40 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). norm_ac = dcs_tools.normalize_aircraft(aircraft); norm_bandit = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''. Try: spec = ScenarioSpec.model_validate({'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'bandit_aircraft': norm_bandit, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}); except ValueError as exc: raise InvalidInputError(str(exc)) from None. installed = _installed_aircraft(profile). target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=installed). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', bandit_aircraft='mig-29'); assert Path(res['path']).exists() and res['aircraft'] == 'F-16C_50'
-def build_scenario(  # noqa: PLR0913, PLR0917
+# intent: Validate DCS profile and installed aircraft module, then write a launchable explicit or seeded random Caucasus .miz into <profile>/Missions/Joker.
+# contract: CRITICAL JPL-60: MUST be <= 34 lines total! Put def signature on 1-2 lines and keep dicts compact on 1-2 lines (NEVER put each key on a separate line!). Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False, *, weather: str = 'clear', situation: str = '', use_carrier: bool = False, weapons_mode: str = 'default', seed: int | None = None) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). norm_ac = dcs_tools.normalize_aircraft(aircraft); sit = situation.strip().lower(). If seed is not None or sit in ('random', 'any') or (sit and sit != 'free_flight'): spec = generate_random_situation(norm_ac, 42 if seed is None else seed, sit or 'any'). Else: nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''; payload = {'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'weather': weather.strip().lower(), 'use_carrier': use_carrier, 'weapons_mode': weapons_mode.strip().lower(), 'bandit_aircraft': nb, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}; try: spec = ScenarioSpec.model_validate(payload); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'weather': spec.weather, 'situation': spec.situation, 'use_carrier': spec.use_carrier, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', situation='guns_dogfight', seed=7); assert Path(res['path']).exists() and res['situation'] == 'guns_dogfight'
+def build_scenario(
     profile: Path,
     aircraft: str,
     airfield: str = "vaziani",
@@ -138,53 +142,52 @@ def build_scenario(  # noqa: PLR0913, PLR0917
     include_tanker: bool = False,
     filename: str = "",
     overwrite: bool = False,
+    *,
+    weather: str = "clear",
+    situation: str = "",
+    use_carrier: bool = False,
+    weapons_mode: str = "default",
+    seed: int | None = None,
 ) -> dict[str, Any]:
     if not str(profile).strip() or profile == Path("."):
         raise InvalidInputError("Configure the DCS profile in Settings first.")
     norm_ac = dcs_tools.normalize_aircraft(aircraft)
-    norm_bandit = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
-    try:
-        spec = ScenarioSpec.model_validate(
-            {
-                "aircraft": norm_ac,
-                "airfield": airfield.strip().lower(),
-                "start_mode": start_mode.strip().lower(),
-                "time_of_day": time_of_day.strip().lower(),
-                "bandit_aircraft": norm_bandit,
-                "bandit_count": bandit_count,
-                "bandit_distance_nm": bandit_distance_nm,
-                "bandit_altitude_ft": bandit_altitude_ft,
-                "include_awacs": include_awacs,
-                "include_tanker": include_tanker,
-            }
-        )
-    except ValueError as exc:
-        raise InvalidInputError(str(exc)) from None
-    installed = _installed_aircraft(profile)
+    sit = situation.strip().lower()
+    if seed is not None or sit in ("random", "any") or (sit and sit != "free_flight"):
+        spec = generate_random_situation(norm_ac, 42 if seed is None else seed, sit or "any")
+    else:
+        nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
+        payload = {
+            "aircraft": norm_ac, "airfield": airfield.strip().lower(),
+            "start_mode": start_mode.strip().lower(), "time_of_day": time_of_day.strip().lower(),
+            "weather": weather.strip().lower(), "use_carrier": use_carrier,
+            "weapons_mode": weapons_mode.strip().lower(), "bandit_aircraft": nb,
+            "bandit_count": bandit_count, "bandit_distance_nm": bandit_distance_nm,
+            "bandit_altitude_ft": bandit_altitude_ft, "include_awacs": include_awacs,
+            "include_tanker": include_tanker
+        }
+        try:
+            spec = ScenarioSpec.model_validate(payload)
+        except ValueError as exc:
+            raise InvalidInputError(str(exc)) from None
     target = write_scenario_miz(
-        spec,
-        profile / "Missions" / "Joker",
-        filename,
-        overwrite=overwrite,
-        installed_aircraft=installed,
+        spec, profile / "Missions" / "Joker", filename,
+        overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)
     )
     return {
-        "path": str(target),
-        "aircraft": spec.aircraft,
-        "airfield": spec.airfield,
-        "start_mode": spec.start_mode,
-        "time_of_day": spec.time_of_day,
-        "bandit_aircraft": spec.bandit_aircraft,
+        "path": str(target), "aircraft": spec.aircraft, "airfield": spec.airfield,
+        "start_mode": spec.start_mode, "time_of_day": spec.time_of_day,
+        "weather": spec.weather, "situation": spec.situation,
+        "use_carrier": spec.use_carrier, "bandit_aircraft": spec.bandit_aircraft,
         "bandit_count": spec.bandit_count if spec.bandit_aircraft else 0,
-        "include_awacs": spec.include_awacs,
-        "include_tanker": spec.include_tanker,
+        "include_awacs": spec.include_awacs, "include_tanker": spec.include_tanker
     }
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/stage_destructive
 # intent: Thread-safely stage a 2-step pending destructive cockpit command confirmation for a conversation and live aircraft session.
 # contract: Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def stage_destructive(conversation_id: str, command_id: str, aircraft: str, session: str, label: str, value: Any = None) -> str:. With _CONFIRM_LOCK: item = stage_confirmation(_PENDING_CONFIRMATIONS, conversation_id, command_id, aircraft, session, label, value). val_note = '' if item.value is None else f' (value={item.value})'. Return f'CONFIRM REQUIRED (20s): {item.label}{val_note} on {item.aircraft}. Reply /confirm to execute, or /cancel to abort.'. ZERO imports! In Unit Check, write ONLY: def test_sd(): msg = stage_destructive('c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1); assert 'CONFIRM REQUIRED' in msg and cancel_destructive('c1') is True
-def stage_destructive(  # noqa: PLR0913, PLR0917
+def stage_destructive(
     conversation_id: str,
     command_id: str,
     aircraft: str,
@@ -235,3 +238,73 @@ def confirm_destructive(
 def cancel_destructive(conversation_id: str) -> bool:
     with _CONFIRM_LOCK:
         return cancel_confirmation(_PENDING_CONFIRMATIONS, conversation_id)
+
+
+# slate: nodes/dcsctl/adapters/cockpit_ops/highlight_switch
+# intent: Gracefully highlight a clickable 3D cockpit switch (via a_cockpit_highlight) when a control cannot be actuated directly, blocking 3D highlight in multiplayer and reporting physical keybinds for non-clickable aircraft.
+# contract: Keep <40 lines, ZERO blank lines, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def highlight_switch(profile: Path, query: str, aircraft: str = '') -> str:. cleaned = query.strip(). If not cleaned: raise InvalidInputError('Specify which switch or control to highlight.'). If aircraft: state = dcs_runtime.fresh_bridge_status(profile, 3.0) or {}; ac = aircraft. Else: state = dcs_tools.identity(profile); ac = state['aircraft']. Try: install_root = Path(dcs_runtime.find_install().path); except (DcsctlError, OSError): install_root = profile. switches = highlight.load_aircraft_clickable(install_root, ac, profile). If switches: matches = find_clickable_switch(switches, cleaned, limit=1); (if matches: sw = matches[0]; ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get('controls', []); binds = ', '.join(ctrls[0].get('bindings') or []) if ctrls else ''; note = f' [Keybind: {binds}]' if binds else ''; if state.get('multiplayer') == 'true': return f'{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer).'; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear.'). ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get('controls', []). If ctrls: shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls); prefix = f'{ac} has no clickable 3D switches; ' if not switches else f'No 3D switch match for {cleaned!r} in {ac}; '; return f'{prefix}controls: {shown}.'. If not switches: return f'{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}.'. Return f'No 3D switch or binding match for {cleaned!r} in {ac}.'. ZERO imports! In Unit Check, write ONLY: def test_hs(): pytest.raises(InvalidInputError, highlight_switch, Path('.'), '  ')
+def highlight_switch(profile: Path, query: str, aircraft: str = "") -> str:
+    cleaned = query.strip()
+    if not cleaned:
+        raise InvalidInputError('Specify which switch or control to highlight.')
+    if aircraft:
+        state = dcs_runtime.fresh_bridge_status(profile, 3.0) or {}
+        ac = aircraft
+    else:
+        state = dcs_tools.identity(profile)
+        ac = state['aircraft']
+    try:
+        install_root = Path(dcs_runtime.find_install().path)
+    except (DcsctlError, OSError):
+        install_root = profile
+    switches = highlight.load_aircraft_clickable(install_root, ac, profile)
+    if switches:
+        matches = find_clickable_switch(switches, cleaned, limit=1)
+        if matches:
+            sw = matches[0]
+            ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get('controls', [])
+            binds = ', '.join(ctrls[0].get('bindings') or []) if ctrls else ''
+            note = f' [Keybind: {binds}]' if binds else ''
+            if state.get('multiplayer') == 'true':
+                return f'{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer).'
+            highlight.send_highlight(profile, 1, sw.element_name)
+            return f'Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear.'
+    ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get('controls', [])
+    if ctrls:
+        shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls)
+        prefix = f'{ac} has no clickable 3D switches; ' if not switches else f'No 3D switch match for {cleaned!r} in {ac}; '
+        return f'{prefix}controls: {shown}.'
+    if not switches:
+        return f'{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}.'
+    return f'No 3D switch or binding match for {cleaned!r} in {ac}.'
+
+
+# slate: nodes/dcsctl/adapters/cockpit_ops/live_flight_context
+# intent: Read fresh DCS status.txt via dcs_runtime.fresh_bridge_status and cached tactical.tsv (<1 ms) and format compact flight, stores, RWR/threat, and tactical context for Joker.
+# contract: Keep <36 lines, ZERO blank lines, MAX 3 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def live_flight_context(profile: Path) -> str:. status = dcs_runtime.fresh_bridge_status(profile, 5.0). If not status or not status.get('aircraft') or not status.get('session'): return ''. ctx, threat = parse_dcs_flight_context(status). tac_note = ''. tpath = profile / 'dcsctl' / 'tactical.tsv'. If tpath.is_file(): try: snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace')); raw_mt = status.get('model_time', ''); fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True; (if snap.session == ctx.session and fresh_tac: raw_x = status.get('flight.self.Position.x', ''); raw_z = status.get('flight.self.Position.z', ''); raw_h = status.get('flight.self.Heading', ''); (if raw_x and raw_z and raw_h: ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0; (if all(math.isfinite(v) for v in (ox, oz, oh)): pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh); div = nearest_friendly_divert(snap.airbases, ox, oz, oh); dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''; tac_note = f'{pic}{dtxt}')))); except (core_errors.DcsctlError, OSError, ValueError): tac_note = ''. Return format_flight_context(ctx, threat, tac_note). ZERO imports! In Unit Check, write ONLY: def test_lfc(tmp_path): assert live_flight_context(tmp_path) == ''
+def live_flight_context(profile: Path) -> str:
+    status = dcs_runtime.fresh_bridge_status(profile, 5.0)
+    if not status or not status.get('aircraft') or not status.get('session'):
+        return ''
+    ctx, threat = parse_dcs_flight_context(status)
+    tac_note = ''
+    tpath = profile / 'dcsctl' / 'tactical.tsv'
+    if tpath.is_file():
+        try:
+            snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace'))
+            raw_mt = status.get('model_time', '')
+            fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True
+            if snap.session == ctx.session and fresh_tac:
+                raw_x = status.get('flight.self.Position.x', '')
+                raw_z = status.get('flight.self.Position.z', '')
+                raw_h = status.get('flight.self.Heading', '')
+                if raw_x and raw_z and raw_h:
+                    ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0
+                    if all(math.isfinite(v) for v in (ox, oz, oh)):
+                        pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
+                        div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
+                        dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''
+                        tac_note = f'{pic}{dtxt}'
+        except (core_errors.DcsctlError, OSError, ValueError):
+            tac_note = ''
+    return format_flight_context(ctx, threat, tac_note)

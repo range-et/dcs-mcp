@@ -1,0 +1,17 @@
+{
+  "slate": 3,
+  "name": "GridCell",
+  "kind": "class",
+  "intent": "One cell in the systematic multi-sim functionality x aircraft coverage grid (applicable or explicitly pruned).",
+  "contract": "Immutable StrictModel for GridCell.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from dcsctl.core.assists import SimId"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "GridCell.py",
+  "codeHash": "sha256:e04ee3b86ab26f34e84e93d0f684279f8a76120f5e7f1b7b80f821cc53a4f8d8"
+}

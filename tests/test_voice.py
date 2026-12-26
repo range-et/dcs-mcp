@@ -793,7 +793,18 @@ def test_chat_window_wake_start_error_and_settings_save(
     streams = _fake_sounddevice(monkeypatch)
     voice_window.store.save_settings(ChatSettings())
     wake_label = chat_ui.VOICE_MODE_LABELS["wake"]
-    values = iter(["openrouter", "catalogue", "none", wake_label, "F8", "base.en"])
+    values = iter(
+        [
+            "openrouter",
+            "catalogue",
+            "none",
+            chat_ui.CONFIRM_MODE_LABELS[True],
+            wake_label,
+            "af_heart",
+            "F8",
+            "base.en",
+        ]
+    )
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )

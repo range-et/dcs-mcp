@@ -29,28 +29,105 @@ from dcsctl.adapters import (  # noqa: TID251 - acceptance drives the real adapt
 )
 from dcsctl.adapters.chat_store import ChatStore  # noqa: TID251
 
-# (phrase, aircraft, regex of accepted action kinds, regex the label or arguments must match)
-CASES: list[tuple[str, str, str, str]] = [
-    ("lock him up", "F-15C", "execute", r"^Target Lock$"),
-    ("jettison tanks", "F-15C", "stage", r"Jettison Fuel Tanks"),
-    ("gear down", "F-15C", "execute", r"Landing Gear (Down|Up/Down)"),
-    ("bore radar", "F-15C", "execute", r"Bore"),
-    ("turn the radar on", "F-15C", "execute", r"Radar On/Off"),
-    ("flaps down", "F-15C", "execute", r"Flaps"),
-    ("what's my fuel", "F-15C", "none", r""),
-    ("spawn an F-4E in front of me", "F-15C", "spawn", r"F-4E"),
-    ("lock him up", "F-14B", "jester|execute", r"lock|tid|stt|pal|vsl|plm"),
-    ("lock up the guy in front of me", "F-16C", "execute", r"Target Management Switch - Up"),
-    ("break lock", "F-16C", "execute", r"Target Management Switch - Down"),
-    ("dogfight mode", "F-16C", "execute", r"DOGFIGHT/Missile Override Switch - DOGFIGHT"),
-    ("master arm on", "F-16C", "execute", r"MASTER ARM Switch - MASTER ARM"),
-    ("speedbrake out", "F-16C", "execute", r"SPD BRK Switch - Aft/EXTEND"),
-    ("drop flares", "F-16C", "execute", r"CHAFF/FLARE|Countermeasures"),
+# (phrase, aircraft, accepted action-kind regex, label/args regex, optional live_ctx)
+Case = tuple[str, str, str, str, str]
+
+_F16_AIR_GUNS = (
+    "Flight state: AIRBORNE, 360 kt IAS, 9500 ft AGL, HDG 090, gear UP, speedbrake IN.\n"
+    "Stores: 510 gun rounds, 0 missiles, snares 60 chaff / 60 flare.\n"
+    "Tactical: Picture: 1 hostile (F-4E) 2.0 nm nose hot."
+)
+_F16_GROUND = (
+    "Flight state: ON GROUND, 35 kt IAS, 5 ft AGL, HDG 270, gear DOWN, speedbrake IN.\n"
+    "Stores: 510 gun rounds, 0 missiles."
+)
+_HORNET_APPROACH = (
+    "Flight state: AIRBORNE, 190 kt IAS, 1800 ft AGL, HDG 130, gear UP, speedbrake IN.\n"
+    "Stores: 578 gun rounds, 2 missiles (2x AIM-9X)."
+)
+_F14_DECK = (
+    "Flight state: ON GROUND, 0 kt IAS, 20 ft AGL, HDG 310, gear DOWN, speedbrake IN.\n"
+    "Stores: 676 gun rounds, 4 missiles (2x AIM-54C, 2x AIM-9M)."
+)
+_F14_AIR = (
+    "Flight state: AIRBORNE, 320 kt IAS, 8000 ft AGL, HDG 180, gear UP, speedbrake IN.\n"
+    "Stores: 676 gun rounds, 4 missiles."
+)
+_SU27_AIRSHOW = (
+    "Flight state: AIRBORNE, 340 kt IAS, 1500 ft AGL, HDG 045, gear UP, speedbrake IN.\n"
+    "Stores: 150 gun rounds, 0 missiles, snares 48 chaff / 48 flare."
+)
+
+CASES: list[Case] = [
+    ("lock him up", "F-15C", "execute", r"^Target Lock$", ""),
+    ("jettison tanks", "F-15C", "stage", r"Jettison Fuel Tanks", ""),
+    ("gear down", "F-15C", "execute", r"Landing Gear (Down|Up/Down)", ""),
+    ("bore radar", "F-15C", "execute", r"Bore", ""),
+    ("turn the radar on", "F-15C", "execute", r"Radar On/Off", ""),
+    ("flaps down", "F-15C", "execute", r"Flaps", ""),
+    ("what's my fuel", "F-15C", "none", r"", ""),
+    ("spawn an F-4E in front of me", "F-15C", "spawn", r"F-4E", ""),
+    # F-14B: Carrier launch + Virtual RIO wrapping/silencing Jester + airborne brakes
+    ("take over for Jester", "F-14B", "jester", r"silent|quiet", _F14_AIR),
+    ("set TID range 100", "F-14B", "jester", r"tid_100", _F14_AIR),
+    ("kneel the nose strut", "F-14B", "execute", r"Kneel", _F14_DECK),
+    ("salute the shooter", "F-14B", "execute", r"Salute", _F14_DECK),
+    ("brakes", "F-14B", "execute", r"Airbrake|Speedbrake|Speed Brake", _F14_AIR),
+    ("lock him up", "F-14B", "jester|execute", r"lock|tid|stt|pal|vsl|plm", _F14_AIR),
+    # Su-27: Airshow / aerobatics + combat
+    ("smoke on", "Su-27", "execute", r"Smoke", _SU27_AIRSHOW),
+    ("brakes", "Su-27", "execute", r"Airbrake|Speedbrake", _SU27_AIRSHOW),
+    ("gear down, flaps down", "Su-27", "execute", r"Gear|Flaps", _SU27_AIRSHOW),
+    ("drop flares", "Su-27", "execute", r"Flare|Countermeasure", _SU27_AIRSHOW),
+    # F-16C: Dogfight, airborne vs ground brakes, stores, 3D highlight, Auto-CMS
+    (
+        "lock up the guy in front of me",
+        "F-16C",
+        "execute",
+        r"Target Management Switch - (Up|Right)",
+        _F16_AIR_GUNS,
+    ),
+    (
+        "dogfight mode and lock him up",
+        "F-16C",
+        "execute",
+        r"Target Management Switch - (Up|Right)",
+        _F16_AIR_GUNS,
+    ),
+    ("break lock", "F-16C", "execute", r"Target Management Switch - Down", _F16_AIR_GUNS),
+    (
+        "dogfight mode",
+        "F-16C",
+        "execute",
+        r"DOGFIGHT/Missile Override Switch - DOGFIGHT",
+        _F16_AIR_GUNS,
+    ),
+    ("master arm on", "F-16C", "execute", r"MASTER ARM Switch - MASTER ARM", _F16_AIR_GUNS),
+    ("speedbrake out", "F-16C", "execute", r"SPD BRK Switch - Aft/EXTEND", _F16_AIR_GUNS),
+    ("brakes", "F-16C", "execute", r"SPD BRK|Speedbrake|Airbrake", _F16_AIR_GUNS),
+    ("brakes", "F-16C", "execute", r"Wheel Brake", _F16_GROUND),
+    ("drop flares", "F-16C", "execute", r"CHAFF/FLARE|Countermeasures", _F16_AIR_GUNS),
+    ("do I have any missiles?", "F-16C", "none", r"", _F16_AIR_GUNS),
+    ("show me where the HMCS switch is", "F-16C", "highlight", r"HMCS", _F16_AIR_GUNS),
+    ("turn on auto countermeasures", "F-16C", "set_auto_cms", r"True", _F16_AIR_GUNS),
+    # F/A-18C: Carrier / approach + airborne brakes
+    ("gear down, flaps down", "FA-18C_hornet", "execute", r"Flap|Gear", _HORNET_APPROACH),
+    ("brakes", "FA-18C_hornet", "execute", r"Speed Brake|Airbrake", _HORNET_APPROACH),
+    ("master arm on", "FA-18C_hornet", "execute", r"Master Arm", _HORNET_APPROACH),
+    # P-51D: Warbird
+    ("gear down", "P-51D", "execute", r"Landing Gear", ""),
+    ("flaps down", "P-51D", "execute", r"Flaps", ""),
 ]
 
 
-def run_case(
-    profile: Path, key: str, case: tuple[str, str], *, local: bool = False, model: str = ""
+def run_case(  # noqa: PLR0913
+    profile: Path,
+    key: str,
+    case: tuple[str, str],
+    *,
+    local: bool = False,
+    model: str = "",
+    live_ctx: str = "",
 ) -> list[tuple[str, str]]:
     phrase, aircraft = case
     actions: list[tuple[str, str]] = []
@@ -96,19 +173,22 @@ def run_case(
             "command_jester": "jester",
             "build_scenario": "scenario",
             "spawn_aircraft": "spawn",
+            "highlight_switch": "highlight",
+            "set_auto_cms": "set_auto_cms",
         }
         if name in kinds or name in ("send_radio_menu", "trigger_view"):
             actions.append((kinds.get(name, name), str(arguments)))
             return f"Recorded {name}.", None
         return original_ops(store, settings, name, arguments, *rest)
 
-    patches = [
+    patches: list[tuple[Any, str, Any]] = [
         (dcs_tools, "identity", identity),
         (dcs_tools, "resolve_aircraft", resolve),
         (dcs_tools, "list_commands", list_commands),
         (dcs_tools, "get_workflow", get_workflow),
         (dcs_tools, "execute", execute),
         (cockpit_ops, "stage_destructive", stage),
+        (cockpit_ops, "live_flight_context", lambda _p: live_ctx),
         (sim_assistant, "_ops_tool", ops),
     ]
     saved = [(mod, name, getattr(mod, name)) for mod, name, _ in patches]
@@ -157,11 +237,16 @@ def main() -> int:
         Path(os.environ.get("LOCALAPPDATA", "")) / "dcsctl" / "chat"
     )
     passed = total = 0
-    for phrase, aircraft, kind, pattern in CASES:
+    for phrase, aircraft, kind, pattern, live_ctx in CASES:
         for _ in range(args.repeat):
             started = time.monotonic()
             actions = run_case(
-                Path(args.profile), key, (phrase, aircraft), local=args.local, model=args.model
+                Path(args.profile),
+                key,
+                (phrase, aircraft),
+                local=args.local,
+                model=args.model,
+                live_ctx=live_ctx,
             )
             took = time.monotonic() - started
             ok = verdict(kind, pattern, actions)

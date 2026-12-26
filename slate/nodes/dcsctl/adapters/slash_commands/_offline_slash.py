@@ -1,5 +1,26 @@
 def _offline_slash(store: ChatStore, profile: Path, chat: str, text: str, stop: threading.Event) -> str | None:
     low = text.lower()
+    if low == '/assist' or low.startswith('/assist '):
+        arg = low[7:].strip()
+        s = store.settings()
+        if arg in ('cms on', 'on'):
+            store.save_settings(s.model_copy(update={'auto_countermeasures': True}))
+            return 'Auto countermeasures enabled.'
+        if arg in ('cms off', 'off'):
+            store.save_settings(s.model_copy(update={'auto_countermeasures': False}))
+            return 'Auto countermeasures disabled.'
+        if arg == 'engine on':
+            store.save_settings(s.model_copy(update={'auto_engine_management': True}))
+            return 'Flight Engineer assist enabled.'
+        if arg == 'engine off':
+            store.save_settings(s.model_copy(update={'auto_engine_management': False}))
+            return 'Flight Engineer assist disabled.'
+        return f"Assists: auto_countermeasures={'ON' if s.auto_countermeasures else 'OFF'}, auto_engine_management={'ON' if s.auto_engine_management else 'OFF'}. Use /assist cms|engine on|off."
+    if low == '/power' or low.startswith('/power '):
+        arg = text.partition(' ')[2].strip()
+        if not arg:
+            return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'
+        return flight_engineer.execute_power_mode(store.settings(), arg, stop)
     if low == '/debrief':
         return trace_store.debrief_report(store, chat)
     if low == '/feedback' or low.startswith('/feedback '):

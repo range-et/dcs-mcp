@@ -1,0 +1,115 @@
+{
+  "slate": 3,
+  "name": "reply_presentation_flow",
+  "description": "Simultaneously infer HUD tone, serialize the 5-line DCS HUD banner wire, and sanitize TTS speech text from a Joker reply.",
+  "inputs": [
+    {
+      "name": "banner_id",
+      "annotation": "str"
+    },
+    {
+      "name": "ttl_seconds",
+      "annotation": "int"
+    },
+    {
+      "name": "title",
+      "annotation": "str"
+    },
+    {
+      "name": "reply_text",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "hud_wire",
+      "annotation": "str"
+    },
+    {
+      "name": "spoken_text",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "tone",
+      "node": "dcsctl/core/hud_banner/infer_hud_tone"
+    },
+    {
+      "id": "hud",
+      "node": "dcsctl/core/hud_banner/format_hud_wire"
+    },
+    {
+      "id": "spoken",
+      "node": "dcsctl/core/tts/sanitize_for_speech"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:reply_text",
+      "to": "tone.in:reply_text"
+    },
+    {
+      "from": "input:banner_id",
+      "to": "hud.in:banner_id"
+    },
+    {
+      "from": "input:ttl_seconds",
+      "to": "hud.in:ttl_seconds"
+    },
+    {
+      "from": "tone.out",
+      "to": "hud.in:tone"
+    },
+    {
+      "from": "input:title",
+      "to": "hud.in:title"
+    },
+    {
+      "from": "input:reply_text",
+      "to": "hud.in:body"
+    },
+    {
+      "from": "input:reply_text",
+      "to": "spoken.in:text"
+    },
+    {
+      "from": "hud.out",
+      "to": "output:hud_wire"
+    },
+    {
+      "from": "spoken.out",
+      "to": "output:spoken_text"
+    }
+  ],
+  "cases": [
+    {
+      "id": "strips_debug_and_formats_ok_reply",
+      "description": "Formats HUD banner and clean TTS reply without debug footer",
+      "inputs": {
+        "banner_id": "1-1",
+        "ttl_seconds": 8,
+        "title": "JOKER",
+        "reply_text": "**Master Arm** ON.\n[Debug] F-16C_50"
+      },
+      "expected": {
+        "hud_wire": "1-1\n8\nok\nJOKER\nMaster Arm ON.",
+        "spoken_text": "Master Arm ON."
+      }
+    },
+    {
+      "id": "blocked_reply_uses_error_tone",
+      "description": "Blocked reply renders error HUD tone",
+      "inputs": {
+        "banner_id": "1-2",
+        "ttl_seconds": 8,
+        "title": "JOKER",
+        "reply_text": "Blocked: multiplayer active."
+      },
+      "expected": {
+        "hud_wire": "1-2\n8\nerror\nJOKER\nBlocked: multiplayer active.",
+        "spoken_text": "Blocked: multiplayer active."
+      }
+    }
+  ]
+}

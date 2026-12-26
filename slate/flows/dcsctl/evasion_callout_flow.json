@@ -1,0 +1,86 @@
+{
+  "slate": 3,
+  "name": "evasion_callout_flow",
+  "description": "Compute sanitized Virtual RIO evasion or Doppler notch TTS callout directly from raw DCS telemetry.",
+  "inputs": [
+    {
+      "name": "status",
+      "annotation": "dict[str, str]"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "callout",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "parse_flight",
+      "node": "dcsctl/core/assists/parse_dcs_flight_state"
+    },
+    {
+      "id": "parse_threat",
+      "node": "dcsctl/core/assists/parse_dcs_threat_state"
+    },
+    {
+      "id": "evade",
+      "node": "dcsctl/core/assists/advise_evasion"
+    },
+    {
+      "id": "sanitize",
+      "node": "dcsctl/core/tts/sanitize_for_speech"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:status",
+      "to": "parse_flight.in:status"
+    },
+    {
+      "from": "input:status",
+      "to": "parse_threat.in:status"
+    },
+    {
+      "from": "parse_flight.out",
+      "to": "evade.in:context"
+    },
+    {
+      "from": "parse_threat.out",
+      "to": "evade.in:threat"
+    },
+    {
+      "from": "evade.out",
+      "to": "sanitize.in:text"
+    },
+    {
+      "from": "sanitize.out",
+      "to": "output:callout"
+    }
+  ],
+  "cases": [
+    {
+      "id": "radar_lock_notch_left",
+      "description": "1 o'clock radar lock advises left turn to Doppler notch",
+      "inputs": {
+        "status": {
+          "flight.self.Heading": "0.0",
+          "flight.altitude_agl_m": "1000",
+          "flight.threat.radar_lock": "true",
+          "flight.threat.bearing_deg": "30.0"
+        }
+      },
+      "expected": "1 o'clock — turn left to notch!"
+    },
+    {
+      "id": "clear_sky_empty",
+      "description": "No lock or launch produces empty callout",
+      "inputs": {
+        "status": {
+          "flight.altitude_agl_m": "1000"
+        }
+      },
+      "expected": ""
+    }
+  ]
+}

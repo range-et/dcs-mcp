@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "KokoroBackend",
+  "kind": "class",
+  "intent": "Optional local CPU neural TTS backend powered by kokoro-onnx with female voices, optional VHF radio filter, and automatic fallback to Windows SAPI.",
+  "contract": "Deterministic typed adapter class KokoroBackend.",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import importlib",
+    "import threading",
+    "from pathlib import Path",
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/adapters/tts/SpeechBackend",
+    "dcsctl/adapters/tts/WindowsSapiBackend",
+    "dcsctl/adapters/tts/default_kokoro_dir",
+    "dcsctl/core/tts/apply_radio_filter_pcm"
+  ],
+  "codeFile": "KokoroBackend.py",
+  "codeHash": "sha256:c7cd44e4baa5921602e1a1f15c2d6c7eb850bf3d40d1e05be2c4819d9ef73459"
+}

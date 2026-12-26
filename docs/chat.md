@@ -74,7 +74,7 @@ uv run joker2 native-uninstall --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
 
 The independent journal preserves any previous hook; unrelated hooks and exports
 are untouched. Native GUI APIs and coexistence are experimental until tested in
-the owner's DCS build. Desktop smoke tests and mocked Lua tests are not flight evidence.
+live DCS builds. Desktop smoke tests and mocked Lua tests are not flight evidence.
 
 ## Current command/provider direction
 
@@ -145,8 +145,8 @@ seconds; this is not an end-to-end latency guarantee. Context stays in the user
 message and system instructions are static. Retrieved tool lists may change between
 requests, so prefix-cache reuse is not guaranteed.
 
-The owner's machine has llama.cpp **b12728**, its CUDA 13.5 runtime, and
-**LFM2.5-1.2B-Instruct-Q4_K_M.gguf** installed under `%LOCALAPPDATA%/dcsctl/lfm`.
+A reference local installation places a compatible `llama.cpp` CUDA runtime and
+**LFM2.5-1.2B-Instruct-Q4_K_M.gguf** under `%LOCALAPPDATA%/dcsctl/lfm`.
 The server runs as a separate hidden process, bound to loopback; it is not installed
 as a Windows service and does not auto-start after reboot. `joker2 up` starts it
 when local interpreter `lfm` is selected and nothing listens on port 8001. It uses
@@ -176,7 +176,7 @@ llama-server -m <model.gguf> --alias lfm --host 127.0.0.1 --port 8001 --jinja -c
 when changing runtime/model versions. The model weights and runtime are separate
 from our package and are not bundled in builds.
 
-A small real-model check on the owner's RTX 5070 Ti proposed the expected gear,
+A small real-model check on a desktop CUDA GPU proposed the expected gear,
 airbrake and flap intents in roughly 0.05–0.25 seconds; one lighting paraphrase
 returned unusable text and fell back. Negation and an invalid throttle value produced
 no executable proposal. These checks used an offline context and no installed

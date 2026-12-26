@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "summarize_mission_lua",
+  "intent": "Return a deterministic summary dictionary confirming key properties of a generated ScenarioSpec and mission Lua string.",
+  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. Signature: def summarize_mission_lua(spec: ScenarioSpec, mission_lua: str) -> dict[str, object]:. Return {'aircraft': spec.aircraft, 'situation': spec.situation, 'start_mode': spec.start_mode, 'weather': spec.weather, 'time_of_day': spec.time_of_day, 'use_carrier': spec.use_carrier, 'has_player': spec.aircraft in mission_lua, 'has_carrier': ('Stennis' in mission_lua or 'KUZNECOW' in mission_lua)}. In Unit Check, write ONLY: def test_sml(): s = ScenarioSpec(aircraft='F-16C_50'); assert summarize_mission_lua(s, 'F-16C_50')['has_player'] is True",
+  "check": [
+    "def test_summarize_mission_lua():",
+    "    s = ScenarioSpec(aircraft='FA-18C_hornet', use_carrier=True, situation='carrier_approach')",
+    "    out = summarize_mission_lua(s, 'FA-18C_hornet Stennis')",
+    "    assert out['has_player'] is True and out['has_carrier'] is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/summarize_mission_lua",
+    "state": "passed",
+    "timestamp": 1798278853536,
+    "sourceHash": "sha256:fff1a98482cbea66e81a1be9e188fcd4c284ad0e8174754a2fa35799dd8af9e1",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "uses": [
+    "dcsctl/core/scenario_builder/ScenarioSpec"
+  ],
+  "codeFile": "summarize_mission_lua.py",
+  "codeHash": "sha256:fff1a98482cbea66e81a1be9e188fcd4c284ad0e8174754a2fa35799dd8af9e1"
+}

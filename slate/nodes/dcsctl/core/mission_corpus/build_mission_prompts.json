@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "build_mission_prompts",
+  "intent": "Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for a ScenarioSpec's situation, aircraft family, and lighting/weather conditions.",
+  "contract": "Keep <40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac = spec.aircraft; sit = spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit == 'carrier_approach': (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': return ('flaps down', 'turn on navigation lights', 'status'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): ps = build_mission_prompts(ScenarioSpec(aircraft='F-14B', situation='bvr_intercept')); assert 'take over for Jester' in ps",
+  "check": [
+    "def test_build_mission_prompts():",
+    "    assert 'take over for Jester' in build_mission_prompts(ScenarioSpec(aircraft='F-14B', situation='bvr_intercept'))",
+    "    assert 'drop the tailhook' in build_mission_prompts(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_approach', use_carrier=True))",
+    "    assert 'turn on landing lights' in build_mission_prompts(ScenarioSpec(aircraft='F-16C_50', situation='land_approach', time_of_day='night'))"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/build_mission_prompts",
+    "state": "passed",
+    "timestamp": 1798281280944,
+    "sourceHash": "sha256:541feee2c040e4d5b81daf8ea593ec230ec244f70c284d3f5ad33d34031a2c68",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec"
+  ],
+  "codeFile": "build_mission_prompts.py",
+  "codeHash": "sha256:541feee2c040e4d5b81daf8ea593ec230ec244f70c284d3f5ad33d34031a2c68"
+}

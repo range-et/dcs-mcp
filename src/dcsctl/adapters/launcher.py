@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Literal
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.models import StrictModel
+import json
+import urllib.error
+from dcsctl.adapters.chat_backend import NoRedirect
 
 
 # slate: nodes/dcsctl/adapters/launcher/_prelude
@@ -53,13 +56,16 @@ def format_report(checks: list[LaunchCheck]) -> str:
 
 
 # slate: nodes/dcsctl/adapters/launcher/resolve_profile
-# intent: Choose the Saved Games DCS profile: explicit flag, then saved setting, then the default Saved Games\DCS folder.
-# contract: Keep <10 lines. If explicit is not None: return explicit. If saved.strip(): return Path(saved.strip()). Try: return saved_games_dir() / 'DCS'. Except DcsctlError: return Path.home() / 'Saved Games' / 'DCS'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
+# intent: Choose the Saved Games DCS profile: explicit flag, then saved setting, then DCS_PROFILE_DIR env var, then the default Saved Games\DCS folder.
+# contract: Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_profile(explicit: Path | None, saved: str) -> Path:. If explicit is not None: return explicit. If saved.strip(): return Path(saved.strip()). env_dir = os.environ.get('DCS_PROFILE_DIR', '').strip(). If env_dir: return Path(env_dir). Try: return saved_games_dir() / 'DCS'. Except DcsctlError: return Path.home() / 'Saved Games' / 'DCS'. ZERO imports!
 def resolve_profile(explicit: Path | None, saved: str) -> Path:
     if explicit is not None:
         return explicit
     if saved.strip():
         return Path(saved.strip())
+    env_dir = os.environ.get('DCS_PROFILE_DIR', '').strip()
+    if env_dir:
+        return Path(env_dir)
     try:
         return saved_games_dir() / 'DCS'
     except DcsctlError:
@@ -269,3 +275,28 @@ def preflight(home: Path, profile: Path, settings: ChatSettings, *, dcs_running:
     checks.append(LaunchCheck(name='Cockpit commands', status='ok', detail='enabled') if settings.commands_enabled else LaunchCheck(name='Cockpit commands', status='info', detail='off; enable them in Settings to let Joker operate the aircraft'))
     checks.append(LaunchCheck(name='DCS', status='info', detail='running' if dcs_running else 'not running; start a single-player mission'))
     return checks
+
+
+# slate: nodes/dcsctl/adapters/launcher/probe_openrouter_key
+# intent: Verify an OpenRouter API key against /api/v1/key without logging secrets and report balance, free-tier status, or 401 expiry.
+# contract: Keep <28 lines, ZERO blank lines, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Use NoRedirect (imported from dcsctl.adapters.chat_backend; never redefine it). Signature: def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:. stripped = key.strip(). If not stripped: return LaunchCheck(name='OpenRouter auth', status='info', detail='no key configured'). req = urllib.request.Request('https://openrouter.ai/api/v1/key', headers={'Authorization': f'Bearer {stripped}', 'User-Agent': 'dcsctl/1.0'}). opener = urllib.request.build_opener(NoRedirect()). Try: with opener.open(req, timeout=timeout) as resp: data = json.loads(resp.read(16384).decode('utf-8', errors='replace')).get('data', {}); rem = data.get('limit_remaining'); free = bool(data.get('is_free_tier', False)); bal = f'${float(rem):.2f} remaining' if not isinstance(rem, bool) and isinstance(rem, (int, float)) else 'active'; tier = 'free tier' if free else 'paid'; return LaunchCheck(name='OpenRouter auth', status='ok', detail=f'valid ({tier}, {bal})'). Except urllib.error.HTTPError as exc: (if exc.code == 401: return LaunchCheck(name='OpenRouter auth', status='fail', detail='HTTP 401 (key invalid or expired; check OPENROUTER_API_KEY env var vs Settings)'); return LaunchCheck(name='OpenRouter auth', status='fail', detail=f'HTTP {exc.code}')). Except (OSError, ValueError, KeyError, TypeError) as exc: return LaunchCheck(name='OpenRouter auth', status='info', detail=f'check skipped ({exc})'). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_pok(): assert probe_openrouter_key('').status == 'info'
+def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:
+    stripped = key.strip()
+    if not stripped:
+        return LaunchCheck(name='OpenRouter auth', status='info', detail='no key configured')
+    req = urllib.request.Request('https://openrouter.ai/api/v1/key', headers={'Authorization': f'Bearer {stripped}', 'User-Agent': 'dcsctl/1.0'})
+    opener = urllib.request.build_opener(NoRedirect())
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            data = json.loads(resp.read(16384).decode('utf-8', errors='replace')).get('data', {})
+            rem = data.get('limit_remaining')
+            free = bool(data.get('is_free_tier', False))
+            bal = f'${float(rem):.2f} remaining' if not isinstance(rem, bool) and isinstance(rem, (int, float)) else 'active'
+            tier = 'free tier' if free else 'paid'
+            return LaunchCheck(name='OpenRouter auth', status='ok', detail=f'valid ({tier}, {bal})')
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return LaunchCheck(name='OpenRouter auth', status='fail', detail='HTTP 401 (key invalid or expired; check OPENROUTER_API_KEY env var vs Settings)')
+        return LaunchCheck(name='OpenRouter auth', status='fail', detail=f'HTTP {exc.code}')
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return LaunchCheck(name='OpenRouter auth', status='info', detail=f'check skipped ({exc})')

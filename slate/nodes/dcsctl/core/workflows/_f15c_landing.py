@@ -1,12 +1,12 @@
 def _f15c_landing() -> tuple[WorkflowSpec, ...]:
     return (
         WorkflowSpec(
-            aircraft_family='F-15C',
-            tool_protocol='PROTOCOL_NOTE',
             workflow_id='landing',
+            aircraft_family='F-15C',
             title='F-15C / FC3 ILS & Visual Landing',
             summary='Navigation/ILS mode, airbrake deceleration <125 m/s, gear and landing flaps down, ~72 m/s final, flare, idle, and braking.',
             tags=('landing', 'approach', 'ils', 'touchdown', 'rollout'),
+            tool_protocol=PROTOCOL_NOTE,
             steps=(
                 WorkflowStep(
                     phase='1. Approach Mode & Deceleration',

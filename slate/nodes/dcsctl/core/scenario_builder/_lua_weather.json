@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "_lua_weather",
+  "intent": "Format a DCS mission Lua weather table from a named WeatherPreset and wind direction.",
+  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. CRITICAL: Use module-level WEATHER_PRESETS already defined in prelude — NEVER redefine WEATHER_PRESETS locally! Signature: def _lua_weather(weather: WeatherPreset = 'clear', wind_dir_deg: int = 0) -> str:. preset, base, density, precip, wg, w2, w8, turb, fog_on, fvis, fthick, vis = WEATHER_PRESETS[weather]; wd = wind_dir_deg % 360; fog_b = 'true' if fog_on else 'false'. Return f'[\"weather\"] = {{ [\"atmosphere_type\"] = 0, [\"qnh\"] = 760, [\"season\"] = {{ [\"temperature\"] = 20 }}, [\"groundTurbulence\"] = {turb}, [\"wind\"] = {{ [\"atGround\"] = {{ [\"speed\"] = {wg}, [\"dir\"] = {wd} }}, [\"at2000\"] = {{ [\"speed\"] = {w2}, [\"dir\"] = {wd} }}, [\"at8000\"] = {{ [\"speed\"] = {w8}, [\"dir\"] = {wd} }} }}, [\"clouds\"] = {{ [\"preset\"] = \"{preset}\", [\"base\"] = {base}, [\"density\"] = {density}, [\"thickness\"] = 400, [\"iprecptns\"] = {precip} }}, [\"enable_fog\"] = {fog_b}, [\"fog\"] = {{ [\"visibility\"] = {fvis}, [\"thickness\"] = {fthick} }}, [\"visibility\"] = {{ [\"distance\"] = {vis} }} }},'. In Unit Check, write ONLY: def test_lw(): s = _lua_weather('storm', 180); assert 'RainyPreset3' in s and '\"dir\"] = 180' in s and '\"enable_fog\"] = true' in s",
+  "check": [
+    "def test__lua_weather():",
+    "    s = _lua_weather('storm', 180)",
+    "    assert 'RainyPreset3' in s and '[\"dir\"] = 180' in s and '[\"enable_fog\"] = true' in s",
+    "    c = _lua_weather('clear', 0)",
+    "    assert 'Preset1' in c and '[\"enable_fog\"] = false' in c"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/_lua_weather",
+    "state": "passed",
+    "timestamp": 1798279306211,
+    "sourceHash": "sha256:fb146dca8db68c58b642529d39322b1950947df5c8c94bc586abab68fade06f9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/scenario_builder/_prelude"
+  ],
+  "codeFile": "_lua_weather.py",
+  "codeHash": "sha256:fb146dca8db68c58b642529d39322b1950947df5c8c94bc586abab68fade06f9"
+}

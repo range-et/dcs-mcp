@@ -1,0 +1,26 @@
+{
+  "slate": 3,
+  "name": "_http_error_text",
+  "intent": "Format clear user-facing OpenRouter HTTP error diagnostics for 401, 402, and other status codes.",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _http_error_text(code: int) -> str:. If code == 401: return 'OpenRouter rejected the API key (HTTP 401: invalid or expired). Update OPENROUTER_API_KEY or save a new key in Settings.'. If code == 402: return 'OpenRouter returned HTTP 402 (insufficient credits). Switch to a free model or add credits.'. Return f'OpenRouter returned HTTP {code}. Check model and provider settings.'. In Unit Check, write ONLY: def test_het(): assert 'HTTP 401' in _http_error_text(401) and 'HTTP 402' in _http_error_text(402) and 'HTTP 503' in _http_error_text(503)",
+  "check": [
+    "def test_het():",
+    "    assert 'HTTP 401' in _http_error_text(401) and 'HTTP 402' in _http_error_text(402) and 'HTTP 503' in _http_error_text(503)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_http_error_text",
+    "state": "passed",
+    "timestamp": 1798275013920,
+    "sourceHash": "sha256:8eae59cccdfd112e659ee34075e2625b335e5e50b8a1328b0e3ffed73c28a4e7",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "_http_error_text.py",
+  "codeHash": "sha256:8eae59cccdfd112e659ee34075e2625b335e5e50b8a1328b0e3ffed73c28a4e7"
+}

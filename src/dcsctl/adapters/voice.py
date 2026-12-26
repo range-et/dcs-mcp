@@ -23,6 +23,13 @@ from dcsctl.core.voice import ptt_vk_code, parse_joy_ptt, compute_rms_pcm16, cle
 VOICE_INSTALL_HINT = (
     "Voice extras are not installed. Run `uv sync --extra voice` to enable offline STT."
 )
+AVIATION_INITIAL_PROMPT = (
+    "Hey Joker. Jester, brakes, speedbrake, airbrake, pop the boards, tailhook, landing gear, "
+    "flaps, dogfight, select guns, break lock, unlock, drop lock, master arm, go hot, "
+    "combat power, climb power, cruise power, max continuous, radiators auto, flight engineer, "
+    "eject, chaff, flares, auto countermeasures, AMRAAM, Sparrow, Phoenix, HMCS, TACAN, "
+    "AWACS, battery switch, navigation lights, landing lights."
+)
 
 
 # slate: nodes/dcsctl/adapters/voice/AudioCapture
@@ -187,15 +194,15 @@ class FasterWhisperTranscriber:
             return self._model
 
     # slate: nodes/dcsctl/adapters/voice/FasterWhisperTranscriber/transcribe
-    # intent: Transcribe PCM16 audio via Faster-Whisper CPU int8 using a float32 numpy array (bypassing PyAV).
-    # contract: Deterministic typed method transcribe on FasterWhisperTranscriber.
+    # intent: Transcribe PCM16 audio via Faster-Whisper CPU int8 using beam_size=3, condition_on_previous_text=False, and aviation vocabulary initial_prompt.
+    # contract: Keep <8 lines, ZERO blank lines, ZERO imports. CRITICAL: NEVER redefine SAMPLE_WIDTH_BYTES or AVIATION_INITIAL_PROMPT (both are already in module prelude!). Signature: def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:. whisper = self._get_model(model); np = importlib.import_module('numpy'); usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES); audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0; segments, _info = whisper.transcribe(audio, beam_size=3, vad_filter=True, condition_on_previous_text=False, initial_prompt=AVIATION_INITIAL_PROMPT); return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip()). In Unit Check, write ONLY: def test_tr(): assert 'speedbrake' in AVIATION_INITIAL_PROMPT
     def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:
         whisper = self._get_model(model)
-        np = importlib.import_module("numpy")
+        np = importlib.import_module('numpy')
         usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
         audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0
-        segments, _info = whisper.transcribe(audio, beam_size=1, vad_filter=True)
-        return " ".join(str(seg.text).strip() for seg in segments if str(seg.text).strip())
+        segments, _info = whisper.transcribe(audio, beam_size=3, vad_filter=True, condition_on_previous_text=False, initial_prompt=AVIATION_INITIAL_PROMPT)
+        return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip())
 
 
 # slate: nodes/dcsctl/adapters/voice/WindowsKeyPoller

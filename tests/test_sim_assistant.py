@@ -219,6 +219,14 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "command_jester",
             "awacs_call",
             "build_scenario",
+            "spawn_aircraft",
+            "highlight_switch",
+            "set_auto_cms",
+            "set_engine_assist",
+            "set_power_mode",
+            "flight_context",
+            "recent_traces",
+            "ask_joker",
             "confirm_pending_action",
         }
         response = await session.call_tool("simulator_status")

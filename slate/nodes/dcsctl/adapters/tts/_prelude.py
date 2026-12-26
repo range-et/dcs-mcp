@@ -20,3 +20,9 @@ _SAPI_WAV_SCRIPT = (
 _PLAY_WAV_SCRIPT = (
     "(New-Object System.Media.SoundPlayer $env:DCSCTL_TTS_WAV).PlaySync()"
 )
+
+TTS_VOICES: tuple[str, ...] = ("af_heart", "af_bella", "af_nova", "af_sky", "sapi")
+KOKORO_ASSET_PAIRS: tuple[tuple[str, str], ...] = (
+    ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin"),
+    ("kokoro-v1.0.onnx", "voices-v1.0.bin"),
+)

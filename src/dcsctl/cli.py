@@ -23,6 +23,7 @@ from dcsctl.adapters import (
 from dcsctl.core import capabilities
 from dcsctl.core.axis import analyze_axis
 from dcsctl.core.change_plan import PLAN_ADAPTER
+from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import DcsctlError, InvalidInputError, IoError, NotFoundError
 from dcsctl.core.models import AxisRecording, AxisReport, FindingCode
 from dcsctl.core.tx16s import AXES as HID_AXES
@@ -35,6 +36,7 @@ Handler = Callable[[argparse.Namespace], tuple[JsonValue, str]]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    load_dotenv()
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")
     args = _parser().parse_args(argv)

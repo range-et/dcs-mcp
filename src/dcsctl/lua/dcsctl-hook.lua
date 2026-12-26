@@ -70,6 +70,7 @@ native_profiles['F-22A'] = 'F-22A'
 local release = nil
 local flight_step = nil
 local radio_queue = nil
+local eject_queue = nil
 local allowed_views = {
   [7]=true, [8]=true, [9]=true, [11]=true, [12]=true, [13]=true, [14]=true,
   [15]=true, [149]=true, [150]=true, [177]=true, [261]=true, [326]=true,
@@ -82,7 +83,8 @@ local allowed_radio = {
 }
 local function step_radio_queue()
   if not radio_queue or api.getRealTime() < radio_queue.next_at then return end
-  if state.session ~= radio_queue.session or state.phase ~= 'simulation' or api.getPause() then
+  if state.session ~= radio_queue.session or state.phase ~= 'simulation'
+      or api.isMultiplayer() or api.getPause() then
     radio_queue = nil
     return
   end
@@ -94,6 +96,23 @@ local function step_radio_queue()
     radio_queue = nil
   else
     radio_queue.next_at = api.getRealTime() + 0.25
+  end
+end
+local function step_eject_queue()
+  if not eject_queue or api.getRealTime() < eject_queue.next_at then return end
+  if state.session ~= eject_queue.session or state.phase ~= 'simulation'
+      or api.isMultiplayer() or api.getPause() then
+    eject_queue = nil
+    return
+  end
+  if Export and Export.LoSetCommand then
+    pcall(Export.LoSetCommand, 83)
+  end
+  eject_queue.remaining = eject_queue.remaining - 1
+  if eject_queue.remaining <= 0 then
+    eject_queue = nil
+  else
+    eject_queue.next_at = api.getRealTime() + 0.12
   end
 end
 local function field(v)
@@ -288,8 +307,11 @@ local function binding_reason(c, aircraft)
   for _, k in ipairs({'value_down','value_pressed','value_up'}) do
     if c[k] ~= nil and (not finite(c[k]) or math.abs(c[k]) > 1) then return 'invalid value' end
   end
-  -- Keep the verified gear adapter as the only route to these commands.
-  if c.down == 68 or c.down == 430 or c.down == 431 then return 'use gear up or gear down' end
+  -- Keep the verified FC3 gear adapter for FC3 explicit gear (430/431) and never allow toggle 68;
+  -- clickable aircraft lack FC3 gear_capability and use explicit 430/431 or BIOS directly.
+  if c.down == 68 or (fc3[aircraft] and (c.down == 430 or c.down == 431)) then
+    return 'use gear up or gear down'
+  end
   return ''
 end
 local function format_combos(c)
@@ -395,6 +417,12 @@ local function send_binding(hash)
       hash=hash,seq=state.request_seq} end
     device:SetCommand(c.down, c.value_down)
     state.last = 'bind ' .. hash .. (c.up and ' pending release' or ' sent')
+    return
+  end
+  if c.down == 83 and not c.up then
+    Export.LoSetCommand(83)
+    eject_queue = {remaining=2, session=state.session, next_at=api.getRealTime()+0.12}
+    state.last = 'bind ' .. hash .. ' sent (3x eject)'
     return
   end
   -- Register release BEFORE the press so an exception cannot leave it untracked.
@@ -526,7 +554,8 @@ local function write_flight(f)
     angular_velocity_radps='LoGetAngularVelocity', ias_mps='LoGetIndicatedAirSpeed',
     tas_mps='LoGetTrueAirSpeed', altitude_msl_m='LoGetAltitudeAboveSeaLevel',
     altitude_agl_m='LoGetAltitudeAboveGroundLevel', vertical_speed_mps='LoGetVerticalVelocity',
-    aoa_raw='LoGetAngleOfAttack', sideslip_raw='LoGetAngleOfSideSlip'
+    aoa_raw='LoGetAngleOfAttack', sideslip_raw='LoGetAngleOfSideSlip',
+    mach='LoGetMachNumber', accel='LoGetAccelerationUnits'
   }
   flatten('step', {active=flight_step ~= nil,
     remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
@@ -538,6 +567,69 @@ local function write_flight(f)
   end
   local ok, airfield = pcall(nearest_airfield)
   if ok then flatten('nearest_airfield', airfield, 0) end
+  if type(Export.LoGetSnares) == 'function' then
+    local oks, sn = pcall(Export.LoGetSnares)
+    if oks and type(sn) == 'table' then
+      if finite(sn.chaff) then f:write('flight.snares.chaff=', math.floor(sn.chaff), '\n'); count = count + 1 end
+      if finite(sn.flare) then f:write('flight.snares.flare=', math.floor(sn.flare), '\n'); count = count + 1 end
+    end
+  end
+  if type(Export.LoGetPayloadInfo) == 'function' then
+    local okp, pl = pcall(Export.LoGetPayloadInfo)
+    if okp and type(pl) == 'table' then
+      local shells = type(pl.Cannon) == 'table' and finite(pl.Cannon.shells) and math.floor(pl.Cannon.shells) or nil
+      if shells then f:write('flight.payload.gun_rounds=', shells, '\n'); count = count + 1 end
+      local missiles, items = 0, {}
+      if type(pl.Stations) == 'table' then
+        for _, st in pairs(pl.Stations) do
+          if type(st) == 'table' and finite(st.count) and st.count > 0 then
+            local w = type(st.weapon) == 'table' and st.weapon or nil
+            local is_msl = w and w.level2 == 4
+            if is_msl then missiles = missiles + math.floor(st.count) end
+            local wname = nil
+            if w and type(Export.LoGetNameByType) == 'function' then
+              local okn, nm = pcall(Export.LoGetNameByType, w.level1, w.level2, w.level3, w.level4)
+              if okn and type(nm) == 'string' and nm ~= '' then wname = nm end
+            end
+            wname = wname or (type(st.CLSID) == 'string' and st.CLSID ~= '' and st.CLSID) or 'store'
+            items[#items + 1] = tostring(math.floor(st.count)) .. 'x' .. clean(wname)
+          end
+        end
+      end
+      table.sort(items)
+      f:write('flight.payload.missiles=', missiles, '\n'); count = count + 1
+      f:write('flight.payload.stores=', (#items > 0 and table.concat(items, ', ') or 'none'):sub(1, 150), '\n'); count = count + 1
+    end
+  end
+  if type(Export.LoGetTWSInfo) == 'function' then
+    local okt, tws = pcall(Export.LoGetTWSInfo)
+    if okt and type(tws) == 'table' and type(tws.Emitters) == 'table' then
+      local emitters, lock, launch, best_rank, best_az = 0, false, false, -math.huge, nil
+      for _, em in pairs(tws.Emitters) do
+        if type(em) == 'table' then
+          emitters = emitters + 1
+          local sig = tostring(em.SignalType or ''):lower()
+          local is_launch = sig:find('missile', 1, true) ~= nil or sig:find('launch', 1, true) ~= nil
+          local is_lock = is_launch or sig == 'lock'
+          if is_launch then launch = true end
+          if is_lock then lock = true end
+          local pri = finite(em.Priority) and em.Priority or (is_launch and 200 or (is_lock and 100 or 0))
+          local rank = (is_launch and 1000000 or 0) + pri
+          if (is_lock or is_launch) and rank >= best_rank and finite(em.Azimuth) then
+            best_rank = rank
+            best_az = (em.Azimuth * 57.2957795) % 360
+          end
+        end
+      end
+      f:write('flight.threat.emitters=', emitters, '\n'); count = count + 1
+      f:write('flight.threat.radar_lock=', tostring(lock), '\n'); count = count + 1
+      f:write('flight.threat.missile_launch=', tostring(launch), '\n'); count = count + 1
+      if best_az then
+        f:write('flight.threat.bearing_deg=', string.format('%.1f', best_az), '\n'); count = count + 1
+        f:write('flight.threat.bearing_frame=relative\n'); count = count + 1
+      end
+    end
+  end
   if count > 0 then
     f:write('flight.sample_model_time_s=', api.getModelTime(), '\n')
     f:write('flight.truncated=', tostring(count >= 400), '\n')
@@ -598,6 +690,25 @@ local function poll()
   elseif cmd == "shot" and arg:match("^[%w_%-]+$") and #arg <= 40 then
     api.makeScreenShot(arg)
     state.last = "shot " .. arg
+  elseif cmd == "load" and arg:match("^[%w_%-]+$") and #arg <= 40 then
+    local path = dir .. "stage\\" .. arg .. ".miz"
+    if api.isMultiplayer() or not net or (not net.dostring_in and not net.load_mission)
+        or not lfs or not lfs.attributes or lfs.attributes(path, "mode") ~= "file" then
+      state.last = "rejected: load unavailable"
+    else
+      state.last = "load " .. arg .. " accepted"
+      write_status()
+      local loaded = false
+      if net.dostring_in then
+        local ok, res, ok_exec = pcall(
+          net.dostring_in, "mission", string.format("a_load_mission(%q)", path)
+        )
+        loaded = ok and res ~= false and ok_exec ~= false
+      end
+      if not loaded and net.load_mission then
+        pcall(net.load_mission, path)
+      end
+    end
   elseif cmd == "gear" and (arg == "up" or arg == "down") then
     local gear = gear_observation()
     if api.isMultiplayer() or api.getPause() or not gear then
@@ -723,17 +834,30 @@ local function poll()
             local id = e.id
             if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
               local ev = _G._dcsctl_events
-              local init = e.initiator and e.initiator.getName and e.initiator:getName() or ""
-              local tgt = e.target and e.target.getName and e.target:getName() or ""
-              local wpn = e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
-              ev[#ev+1] = string.format("%d\t%.1f\t%s\t%s\t%s", id, e.time or 0, init, tgt, wpn)
+              local ok1, init = pcall(function() return e.initiator and e.initiator.getName and e.initiator:getName() or "" end)
+              local ok2, tgt = pcall(function() return e.target and e.target.getName and e.target:getName() or "" end)
+              local ok3, wpn = pcall(function() return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or "" end)
+              local function sc(v) return tostring(v or ""):gsub("[\t\r\n]+", " ") end
+              ev[#ev+1] = string.format("%d\t%.1f\t%s\t%s\t%s", id, e.time or 0, sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or ""))
               if #ev > 50 then table.remove(ev, 1) end
             end
           end})
         end
         local lines = {}
-        local player = world and world.getPlayer and world.getPlayer()
-        local side = player and player.getCoalition and player:getCoalition() or 2
+        local okpl, player = pcall(function() return world and world.getPlayer and world.getPlayer() end)
+        if not okpl then player = nil end
+        local okex, pex = pcall(function() return player and (not player.isExist or player:isExist()) end)
+        if (not okex or not pex) and coalition and coalition.getPlayers then
+          for _, s in ipairs({2, 1}) do
+            local okp, pls = pcall(coalition.getPlayers, s)
+            if okp and type(pls) == "table" and pls[1] and (not pls[1].isExist or pls[1]:isExist()) then
+              player = pls[1]
+              break
+            end
+          end
+        end
+        local okside, side = pcall(function() return player and player.getCoalition and player:getCoalition() or 2 end)
+        side = (okside and side) or 2
         lines[#lines+1] = "PLAYER\t" .. tostring(side)
         if coalition and coalition.getMainRefPoint then
           local okb, ref = pcall(coalition.getMainRefPoint, side)
@@ -744,34 +868,49 @@ local function poll()
         end
         if coalition and coalition.getGroups then
           local seen = {}
-          for _, grp in ipairs(coalition.getGroups(side) or {}) do
-            local ctrl = grp and grp.getController and grp:getController()
-            if ctrl and ctrl.getDetectedTargets then
-              for _, det in ipairs(ctrl:getDetectedTargets() or {}) do
-                local obj = det and det.object
-                if obj and obj.isExist and obj:isExist() and obj.getName and not seen[obj:getName()] then
-                  seen[obj:getName()] = true
-                  local p = obj.getPoint and obj:getPoint() or {x=0,y=0,z=0}
-                  local v = obj.getVelocity and obj:getVelocity() or {x=0,y=0,z=0}
-                  local c = obj.getCoalition and obj:getCoalition() or 0
-                  local tn = obj.getTypeName and obj:getTypeName() or ""
-                  lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
-                    obj:getName(), tn, c, p.x or 0, p.y or 0, p.z or 0, v.x or 0, v.y or 0, v.z or 0)
+          local okg, groups = pcall(coalition.getGroups, side)
+          for _, grp in ipairs((okg and groups) or {}) do
+            pcall(function()
+              local ctrl = grp and grp.getController and grp:getController()
+              if ctrl and ctrl.getDetectedTargets then
+                for _, det in ipairs(ctrl:getDetectedTargets() or {}) do
+                  pcall(function()
+                    local obj = det and det.object
+                    if obj and obj.isExist and obj:isExist() and obj.getName then
+                      local nm = obj:getName()
+                      if nm and not seen[nm] then
+                        seen[nm] = true
+                        local p = obj.getPoint and obj:getPoint() or {x=0,y=0,z=0}
+                        local v = obj.getVelocity and obj:getVelocity() or {x=0,y=0,z=0}
+                        local c = obj.getCoalition and obj:getCoalition() or 0
+                        local tn = obj.getTypeName and obj:getTypeName() or ""
+                        local function sc(s) return tostring(s or ""):gsub("[\t\r\n]+", " ") end
+                        lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
+                          sc(nm), sc(tn), c, p.x or 0, p.y or 0, p.z or 0, v.x or 0, v.y or 0, v.z or 0)
+                      end
+                    end
+                  end)
                 end
               end
-            end
+            end)
           end
         end
         if world and world.getAirbases then
-          for _, ab in ipairs(world.getAirbases() or {}) do
-            if ab and ab.getCoalition and ab:getCoalition() == side then
-              local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
-              local nm = ab.getName and ab:getName() or ""
-              lines[#lines+1] = string.format(
-                "AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f",
-                nm, side, p.x or 0, p.y or 0, p.z or 0
-              )
-            end
+          local oka, airbases = pcall(world.getAirbases)
+          for _, ab in ipairs((oka and airbases) or {}) do
+            pcall(function()
+              if ab and (not ab.isExist or ab:isExist()) and ab.getCoalition and ab:getCoalition() == side then
+                local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
+                local nm = ab.getName and ab:getName() or ""
+                if nm ~= "" then
+                  nm = tostring(nm):gsub("[\t\r\n]+", " ")
+                  lines[#lines+1] = string.format(
+                    "AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f",
+                    nm, side, p.x or 0, p.y or 0, p.z or 0
+                  )
+                end
+              end
+            end)
           end
         end
         for _, ev in ipairs(_G._dcsctl_events or {}) do
@@ -779,11 +918,17 @@ local function poll()
         end
         return table.concat(lines, "\n")
       ]]
+      local function is_valid_tac(s)
+        return type(s) == "string" and (
+          s:match("^PLAYER\t") or s:match("^AIRBASE\t") or s:match("^CONTACT\t")
+          or s:match("^BULLSEYE\t") or s:match("^EVENT\t")
+        )
+      end
       local ok, out = pcall(net.dostring_in, "mission", script)
-      if not ok or type(out) ~= "string" or out == "" then
+      if not ok or not is_valid_tac(out) then
         ok, out = pcall(net.dostring_in, "server", script)
       end
-      if ok and type(out) == "string" then
+      if ok and is_valid_tac(out) then
         local tf = io.open(dir .. "tactical.tsv.tmp", "w")
         if tf then
           tf:write("1\t", state.session, "\t", string.format("%.1f", api.getModelTime()), "\n", out, "\n")
@@ -809,8 +954,19 @@ local function poll()
     else
       local script = string.format([[
         local typ, hostile, dist = %q, %s, %d
-        local player = world and world.getPlayer and world.getPlayer()
-        if not player or not player:isExist() then return "noplayer" end
+        if not world or not coalition or not coalition.addGroup then return "" end
+        local player = world.getPlayer and world.getPlayer()
+        local okex, pex = pcall(function() return player and (not player.isExist or player:isExist()) end)
+        if (not okex or not pex) and coalition.getPlayers then
+          for _, s in ipairs({2, 1}) do
+            local okp, pls = pcall(coalition.getPlayers, s)
+            if okp and type(pls) == "table" and pls[1] and (not pls[1].isExist or pls[1]:isExist()) then
+              player = pls[1]
+              break
+            end
+          end
+        end
+        if not player or (player.isExist and not player:isExist()) then return "noplayer" end
         local pos = player:getPosition()
         local fx, fz = pos.x.x, pos.x.z
         local n = math.sqrt(fx * fx + fz * fz)
@@ -883,6 +1039,8 @@ function cb.onSimulationFrame()
         state.request_seq = 0
         binding_catalogues = {}
         release = nil
+        radio_queue = nil
+        eject_queue = nil
       end
       state.aircraft = aircraft
       write_status()
@@ -891,6 +1049,7 @@ function cb.onSimulationFrame()
   pcall(release_binding)
   pcall(finish_step)
   pcall(step_radio_queue)
+  pcall(step_eject_queue)
   if now < next_poll then return end
   next_poll = now + 0.5
   local ok, err = pcall(poll)
@@ -902,6 +1061,7 @@ function cb.onMissionLoadBegin()
   release = nil
   flight_step = nil
   radio_queue = nil
+  eject_queue = nil
   generation = generation + 1
   state.session = boot .. "-" .. tostring(generation)
   state.request_seq = 0
@@ -912,6 +1072,12 @@ function cb.onMissionLoadBegin()
 end
 function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); write_status() end
 function cb.onSimulationStart() state.phase = "simulation"; write_status() end
-function cb.onSimulationStop() state.phase = "menu"; state.aircraft = ""; write_status() end
+function cb.onSimulationStop()
+  radio_queue = nil
+  eject_queue = nil
+  state.phase = "menu"
+  state.aircraft = ""
+  write_status()
+end
 api.setUserCallbacks(cb)
 write_status()

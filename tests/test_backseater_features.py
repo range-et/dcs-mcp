@@ -327,9 +327,13 @@ def test_chat_ui_tts_readback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(chat_ui, "ThreadPoolExecutor", MagicMock())
 
     win = chat_ui.ChatWindow(ChatStore(tmp_path), None, speech=sq)
+    assert win.store.settings().voice_tts_enabled is True
+    win._toggle_tts()
+    assert win.store.settings().voice_tts_enabled is False
+    assert getattr(sq, "muted") is True  # noqa: B009
     win._toggle_tts()
     assert win.store.settings().voice_tts_enabled is True
-    assert sq.muted is False
+    assert getattr(sq, "muted") is False  # noqa: B009
     win._deliver_transcript("Quiet.")
     assert getattr(sq, "muted") is True  # noqa: B009
     win._deliver_transcript("Resume!")

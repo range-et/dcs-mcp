@@ -1,0 +1,126 @@
+{
+  "slate": 3,
+  "name": "voice_debug_delta_flow",
+  "description": "Clean a raw Whisper STT transcript, extract the Joker wake command, and evaluate the full expectation-vs-execution debug delta against live DCS before/after telemetry.",
+  "inputs": [
+    {
+      "name": "probe",
+      "annotation": "PilotProbe"
+    },
+    {
+      "name": "raw_transcript",
+      "annotation": "str"
+    },
+    {
+      "name": "joker_reply",
+      "annotation": "str"
+    },
+    {
+      "name": "before_status",
+      "annotation": "dict[str, str]"
+    },
+    {
+      "name": "after_status",
+      "annotation": "dict[str, str]"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "delta",
+      "annotation": "DebugDelta"
+    }
+  ],
+  "instances": [
+    {
+      "id": "clean",
+      "node": "dcsctl/core/voice/clean_transcript"
+    },
+    {
+      "id": "wake",
+      "node": "dcsctl/core/voice/match_wake_word"
+    },
+    {
+      "id": "eval",
+      "node": "dcsctl/core/mission_corpus/evaluate_debug_delta"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:raw_transcript",
+      "to": "clean.in:text"
+    },
+    {
+      "from": "clean.out",
+      "to": "wake.in:text"
+    },
+    {
+      "from": "input:probe",
+      "to": "eval.in:probe"
+    },
+    {
+      "from": "clean.out",
+      "to": "eval.in:heard_transcript"
+    },
+    {
+      "from": "wake.out",
+      "to": "eval.in:wake_command"
+    },
+    {
+      "from": "input:joker_reply",
+      "to": "eval.in:joker_reply"
+    },
+    {
+      "from": "input:before_status",
+      "to": "eval.in:before_status"
+    },
+    {
+      "from": "input:after_status",
+      "to": "eval.in:after_status"
+    },
+    {
+      "from": "eval.out",
+      "to": "output:delta"
+    }
+  ],
+  "cases": [
+    {
+      "id": "weird_pop_the_boards_success",
+      "description": "Evaluates a weird colloquial voice probe end-to-end with live telemetry change",
+      "inputs": {
+        "probe": {
+          "tier": "weird",
+          "spoken_text": "Hey Joker, pop the boards",
+          "expected_intent": "speedbrake_extend"
+        },
+        "raw_transcript": "  Hey Joker, pop the boards  ",
+        "joker_reply": "Speed Brake Switch - EXTEND sent.",
+        "before_status": {
+          "request_seq": "1",
+          "flight.mechanical.speedbrakes.value": "0.0"
+        },
+        "after_status": {
+          "request_seq": "2",
+          "flight.mechanical.speedbrakes.value": "1.0",
+          "last": "bind sb sent"
+        }
+      },
+      "expected": {
+        "tier": "weird",
+        "expected_intent": "speedbrake_extend",
+        "spoken_text": "Hey Joker, pop the boards",
+        "heard_transcript": "Hey Joker, pop the boards",
+        "wake_command": "pop the boards",
+        "joker_reply": "Speed Brake Switch - EXTEND sent.",
+        "dcs_last_after": "bind sb sent",
+        "telemetry_changed": [
+          "speedbrake:0.0->1.0",
+          "seq:1->2",
+          "last:bind sb sent"
+        ],
+        "asr_drift": false,
+        "matched_expectation": true,
+        "delta_reason": "ok"
+      }
+    }
+  ]
+}

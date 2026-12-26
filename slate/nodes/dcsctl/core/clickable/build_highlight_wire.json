@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "build_highlight_wire",
+  "intent": "Validate and serialize the top ranked ClickableSwitch into the DCS 3D cockpit highlight wire string, or return empty string when no match exists.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_highlight_wire(matches: tuple[ClickableSwitch, ...], highlight_id: int = 1) -> str:. If not matches: return ''. Return validate_highlight_target(highlight_id, matches[0].element_name). In Unit Check, write ONLY: def test_bhw(): assert build_highlight_wire(()) == '' and build_highlight_wire((ClickableSwitch(element_name='PNT_392', hint='HMCS'),), 1) == '1_PNT_392'",
+  "check": [
+    "def test_build_highlight_wire():",
+    "    assert build_highlight_wire(()) == ''",
+    "    assert build_highlight_wire((ClickableSwitch(element_name='PNT_392', hint='HMCS'),), 1) == '1_PNT_392'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/clickable/build_highlight_wire",
+    "state": "passed",
+    "timestamp": 1798278415737,
+    "sourceHash": "sha256:15ebd3a267b6fd8dd1cd4f76e4ee3f7b7baa3f2f06323fc1000728c2e6435dfa",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/clickable/ClickableSwitch",
+    "dcsctl/core/clickable/validate_highlight_target"
+  ],
+  "codeFile": "build_highlight_wire.py",
+  "codeHash": "sha256:15ebd3a267b6fd8dd1cd4f76e4ee3f7b7baa3f2f06323fc1000728c2e6435dfa"
+}

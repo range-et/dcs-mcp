@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "DebugDelta",
+  "kind": "class",
+  "intent": "Structured debug delta comparing what the AI pilot expected to trigger against what Whisper heard, what Joker executed, and what actually changed in DCS telemetry.",
+  "contract": "StrictModel DebugDelta with fields: tier: str, expected_intent: str, spoken_text: str, heard_transcript: str, wake_command: str, joker_reply: str, dcs_last_after: str, telemetry_changed: tuple[str, ...] = (), asr_drift: bool = False, matched_expectation: bool = False, delta_reason: str = ''.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "DebugDelta.py",
+  "codeHash": "sha256:217fbbd5401e5e56d5a3447a06a7adf5c0fe1184b2987953d868b3313c27a5c1"
+}

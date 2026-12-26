@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "load_dotenv",
+  "intent": "Load non-empty KEY=VALUE entries from a local .env file into os.environ without overwriting existing shell environment variables.",
+  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def load_dotenv(path: Path | None = None) -> dict[str, str]:. target = path if path is not None else (Path.cwd() / '.env'). If not target.is_file(): return {}. Try: raw = target.read_text(encoding='utf-8', errors='replace'); except OSError: return {}. parsed = parse_dotenv(raw); loaded: dict[str, str] = {}. For k, v in parsed.items(): (if v and k not in os.environ: os.environ[k] = v; loaded[k] = v). Return loaded. In Unit Check, write ONLY: def test_ld(tmp_path): p = tmp_path / '.env'; p.write_text('JOKER_TEST_ENV_KEY=hello\\n', encoding='utf-8'); got = load_dotenv(p); os.environ.pop('JOKER_TEST_ENV_KEY', None); assert got == {'JOKER_TEST_ENV_KEY': 'hello'}",
+  "check": [
+    "def test_ld(tmp_path):",
+    "    p = tmp_path / '.env'",
+    "    p.write_text('JOKER_TEST_ENV_KEY=hello\\n', encoding='utf-8')",
+    "    got = load_dotenv(p)",
+    "    os.environ.pop('JOKER_TEST_ENV_KEY', None)",
+    "    assert got == {'JOKER_TEST_ENV_KEY': 'hello'}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/env_config/load_dotenv",
+    "state": "passed",
+    "timestamp": 1798308987579,
+    "sourceHash": "sha256:8d4629e840cd3790769bac63dca879138831726375c98f7a45b93b33d1644cc7",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import os",
+    "from pathlib import Path"
+  ],
+  "uses": [
+    "dcsctl/core/env_config/parse_dotenv"
+  ],
+  "codeFile": "load_dotenv.py",
+  "codeHash": "sha256:8d4629e840cd3790769bac63dca879138831726375c98f7a45b93b33d1644cc7"
+}

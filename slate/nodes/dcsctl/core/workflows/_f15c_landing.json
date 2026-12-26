@@ -2,11 +2,7 @@
   "slate": 3,
   "name": "_f15c_landing",
   "intent": "Define F-15C / FC3 manual protocol for ILS and visual landing.",
-  "contract": "Keep <35 lines. Pass aircraft_family='F-15C' and tool_protocol=PROTOCOL_NOTE on WorkflowSpec(...). Return a 1-tuple: workflow_id='landing', title='F-15C / FC3 ILS & Visual Landing', summary='Navigation/ILS mode, airbrake deceleration <125 m/s, gear and landing flaps down, ~72 m/s final, flare, idle, and braking.', tags=('landing', 'approach', 'ils', 'touchdown', 'rollout'), steps=(WorkflowStep(phase='1. Approach Mode & Deceleration', instruction='Select (1) Navigation Modes, reduce throttle (+0.6..+0.8), and use Airbrake On to slow below 125 m/s IAS.', control_queries=('(1) Navigation Modes', 'Airbrake On', 'Airbrake Off', 'Throttle Both'), telemetry_checks=('ias_mps < 125', 'altitude_agl_m')), WorkflowStep(phase='2. Gear, Flaps & Flare Rollout', instruction='Extend Landing Gear Down and Flaps Landing Position, fly ~70-75 m/s final, flare at threshold, set Throttle Both idle (+1.0), aerobrake, then apply Wheel Brake On.', control_queries=('Landing Gear Down', 'Flaps Landing Position', 'Pitch', 'Wheel Brake On'), telemetry_checks=('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.5', 'vertical_speed_mps'))). CRITICAL: Write ZERO import statements in Implementation and Unit Check!",
-  "context": [
-    "dcsctl/core/workflows/WorkflowSpec",
-    "dcsctl/core/workflows/WorkflowStep"
-  ],
+  "contract": "Keep <28 lines, ZERO blank lines. FORBIDDEN: Do NOT write ANY import statements (WorkflowSpec, WorkflowStep, PROTOCOL_NOTE are ALREADY in global scope!). Return a 1-tuple (WorkflowSpec(workflow_id='landing', aircraft_family='F-15C', title='F-15C / FC3 ILS & Visual Landing', summary='Navigation/ILS mode, airbrake deceleration <125 m/s, gear and landing flaps down, ~72 m/s final, flare, idle, and braking.', tags=('landing', 'approach', 'ils', 'touchdown', 'rollout'), tool_protocol=PROTOCOL_NOTE, steps=(WorkflowStep(phase='1. Approach Mode & Deceleration', instruction='Select (1) Navigation Modes, reduce throttle (+0.6..+0.8), and use Airbrake On to slow below 125 m/s IAS.', control_queries=('(1) Navigation Modes', 'Airbrake On', 'Airbrake Off', 'Throttle Both'), telemetry_checks=('ias_mps < 125', 'altitude_agl_m')), WorkflowStep(phase='2. Gear, Flaps & Flare Rollout', instruction='Extend Landing Gear Down and Flaps Landing Position, fly ~70-75 m/s final, flare at threshold, set Throttle Both idle (+1.0), aerobrake, then apply Wheel Brake On.', control_queries=('Landing Gear Down', 'Flaps Landing Position', 'Pitch', 'Wheel Brake On'), telemetry_checks=('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.5', 'vertical_speed_mps')))),). In Unit Check, write ONLY: def test_fl(): assert _f15c_landing()[0].tool_protocol == PROTOCOL_NOTE",
   "cases": [
     {
       "code": "assert len(_f15c_landing()) == 1"
@@ -18,7 +14,7 @@
     "    assert len(result) == 1",
     "    spec = result[0]",
     "    assert spec.aircraft_family == 'F-15C'",
-    "    assert spec.tool_protocol == 'PROTOCOL_NOTE'",
+    "    assert spec.tool_protocol == PROTOCOL_NOTE",
     "    assert spec.workflow_id == 'landing'",
     "    assert spec.title == 'F-15C / FC3 ILS & Visual Landing'",
     "    assert spec.summary == 'Navigation/ILS mode, airbrake deceleration <125 m/s, gear and landing flaps down, ~72 m/s final, flare, idle, and braking.'",
@@ -35,18 +31,22 @@
   "verification": {
     "nodeId": "dcsctl/core/workflows/_f15c_landing",
     "state": "passed",
-    "timestamp": 1796662735205,
-    "sourceHash": "sha256:900a44b94491e9e54435131e6342937a387a0e52ef63ef4c7966725b18c371fb",
+    "timestamp": 1798309746902,
+    "sourceHash": "sha256:d81d9ac47767fe00f939c45f9fc8f235953c7431a485b150955a0cd5242da031",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
+  "uses": [
+    "dcsctl/core/workflows/_prelude",
+    "dcsctl/core/workflows/WorkflowSpec",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
   "codeFile": "_f15c_landing.py",
-  "codeHash": "sha256:900a44b94491e9e54435131e6342937a387a0e52ef63ef4c7966725b18c371fb"
+  "codeHash": "sha256:d81d9ac47767fe00f939c45f9fc8f235953c7431a485b150955a0cd5242da031"
 }

@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "propose_corpus_candidate",
+  "intent": "Deterministically sample an unconstrained ScenarioSpec micro-mission candidate from the full aircraft x situation x weather x time-of-day combinatorial space for downstream sanity pruning.",
+  "contract": "Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def propose_corpus_candidate(seed: int, aircraft_csv: str = '') -> ScenarioSpec:. pool = tuple(p.strip() for p in aircraft_csv.split(',') if p.strip()) if aircraft_csv.strip() else DEFAULT_CORPUS_AIRCRAFT. rng = random.Random(seed). ac = rng.choice(pool); sit = rng.choice(CORPUS_SITUATIONS); af = rng.choice(CORPUS_AIRFIELDS); tod = rng.choice(CORPUS_TIMES); wx = rng.choice(CORPUS_WEATHER); wdir = rng.randrange(0, 360, 15). If sit == 'bvr_intercept': bandit = rng.choice(ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS); return ScenarioSpec(aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='combat', seed=seed, bandit_aircraft=bandit, bandit_count=rng.choice((1, 2)), bandit_distance_nm=float(rng.choice((25, 35, 45, 60))), bandit_altitude_ft=float(rng.choice((18000, 22000, 26000, 30000)))). If sit == 'guns_dogfight': bandits = WARBIRD_BANDITS if ac in WARBIRD_AIRCRAFT and rng.random() < 0.8 else (ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS); return ScenarioSpec(aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='guns_only', seed=seed, bandit_aircraft=rng.choice(bandits), bandit_count=1, bandit_distance_nm=float(rng.choice((2, 3, 4))), bandit_altitude_ft=float(rng.choice((10000, 15000, 20000, 25000)))). If sit == 'carrier_approach': return ScenarioSpec(aircraft=ac, airfield='batumi', start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed, include_awacs=False). If sit == 'carrier_deck': return ScenarioSpec(aircraft=ac, airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')), time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed). If sit == 'land_approach': return ScenarioSpec(aircraft=ac, airfield=af, start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed, include_awacs=False). If sit == 'airshow': return ScenarioSpec(aircraft=ac, airfield=rng.choice(('batumi', 'kobuleti')), start_mode=rng.choice(('runway', 'airborne')), time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='unarmed', seed=seed, include_awacs=False). Return ScenarioSpec(aircraft=ac, airfield=af, start_mode='cold' if sit == 'cold_start' else 'airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed). In Unit Check, write ONLY: def test_pcc(): s = propose_corpus_candidate(7, 'F-16C_50,FA-18C_hornet'); assert s.aircraft in ('F-16C_50', 'FA-18C_hornet') and s.seed == 7",
+  "check": [
+    "def test_propose_corpus_candidate():",
+    "    s1 = propose_corpus_candidate(42)",
+    "    s2 = propose_corpus_candidate(42)",
+    "    assert s1 == s2 and s1.seed == 42",
+    "    s3 = propose_corpus_candidate(5, 'F-16C_50')",
+    "    assert s3.aircraft == 'F-16C_50'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/propose_corpus_candidate",
+    "state": "passed",
+    "timestamp": 1798281447994,
+    "sourceHash": "sha256:69c9c1af161bf48c715c7311ee74ea0124bd3fbe14793d6fdde65a8d5eb004a5",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec"
+  ],
+  "codeFile": "propose_corpus_candidate.py",
+  "codeHash": "sha256:69c9c1af161bf48c715c7311ee74ea0124bd3fbe14793d6fdde65a8d5eb004a5"
+}

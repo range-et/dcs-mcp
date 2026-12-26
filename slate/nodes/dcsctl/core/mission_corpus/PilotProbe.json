@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "PilotProbe",
+  "kind": "class",
+  "intent": "One spoken pilot command test probe carrying its natural-language tier (simple, complex, weird), full spoken phrase for TTS, and expected semantic intent.",
+  "contract": "StrictModel PilotProbe with fields: tier: Literal['simple', 'complex', 'weird'], spoken_text: str, expected_intent: str.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "PilotProbe.py",
+  "codeHash": "sha256:5494a61b691ec996e2975174cc4eb149e427c4dd64c8f15966e9dabac6ab225b"
+}

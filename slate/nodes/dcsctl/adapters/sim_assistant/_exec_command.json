@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "_exec_command",
+  "intent": "Validate, semantically guard, stage destructive confirmation when confirm_destructive is True (or execute eagerly when False), and execute one discovered cockpit command with bounded multi-step chaining via more_steps.",
+  "contract": "JPL-60 <= 32 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str) -> tuple[str | None, dict[str, Any]]:. cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered.pop(cid). reason = check_command_semantics(user_text, label, iface, arguments['value']) if label and user_text.strip() else ''. stale = store.settings().model_copy(update={'auto_countermeasures': settings.auto_countermeasures, 'auto_engine_management': settings.auto_engine_management}) != settings. If reason == 'destructive_command_blocked': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop); except (DcsctlError, OSError, ValueError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', {}. If more: return None, {'executed': out}. Return out, {}. In Unit Check, write ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')",
+  "check": [
+    "def test_ec(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_exec_command",
+    "state": "passed",
+    "timestamp": 1798309431041,
+    "sourceHash": "sha256:d2eee9965c520e4227cd5d3030936c0f8cf264f0dcd2e2af40fb73606206034e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import threading",
+    "from typing import Any",
+    "from dcsctl.adapters import dcs_tools, cockpit_ops",
+    "from dcsctl.adapters.chat_store import ChatStore",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.semantic_guard import check_command_semantics"
+  ],
+  "codeFile": "_exec_command.py",
+  "codeHash": "sha256:d2eee9965c520e4227cd5d3030936c0f8cf264f0dcd2e2af40fb73606206034e"
+}

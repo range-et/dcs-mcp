@@ -1,24 +1,24 @@
 {
   "slate": 3,
   "name": "schemas",
-  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 18 assistant tools including radio, desktop views, F-14 Jester, AWACS brevity, scenario builder, and 2-step confirmation.",
-  "contract": "Keep <56 lines. Annotate explicitly: definitions: list[tuple[str, str, dict[str, Any]]] = [('simulator_status', 'Read current aircraft/session and flight status.', {}), ('list_workflows', 'List manual-grounded aircraft workflows (cold start, carrier launch, takeoff, landing, radar lock).', {'aircraft': {'type': 'string'}}), ('get_workflow', 'Get a workflow protocol pre-hydrated with installed command IDs, physical keybinds, and telemetry checks in one call.', {'workflow': {'type': 'string'}, 'aircraft': {'type': 'string'}}), ('search_commands', 'Find installed aircraft commands, Jester/RIO radar controls, slash IDs, and keybinds.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}, 'aircraft': {'type': 'string'}}), ('search_bindings', 'Search physical keyboard/HOTAS keybinds and controls offline or live.', {'query': {'type': 'string'}, 'aircraft': {'type': 'string'}, 'only_bound': {'type': 'boolean'}}), ('search_telemetry', 'Discover DCS-BIOS output fields by description, ID or category.', {'query': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0}}), ('read_telemetry', 'Read fresh values for discovered DCS-BIOS field IDs.', {'identifiers': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 30}}), ('tactical_picture', 'Read live GCI hostile picture (BRA/clock) or nearest friendly divert airbase.', {'mode': {'type': 'string', 'enum': ['picture', 'divert']}}), ('awacs_call', 'NATO brevity AWACS/GCI call (picture, bogey_dope, declare, bullseye, divert).', {'mode': {'type': 'string', 'enum': ['picture', 'bogey_dope', 'declare', 'bullseye', 'divert']}}), ('send_radio_menu', 'Send a bounded DCS radio comms menu sequence or preset (e.g. atc,1,1 or open,f10,f2).', {'steps': {'type': 'string'}}), ('trigger_view', 'Switch desktop DCS camera view or utility (cockpit, external, flyby, chase, map, kneeboard, active_pause; no VR).', {'name': {'type': 'string'}}), ('command_jester', 'Issue a verified Heatblur F-14A/B/BU Jester or Iceman command (e.g. break_lock, tid_100, wcs_tws, iceman_hold).', {'action': {'type': 'string'}}), ('build_scenario', 'Generate a launchable Caucasus .miz scenario for an installed aircraft.', {'aircraft': {'type': 'string'}, 'airfield': {'type': 'string'}, 'start_mode': {'type': 'string'}, 'time_of_day': {'type': 'string'}, 'bandit_aircraft': {'type': 'string'}, 'bandit_count': {'type': 'integer', 'minimum': 1, 'maximum': 4}, 'include_awacs': {'type': 'boolean'}, 'include_tanker': {'type': 'boolean'}}), ('spawn_aircraft', 'Spawn one AI aircraft ahead of the player in the running mission (hostile unless the pilot says friendly) for lock or intercept practice, e.g. F-4E, MiG-29, Su-27.', {'aircraft': {'type': 'string'}, 'side': {'type': 'string', 'enum': ['hostile', 'friendly']}, 'distance_nm': {'type': 'number', 'minimum': 0.5, 'maximum': 20}}), ('confirm_pending_action', 'Confirm and execute a staged destructive cockpit command within its 20s TTL.', {}), ('execute_command', 'Execute an explicitly requested command discovered in this turn.', {'command_id': {'type': 'string'}, 'value': {'type': ['string', 'number', 'null']}}), ('escalate', 'Request the stronger cloud model or clarification.', {'reason': {'type': 'string'}}), ('answer', 'Answer the user concisely with grounded actions, tactical picture, workflows, or telemetry.', {'message': {'type': 'string'}})]. optional_keys = {'offset', 'aircraft', 'only_bound', 'airfield', 'start_mode', 'time_of_day', 'bandit_aircraft', 'bandit_count', 'include_awacs', 'include_tanker', 'side', 'distance_nm'}. Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in optional_keys], 'additionalProperties': False}}} for n, d, p in definitions]. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 18 and schemas()[8]['function']['name'] == 'awacs_call'",
+  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 22 assistant tools including radio, desktop views, F-14 Jester, 3D switch highlighting, Auto-CMS, Flight Engineer & power presets, AWACS brevity, scenario builder, and 2-step confirmation.",
+  "contract": "Keep <12 lines, ZERO blank lines. Use module-level _TOOL_DEFINITIONS and _OPTIONAL_TOOL_KEYS (already defined in prelude; NEVER redefine them). Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in _OPTIONAL_TOOL_KEYS], 'additionalProperties': False}}} for n, d, p in _TOOL_DEFINITIONS]. CRITICAL: ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'",
   "cases": [
     {
-      "code": "assert len(schemas()) == 18 and schemas()[8]['function']['name'] == 'awacs_call'"
+      "code": "assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'"
     }
   ],
   "check": [
     "def test_schemas():",
-    "    assert len(schemas()) == 18 and schemas()[8]['function']['name'] == 'awacs_call'",
-    "    spawn = schemas()[13]['function']",
-    "    assert spawn['name'] == 'spawn_aircraft' and 'aircraft' in spawn['parameters']['properties']"
+    "    assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'",
+    "    names = [t['function']['name'] for t in schemas()]",
+    "    assert 'highlight_switch' in names and 'set_auto_cms' in names and 'set_power_mode' in names and 'set_engine_assist' in names"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/schemas",
     "state": "passed",
-    "timestamp": 1798265888365,
-    "sourceHash": "sha256:901763cced31d558aa8de1b8acd76c7af0cac95324920e854e3bf3f0b5eba566",
+    "timestamp": 1798274781395,
+    "sourceHash": "sha256:27df9caa4d14727bdc2b8118e2503b9541afd1018684e842e95990395d272453",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -32,5 +32,5 @@
     "from typing import Any"
   ],
   "codeFile": "schemas.py",
-  "codeHash": "sha256:901763cced31d558aa8de1b8acd76c7af0cac95324920e854e3bf3f0b5eba566"
+  "codeHash": "sha256:27df9caa4d14727bdc2b8118e2503b9541afd1018684e842e95990395d272453"
 }

@@ -1,0 +1,80 @@
+{
+  "slate": 3,
+  "name": "dcs_flight_context_flow",
+  "description": "Transform raw DCS bridge status and optional tactical summary into the compact LLM flight context block.",
+  "inputs": [
+    {
+      "name": "status",
+      "annotation": "dict[str, str]"
+    },
+    {
+      "name": "tactical_summary",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "summary",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "parse_flight",
+      "node": "dcsctl/core/assists/parse_dcs_flight_state"
+    },
+    {
+      "id": "parse_threat",
+      "node": "dcsctl/core/assists/parse_dcs_threat_state"
+    },
+    {
+      "id": "fmt",
+      "node": "dcsctl/core/assists/format_flight_context"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:status",
+      "to": "parse_flight.in:status"
+    },
+    {
+      "from": "input:status",
+      "to": "parse_threat.in:status"
+    },
+    {
+      "from": "parse_flight.out",
+      "to": "fmt.in:context"
+    },
+    {
+      "from": "parse_threat.out",
+      "to": "fmt.in:threat"
+    },
+    {
+      "from": "input:tactical_summary",
+      "to": "fmt.in:tactical_summary"
+    },
+    {
+      "from": "fmt.out",
+      "to": "output:summary"
+    }
+  ],
+  "cases": [
+    {
+      "id": "airborne_guns_only_with_tactical",
+      "description": "Formats airborne state, zero missiles (guns only), and tactical summary",
+      "inputs": {
+        "status": {
+          "aircraft": "F-16C_50",
+          "session": "s1",
+          "flight.ias_mps": "180.0",
+          "flight.altitude_agl_m": "1000.0",
+          "flight.mechanical.gear.value": "0",
+          "flight.payload.gun_rounds": "510",
+          "flight.payload.missiles": "0"
+        },
+        "tactical_summary": "Alpha (F-4E): 12 o-clock, 2.0 NM"
+      },
+      "expected": "Flight state: AIRBORNE, 350 kt IAS, 3281 ft AGL, gear UP.\nStores: 510 gun rounds, 0 missiles (guns only).\nTactical: Alpha (F-4E): 12 o-clock, 2.0 NM"
+    }
+  ]
+}

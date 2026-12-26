@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "FlightContext",
+  "kind": "class",
+  "intent": "Normalized simulator-agnostic snapshot of ownship flight state, stores, countermeasures, and cockpit notes.",
+  "contract": "Immutable StrictModel for FlightContext.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "FlightContext.py",
+  "codeHash": "sha256:58220dc73120283e087dd05d02be71dcd002b9cc860fc803e3e9b76d27e5c60c"
+}

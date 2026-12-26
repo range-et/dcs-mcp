@@ -1,0 +1,115 @@
+{
+  "slate": 3,
+  "name": "flight_engineer_flow",
+  "description": "Parse raw DCS bridge status into FlightContext (including AoA, Mach, G, RPM, fuel, temps) and evaluate the modular Flight Engineer assist.",
+  "inputs": [
+    {
+      "name": "status",
+      "annotation": "dict[str, str]"
+    },
+    {
+      "name": "last_alert_at",
+      "annotation": "float"
+    },
+    {
+      "name": "now",
+      "annotation": "float"
+    },
+    {
+      "name": "enabled",
+      "annotation": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "decision",
+      "annotation": "EngineAssistDecision"
+    }
+  ],
+  "instances": [
+    {
+      "id": "parse_flight",
+      "node": "dcsctl/core/assists/parse_dcs_flight_state"
+    },
+    {
+      "id": "decide",
+      "node": "dcsctl/core/flight_engineer/decide_engine_assist"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:status",
+      "to": "parse_flight.in:status"
+    },
+    {
+      "from": "parse_flight.out",
+      "to": "decide.in:context"
+    },
+    {
+      "from": "input:last_alert_at",
+      "to": "decide.in:last_alert_at"
+    },
+    {
+      "from": "input:now",
+      "to": "decide.in:now"
+    },
+    {
+      "from": "input:enabled",
+      "to": "decide.in:enabled"
+    },
+    {
+      "from": "decide.out",
+      "to": "output:decision"
+    }
+  ],
+  "cases": [
+    {
+      "id": "warbird_hot_coolant_opens_radiators",
+      "description": "Airborne P-51D with hot coolant triggers radiator opening and Flight Engineer warning",
+      "inputs": {
+        "status": {
+          "aircraft": "P-51D",
+          "session": "s1",
+          "paused": "false",
+          "multiplayer": "false",
+          "flight.ias_mps": "110",
+          "flight.altitude_agl_m": "1200",
+          "flight.mechanical.gear.value": "0",
+          "flight.engine.Temperature.left": "118.5"
+        },
+        "last_alert_at": 0.0,
+        "now": 20.0,
+        "enabled": true
+      },
+      "expected": {
+        "action": "radiators_open",
+        "callout": "Coolant hot \u2014 opening radiators, ease manifold pressure!",
+        "reason": "thermal_overheat"
+      }
+    },
+    {
+      "id": "dogfight_high_aoa_slow_advises_unload",
+      "description": "Airborne F-16C pulling high AoA while slow advises unloading to rebuild corner speed",
+      "inputs": {
+        "status": {
+          "aircraft": "F-16C_50",
+          "session": "s2",
+          "paused": "false",
+          "multiplayer": "false",
+          "flight.ias_mps": "75",
+          "flight.altitude_agl_m": "2000",
+          "flight.mechanical.gear.value": "0",
+          "flight.aoa_raw": "0.35"
+        },
+        "last_alert_at": 0.0,
+        "now": 20.0,
+        "enabled": true
+      },
+      "expected": {
+        "action": "advisory",
+        "callout": "High AoA, slow \u2014 unload and build corner speed!",
+        "reason": "low_energy"
+      }
+    }
+  ]
+}

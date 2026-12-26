@@ -1,0 +1,132 @@
+{
+  "slate": 3,
+  "name": "dcs_combat_brain_flow",
+  "description": "Parse raw DCS bridge status into FlightContext + ThreatState and evaluate the shared Combat Brain.",
+  "inputs": [
+    {
+      "name": "status",
+      "annotation": "dict[str, str]"
+    },
+    {
+      "name": "last_dispense_at",
+      "annotation": "float"
+    },
+    {
+      "name": "now",
+      "annotation": "float"
+    },
+    {
+      "name": "enabled",
+      "annotation": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "decision",
+      "annotation": "AssistDecision"
+    }
+  ],
+  "instances": [
+    {
+      "id": "parse_flight",
+      "node": "dcsctl/core/assists/parse_dcs_flight_state"
+    },
+    {
+      "id": "parse_threat",
+      "node": "dcsctl/core/assists/parse_dcs_threat_state"
+    },
+    {
+      "id": "decide",
+      "node": "dcsctl/core/assists/decide_auto_cms"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:status",
+      "to": "parse_flight.in:status"
+    },
+    {
+      "from": "input:status",
+      "to": "parse_threat.in:status"
+    },
+    {
+      "from": "parse_flight.out",
+      "to": "decide.in:context"
+    },
+    {
+      "from": "parse_threat.out",
+      "to": "decide.in:threat"
+    },
+    {
+      "from": "input:last_dispense_at",
+      "to": "decide.in:last_dispense_at"
+    },
+    {
+      "from": "input:now",
+      "to": "decide.in:now"
+    },
+    {
+      "from": "input:enabled",
+      "to": "decide.in:enabled"
+    },
+    {
+      "from": "decide.out",
+      "to": "output:decision"
+    }
+  ],
+  "cases": [
+    {
+      "id": "airborne_missile_launch_dispenses_both",
+      "description": "Airborne jet with missile launch at 60 deg relative dispenses both with break-right callout",
+      "inputs": {
+        "status": {
+          "aircraft": "F-16C_50",
+          "session": "s1",
+          "paused": "false",
+          "multiplayer": "false",
+          "flight.ias_mps": "200",
+          "flight.altitude_agl_m": "1500",
+          "flight.mechanical.gear.value": "0",
+          "flight.snares.chaff": "30",
+          "flight.snares.flare": "30",
+          "flight.threat.missile_launch": "true",
+          "flight.threat.bearing_deg": "60"
+        },
+        "last_dispense_at": 0.0,
+        "now": 10.0,
+        "enabled": true
+      },
+      "expected": {
+        "action": "both",
+        "callout": "Missile launch, 2 o'clock — break right! Countermeasures out!",
+        "reason": "missile_launch",
+        "bingo_alert": ""
+      }
+    },
+    {
+      "id": "carrier_deck_storm_stays_inactive",
+      "description": "Parked on carrier deck in storm headwind with gear down stays inactive",
+      "inputs": {
+        "status": {
+          "aircraft": "FA-18C_hornet",
+          "session": "s1",
+          "paused": "false",
+          "multiplayer": "false",
+          "flight.ias_mps": "24",
+          "flight.altitude_agl_m": "20",
+          "flight.mechanical.gear.value": "1",
+          "flight.threat.missile_launch": "true"
+        },
+        "last_dispense_at": 0.0,
+        "now": 10.0,
+        "enabled": true
+      },
+      "expected": {
+        "action": "none",
+        "callout": "",
+        "reason": "inactive",
+        "bingo_alert": ""
+      }
+    }
+  ]
+}

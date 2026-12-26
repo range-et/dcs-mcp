@@ -1,0 +1,77 @@
+{
+  "slate": 3,
+  "name": "grid_matrix_flow",
+  "description": "Build the 300-cell multi-sim coverage grid across 23 DCS aircraft, Falcon BMS 4.38, and Nuclear Option and summarize applicable, pruned, and canonical live counts.",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "summary",
+      "annotation": "dict[str, Any]"
+    }
+  ],
+  "instances": [
+    {
+      "id": "grid",
+      "node": "dcsctl/core/mission_corpus/build_coverage_grid"
+    },
+    {
+      "id": "summarize",
+      "node": "dcsctl/core/mission_corpus/summarize_coverage_grid"
+    }
+  ],
+  "wires": [
+    {
+      "from": "grid.out",
+      "to": "summarize.in:cells"
+    },
+    {
+      "from": "summarize.out",
+      "to": "output:summary"
+    }
+  ],
+  "cases": [
+    {
+      "id": "full_multisim_grid_totals",
+      "description": "25 profiles x 12 functionalities yields 246 applicable, 54 pruned, and 184 canonical live cells",
+      "inputs": {},
+      "expected": {
+        "total": 300,
+        "applicable": 246,
+        "pruned": 54,
+        "canonical_live": 184,
+        "by_sim": {
+          "dcs": 228,
+          "bms": 11,
+          "nuclear_option": 7
+        },
+        "by_capability": {
+          "cold_start": 24,
+          "takeoff_land": 25,
+          "carrier_ops": 6,
+          "engine_power": 24,
+          "nav_ils_tacan": 24,
+          "bvr_radar": 15,
+          "wvr_acm_guns": 24,
+          "air_to_ground": 23,
+          "aar_refuel": 11,
+          "auto_cms_rwr": 20,
+          "cockpit_ops_ui": 25,
+          "safety_guard": 25
+        },
+        "pruned_reasons": {
+          "non_carrier_aircraft": 18,
+          "no_bvr_radar": 10,
+          "no_aar_capability": 13,
+          "no_ag_capability": 2,
+          "no_rwr_or_cms": 5,
+          "unarmed_aircraft": 1,
+          "hot_spawn_only": 1,
+          "no_carrier_binds": 1,
+          "no_engine_assist_needed": 1,
+          "no_nav_binds": 1,
+          "no_aar_in_sim": 1
+        }
+      }
+    }
+  ]
+}

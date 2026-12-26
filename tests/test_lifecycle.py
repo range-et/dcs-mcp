@@ -4,13 +4,15 @@
 from dcsctl.core.lifecycle import Phase, parse_bridge_status, parse_dcs_log
 
 T = "2026-11-13 06:16:39.119 INFO    "
-MIZ = r"F:\DCS World\Mods\aircraft\F-15C\Missions\QuickStart\F-15C - Syria - Free Flight.miz"
+DCS_ROOT = r"C:\Program Files\Eagle Dynamics\DCS World"
+MIZ = DCS_ROOT + r"\Mods\aircraft\F-15C\Missions\QuickStart\F-15C - Syria - Free Flight.miz"
+EXE = DCS_ROOT + r"\bin-mt\DCS.exe"
 HOOK = T + r"APP (Main): Loaded C:\Users\u\Saved Games\DCS\Scripts\Hooks\dcsctl-hook.lua"
 
 
 def test_direct_mission_launch_reaches_mission_with_aircraft() -> None:
     lines = [
-        T + f'APP (Main): Command line: "F:\\DCS World\\bin-mt\\DCS.exe" --no-launcher "{MIZ}"',
+        T + f'APP (Main): Command line: "{EXE}" --no-launcher "{MIZ}"',
         T + "ASYNCNET (32560): Login success.",
         HOOK,
         T + f"Dispatcher (Main): loadMission {MIZ}",
@@ -30,9 +32,9 @@ def test_direct_mission_launch_reaches_mission_with_aircraft() -> None:
 
 
 def test_launcher_run_then_restart_reaches_menu() -> None:
-    launcher = [T + 'APP (Main): Command line: "F:\\DCS World\\bin-mt\\DCS.exe" ', HOOK]
+    launcher = [T + f'APP (Main): Command line: "{EXE}" ', HOOK]
     assert parse_dcs_log(launcher[:1]).phase is Phase.LAUNCHER
-    restarted = T + 'APP (Main): Command line: "F:\\DCS World\\bin-mt\\DCS.exe" --restarted'
+    restarted = T + f'APP (Main): Command line: "{EXE}" --restarted'
     assert parse_dcs_log([restarted]).phase is Phase.STARTING
     assert parse_dcs_log([restarted, HOOK]).phase is Phase.MENU
 

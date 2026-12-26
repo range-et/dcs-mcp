@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "is_mechanical_lock_mismatch",
+  "intent": "Block combat target/radar lock requests from accidentally triggering mechanical throttle/propeller/mixture/canopy/tailwheel friction locks OR firing guns/weapons.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_mechanical_lock_mismatch(user_text: str, control_label: str) -> str:. u = user_text.lower().strip(); lbl = control_label.lower(); u_bare = u.rstrip('.!? '). combat_lock = bool(re.search(r'\\b(?:lock\\s+(?:on(?:\\s*to)?\\s+)?(?:the\\s+|a\\s+|an\\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\\s+lock|target\\s+lock|acquire\\s+(?:the\\s+)?(?:target|lock|him|bandit))\\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on'). If not combat_lock: return ''. mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness'). is_tdc = 'designator' in lbl or 'tdc' in lbl. If not is_tdc and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words): return 'mechanical_lock_mismatch'. fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger'). If any(f in lbl for f in fire_words) and not re.search(r'\\b(?:fire|shoot|pickle|release|fox)\\b', u): return 'lock_weapon_fire_mismatch'. Return ''. In Unit Check, write ONLY: def test_mlm(): assert is_mechanical_lock_mismatch('lock the bandit', 'Lock Throttle') == 'mechanical_lock_mismatch' and is_mechanical_lock_mismatch('lock him up', 'Throttle Designator Controller - Depress') == '' and is_mechanical_lock_mismatch('lock onto him.', 'Gun fire') == 'lock_weapon_fire_mismatch'",
+  "check": [
+    "def test_is_mechanical_lock_mismatch():",
+    "    assert is_mechanical_lock_mismatch('lock the bandit', 'Lock Throttle') == 'mechanical_lock_mismatch'",
+    "    assert is_mechanical_lock_mismatch('lock him up', 'Throttle Designator Controller - Depress') == ''",
+    "    assert is_mechanical_lock_mismatch('lock onto him.', 'Gun fire') == 'lock_weapon_fire_mismatch'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/is_mechanical_lock_mismatch",
+    "state": "passed",
+    "timestamp": 1798312458460,
+    "sourceHash": "sha256:0f7db3578411426a9250ca9adee058ce66294be520367a97ee62af9c4e9122da",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re"
+  ],
+  "codeFile": "is_mechanical_lock_mismatch.py",
+  "codeHash": "sha256:0f7db3578411426a9250ca9adee058ce66294be520367a97ee62af9c4e9122da"
+}

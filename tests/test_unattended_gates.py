@@ -501,7 +501,7 @@ def test_remaining_adapter_branch_coverage(tmp_path: Path, monkeypatch: pytest.M
     assert (
         dcs_tools.get_workflow(empty_prof, "carrier_launch", "f18")["aircraft"] == "FA-18C_hornet"
     )
-    assert dcs_tools.list_workflows(empty_prof)["total"] == 28
+    assert dcs_tools.list_workflows(empty_prof)["total"] == 56
 
     # list_commands synonym fallback branch + load_keybind_map install/diff/corrupt error branches:
     monkeypatch.setattr(dcs_runtime, "find_install", lambda: MagicMock(path=str(fake_install)))

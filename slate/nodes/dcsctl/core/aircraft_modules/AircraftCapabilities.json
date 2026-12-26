@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "AircraftCapabilities",
+  "kind": "class",
+  "intent": "Normalized aircraft sensor, weapon, carrier, AAR, and propulsion capabilities across all supported DCS aircraft.",
+  "contract": "Immutable frozen dataclass for AircraftCapabilities.",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from dataclasses import dataclass",
+    "from typing import Literal"
+  ],
+  "codeFile": "AircraftCapabilities.py",
+  "codeHash": "sha256:bf43b486ae0eafc38f63b4f1a42e32f08d72a26562e819db72df2dddf8effdde"
+}

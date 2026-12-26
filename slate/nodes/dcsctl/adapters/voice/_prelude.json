@@ -9,5 +9,5 @@
     "from dcsctl.core.voice import CAPTURE_QUEUE_FRAMES, CHANNELS, FRAME_SAMPLES, MAX_RECORD_BYTES, MIN_RECORD_BYTES, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES, SILENCE_RMS_THRESHOLD, VoiceModel, VoiceState"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:334f6c623047f786341523833486238e678b02cab5462c01e5362a44316f1a07"
+  "codeHash": "sha256:ca94f5bcb0d366f7b6149fb6ff09f1e9f4af6c30bf6bb6f27c14171f10c4d5be"
 }

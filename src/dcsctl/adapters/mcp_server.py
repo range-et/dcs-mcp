@@ -9,8 +9,20 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import JsonValue
 
-from dcsctl.adapters import cockpit_ops, dcs_tools, mission_tools, slash_commands
+from dcsctl.adapters import (
+    chat_backend,
+    cockpit_ops,
+    credentials,
+    dcs_tools,
+    flight_engineer,
+    mission_tools,
+    sim_registry,
+    slash_commands,
+    tactical,
+    trace_store,
+)
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.semantic_guard import is_destructive_request
 
@@ -182,7 +194,11 @@ def _maybe_stage_destructive(  # noqa: PLR0913, PLR0917 - explicit MCP confirmat
     value: JsonValue,
     conversation_id: str,
 ) -> str | None:
-    if not (settings.commands_enabled and settings.dcs_dir.strip()):
+    if not (
+        settings.commands_enabled
+        and settings.dcs_dir.strip()
+        and getattr(settings, "confirm_destructive", True)
+    ):
         return None
     matches = [
         t
@@ -254,6 +270,71 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         )
 
     @server.tool()
+    def spawn_aircraft(aircraft: str, side: str = "hostile", distance_nm: float = 5.0) -> str:
+        """Spawn one passive AI aircraft ahead of the player in single-player DCS."""
+        settings = store.settings()
+        if not settings.commands_enabled:
+            raise InvalidInputError("Enable cockpit commands in Settings first.")
+        return tactical.spawn_aircraft(profile(), aircraft, side, distance_nm)
+
+    @server.tool()
+    def highlight_switch(query: str) -> str:
+        """Highlight/box a clickable 3D cockpit switch or report its physical keybind."""
+        return cockpit_ops.highlight_switch(profile(), query)
+
+    @server.tool()
+    def flight_context() -> dict[str, Any]:
+        """Read normalized live flight, stores, RWR/threat, and enabled-sim status."""
+        settings = store.settings()
+        dcs_summary = cockpit_ops.live_flight_context(profile()) if settings.dcs_dir.strip() else ""
+        opt = sim_registry.active_optional_sim(settings.enabled_sims)
+        return {
+            "dcs_summary": dcs_summary,
+            "optional_sim": None
+            if opt is None
+            else {
+                "sim": opt[0].sim_id,
+                "flight": opt[1].model_dump(mode="json"),
+                "threat": opt[2].model_dump(mode="json"),
+            },
+            "enabled_sims": list(settings.enabled_sims),
+            "auto_countermeasures": settings.auto_countermeasures,
+            "auto_engine_management": settings.auto_engine_management,
+            "confirm_destructive": settings.confirm_destructive,
+        }
+
+    @server.tool()
+    def set_auto_cms(enabled: bool) -> str:
+        """Enable or disable Joker automatic countermeasures (Auto-CMS) co-pilot assist."""
+        store.save_settings(store.settings().model_copy(update={"auto_countermeasures": enabled}))
+        return "Auto countermeasures enabled." if enabled else "Auto countermeasures disabled."
+
+    @server.tool()
+    def set_engine_assist(enabled: bool) -> str:
+        """Enable or disable Joker modular Flight Engineer assist (DCS/BMS)."""
+        store.save_settings(store.settings().model_copy(update={"auto_engine_management": enabled}))
+        return "Flight Engineer assist enabled." if enabled else "Flight Engineer assist disabled."
+
+    @server.tool()
+    def set_power_mode(mode: str) -> str:
+        """Apply an aircraft-agnostic one-phrase power preset (combat, climb, cruise, max continuous, radiators auto, idle)."""
+        return flight_engineer.execute_power_mode(store.settings(), mode, threading.Event())
+
+    @server.tool()
+    def recent_traces(limit: int = 20) -> list[dict[str, Any]]:
+        """Read recent Joker request-linked traces (utterance, route, reply, outcome)."""
+        return trace_store.recent_traces(store, max(1, min(limit, 100)))
+
+    @server.tool()
+    def ask_joker(text: str, conversation_id: str = "default") -> str:
+        """Route a live natural-language or slash request through Joker's OpenRouter loop."""
+        if store.settings().router == "relay":
+            raise InvalidInputError("ask_joker requires catalogue/OpenRouter mode (not relay).")
+        chat_id = "mcp:" + conversation_id
+        key = credentials.load(store.path.parent)
+        return chat_backend.respond(store, chat_id, text, threading.Event(), key)
+
+    @server.tool()
     def confirm_pending_action(conversation_id: str = "default") -> str:
         """Confirm and execute a staged destructive cockpit command within its 20s TTL."""
         return cockpit_ops.confirm_destructive(
@@ -262,11 +343,14 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
 
 
 def main() -> None:
+    load_dotenv()
     parser = argparse.ArgumentParser(description="Joker DCS MCP server (stdio)")
-    parser.add_argument("--home", type=Path, default=default_home())
+    parser.add_argument("--home", type=Path, default=None)
+    parser.add_argument("--profile", choices=("prod", "dev"), default="")
     parser.add_argument("--dcs-dir", type=Path)
     args = parser.parse_args()
-    store = ChatStore(args.home)
+    home = args.home if args.home is not None else default_home(args.profile)
+    store = ChatStore(home)
     if args.dcs_dir:
         store.save_settings(store.settings().model_copy(update={"dcs_dir": str(args.dcs_dir)}))
     create_server(store).run(transport="stdio")

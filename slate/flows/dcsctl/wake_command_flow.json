@@ -1,0 +1,75 @@
+{
+  "slate": 3,
+  "name": "wake_command_flow",
+  "description": "Normalize raw STT transcript, filter silence hallucinations, and extract the Joker wake-word command.",
+  "inputs": [
+    {
+      "name": "raw_transcript",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "command",
+      "annotation": "str | None"
+    }
+  ],
+  "instances": [
+    {
+      "id": "clean",
+      "node": "dcsctl/core/voice/clean_transcript"
+    },
+    {
+      "id": "wake",
+      "node": "dcsctl/core/voice/match_wake_word"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:raw_transcript",
+      "to": "clean.in:text"
+    },
+    {
+      "from": "clean.out",
+      "to": "wake.in:text"
+    },
+    {
+      "from": "wake.out",
+      "to": "output:command"
+    }
+  ],
+  "cases": [
+    {
+      "id": "extracts_command_after_wake_word",
+      "description": "Extracts spoken command following the Joker wake word",
+      "inputs": {
+        "raw_transcript": "  Hey Joker,   dogfight mode!  "
+      },
+      "expected": "dogfight mode!"
+    },
+    {
+      "id": "wake_word_only_returns_empty_string",
+      "description": "Bare wake word arms follow-up listening",
+      "inputs": {
+        "raw_transcript": "Joker."
+      },
+      "expected": ""
+    },
+    {
+      "id": "silence_token_returns_none",
+      "description": "Blank audio token is ignored",
+      "inputs": {
+        "raw_transcript": "[BLANK_AUDIO]"
+      },
+      "expected": null
+    },
+    {
+      "id": "ambient_speech_returns_none",
+      "description": "Ambient speech without wake word is ignored",
+      "inputs": {
+        "raw_transcript": "check six"
+      },
+      "expected": null
+    }
+  ]
+}

@@ -18,8 +18,12 @@ TEXT = TypeAdapter(ChatText)
 TTL = 150
 
 
-def default_home() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "dcsctl/chat"
+def default_home(profile: str = "") -> Path:
+    selected = (profile or os.environ.get("DCSCTL_PROFILE", "")).strip().lower()
+    if selected not in ("", "prod", "dev"):
+        raise ValueError(f"Unknown Joker profile {selected!r}; use 'prod' or 'dev'.")
+    folder = "dcsctl/dev" if selected == "dev" else "dcsctl/chat"
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / folder
 
 
 def read_settings(home: Path) -> ChatSettings:

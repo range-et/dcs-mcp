@@ -13,17 +13,22 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
-from dcsctl.adapters import command_completion, credentials
-from dcsctl.adapters.app_icon import prepare_taskbar, set_window_icon
+from dcsctl.adapters import command_completion, credentials, sim_registry, trace_store
+from dcsctl.adapters.app_icon import apply_dark_titlebar, prepare_taskbar, set_window_icon
+from dcsctl.adapters.auto_cms import AutoCmsController
 from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.adapters.tts import SpeechQueue
+from dcsctl.adapters.flight_engineer import FlightEngineerController
+from dcsctl.adapters.tts import TTS_VOICES, SpeechQueue, create_speech_backend
 from dcsctl.adapters.ui_tokens import FONT, THEMES
 from dcsctl.adapters.voice import VoiceController, WakeListener
 from dcsctl.core.aircraft_modules import MODULES
+from dcsctl.core.assists import AssistDecision
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
+from dcsctl.core.flight_engineer import EngineAssistDecision
 from dcsctl.core.hud_banner import HudTone, compact_hud_text, infer_hud_tone
+from dcsctl.core.tts import SpeechPriority
 from dcsctl.core.voice import (
     FOLLOW_UP_SECONDS,
     JOY_PTT_PRESETS,
@@ -33,20 +38,27 @@ from dcsctl.core.voice import (
 )
 
 WAKE_READY_STATUS = "Always listening: say 'Joker' then your command."
+TTS_ECHO_COOLDOWN_S = 0.8
 VOICE_MODE_LABELS = {
     "ptt": "Push-to-talk (hold the key below)",
     "wake": "Wake word 'Joker' (always listening)",
 }
+CONFIRM_MODE_LABELS = {
+    True: "Ask for confirmation (eject, jettison, fuel/engine cutoff)",
+    False: "Eager execution (execute immediately without confirmation)",
+}
 
 
 class ChatWindow:
-    def __init__(  # noqa: PLR0915 - explicit window state
+    def __init__(  # noqa: PLR0913, PLR0915, PLR0917 - explicit window state
         self,
         store: ChatStore,
         dcs_dir: Path | None,
         voice: VoiceController | None = None,
         speech: SpeechQueue | None = None,
         wake: WakeListener | None = None,
+        auto_cms: AutoCmsController | None = None,
+        flight_engineer: FlightEngineerController | None = None,
     ) -> None:
         self.store = store
         store.save_settings(store.settings().model_copy(update={"router": "catalogue"}))
@@ -61,6 +73,7 @@ class ChatWindow:
         self.api_key = credentials.load(store.path.parent)
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.tts_pool = ThreadPoolExecutor(max_workers=1)
+        self.assist_pool = ThreadPoolExecutor(max_workers=1)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
         self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
@@ -70,8 +83,19 @@ class ChatWindow:
         self.native_completion_request = ""
         self.completion_source = ""
         self.suggestions: tuple[str, ...] = ()
+        init_settings = store.settings()
         self.voice = voice or VoiceController()
-        self.speech = speech or SpeechQueue()
+        self.speech = speech or SpeechQueue(
+            backend=create_speech_backend(
+                init_settings.voice_tts_voice,
+                radio_effect=init_settings.voice_tts_radio_filter,
+            )
+        )
+        self.speech.set_muted(not init_settings.voice_tts_enabled)
+        self.auto_cms = auto_cms or AutoCmsController()
+        self.cms_job: Future[AssistDecision | None] | None = None
+        self.flight_engineer = flight_engineer or FlightEngineerController()
+        self.eng_job: Future[EngineAssistDecision | None] | None = None
         self.voice_job: Future[str] | None = None
         self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
         self.wake_job: Future[tuple[str, str | None]] | None = None
@@ -79,9 +103,14 @@ class ChatWindow:
         self.wake_paused = False
         self.follow_up_until = 0.0
         self.tts_job: Future[str] | None = None
+        self._tts_was_speaking = False
+        self._tts_echo_until = 0.0
         self.voice_label = tk.StringVar(value="Mic")
         self.tts_label = tk.StringVar(
-            value="TTS: On" if store.settings().voice_tts_enabled else "TTS: Off"
+            value="TTS: On" if init_settings.voice_tts_enabled else "TTS: Off"
+        )
+        self.confirm_label = tk.StringVar(
+            value="Confirm: Ask" if init_settings.confirm_destructive else "Confirm: Eager"
         )
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
@@ -113,6 +142,9 @@ class ChatWindow:
         self.history.pack(fill="both", expand=True, pady=8)
         self.history.bind("<<ListboxSelect>>", self._select)
         ttk.Button(sidebar, text="Delete chat", command=self._delete).pack(fill="x")
+        ttk.Button(
+            sidebar, textvariable=self.confirm_label, command=self._toggle_confirm_mode
+        ).pack(fill="x", pady=(6, 0))
         ttk.Button(sidebar, text="Settings", command=self._settings).pack(fill="x", pady=6)
         main = ttk.Frame(self.root, padding=8)
         main.pack(side="right", fill="both", expand=True)
@@ -158,19 +190,95 @@ class ChatWindow:
         self.colors = THEMES[theme]
         colors = self.colors
         self.root.configure(background=colors["strata-bg"])
+        apply_dark_titlebar(
+            self.root,
+            colors["strata-bg"],
+            colors["strata-layer-01"],
+            colors["strata-text-primary"],
+        )
         self.root.option_add("*Font", (FONT, 10))
+        self.root.option_add("*TCombobox*Listbox.background", colors["strata-layer-01"])
+        self.root.option_add("*TCombobox*Listbox.foreground", colors["strata-text-primary"])
+        self.root.option_add("*TCombobox*Listbox.selectBackground", colors["strata-info"])
+        self.root.option_add("*TCombobox*Listbox.selectForeground", colors["strata-text-primary"])
         style = ttk.Style(self.root)
         style.theme_use("clam")
+        flat_border = {
+            "bordercolor": colors["strata-layer-01"],
+            "lightcolor": colors["strata-layer-01"],
+            "darkcolor": colors["strata-layer-01"],
+        }
         style.configure(
             ".",
             background=colors["strata-bg"],
             foreground=colors["strata-text-primary"],
+            focuscolor=colors["strata-info"],
+            troughcolor=colors["strata-bg"],
             font=(FONT, 10),
+            **flat_border,
         )
+        style.configure("TFrame", background=colors["strata-bg"])
+        style.configure(
+            "TLabel",
+            background=colors["strata-bg"],
+            foreground=colors["strata-text-primary"],
+        )
+        style.configure("TLabelframe", background=colors["strata-bg"], **flat_border)
+        style.configure(
+            "TLabelframe.Label",
+            background=colors["strata-bg"],
+            foreground=colors["strata-text-secondary"],
+        )
+        style.configure(
+            "TButton",
+            background=colors["strata-layer-01"],
+            foreground=colors["strata-text-primary"],
+            focuscolor=colors["strata-info"],
+            **flat_border,
+        )
+        style.map(
+            "TButton",
+            background=[("active", colors["strata-bg"]), ("pressed", colors["strata-bg"])],
+            foreground=[("active", colors["strata-text-primary"])],
+        )
+        style.configure(
+            "TCheckbutton",
+            background=colors["strata-bg"],
+            foreground=colors["strata-text-primary"],
+            indicatorbackground=colors["strata-layer-01"],
+            indicatorforeground=colors["strata-info"],
+            focuscolor=colors["strata-bg"],
+        )
+        style.map("TCheckbutton", background=[("active", colors["strata-bg"])])
         style.configure(
             "TEntry",
             fieldbackground=colors["strata-layer-01"],
             foreground=colors["strata-text-primary"],
+            insertcolor=colors["strata-text-primary"],
+            **flat_border,
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=colors["strata-layer-01"],
+            background=colors["strata-layer-01"],
+            foreground=colors["strata-text-primary"],
+            arrowcolor=colors["strata-text-secondary"],
+            **flat_border,
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", colors["strata-layer-01"])],
+            selectbackground=[("readonly", colors["strata-layer-01"])],
+            selectforeground=[("readonly", colors["strata-text-primary"])],
+        )
+        style.configure(
+            "Vertical.TScrollbar",
+            background=colors["strata-layer-01"],
+            troughcolor=colors["strata-bg"],
+            bordercolor=colors["strata-bg"],
+            lightcolor=colors["strata-layer-01"],
+            darkcolor=colors["strata-layer-01"],
+            arrowcolor=colors["strata-text-secondary"],
         )
         self.transcript.configure(
             background=colors["strata-bg"],
@@ -178,9 +286,30 @@ class ChatWindow:
             insertbackground=colors["strata-text-primary"],
             font=(FONT, 10),
         )
+        self.transcript.configure(
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=colors["strata-layer-01"],
+            highlightcolor=colors["strata-info"],
+        )
+        with contextlib.suppress(AttributeError, tk.TclError):
+            self.transcript.vbar.configure(
+                background=colors["strata-layer-01"],
+                troughcolor=colors["strata-bg"],
+                activebackground=colors["strata-text-secondary"],
+                borderwidth=0,
+                highlightthickness=0,
+            )
         self.completion_label.configure(foreground=colors["strata-text-secondary"])
         self.history.configure(
-            background=colors["strata-layer-01"], foreground=colors["strata-text-primary"]
+            background=colors["strata-layer-01"],
+            foreground=colors["strata-text-primary"],
+            selectbackground=colors["strata-info"],
+            selectforeground=colors["strata-text-primary"],
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=colors["strata-layer-01"],
+            highlightcolor=colors["strata-info"],
         )
 
     def _refresh(self) -> None:
@@ -356,6 +485,17 @@ class ChatWindow:
             enabled, "TTS readback enabled." if enabled else "TTS readback muted."
         )
 
+    def _toggle_confirm_mode(self) -> None:
+        settings = self.store.settings()
+        ask = not settings.confirm_destructive
+        self.store.save_settings(settings.model_copy(update={"confirm_destructive": ask}))
+        self.confirm_label.set("Confirm: Ask" if ask else "Confirm: Eager")
+        self.status.set(
+            "Execution mode: ask for confirmation on destructive actions."
+            if ask
+            else "Execution mode: eager (no confirmation)."
+        )
+
     def _deliver_transcript(self, text: str) -> None:
         if not text:
             self.status.set("No speech detected.")
@@ -447,7 +587,18 @@ class ChatWindow:
             self.status.set(WAKE_READY_STATUS)
         utterances = self.wake.poll()
         speaking = self.tts_job is not None and not self.tts_job.done()
-        if not speaking:  # Never take Joker's own spoken reply as a request.
+        if speaking:
+            self._tts_was_speaking = True
+        elif self._tts_was_speaking and self.tts_job is not None:
+            self._tts_was_speaking = False
+            spoken = ""
+            with contextlib.suppress(Exception):
+                spoken = self.tts_job.result()
+            if spoken:
+                self._tts_echo_until = time.monotonic() + TTS_ECHO_COOLDOWN_S
+        if (
+            not speaking and time.monotonic() >= self._tts_echo_until
+        ):  # Never take Joker's own spoken reply as a request.
             self.wake_pending.extend(utterances)
         if self.wake_job is not None or not self.wake_pending:
             return
@@ -471,6 +622,11 @@ class ChatWindow:
             return
         self.follow_up_until = 0.0
         self._deliver_transcript(command)
+
+    def _speak(self, text: str, *, priority: SpeechPriority = "routine") -> None:
+        if self.speech.enqueue(text, priority=priority) > 0:
+            self._tts_was_speaking = True
+            self.tts_job = self.tts_pool.submit(self.speech.speak_next)
 
     def _poll(self) -> None:
         self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
@@ -507,16 +663,74 @@ class ChatWindow:
                     if native_id:
                         wrote_native_hud = True
                 if self.store.settings().voice_tts_enabled:
-                    self.speech.enqueue(text)
-                    self.tts_job = self.tts_pool.submit(self.speech.speak_next)
+                    self._speak(text)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
                 self.status.set(f"Could not save reply: {exc}")
             self.jobs.remove(job)
             self._render()
         self._poll_native()
+        self._poll_auto_cms()
+        self._poll_flight_engineer()
         self._poll_completion()
         self.root.after(400, self._poll)
+
+    def _poll_auto_cms(self) -> None:
+        if self.cms_job is not None:
+            if not self.cms_job.done():
+                return
+            job = self.cms_job
+            self.cms_job = None
+            with contextlib.suppress(Exception):
+                decision = job.result()
+                if decision is not None:
+                    self._handle_cms_decision(decision)
+        settings = self.store.settings()
+        has_sim = self.mailbox is not None or any(s != "dcs" for s in settings.enabled_sims)
+        if (
+            has_sim
+            and settings.auto_countermeasures
+            and settings.commands_enabled
+            and not self.stop.is_set()
+        ):
+            self.cms_job = self.assist_pool.submit(self.auto_cms.step, settings, self.stop)
+
+    def _handle_cms_decision(self, decision: AssistDecision) -> None:
+        settings = self.store.settings()
+        if decision.callout:
+            self._publish_hud("warn", "JOKER · CMS", decision.callout, ttl=4)
+            self.status.set(decision.callout)
+            if settings.voice_tts_enabled:
+                self._speak(decision.callout, priority="urgent")
+        if decision.bingo_alert:
+            self._publish_hud("warn", "JOKER · BINGO CMS", decision.bingo_alert, ttl=6)
+            if not decision.callout:
+                self.status.set(decision.bingo_alert)
+            if settings.voice_tts_enabled:
+                self._speak(decision.bingo_alert, priority="urgent")
+
+    def _poll_flight_engineer(self) -> None:
+        if self.eng_job is not None:
+            if not self.eng_job.done():
+                return
+            job = self.eng_job
+            self.eng_job = None
+            with contextlib.suppress(Exception):
+                decision = job.result()
+                if decision is not None and decision.callout:
+                    self._publish_hud("warn", "JOKER · ENG", decision.callout, ttl=4)
+                    self.status.set(decision.callout)
+                    if self.store.settings().voice_tts_enabled:
+                        self._speak(decision.callout, priority="urgent")
+        settings = self.store.settings()
+        has_sim = self.mailbox is not None or "bms" in settings.enabled_sims
+        if (
+            has_sim
+            and settings.auto_engine_management
+            and settings.commands_enabled
+            and not self.stop.is_set()
+        ):
+            self.eng_job = self.assist_pool.submit(self.flight_engineer.step, settings, self.stop)
 
     def _complete_entry(self, _event: tk.Event[tk.Entry]) -> str:
         if self.suggestions and self.suggestions[0].startswith(self.entry.get().lower()):
@@ -585,8 +799,15 @@ class ChatWindow:
     def _settings(self) -> None:  # noqa: PLR0915 - explicit settings sections
         window = tk.Toplevel(self.root)
         window.title("Joker 2 settings")
-        window.geometry("550x900")
-        form = ttk.Frame(window, padding=16)
+        window.geometry("560x880")
+        window.configure(background=self.colors["strata-bg"])
+        apply_dark_titlebar(
+            window,
+            self.colors["strata-bg"],
+            self.colors["strata-layer-01"],
+            self.colors["strata-text-primary"],
+        )
+        form = ttk.Frame(window, padding=10)
         form.pack(fill="both", expand=True)
         settings = self.store.settings()
         backend = tk.StringVar(value="openrouter")
@@ -623,6 +844,14 @@ class ChatWindow:
             text="Enable cockpit commands (single-player)",
             variable=cockpit_commands,
         ).pack(anchor="w", pady=5)
+        confirm_mode = tk.StringVar(value=CONFIRM_MODE_LABELS[settings.confirm_destructive])
+        ttk.Label(modules, text="Destructive action execution").pack(anchor="w")
+        ttk.Combobox(
+            modules,
+            textvariable=confirm_mode,
+            values=tuple(CONFIRM_MODE_LABELS.values()),
+            state="readonly",
+        ).pack(fill="x", pady=(0, 4))
         debug = ttk.LabelFrame(form, text="Debug · execution checks")
         debug.pack(fill="x", pady=6)
         debug_execution = tk.BooleanVar(value=settings.debug_execution)
@@ -658,6 +887,19 @@ class ChatWindow:
             text="Speak concise replies via offline TTS (skips [Debug] lines)",
             variable=voice_tts_enabled,
         ).pack(anchor="w")
+        voice_tts_voice = tk.StringVar(value=settings.voice_tts_voice)
+        ttk.Label(voice_frame, text="Joker voice preset (Kokoro neural CPU / SAPI)").pack(
+            anchor="w"
+        )
+        ttk.Combobox(
+            voice_frame, textvariable=voice_tts_voice, values=TTS_VOICES, state="readonly"
+        ).pack(fill="x", pady=2)
+        voice_tts_radio_filter = tk.BooleanVar(value=settings.voice_tts_radio_filter)
+        ttk.Checkbutton(
+            voice_frame,
+            text="Apply VHF cockpit radio filter to Joker voice",
+            variable=voice_tts_radio_filter,
+        ).pack(anchor="w")
         voice_ptt_key = tk.StringVar(value=settings.voice_ptt_key)
         ttk.Label(voice_frame, text="Global PTT key / HOTAS button (works in DCS)").pack(anchor="w")
         ttk.Combobox(
@@ -665,12 +907,41 @@ class ChatWindow:
             textvariable=voice_ptt_key,
             values=(*PTT_KEYS, *JOY_PTT_PRESETS),
             state="normal",
-        ).pack(fill="x", pady=3)
+        ).pack(fill="x", pady=2)
         voice_model = tk.StringVar(value=settings.voice_model)
         ttk.Label(voice_frame, text="Offline STT model (CPU int8)").pack(anchor="w")
         ttk.Combobox(
             voice_frame, textvariable=voice_model, values=VOICE_MODELS, state="readonly"
-        ).pack(fill="x", pady=3)
+        ).pack(fill="x", pady=2)
+        assists_frame = ttk.LabelFrame(form, text="Co-pilot assists & optional simulators")
+        assists_frame.pack(fill="x", pady=4)
+        auto_countermeasures = tk.BooleanVar(value=settings.auto_countermeasures)
+        ttk.Checkbutton(
+            assists_frame,
+            text="Auto countermeasures (chaff/flare on RWR & missile launch, single-player)",
+            variable=auto_countermeasures,
+        ).pack(anchor="w")
+        auto_engine_management = tk.BooleanVar(value=settings.auto_engine_management)
+        ttk.Checkbutton(
+            assists_frame,
+            text="Flight Engineer assist (warbird cooling, high-AoA & bingo callouts; DCS/BMS)",
+            variable=auto_engine_management,
+        ).pack(anchor="w")
+        detected_sims = sim_registry.detect_installed_sims(
+            self.mailbox.folder.parent.parent if self.mailbox else None
+        )
+        sim_bms = tk.BooleanVar(value="bms" in settings.enabled_sims)
+        ttk.Checkbutton(
+            assists_frame,
+            text=f"Enable Falcon BMS 4.38 plugin ({'installed' if detected_sims['bms'] else 'not found'})",
+            variable=sim_bms,
+        ).pack(anchor="w")
+        sim_nuclear = tk.BooleanVar(value="nuclear_option" in settings.enabled_sims)
+        ttk.Checkbutton(
+            assists_frame,
+            text=f"Enable Nuclear Option plugin ({'installed' if detected_sims['nuclear_option'] else 'not found'})",
+            variable=sim_nuclear,
+        ).pack(anchor="w")
         fields: list[ttk.Entry] = []
         for label, value in (
             ("OpenRouter model", settings.cloud_model),
@@ -687,9 +958,10 @@ class ChatWindow:
             fields.append(entry)
 
         key_state = credentials.status(self.store.path.parent)
+        usage_line = trace_store.usage_summary(self.store)["summary"]
         ttk.Label(
             form,
-            text=f"OpenRouter key source: {key_state['source']} (blank input preserves saved key)",
+            text=f"OpenRouter key source: {key_state['source']} · {usage_line}",
             wraplength=490,
         ).pack(anchor="w", pady=(0, 4))
 
@@ -711,6 +983,12 @@ class ChatWindow:
                     raise ValueError(
                         f"Unsupported PTT binding '{raw_ptt}'. Use a preset key or Joy0..15:Btn1..32."
                     )
+                prev = self.store.settings()
+                enabled_sims: list[str] = ["dcs"]
+                if sim_bms.get():
+                    enabled_sims.append("bms")
+                if sim_nuclear.get():
+                    enabled_sims.append("nuclear_option")
                 updated = ChatSettings.model_validate(
                     {
                         "router": router.get(),
@@ -724,6 +1002,14 @@ class ChatWindow:
                         "voice_ptt_key": raw_ptt,
                         "voice_model": voice_model.get(),
                         "voice_tts_enabled": voice_tts_enabled.get(),
+                        "voice_tts_voice": voice_tts_voice.get(),
+                        "voice_tts_radio_filter": voice_tts_radio_filter.get(),
+                        "auto_countermeasures": auto_countermeasures.get(),
+                        "auto_engine_management": auto_engine_management.get(),
+                        "confirm_destructive": {v: k for k, v in CONFIRM_MODE_LABELS.items()}.get(
+                            confirm_mode.get(), True
+                        ),
+                        "enabled_sims": tuple(enabled_sims),
                         "voice_mode": {v: k for k, v in VOICE_MODE_LABELS.items()}.get(
                             voice_mode.get(), voice_mode.get()
                         ),
@@ -742,8 +1028,19 @@ class ChatWindow:
                 # Keep the consumed request ID when changing only backend/model/key.
                 if not self.mailbox or self.mailbox.folder.resolve() != mailbox.folder.resolve():
                     self.mailbox = mailbox
+            if (
+                updated.voice_tts_voice != prev.voice_tts_voice
+                or updated.voice_tts_radio_filter != prev.voice_tts_radio_filter
+            ):
+                self.speech.backend = create_speech_backend(
+                    updated.voice_tts_voice,
+                    radio_effect=updated.voice_tts_radio_filter,
+                )
             self.speech.set_muted(not updated.voice_tts_enabled)
             self.tts_label.set("TTS: On" if updated.voice_tts_enabled else "TTS: Off")
+            self.confirm_label.set(
+                "Confirm: Ask" if updated.confirm_destructive else "Confirm: Eager"
+            )
             self.status.set(self._ready_status())
             self._sync_wake()
             window.destroy()
@@ -761,6 +1058,7 @@ class ChatWindow:
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.tts_pool.shutdown(wait=False, cancel_futures=True)
+        self.assist_pool.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
 

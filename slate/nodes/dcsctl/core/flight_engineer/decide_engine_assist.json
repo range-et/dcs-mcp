@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "decide_engine_assist",
+  "intent": "Deterministically evaluate Joker's modular Flight Engineer assist (skips Nuclear Option, guards warbird coolant/oil temps, high-AoA slow energy states, and bingo fuel).",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements! Signature: def decide_engine_assist(context: FlightContext, last_alert_at: float, now: float, enabled: bool = True, profile: EngineAssistProfile | None = None) -> EngineAssistDecision:. prof = profile if profile is not None else EngineAssistProfile(). If not enabled or context.sim == 'nuclear_option' or context.paused or context.multiplayer or not context.airborne or (now - last_alert_at < prof.cooldown_s): return EngineAssistDecision(action='none', reason='inactive'). caps = capabilities_for_aircraft(context.aircraft). hot_coolant = context.coolant_temp_c is not None and context.coolant_temp_c >= prof.coolant_warn_c. hot_oil = context.oil_temp_c is not None and context.oil_temp_c >= prof.oil_warn_c. If caps.is_warbird and (hot_coolant or hot_oil): act: EngineActionKind = 'radiators_open' if prof.auto_radiators else 'advisory'; msg = 'Coolant hot — opening radiators, ease manifold pressure!' if hot_coolant else 'Oil hot — opening radiators, reduce power!'; return EngineAssistDecision(action=act, callout=msg, reason='thermal_overheat'). If context.aoa_deg is not None and context.ias_kt is not None and context.aoa_deg >= prof.high_aoa_deg and context.ias_kt < prof.slow_ias_kt: return EngineAssistDecision(action='advisory', callout='High AoA, slow — unload and build corner speed!', reason='low_energy'). fuel = context.fuel_internal. bingo = fuel is not None and ((fuel > 5.0 and fuel <= prof.bingo_fuel) or (0.0 < fuel <= 0.12)). If bingo: return EngineAssistDecision(action='advisory', callout='Bingo fuel — check nearest divert!', reason='bingo_fuel'). Return EngineAssistDecision(action='none', reason='nominal'). In Unit Check, write ONLY: def test_dea(): d = decide_engine_assist(FlightContext(aircraft='P-51D', airborne=True, coolant_temp_c=118.0), 0.0, 20.0); assert d.action == 'radiators_open' and decide_engine_assist(FlightContext(sim='nuclear_option', airborne=True, coolant_temp_c=130.0), 0.0, 20.0).action == 'none'",
+  "check": [
+    "def test_decide_engine_assist():",
+    "    d = decide_engine_assist(FlightContext(aircraft='P-51D', airborne=True, coolant_temp_c=118.0), 0.0, 20.0)",
+    "    assert d.action == 'radiators_open'",
+    "    assert decide_engine_assist(FlightContext(sim='nuclear_option', airborne=True, coolant_temp_c=130.0), 0.0, 20.0).action == 'none'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/flight_engineer/decide_engine_assist",
+    "state": "passed",
+    "timestamp": 1798312451094,
+    "sourceHash": "sha256:2e26f4795b9ca84093a99574fdbfe2f31afc13839c52d86571188d72296933bc",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import capabilities_for_aircraft",
+    "from dcsctl.core.assists import FlightContext"
+  ],
+  "uses": [
+    "dcsctl/core/flight_engineer/_prelude",
+    "dcsctl/core/flight_engineer/EngineAssistProfile",
+    "dcsctl/core/flight_engineer/EngineAssistDecision"
+  ],
+  "codeFile": "decide_engine_assist.py",
+  "codeHash": "sha256:2e26f4795b9ca84093a99574fdbfe2f31afc13839c52d86571188d72296933bc"
+}
