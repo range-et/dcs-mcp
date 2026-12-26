@@ -40,7 +40,7 @@ GATE_MAX_FRAMES = 333
 PREROLL_FRAMES = 10
 FOLLOW_UP_SECONDS = 6.0
 WAKE_RE = re.compile(
-    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)\b[\s,.:;!?-]*",
+    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)(?![\w'\u2019])[\s,.:;!?-]*",
     re.IGNORECASE,
 )
 
@@ -162,7 +162,7 @@ class GateState(StrictModel):
 
 # slate: nodes/dcsctl/core/voice/gate_step
 # intent: Advance the speech gate by one 30 ms frame: track the background while idle, open on loud frames, close after a pause.
-# contract: Keep <30 lines, MAX 6 return statements. threshold = max(GATE_MIN_RMS, state.floor * GATE_RATIO). loud = rms >= threshold. If not state.active: if loud: return GateState(floor=state.floor, active=True, speech=1, silence=0, frames=1), 'start'. Otherwise return state.model_copy(update={'floor': state.floor * 0.95 + rms * 0.05}), 'none'. frames = state.frames + 1. speech = state.speech + 1 if loud else state.speech. silence = 0 if loud else state.silence + 1. If silence >= GATE_HANG_FRAMES or frames >= GATE_MAX_FRAMES: return GateState(floor=state.floor), 'end' if speech >= GATE_MIN_SPEECH_FRAMES else 'drop'. Return GateState(floor=state.floor, active=True, speech=speech, silence=silence, frames=frames), 'none'. CRITICAL: the background floor only changes while idle. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
+# contract: Keep <30 lines, MAX 6 return statements. threshold = max(GATE_MIN_RMS, state.floor * GATE_RATIO). loud = rms >= threshold. If not state.active: if loud: return GateState(floor=state.floor, active=True, speech=1, silence=0, frames=1), 'start'. Otherwise return state.model_copy(update={'floor': state.floor * 0.95 + rms * 0.05}), 'none'. frames = state.frames + 1. speech = state.speech + 1 if loud else state.speech. silence = 0 if loud else state.silence + 1. If frames >= GATE_MAX_FRAMES: return GateState(floor=max(state.floor, rms)), 'drop' (a phrase with no pause is steady noise: learn it as background). If silence >= GATE_HANG_FRAMES: return GateState(floor=state.floor), 'end' if speech >= GATE_MIN_SPEECH_FRAMES else 'drop'. Return GateState(floor=state.floor, active=True, speech=speech, silence=silence, frames=frames), 'none'. CRITICAL: otherwise the floor only changes while idle. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
 def gate_step(state: GateState, rms: float) -> tuple[GateState, GateEvent]:
     threshold = max(GATE_MIN_RMS, state.floor * GATE_RATIO)
     loud = rms >= threshold
@@ -170,13 +170,16 @@ def gate_step(state: GateState, rms: float) -> tuple[GateState, GateEvent]:
     if not state.active:
         if loud:
             return GateState(floor=state.floor, active=True, speech=1, silence=0, frames=1), 'start'
-        return GateState(floor=state.floor * 0.95 + rms * 0.05), 'none'
+        return state.model_copy(update={'floor': state.floor * 0.95 + rms * 0.05}), 'none'
 
     frames = state.frames + 1
     speech = state.speech + 1 if loud else state.speech
     silence = 0 if loud else state.silence + 1
 
-    if silence >= GATE_HANG_FRAMES or frames >= GATE_MAX_FRAMES:
+    if frames >= GATE_MAX_FRAMES:
+        return GateState(floor=max(state.floor, rms)), 'drop'
+
+    if silence >= GATE_HANG_FRAMES:
         return GateState(floor=state.floor), 'end' if speech >= GATE_MIN_SPEECH_FRAMES else 'drop'
 
     return GateState(floor=state.floor, active=True, speech=speech, silence=silence, frames=frames), 'none'

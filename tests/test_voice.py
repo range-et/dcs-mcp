@@ -10,6 +10,7 @@ import importlib.util
 import io
 import struct
 import sys
+import time
 import tkinter as tk
 import types
 import wave
@@ -448,12 +449,17 @@ def test_gate_step_thresholds_floor_and_phrase_end() -> None:
         state, event = gate_step(state, rms)
         assert event == "none"
 
-    # Continuous speech is cut at the maximum phrase length.
-    state, _ = gate_step(GateState(), 1000.0)
+    # Sound with no pause for the maximum phrase length is steady noise: it is dropped
+    # and learned as background, so the same noise no longer opens the gate.
+    state, _ = gate_step(GateState(), 300.0)
     for _ in range(GATE_MAX_FRAMES - 2):
-        state, event = gate_step(state, 1000.0)
+        state, event = gate_step(state, 300.0)
         assert event == "none"
-    assert gate_step(state, 1000.0)[1] == "end"
+    state, event = gate_step(state, 300.0)
+    assert event == "drop"
+    assert state.floor == 300.0
+    assert gate_step(state, 300.0)[1] == "none"
+    assert gate_step(state, 1200.0)[1] == "start"
 
 
 def test_match_wake_word() -> None:
@@ -464,6 +470,8 @@ def test_match_wake_word() -> None:
     assert match_wake_word("Joker.") == ""
     assert match_wake_word("lock up the joker") is None
     assert match_wake_word("Jokerman, go") is None
+    assert match_wake_word("Joker's turn") is None
+    assert match_wake_word("Joker\u2019s turn") is None
     assert match_wake_word("hey there") is None
 
 
@@ -492,13 +500,16 @@ def test_utterance_segmenter_preroll_and_drop() -> None:
 
 
 class _WakeStream:
-    def __init__(self, fail_stop: bool = False, **kwargs: Any) -> None:
+    def __init__(self, fail_stop: bool = False, fail_start: bool = False, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.fail_stop = fail_stop
+        self.fail_start = fail_start
         self.events: list[str] = []
 
     def start(self) -> None:
         self.events.append("start")
+        if self.fail_start:
+            raise RuntimeError("device busy")
 
     def stop(self) -> None:
         self.events.append("stop")
@@ -510,13 +521,16 @@ class _WakeStream:
 
 
 def _fake_sounddevice(
-    monkeypatch: pytest.MonkeyPatch, fail_stop: bool = False, missing: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    fail_stop: bool = False,
+    missing: bool = False,
+    fail_start: bool = False,
 ) -> list[_WakeStream]:
     streams: list[_WakeStream] = []
     real_import = importlib.import_module
 
     def raw(**kwargs: Any) -> _WakeStream:
-        streams.append(_WakeStream(fail_stop, **kwargs))
+        streams.append(_WakeStream(fail_stop, fail_start, **kwargs))
         return streams[-1]
 
     def fake_import(name: str, package: str | None = None) -> Any:
@@ -580,6 +594,22 @@ def test_wake_listener_defaults_and_follow_up(monkeypatch: pytest.MonkeyPatch) -
     assert not listener.running
     assert streams[0].events == ["start", "stop", "close"]
 
+    # After a wake word, a phrase that repeats it still has it stripped.
+    repeat = voice_adapter.WakeListener(cap, _FakeTranscriber("Joker, gear down"))
+    assert repeat.transcribe(b"", "base.en", True) == ("Joker, gear down", "gear down")
+
+    # A stream that opened but failed to start is still closed on stop.
+    streams = _fake_sounddevice(monkeypatch, fail_start=True)
+    with pytest.raises(RuntimeError, match="device busy"):
+        listener.start()
+    assert not _listening_flag(listener)
+    listener.stop()
+    assert streams[0].events == ["start", "stop", "close"]
+
+
+def _listening_flag(listener: voice_adapter.WakeListener) -> bool:
+    return listener.running
+
 
 class _ScriptedTranscriber:
     def __init__(self) -> None:
@@ -617,9 +647,16 @@ def _say(
     window._poll_wake()  # Collects the finished transcription.
 
 
-def test_chat_window_wake_word_flows(
+def _wake_window(
     voice_window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
-) -> None:
+) -> tuple[
+    chat_ui.ChatWindow,
+    voice_adapter.ContinuousCapture,
+    list[_WakeStream],
+    MagicMock,
+    MagicMock,
+    MagicMock,
+]:
     streams = _fake_sounddevice(monkeypatch)
     cap = voice_adapter.ContinuousCapture()
     voice_window.store.save_settings(ChatSettings(voice_mode="wake"))
@@ -638,18 +675,28 @@ def test_chat_window_wake_word_flows(
     window.pool = pool
     assert _listening(window)
     assert len(streams) == 1
+    return window, cap, streams, status, submit, pool
 
+
+def test_chat_window_wake_word_results_and_follow_up(
+    voice_window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window, cap, _streams, status, submit, _pool = _wake_window(voice_window, monkeypatch)
     _say(window, cap, "the weather is nice")
     status.set.assert_called_with("Heard (no wake word): the weather is nice")
     submit.assert_not_called()
 
+    # A bare wake word opens a follow-up window that a blank noise burst does not use up.
     _say(window, cap, "Joker.")
     status.set.assert_called_with("Joker is listening: say your command.")
+    _say(window, cap, "[BLANK_AUDIO]")
     _say(window, cap, "gear down")
     submit.assert_called_with(window.active, "gear down")
-    _say(window, cap, "flaps up")  # The follow-up window covers one phrase only.
+    _say(window, cap, "flaps up")  # The window closes once a command arrives.
     status.set.assert_called_with("Heard (no wake word): flaps up")
 
+    # Repeating the wake word inside the window still strips it.
+    _say(window, cap, "Joker.")
     _say(window, cap, "Joker, lock up the F-4E.")
     submit.assert_called_with(window.active, "lock up the F-4E.")
     status.reset_mock()
@@ -658,29 +705,58 @@ def test_chat_window_wake_word_flows(
     _say(window, cap, RuntimeError("model load failed"))
     status.set.assert_called_with("Voice unavailable: model load failed")
 
-    # Push-to-talk owns the turn: phrases heard while it records are discarded.
-    window.voice.state = "listening"
+    # An unanswered window expires and the status line says so.
+    _say(window, cap, "Joker.")
+    window.follow_up_until = time.monotonic() - 0.1
+    window._poll_wake()
+    status.set.assert_called_with(chat_ui.WAKE_READY_STATUS)
+    assert window.follow_up_until == 0.0
+    window._close()
+
+
+def test_chat_window_wake_word_shares_the_microphone(
+    voice_window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window, cap, streams, _status, submit, pool = _wake_window(voice_window, monkeypatch)
+    # Joker's own spoken reply is never taken as a request.
+    calls = pool.submit.call_count
+    window.tts_job = Future()
     _say(window, cap, "unused")
-    window.voice.state = "idle"
+    assert pool.submit.call_count == calls
     assert not window.wake_pending
-    assert pool.submit.call_count == 7
+    window.tts_job.set_result("")
+
+    # Push-to-talk frees the microphone, then wake listening resumes after the transcript.
+    window._voice_start()
+    assert not _listening(window)
+    assert streams[0].events[-1] == "close"
+    window._voice_stop()
+    window._poll_voice()
+    submit.assert_called_with(window.active, "gear down")
+    assert _listening(window)
+    assert len(streams) == 2
+    assert streams[1].events == ["start"]
 
     # While one phrase transcribes, at most two more wait.
     pool.submit.side_effect = lambda *_args: Future()
+    calls = pool.submit.call_count
     for _ in range(3):
         for frame in [_LOUD] * GATE_MIN_SPEECH_FRAMES + [_QUIET] * GATE_HANG_FRAMES:
             cap._on_audio(frame, 480, None, None)
     window._poll_wake()
     window._poll_wake()
-    assert pool.submit.call_count == 8
+    assert pool.submit.call_count == calls + 1
     assert len(window.wake_pending) == 1
 
-    # Switching back to push-to-talk closes the microphone and forgets queued phrases.
+    # Switching to push-to-talk closes the mic and drops queued and in-flight wake work.
+    window.follow_up_until = time.monotonic() + 5
     window.store.save_settings(ChatSettings(voice_mode="ptt"))
     window._sync_wake()
     assert not _listening(window)
     assert not window.wake_pending
-    assert streams[0].events[-1] == "close"
+    assert window.wake_job is None
+    assert window.follow_up_until == 0.0
+    assert streams[1].events[-1] == "close"
     window._close()
 
 

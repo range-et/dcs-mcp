@@ -447,10 +447,8 @@ class WakeListener:
 
     # slate: nodes/dcsctl/adapters/voice/WakeListener/stop
     # intent: Close the microphone; no-op when not listening.
-    # contract: Keep <6 lines. If not self.running: return. self.running = False. self.capture.stop(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
+    # contract: Keep <4 lines, no return statements. self.running = False. self.capture.stop(). CRITICAL: always call self.capture.stop() even when not running (it is safe with no stream, and closes a stream left open by a failed start); no early return. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
     def stop(self) -> None:
-        if not self.running:
-            return
         self.running = False
         self.capture.stop()
 
@@ -469,9 +467,12 @@ class WakeListener:
 
     # slate: nodes/dcsctl/adapters/voice/WakeListener/transcribe
     # intent: Transcribe one phrase; return what was heard and the command for Joker (None when not addressed to Joker).
-    # contract: Keep <8 lines. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). If follow_up and heard: return heard, heard. Return heard, match_wake_word(heard). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules).
+    # contract: Keep <9 lines, MAX 3 return statements. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). command = match_wake_word(heard). If command is not None: return heard, command. If follow_up and heard: return heard, heard. Return heard, None. CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules), in the body or any test. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
     def transcribe(self, pcm16: bytes, model: VoiceModel, follow_up: bool) -> tuple[str, str | None]:
         heard = clean_transcript(self.transcriber.transcribe(pcm16, model))
+        command = match_wake_word(heard)
+        if command is not None:
+            return heard, command
         if follow_up and heard:
             return heard, heard
-        return heard, match_wake_word(heard)
+        return heard, None

@@ -32,6 +32,7 @@ from dcsctl.core.voice import (
     parse_joy_ptt,
 )
 
+WAKE_READY_STATUS = "Always listening: say 'Joker' then your command."
 VOICE_MODE_LABELS = {
     "ptt": "Push-to-talk (hold the key below)",
     "wake": "Wake word 'Joker' (always listening)",
@@ -75,7 +76,9 @@ class ChatWindow:
         self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
         self.wake_job: Future[tuple[str, str | None]] | None = None
         self.wake_pending: deque[bytes] = deque(maxlen=2)
+        self.wake_paused = False
         self.follow_up_until = 0.0
+        self.tts_job: Future[str] | None = None
         self.voice_label = tk.StringVar(value="Mic")
         self.tts_label = tk.StringVar(
             value="TTS: On" if store.settings().voice_tts_enabled else "TTS: Off"
@@ -308,6 +311,9 @@ class ChatWindow:
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
             return
+        if self.wake.running:  # Free the microphone; some devices allow one input stream.
+            self._drop_wake()
+            self.wake_paused = True
         try:
             self.voice.start_listening()
         except (DcsctlError, OSError, RuntimeError) as exc:
@@ -394,13 +400,21 @@ class ChatWindow:
             self._voice_start()
         elif action == "stop":
             self._voice_stop()
+        if self.wake_paused and self.voice.state == "idle" and self.voice_job is None:
+            self.wake_paused = False
+            self._sync_wake(announce=False)
         if not self.stop.is_set():
             self.root.after(80, self._poll_voice)
 
-    def _sync_wake(self) -> None:
+    def _drop_wake(self) -> None:
+        self.wake.stop()
+        self.wake_pending.clear()
+        self.wake_job = None
+        self.follow_up_until = 0.0
+
+    def _sync_wake(self, *, announce: bool = True) -> None:
         if self.store.settings().voice_mode != "wake":
-            self.wake.stop()
-            self.wake_pending.clear()
+            self._drop_wake()
             return
         if self.wake.running:
             return
@@ -409,7 +423,8 @@ class ChatWindow:
         except Exception as exc:  # UI boundary: PortAudio errors are not OSError subclasses.
             self.status.set(f"Wake word unavailable: {exc}")
             return
-        self.status.set("Always listening: say 'Joker' then your command.")
+        if announce:
+            self.status.set(WAKE_READY_STATUS)
 
     def _poll_wake(self) -> None:
         if self.wake_job is not None and self.wake_job.done():
@@ -421,13 +436,16 @@ class ChatWindow:
                 self.status.set(f"Voice unavailable: {exc}")
             else:
                 self._wake_result(heard, command)
+        if self.follow_up_until and time.monotonic() >= self.follow_up_until:
+            self.follow_up_until = 0.0
+            self.status.set(WAKE_READY_STATUS)
         utterances = self.wake.poll()
-        if self.voice.state == "idle":  # Push-to-talk owns the turn while it is in use.
+        speaking = self.tts_job is not None and not self.tts_job.done()
+        if not speaking:  # Never take Joker's own spoken reply as a request.
             self.wake_pending.extend(utterances)
         if self.wake_job is not None or not self.wake_pending:
             return
         follow_up = time.monotonic() < self.follow_up_until
-        self.follow_up_until = 0.0
         self.wake_job = self.pool.submit(
             self.wake.transcribe,
             self.wake_pending.popleft(),
@@ -445,6 +463,7 @@ class ChatWindow:
             self.status.set("Joker is listening: say your command.")
             self._publish_hud("listening", "JOKER · LISTENING", "Go ahead.", ttl=6)
             return
+        self.follow_up_until = 0.0
         self._deliver_transcript(command)
 
     def _poll(self) -> None:
@@ -483,7 +502,7 @@ class ChatWindow:
                         wrote_native_hud = True
                 if self.store.settings().voice_tts_enabled:
                     self.speech.enqueue(text)
-                    self.tts_pool.submit(self.speech.speak_next)
+                    self.tts_job = self.tts_pool.submit(self.speech.speak_next)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
                 self.status.set(f"Could not save reply: {exc}")

@@ -27,7 +27,7 @@ GATE_MAX_FRAMES = 333
 PREROLL_FRAMES = 10
 FOLLOW_UP_SECONDS = 6.0
 WAKE_RE = re.compile(
-    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)\b[\s,.:;!?-]*",
+    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)(?![\w'\u2019])[\s,.:;!?-]*",
     re.IGNORECASE,
 )
 

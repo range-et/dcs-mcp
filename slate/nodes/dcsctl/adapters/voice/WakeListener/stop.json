@@ -3,44 +3,40 @@
   "name": "stop",
   "classOwner": "dcsctl/adapters/voice/WakeListener",
   "intent": "Close the microphone; no-op when not listening.",
-  "contract": "Keep <6 lines. If not self.running: return. self.running = False. self.capture.stop(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "contract": "Keep <4 lines, no return statements. self.running = False. self.capture.stop(). CRITICAL: always call self.capture.stop() even when not running (it is safe with no stream, and closes a stream left open by a failed start); no early return. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
   "check": [
     "def test_stop():",
-    "    from unittest.mock import MagicMock",
-    "    mock_capture = MagicMock()",
-    "    mock_capture.stop_called = False",
-    "    def mock_stop():",
-    "        mock_capture.stop_called = True",
-    "    mock_capture.stop = mock_stop",
-    "    ",
-    "    wl = WakeListener(capture=mock_capture)",
+    "    class Cap:",
+    "        def __init__(self):",
+    "            self.stops = 0",
+    "        def stop(self):",
+    "            self.stops += 1",
+    "    class Words:",
+    "        def transcribe(self, pcm16, model):",
+    "            return ''",
+    "    cap = Cap()",
+    "    wl = WakeListener(cap, Words())",
     "    wl.running = True",
     "    wl.stop()",
-    "    assert not wl.running",
-    "    assert mock_capture.stop_called",
-    "    ",
-    "    # Reset and test no-op when not running",
-    "    mock_capture.stop_called = False",
-    "    wl.running = False",
+    "    assert not wl.running and cap.stops == 1",
     "    wl.stop()",
-    "    assert not mock_capture.stop_called"
+    "    assert not wl.running and cap.stops == 2"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/voice/WakeListener/stop",
     "state": "passed",
-    "timestamp": 1798259901265,
-    "sourceHash": "sha256:96caca101d9b1a8ad3ae7c6dd833927fb29fda8fbbfd2720242746d8a498e05e",
+    "timestamp": 1798261202161,
+    "sourceHash": "sha256:2ff8f80c0d05070de3b0b4a65fd4b1c89580b310502ec2bd31dc119bc762fa49",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
   "order": 2,
   "codeFile": "stop.py",
-  "codeHash": "sha256:96caca101d9b1a8ad3ae7c6dd833927fb29fda8fbbfd2720242746d8a498e05e"
+  "codeHash": "sha256:2ff8f80c0d05070de3b0b4a65fd4b1c89580b310502ec2bd31dc119bc762fa49"
 }

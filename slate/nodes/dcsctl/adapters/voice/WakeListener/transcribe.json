@@ -3,7 +3,7 @@
   "name": "transcribe",
   "classOwner": "dcsctl/adapters/voice/WakeListener",
   "intent": "Transcribe one phrase; return what was heard and the command for Joker (None when not addressed to Joker).",
-  "contract": "Keep <8 lines. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). If follow_up and heard: return heard, heard. Return heard, match_wake_word(heard). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules).",
+  "contract": "Keep <9 lines, MAX 3 return statements. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). command = match_wake_word(heard). If command is not None: return heard, command. If follow_up and heard: return heard, heard. Return heard, None. CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules), in the body or any test. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
   "check": [
     "def test_transcribe():",
     "    class Words:",
@@ -15,16 +15,20 @@
     "        def start(self): pass",
     "        def stop(self): pass",
     "        def drain(self): return []",
-    "    assert WakeListener(Idle(), Words('  what is my fuel ')).transcribe(b'', 'base.en', False) == ('what is my fuel', None)",
-    "    assert WakeListener(Idle(), Words('what is my fuel')).transcribe(b'', 'base.en', True) == ('what is my fuel', 'what is my fuel')",
-    "    assert WakeListener(Idle(), Words('[BLANK_AUDIO]')).transcribe(b'', 'base.en', True) == ('', None)",
-    "    assert WakeListener(Idle(), Words('Joker.')).transcribe(b'', 'base.en', False) == ('Joker.', '')"
+    "    def run(text, follow_up):",
+    "        return WakeListener(Idle(), Words(text)).transcribe(b'', 'base.en', follow_up)",
+    "    assert run('  what is my fuel ', False) == ('what is my fuel', None)",
+    "    assert run('what is my fuel', True) == ('what is my fuel', 'what is my fuel')",
+    "    assert run('[BLANK_AUDIO]', True) == ('', None)",
+    "    assert run('Joker.', False) == ('Joker.', '')",
+    "    assert run('Joker, gear down.', True) == ('Joker, gear down.', 'gear down.')",
+    "    assert run('Joker', True) == ('Joker', '')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/voice/WakeListener/transcribe",
     "state": "passed",
-    "timestamp": 1798259948118,
-    "sourceHash": "sha256:c50e75dce3b24062aa278f3a20bd64c03ec65c147d2ee7a907dc7fe35b1ea12a",
+    "timestamp": 1798261206390,
+    "sourceHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,5 +44,5 @@
     "dcsctl/core/voice/match_wake_word"
   ],
   "codeFile": "transcribe.py",
-  "codeHash": "sha256:c50e75dce3b24062aa278f3a20bd64c03ec65c147d2ee7a907dc7fe35b1ea12a"
+  "codeHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3"
 }
