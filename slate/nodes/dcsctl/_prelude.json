@@ -2,12 +2,12 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "dcsctl: a local, CLI-first controller-setup companion for DCS World.",
+  "intent": "dcsctl: Joker, a text command line for DCS World with chat, terminal and MCP front ends.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
     "from importlib.metadata import version"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:923830659df43dde8ef0065e733ffe285259445b5a70fc25fc528bd0809c8c90"
+  "codeHash": "sha256:71664c2e55849b7f9bc70b9c522a24e5620b44fba934c62e03b0d58d02d9a2bb"
 }

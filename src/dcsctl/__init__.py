@@ -3,24 +3,22 @@
 from importlib.metadata import version
 from dcsctl.core.semantic_guard import check_action_grounding, check_command_semantics
 from dcsctl.core.coach import evaluate_telemetry_check
-from dcsctl.core.tts import sanitize_for_speech
-from dcsctl.core.voice import clean_transcript
 from dcsctl.core.tactical import nearest_friendly_divert, normalize_fuel_kg, TacticalAirbase
 from dcsctl.core.workflows import find_workflow_spec, WorkflowSpec
 
 
 # slate: nodes/dcsctl/_prelude
-# intent: dcsctl: a local, CLI-first controller-setup companion for DCS World.
+# intent: dcsctl: Joker, a text command line for DCS World with chat, terminal and MCP front ends.
 # contract: Deterministic typed unit for _prelude.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""dcsctl: a local, CLI-first controller-setup companion for DCS World.
+"""dcsctl: Joker, a text command line for DCS World with chat, terminal and MCP front ends.
 
 Layout:
 
 - ``dcsctl.core``: pure, deterministic logic and Pydantic boundary models. No I/O
   beyond what callers pass in, no platform APIs.
-- ``dcsctl.adapters``: filesystem, Windows, and (later) DCS integrations.
-- ``dcsctl.cli`` / ``dcsctl.output``: the ``dcsctl`` command and its JSON envelope.
+- ``dcsctl.adapters``: filesystem, Windows, DCS runtime, chat, MCP and mission integrations.
+- ``dcsctl.cli`` / ``dcsctl.output``: the ``dcsctl`` tools command and its JSON envelope.
 """
 
 __version__ = version("dcsctl")
@@ -47,24 +45,11 @@ def evaluate_checks_flow(checks: list[str], telemetry: dict[str, float | int | s
     return v_eval_each
 
 
-# slate: flows/dcsctl/format_voice_branch
-def format_voice_branch(for_tts: bool, text: str) -> str:
-    v_route_voice = sanitize_for_speech(text=text) if for_tts else clean_transcript(text=text)
-    return v_route_voice
-
-
 # slate: flows/dcsctl/tactical_divert_flow
 def tactical_divert_flow(airbases: tuple[TacticalAirbase, ...], own_x: float, own_z: float, own_heading_deg: float, raw_fuel: float | int | None, aircraft: str) -> dict[str, object] | None:
     v_norm_fuel = normalize_fuel_kg(raw_fuel=raw_fuel, aircraft=aircraft)
     v_find_divert = nearest_friendly_divert(airbases=airbases, own_x=own_x, own_z=own_z, own_heading_deg=own_heading_deg, fuel_kg=v_norm_fuel)
     return v_find_divert
-
-
-# slate: flows/dcsctl/voice_pipeline
-def voice_pipeline(raw_text: str) -> str:
-    v_clean = clean_transcript(text=raw_text)
-    v_sanitize = sanitize_for_speech(text=v_clean)
-    return v_sanitize
 
 
 # slate: flows/dcsctl/workflow_family_flow

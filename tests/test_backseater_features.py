@@ -399,19 +399,15 @@ def test_backseater_slash_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     )
 
 
-def test_compiled_slate_voice_pipeline_flow() -> None:
+def test_compiled_slate_evaluate_checks_flow() -> None:
     import dcsctl  # noqa: PLC0415
 
-    assert dcsctl.voice_pipeline("  Gear down.\n**Ready** ") == "Gear down. Ready"
-    assert dcsctl.voice_pipeline("[BLANK_AUDIO]") == ""
     assert dcsctl.evaluate_checks_flow(
         ["gear > 0.9", "battery == 1"], {"gear": 1.0, "battery": 0}
     ) == [
         True,
         False,
     ]
-    assert dcsctl.format_voice_branch(True, "Gear down.\n[Debug] F-15C\n**OK**") == "Gear down. OK"
-    assert dcsctl.format_voice_branch(False, "[BLANK_AUDIO]") == ""
 
 
 def test_reply_backseater_dispatch_and_hornet_default_lua_paths(

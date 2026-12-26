@@ -31,8 +31,8 @@ input isolation still needs the live acceptance checks in `ui-references.md`.
 Close DCS before installing. Use your actual Saved Games profile:
 
 ```powershell
-uv run dcs-chat native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
-uv run dcs-chat open --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+uv run joker2 native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+uv run joker2 open --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
 ```
 
 Start DCS after installation. Ctrl+Alt+J opens the native prototype. Configure the
@@ -61,7 +61,7 @@ other hooks, and future module updates still need consideration.
 Uninstall with DCS closed:
 
 ```powershell
-uv run dcs-chat native-uninstall --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+uv run joker2 native-uninstall --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
 ```
 
 The independent journal preserves any previous hook; unrelated hooks and exports
@@ -73,9 +73,8 @@ the owner's DCS build. Desktop smoke tests and mocked Lua tests are not flight e
 Catalogue routing (`router=catalogue`) is the current default for new settings.
 Explicit slash commands use installed controls; natural language uses the configured
 local LFM interpreter and available cloud escalation through the shared tool service.
-Existing saved legacy routes may still select older behavior. Confirm the effective
-settings before testing; route migration, semantic correctness and provider fallback
-remain tracked in issues #52/#55/#56.
+Older saved routing settings load as the current routes (see below). Semantic
+correctness and provider fallback remain tracked in issues #52/#55/#56.
 
 OpenRouter credentials can come from `OPENROUTER_API_KEY` or the local
 `providers.json` configuration saved by Settings. The environment value takes
@@ -92,91 +91,46 @@ it is not yet a complete headless mission-command client. Terminal/MCP parity wi
 the interactive text CLI and mission/slot entry must be verified before claiming a
 CLI-only end-to-end mission pass. See the scope document's exact test definition.
 
-## Legacy backends and routing (compatibility reference)
+## Routing and language models
 
-The options below describe the older relay/deterministic/Needle paths. They do not
-define the new catalogue assistant's complete behavior or supersede current scope.
+Settings has two routes and an optional local model:
 
-- **relay (default):** a supervising assistant must inspect requests and explicitly
-  reply through the CLI below. This is a supervised local relay, not a permanent
-  Codex API connection. Requests expire after 150 seconds. An absent supervisor is
-  reported as unavailable.
-- **openrouter:** choose this backend in Settings, enter a model identifier and API
-  key, then Save. Default model is `openrouter/free`. Only the fixed HTTPS OpenRouter
-  chat-completions endpoint is contacted; redirects are refused. The last 20 messages
-  go to the selected provider for conversation. With deterministic command routing, unresolved
-  requests can instead use a separate structured command interpreter: it receives
-  the current request, aircraft type and supported semantic tool definitions.
-  It also receives up to 12 recent messages (bounded to 2,000 characters each)
-  and a limited simulator snapshot: aircraft/session, phase, pause/multiplayer state,
-  model time and available gear telemetry. Its proposals pass the same schema,
-  permission and session checks as local ones.
-  Model availability, rate limits and provider policies are external to this app.
+- **catalogue (default):** explicit slash commands such as `/gear up` run directly.
+  Anything else goes to the assistant, which asks a language model with the installed
+  aircraft catalogue as tools. Each tool call passes the same semantic, permission,
+  aircraft and session checks as a slash command.
+- **relay (not available in the desktop window):** a supervising assistant inspects
+  each request and replies through the CLI below. The window offers only catalogue
+  and resets a saved `relay` route to catalogue when it opens, so relay requests do
+  not reach `joker2 pending` from the window today. When used, requests expire after
+  150 seconds, and an absent supervisor is reported as unavailable.
+- **Local interpreter `lfm`:** the assistant uses LFM2.5-1.2B-Instruct through a local
+  llama.cpp server (see below). If the local server fails or returns no usable answer
+  and an OpenRouter key is configured, the request moves to OpenRouter.
+- **Local interpreter `none`:** the assistant uses OpenRouter only. Without a key it
+  reports that the cloud assistant is not configured and points to the slash commands.
 
-The old memory-only key limitation is superseded by the environment/config support
-above. The key field is masked. Legacy OpenRouter conversation
-calls have a 45-second transport timeout; closing the window cannot forcibly interrupt
-an already-running HTTP request, and the process may wait for that timeout.
+OpenRouter contacts only the fixed HTTPS chat-completions endpoint and refuses
+redirects. The default model is `openrouter/free`; choose another in Settings. Model
+availability, rate limits and provider policies are external to this app.
 
-Routing and optional local interpretation are separate from the chat backend:
-
-- **relay:** keep the supervised/conversation flow. Existing explicit catalogue
-  commands remain available with their existing permissions.
-- **deterministic:** recognize common commands locally, then use the optional
-  interpreter for unresolved wording. Exact matches make no model calls. Examples:
-  `gear up`, `lower landing gear`, `navigation lights on`, `toggle navigation lights`,
-  `full throttle`, `throttle idle`, `airbrake extend`, `speed brake in`, `flaps up`,
-  `flaps down`, and `show commands`. Case, whitespace and trailing periods/exclamation
-  marks are normalized. Full phrases must match; questions, negation, compound
-  commands, unknown numeric values, and partial phrases are not parsed as commands.
-- **Optional local interpreter = none:** no Cactus
-  inference or embeddings. Unresolved commands use structured OpenRouter
-  interpretation when the backend is `openrouter` and a session key is supplied.
-  Without a usable provider, unresolved commands ask for clarification.
-- **Optional local interpreter = lfm:** use LFM2.5-1.2B-Instruct through a local
-  llama.cpp server after deterministic recognition. No Cactus dependency or embeddings
-  are used. The server receives semantic tools and up to five relevant installed
-  catalogue tools, plus an escalation tool (at most 12 total). Unavailable, malformed,
-  multiple-call, and plain-text responses fall through to OpenRouter when configured,
-  or clarification. A valid proposal still passes shared review and execution checks.
-- **Optional local interpreter = needle:** try Cactus after deterministic recognition,
-  then contextual OpenRouter when available. Install with `uv sync --extra needle`
-  and launch with `uv run --extra needle joker2 open`. Only proposals are obtained;
-  model SDK callbacks never execute actions. Low-confidence results still require
-  clarification or a named confirmation. First use may load/download weights and
-  local inference cannot currently be forcibly cancelled.
-
-For commands without Needle, select **deterministic** routing and **none** for the
-optional local interpreter. Select **openrouter** and enter a session key if you
-want cloud interpretation of other wording. Configure the Saved Games profile and
-enable cockpit commands when desired. Neither changing the provider nor
-recognizing a phrase grants permission to execute.
-
-Older saved `router=needle` settings remain readable and retain optional Needle
-behavior and existing permissions. Settings displays them as deterministic routing
-plus the Needle interpreter; saving writes these choices separately. To stop using
-Needle, choose `none` and Save. No migration enables a permission or deletes history.
+Older settings files keep loading: `deterministic` and `needle` routing load as
+`catalogue`, and a `needle` interpreter loads as `none`. No migration enables a
+permission or deletes history. Neither changing the provider nor recognizing a phrase
+grants permission to execute; enable cockpit commands in Settings when desired.
 
 Shared semantic intents cover lights, throttle, gear, airbrake, flaps and browsing.
 The installed native/axis, writable BIOS and Jester catalogue remains available.
-Optional Needle retrieval can use local embeddings; cloud retrieval uses catalogue
-text and direction matching without loading Cactus. Both present a bounded relevant
-set of installed tools. Cloud interpretation also receives conversation/state context.
 Questions use conversation; negations and conditional command requests cannot execute
-through the semantic route. Multiple model tool calls are rejected. No model may
-supply arbitrary Lua or unregistered control identities. Execution rechecks aircraft,
-original session, installed interfaces, bounds, and permissions. Changed settings
-between interpretation and review require a fresh request.
-
-No new numeric throttle, radio, autopilot or military-power mapping is introduced.
-Needle's confidence threshold remains provisional; its existing behavior is not a
-claim of recognition accuracy or live aircraft compatibility. The adapter defaults
-Cactus usage telemetry off unless explicitly set otherwise in the process environment.
-Execution remains disabled by default.
+through the semantic route. Multiple mutating model tool calls are rejected. No model
+may supply arbitrary Lua or unregistered control identities. Execution rechecks
+aircraft, original session, installed interfaces, bounds, and permissions. Changed
+settings between interpretation and review require a fresh request. Execution remains
+disabled by default.
 
 ### Running LFM locally
 
-Select deterministic routing and local interpreter `lfm`. The app contacts only
+Select catalogue routing and local interpreter `lfm`. The app contacts only
 `http://127.0.0.1:8001/v1/chat/completions`, requests model alias `lfm`, bypasses
 HTTP proxies, refuses redirects, and sends no API key. The socket timeout is five
 seconds; this is not an end-to-end latency guarantee. Context stays in the user
@@ -244,11 +198,6 @@ no supported adapter are not made executable merely by giving them a tool name.
 See [catalogue and dialogue acceptance](catalogue-dialogue-acceptance.md) for counts,
 actual-model results and remaining flight checks.
 
-Windows inference smoke check (2026-11-24): `cactus-compute` 4.2.7 returned the expected
-`landing_gear` proposal with `state=up`, confidence 0.7976, no ungrounded fields and
-no negation for the tested gear-up phrase. This verifies one local inference path;
-it does not establish broad language accuracy, latency bounds or cockpit execution.
-
 ### F-15C gear execution
 
 Enable **Enable cockpit commands (single-player)** in Settings and select the
@@ -269,13 +218,13 @@ reply. Sent commands are never automatically retried.
 
 For expanded FC3, P-51D and F-14 pilot/RIO/Jester command interfaces, see the
 [aircraft command guide](aircraft-commands.md). `commands` in chat browses the current
-aircraft; `dcs-chat commands --aircraft ... --dcs-dir ... --output ...` saves a full catalogue.
+aircraft; `joker2 commands --aircraft ... --dcs-dir ... --output ...` saves a full catalogue.
 
 ```powershell
-uv run dcs-chat pending
+uv run joker2 pending
 # Inspect JSON request ID, current text and bounded conversation context.
 # Write the intended reply as UTF-8 text, then:
-uv run dcs-chat reply REQUEST_ID --file C:\path\reply.txt
+uv run joker2 reply REQUEST_ID --file C:\path\reply.txt
 ```
 
 Requests are local SQLite records with unique IDs, creation times and pending/ready

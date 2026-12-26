@@ -128,7 +128,7 @@ equivalent to a passed hardware or mission gate.
 | Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Installed schema audited, 135 event references repaired, F-14 dimmers use BIOS state. Tablet round trip, TrackIR hotkey resolution and physical coexistence remain. |
 
 See [hardware inventory](hardware.md), [commands](commands.md), and
-[dated acceptance evidence](acceptance-2026-11-17.md). Historical TrackIR coexistence
+[dated acceptance evidence](history/acceptance-2026-11-17.md). Historical TrackIR coexistence
 claims require functional evidence; detecting a process does not establish it.
 Touch Portal and TX16S acceptance items below are historical/deferred. TrackIR is
 not a prerequisite for current CLI-only mission tests.
@@ -141,7 +141,7 @@ from recorded files and read-only Saved Games discovery. pytest/coverage, Hypoth
 Ruff, mypy `--strict`, a small mutmut target, CI on Linux and Windows. GPLv3 notices.
 The experimental session command also launches an F-15C mission, uses the GUI hook for
 unpause/exit/screenshots, and reads an existing DCS-BIOS install. See
-[lifecycle exploration](lifecycle-exploration.md) for the exact live evidence.
+[lifecycle exploration](history/lifecycle-exploration.md) for the exact live evidence.
 
 ## 1. Read-only audit
 
@@ -233,7 +233,7 @@ expand phrase dictionaries to compensate for the model failures above.
 
 The [routing design](routing-spec.md) describes direct catalogue commands and
 small-LLM interpretation with cloud escalation, sharing observations and execution.
-Earlier deterministic/Needle slices are compatibility/history. Alias caching and
+The earlier deterministic and Needle routes have been removed. Alias caching and
 training remain gated on replay evidence; mission acceptance remains outstanding.
 
 Give the player a hideable chat panel for natural-language cockpit requests and

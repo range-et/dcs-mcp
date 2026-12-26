@@ -51,6 +51,40 @@ jobs:
           "$python" -m dcsctl capabilities --json
           "$python" -c "from importlib.resources import files; assert 'protocol 1' in files('dcsctl').joinpath('lua', 'dcsctl-hook.lua').read_text()"
 
+  slate:
+    # Compiled modules under src/dcsctl/ must match their Slate nodes, and the nodes
+    # must pass Slate's schema/stub/code/test pillars (see AGENTS.md).
+    timeout-minutes: 15
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            slate-tool/package-lock.json
+            slate-tool/vscode-extension/package-lock.json
+      # The extension resolves some packages (e.g. ajv) from the Slate root install.
+      - run: npm ci --prefix slate-tool --ignore-scripts
+      - run: npm ci --prefix slate-tool/vscode-extension
+      - run: npx --prefix slate-tool/vscode-extension tsc -p slate-tool/vscode-extension
+      - run: node slate-tool/scripts/compile-slate.js . src
+      - name: Fail on drift between Slate nodes and compiled modules
+        # Porcelain status also lists new modules the author forgot to commit.
+        shell: bash
+        run: |
+          git status --porcelain -- src
+          test -z "$(git status --porcelain -- src)"
+      - run: node slate-tool/vscode-extension/out/cli/slate_verify_ci.js --workspace .
+
   lua-lint:
     timeout-minutes: 10
     runs-on: ubuntu-latest
