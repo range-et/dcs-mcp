@@ -1,8 +1,8 @@
 # Pre-alpha command guide
 
-For the new chat companion, run `uv run dcs-chat open`. Native panel installation,
+For the new chat companion, run `uv run joker2 open`. Native panel installation,
 OpenRouter settings and supervised relay commands are in the [chat guide](chat.md).
-The `dcs-chat` relay commands print JSON directly; the versioned envelope below
+The `joker2` relay commands print JSON directly; the versioned envelope below
 belongs to the existing `dcsctl` commands.
 
 Use `uv run dcsctl --help` and each subcommand's `--help` for flags. Commands accept
@@ -91,7 +91,7 @@ checks hashes and writes a journal. `restore ID` restores a known backup;
 `recover` rolls back interrupted prepared/committing transactions. External changes
 or damaged backups block restoration rather than silently overwrite edits. This is
 the version 1 scalar format. Version 2 adds reference-bound table insertion, replacement
-and removal plus binding-list/filter/conflict checks. See [binding-plans.md](binding-plans.md)
+and removal plus binding-list/filter/conflict checks. See [binding-plans.md](history/binding-plans.md)
 for both formats and the distinction between removing an override and unbinding a default.
 Neither format creates new device files or supplies a complete offline defaults resolver.
 

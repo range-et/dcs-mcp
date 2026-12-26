@@ -87,7 +87,7 @@ not exhaustive mutation coverage of the new system.
 The [selected catalogue/dialogue mutation campaign](mutation-review/catalogue-dialogue.md)
 records its exact scope and results separately from historical campaigns.
 
-The [offline model replay](needle-dialogue-replay.json) preserves the exact prompts,
+The [offline model replay](history/needle-dialogue-replay.json) preserves the exact prompts,
 responses and intercepted dispatches for the conversation examples above.
 
 Cloud HTTP and execution were mocked for automated verification. A live API round

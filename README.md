@@ -9,38 +9,86 @@ agents share command discovery, telemetry and checked execution through the chat
 terminal and MCP interfaces, built on the `dcsctl` library. DCS-BIOS is the primary
 backend, with supplementary Lua for documented gaps.
 
-The [product scope and acceptance contract](docs/product-scope.md) is authoritative
-for the owner's 2026-11-25 scope update. Acceptance targets include takeoff/landing
-training missions using Joker only, then a mission-level LLM entering a combat
-mission, observing telemetry, making decisions and downing a simulated drone.
-One unattended F-15C cold start, takeoff and two-waypoint flight has passed in live
-DCS through OpenRouter and Joker. This was cold on the runway and used stepped
-simulation; taxi, landing, real-time flight and combat remain unverified. See the
-[flight evidence and limits](docs/mission-acceptance-2026-11-25.md).
+**Status: pre-alpha.** Read the [product scope](docs/product-scope.md) for what Joker
+is meant to do and how it is accepted. Command catalogues, telemetry, cockpit
+operations, chat, MCP and the mission agent work. On 2026-12-25 a live smoke run
+launched each of the owner's 19 installed aircraft and checked identity, telemetry,
+the command catalogue, workflows and DCS-BIOS; that is not flight acceptance. One
+unattended F-15C cold start, takeoff and two-waypoint flight has passed in stepped
+simulation ([evidence and limits](docs/mission-acceptance-2026-11-25.md)). Taxi,
+landing, real-time flight and combat remain unverified, and language correctness is
+still tracked in the [feature backlog](https://github.com/range-et/dcs-mcp/issues/50).
 
-**Status: pre-alpha.** Command catalogues, telemetry, execution adapters and chat/MCP
-foundations exist, but language correctness, interface parity and complete mission
-acceptance remain open. Historical controller diagnostics and reversible input edits
-are a separate workstream; see the [earlier hardware evidence](docs/acceptance-2026-11-17.md)
-and [command guide](docs/commands.md) for their exact limits.
+## Quickstart
 
-**Chat MVP:** `uv run joker2 open` launches a small desktop companion with saved
-histories, a supervised assistant relay and optional OpenRouter chat. A separate
-DCS-native panel prototype forwards through this companion. See the
-[chat setup and command guide](docs/chat.md). Catalogue-driven slash commands and
-local LFM/cloud interpretation are being consolidated into the shared command service;
-legacy deterministic/Needle routes remain for compatibility. MCP is active scope.
-Provider settings, semantic correctness and mission acceptance still have open gates;
-see the [audited feature backlog](https://github.com/range-et/dcs-mcp/issues/50).
-See the [catalogue and dialogue checks](docs/catalogue-dialogue-acceptance.md) and
-[chat acceptance record](docs/chat-acceptance-2026-11-24.md)
-for tested input behavior and remaining limits. Expanded FC3, P-51D and F-14
-pilot/RIO/Jester interfaces are described in the [aircraft command guide](docs/aircraft-commands.md).
+You need Windows, DCS World, [uv](https://docs.astral.sh/uv/), Python 3.12+ with Tk,
+and [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) installed in your Saved
+Games DCS profile. A language model is optional for slash commands and needed for
+natural language: an [OpenRouter](https://openrouter.ai/) key, the local LFM model,
+or both.
 
-The [mission-agent guide](docs/mission-agent.md) describes unattended mission lifecycle,
-OpenRouter-directed controls, telemetry recording and independent waypoint evaluation.
-Its bounded flight steps pause the simulator between model decisions; this is explicitly
-stepped simulation, not a claim of real-time piloting.
+1. Install the project from this checkout:
+
+   ```powershell
+   uv sync
+   ```
+
+2. With DCS closed, install the Joker bridge (telemetry and cockpit commands) and the
+   in-game chat panel into your profile:
+
+   ```powershell
+   uv run dcsctl bridge install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+   uv run joker2 native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+   ```
+
+3. Set up a language model. For OpenRouter, set `OPENROUTER_API_KEY` or save a key in
+   Settings. For the local model, start the llama.cpp server with
+   `./scripts/start_lfm.ps1` and choose local interpreter `lfm` in Settings
+   ([details](docs/chat.md#running-lfm-locally)).
+
+4. Open the companion window and keep it running; it relays the in-game panel:
+
+   ```powershell
+   uv run joker2 open --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
+   ```
+
+   In Settings, select your profile and tick **Enable cockpit commands
+   (single-player)** if you want Joker to operate the aircraft.
+
+5. Start a single-player mission in DCS and press **Ctrl+Alt+J** to open the in-game
+   panel. Try `/commands`, `/gear`, then `/gear up`, a question such as
+   `what's my fuel?`, `/awacs picture`, or `/coach cold_start`. Destructive
+   controls ask you to `/confirm` first.
+
+**Voice (optional):** run `uv sync --extra voice`, then hold the window's Mic button
+or the push-to-talk key (F8 by default) to speak. The window's TTS button reads replies aloud.
+
+**MCP clients:** `dcs-mcp` is a stdio MCP server with the same catalogue, observation
+and checked command tools. For example, in a client's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "joker": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:/path/to/dcs-mcp", "dcs-mcp",
+               "--dcs-dir", "C:/Users/you/Saved Games/DCS"]
+    }
+  }
+}
+```
+
+**Mission agent:** `uv run joker2 mission run --instructions FILE --model MODEL
+--output run.jsonl` lets an OpenRouter model start a mission, observe telemetry and fly
+through Joker's tools. See the [mission-agent guide](docs/mission-agent.md).
+
+## Documentation
+
+- [Chat window, native panel, routing and providers](docs/chat.md)
+- [Aircraft command guide](docs/aircraft-commands.md) and [workflows](docs/workflows.md)
+- [Mission agent](docs/mission-agent.md) and [routing design](docs/routing-spec.md)
+- [Roadmap](docs/ROADMAP.md) and [security review](docs/security-review.md)
+- [Historical records](docs/history/README.md)
 
 ## Scope
 
@@ -52,26 +100,25 @@ stepped simulation, not a claim of real-time piloting.
   aircraft needs its own verification.
 - UI direction and the working definition of non-invasive integration are recorded in
   [the mod UI reference study](docs/ui-references.md).
-- Controller work uses a separate, safe local config adapter for DCS input files and
-  Windows APIs for joystick diagnostics. Lua export is not a binding-configuration API.
 - [DCS-BIOS](https://github.com/DCS-Skunkworks/dcs-bios) is the primary runtime for
-  telemetry and supported cockpit commands. Independent controller and lifecycle
-  capabilities do not require it. Our supplementary Lua stays separate from its files.
+  telemetry and supported cockpit commands. Our supplementary Lua stays separate from
+  its files.
 
 **Out of scope:** a general mission editor, game-binary patches, injection, memory scraping,
 internal game-code changes, the TrackIR SDK, arbitrary remote Lua execution, and
 executing configuration Lua. Selecting/entering missions and reproducible simulator
 test fixtures are in scope, including agent-controlled simulated combat.
 
-## Use
+## Controller tools
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
+The `dcsctl` command holds discovery, bridge, telemetry and controller-setup tools
+from the separate controller workstream. See the [command guide](docs/commands.md)
+for their exact limits.
 
 ```text
-uv sync
 uv run dcsctl capabilities
-uv run dcsctl axis analyze tests/fixtures/axis/worn_rudder.json
 uv run dcsctl dcs locate --json
+uv run dcsctl axis analyze tests/fixtures/axis/worn_rudder.json
 ```
 
 | Command | Status |
@@ -79,7 +126,7 @@ uv run dcsctl dcs locate --json
 | `capabilities` | Lists every capability as `available` or `not_implemented`. |
 | `axis analyze FILE` | Diagnoses range coverage, rest noise, and center offset from a recorded `AxisRecording` JSON file, and suggests a deadzone. Thresholds are provisional; mapping the suggestion onto DCS Axis Tune is unverified. |
 | `dcs locate [--saved-games DIR]` | Lists `DCS` / `DCS.*` folders and their `Config/Input` profile names. Read-only; auto-discovery uses the Windows Saved Games known folder. |
-| `dcs status`, `dcs session`, `bridge install\|uninstall` | Experimental Windows lifecycle flow and GUI hook; see the lifecycle notes before use. |
+| `dcs status`, `dcs session`, `bridge install\|uninstall` | Experimental Windows lifecycle flow and GUI hook. |
 | `devices list`, `axis sample` | Windows WinMM enumeration and bounded sampling; identities are provisional across replug. |
 | `bios controls`, `telemetry snapshot` | Installed definitions, per-field freshness and unavailable states. |
 | `cockpit lights` | Explicit live opt-in; DCS-BIOS first, supplementary Lua for F-15C. |
@@ -96,42 +143,37 @@ Exit codes: 0 ok, 2 usage (argparse, plain text on stderr), 3 invalid input,
 
 - `src/dcsctl/core`: pure, deterministic logic and strict Pydantic boundary models.
   Ruff bans `ctypes`, `winreg`, `subprocess`, and adapter imports here.
-- `src/dcsctl/adapters`: filesystem and Windows integrations.
-- `src/dcsctl/cli.py`, `src/dcsctl/output.py`: the command and its JSON envelope.
+- `src/dcsctl/adapters`: DCS runtime, chat, MCP, mission and Windows integrations.
+- `src/dcsctl/lua`: the supplementary DCS hook and native chat panel.
+- `slate/`: the Slate nodes and flows that most modules above are compiled from.
+  Edit the nodes, not the compiled files (see [AGENTS.md](AGENTS.md)).
 
 ## Development checks
 
 ```text
+node slate-tool/scripts/compile-slate.js . src
+node slate-tool/vscode-extension/out/cli/slate_verify_ci.js --workspace .
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest --cov
 ```
 
-The test gate requires 100% measured Python statement and branch coverage. Schema
-tests validate every Pydantic model's JSON Schema and strict companion inputs.
-The existing platform/integration coverage exclusions remain; this is not flight validation.
+CI also fails when the compiled modules drift from their Slate nodes. The test gate
+requires 100% measured Python statement and branch coverage. Schema tests validate
+every Pydantic model's JSON Schema and strict companion inputs. Mocked and synthetic
+tests never establish Windows, DCS, or hardware compatibility.
 
-The gated mutation campaign targets core axis, lifecycle and chat recognition logic.
-mutmut 3 needs `fork()`, so it
-runs on Linux (CI job `mutation`, or a container) rather than native Windows:
+The gated mutation campaign targets the core axis, lifecycle, chat and HUD banner
+logic. mutmut 3 needs `fork()`, so it runs on Linux (CI job `mutation`, or a
+container) rather than native Windows:
 
 ```text
 uv run mutmut run && uv run mutmut results
 ```
 
-The expanded aircraft-command adapter campaign kills 1,479 of 1,628 mutants.
-All remaining mutants have individual reviews: 27 equivalents and 122 observable
-diagnostic wording changes, with no timeouts. Diagnostic changes are not counted as
-equivalent or killed. See the [review ledger and reproduction steps](docs/mutation-review/README.md)
-and [Joker 2 acceptance record](docs/chat-acceptance-2026-11-24.md).
-
-Pydantic validates boundaries; it does not replace tests. See
-[docs/ROADMAP.md](docs/ROADMAP.md) for the phased plan and the tests each phase must add.
-Mocked and synthetic tests never establish Windows, DCS, or hardware compatibility.
-The reader bounds buffering, waits for synchronization, rejects malformed frames, and
-leaves unread fields unavailable. `telemetry snapshot` loads installed definitions and
-reports freshness and session changes. The older session demo retains exploration
-addresses; use the snapshot command for definition-based observations.
+`scripts/check_natural_mutations.py` runs the focused language, mission and review
+campaigns on any platform. Earlier campaign ledgers are in
+[docs/mutation-review](docs/mutation-review/README.md).
 
 ## Licence and legal questions
 

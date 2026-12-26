@@ -66,7 +66,8 @@ def _parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - command declaration
     common.add_argument("--json", action="store_true", help="print the stable JSON envelope")
 
     parser = argparse.ArgumentParser(
-        prog="dcsctl", description="Local controller-setup companion for DCS World."
+        prog="dcsctl",
+        description="Joker tools for DCS World: discovery, bridge, telemetry and controller setup.",
     )
     parser.add_argument("--version", action="version", version=f"dcsctl {__version__}")
     groups = parser.add_subparsers(title="commands", required=True)

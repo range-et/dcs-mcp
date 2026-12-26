@@ -31,7 +31,6 @@
     "src/dcsctl/core/axis.py",
     "src/dcsctl/core/binding_edit.py",
     "src/dcsctl/core/change_plan.py",
-    "src/dcsctl/core/touch_portal.py",
     "src/dcsctl/core/tx16s.py",
     "src/dcsctl/output.py"
   ],

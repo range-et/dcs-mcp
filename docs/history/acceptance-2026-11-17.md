@@ -63,7 +63,7 @@ mypy and Ruff passed. Synthetic tests cover intermediate dimmer values, no-op re
 stale/missing observations, session changes, no automatic retries, Touch Portal event
 repair/idempotence, and native input-export conflict detection.
 
-See [hardware.md](hardware.md) for backed-up local controls/page repairs. Native export
+See [hardware.md](../hardware.md) for backed-up local controls/page repairs. Native export
 identified real F-15C conflicts and the obsolete F-14 profile folder. Physical acceptance
 is still open: the owner requested unattended tests, then disconnected the TX16S.
 No full-travel calibration, reconnect result, or tablet round trip is claimed.

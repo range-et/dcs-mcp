@@ -106,7 +106,7 @@ aircraft/session. Settings default execution off for new installations.
 Full catalogue export (FC3 needs a running updated bridge):
 
 ```powershell
-.venv/Scripts/dcs-chat.exe commands --dcs-dir "$env:USERPROFILE/Saved Games/DCS" --aircraft F-14B --output F-14B-commands.json
+uv run joker2 commands --dcs-dir "$env:USERPROFILE/Saved Games/DCS" --aircraft F-14B --output F-14B-commands.json
 ```
 
 The installed [DCS-BIOS input interfaces](https://github.com/DCS-Skunkworks/dcs-bios/blob/main/Scripts/DCS-BIOS/doc/userguide.adoc)

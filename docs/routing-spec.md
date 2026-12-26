@@ -12,13 +12,18 @@ capabilities. See [the backlog](https://github.com/range-et/dcs-mcp/issues/50).
 Earlier implementation slices and their test counts are retained below as history.
 They do not supersede this contract or establish current end-to-end acceptance.
 
+The Needle (Cactus) interpreter and the deterministic phrase route have since been
+removed. Current settings are `catalogue` or `relay` routing with an optional local
+`lfm` interpreter; see [chat.md](chat.md#routing-and-language-models). Sections below
+that mention Needle, deterministic routing or `needle_commands.py` are history.
+
 ## Decision
 
 Keep `dcsctl`, the desktop/native chat interfaces, strict intent models, installed
 aircraft catalogues, and existing execution adapters. The small local interpreter
 (currently LFM2.5-1.2B via llama.cpp) maps natural language to typed requests; a
 configured OpenRouter model can handle escalation and mission-level decisions.
-Needle is legacy compatibility. Separate language interpretation from command
+Needle has been removed. Separate language interpretation from command
 discovery, dialogue, observations and checked execution. Explicit syntax is parsed
 directly; adding a phrase dictionary is not the strategy for expanding NLP coverage.
 
@@ -125,7 +130,7 @@ existing review rules, and test cancellation, expiry, repeated yes, and chat iso
 
 ### 3. Measure the remaining gap
 
-Build on `needle-dialogue-replay.json` with labelled expected intent, candidate control,
+Build on `history/needle-dialogue-replay.json` with labelled expected intent, candidate control,
 clarification, and execution eligibility. Include F-15C, P-51D, F-14 pilot/RIO,
 unsupported requests, and unrelated questions. Compare deterministic-only,
 deterministic plus cloud, and optional local providers using the same intercepted
