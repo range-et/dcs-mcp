@@ -263,6 +263,16 @@ def test_tts_core_adapter_and_chat_ui_integration(
     cleaned = sanitize_for_speech("Gear down.\n[Debug] Aircraft: F-15C\n**Ready**")
     assert cleaned == "Gear down. Ready"
     assert sanitize_for_speech("[Debug] only debug") == ""
+    spawn_spoken = sanitize_for_speech("Spawned a hostile F-4E-45MC 5 nm ahead as Joker-F-4E-1.")
+    assert spawn_spoken == "Spawned a hostile F-4E-45MC 5 nautical miles ahead as Joker-F-4E-1."
+    assert sanitize_for_speech(spawn_spoken) == spawn_spoken
+    assert sanitize_for_speech(
+        "1 nm, 12.5 NM, 444 kt, 7,409 ft, -700 fpm, 045°, 118°C, 300 kg, 2000 lbs"
+    ) == (
+        "1 nautical mile, 12.5 nautical miles, 444 knots, 7,409 feet, -700 feet per minute, "
+        "045 degrees, 118 degrees Celsius, 300 kilograms, 2000 pounds"
+    )
+    assert sanitize_for_speech("F-16C_50 and AIM-120C -> sent") == "F-16C50 and AIM-120C, then sent"
 
     q = enqueue_utterance((), "[Debug] ignored", "routine")
     assert q == ()
