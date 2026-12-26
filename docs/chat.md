@@ -20,7 +20,7 @@ uv run joker2 up
 ```
 
 `joker2 up` reports each setup check, installs or updates the Joker bridge and
-native panel hooks while DCS is closed, starts the local model when local interpreter
+native panel hooks in a profile with DCS-BIOS while DCS is closed, starts the local model when local interpreter
 `lfm` is selected, then opens the window. It never changes hooks while DCS is running
 or when it cannot tell. `--check` reports only and exits 1 when something needs
 fixing; `--dcs-dir` overrides the profile saved in Settings. `uv run joker2 open`

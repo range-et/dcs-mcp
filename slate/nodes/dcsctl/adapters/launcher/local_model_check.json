@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "local_model_check",
   "intent": "Report the optional local LFM server and start it when the lfm interpreter is selected and it is installed but not running.",
-  "contract": "Keep <24 lines, MAX 6 return statements. name = 'Local model (LFM)'. address = f'{LFM_HOST}:{LFM_PORT}'. If lfm_listening(): return LaunchCheck(name=name, status='ok', detail=f'running on {address}' if wanted else f'running on {address}; choose local interpreter lfm in Settings to use it'). paths = lfm_files(root). If paths is None: return LaunchCheck(name=name, status='info', detail='not installed (optional); see docs/chat.md#running-lfm-locally'). If not wanted: return LaunchCheck(name=name, status='info', detail='installed; choose local interpreter lfm in Settings to start it here'). If check_only: return LaunchCheck(name=name, status='info', detail='installed, not running; joker2 up starts it'). Try: pid = start_lfm(paths[0], paths[1], root). Except OSError as exc: return LaunchCheck(name=name, status='fail', detail=f'could not start: {exc}'). Return LaunchCheck(name=name, status='ok', detail=f'started (PID {pid}); logs in {root}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "contract": "Keep <24 lines, MAX 6 return statements. name = 'Local model (LFM)'. address = f'{LFM_HOST}:{LFM_PORT}'. If lfm_listening(): return LaunchCheck(name=name, status='ok', detail=f'running on {address}' if wanted else f'running on {address}; choose local interpreter lfm in Settings to use it'). paths = lfm_files(root). If paths is None: return LaunchCheck(name=name, status='fail' if wanted else 'info', detail='selected in Settings but not installed; see docs/chat.md#running-lfm-locally' if wanted else 'not installed (optional); see docs/chat.md#running-lfm-locally') (ONE return statement covers both cases). If not wanted: return LaunchCheck(name=name, status='info', detail='installed; choose local interpreter lfm in Settings to start it here'). If check_only: return LaunchCheck(name=name, status='info', detail='installed, not running; joker2 up starts it'). Try: pid = start_lfm(paths[0], paths[1], root). Except OSError as exc: return LaunchCheck(name=name, status='fail', detail=f'could not start: {exc}'). Return LaunchCheck(name=name, status='ok', detail=f'started (PID {pid}); logs in {root}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
   "context": [
     "dcsctl/adapters/launcher/lfm_listening",
     "dcsctl/adapters/launcher/lfm_files",
@@ -17,7 +17,8 @@
     "    from dcsctl.adapters import dcs_runtime",
     "    from dcsctl.core.chat import ChatSettings",
     "    monkeypatch.setattr(socket, 'create_connection', lambda *_a, **_k: (_ for _ in ()).throw(OSError()))",
-    "    assert local_model_check(tmp_path, wanted=True, check_only=False).status == 'info'",
+    "    assert local_model_check(tmp_path, wanted=True, check_only=False).status == 'fail'",
+    "    assert local_model_check(tmp_path, wanted=False, check_only=False).status == 'info'",
     "    (tmp_path / 'b').mkdir()",
     "    (tmp_path / 'b' / 'llama-server.exe').write_bytes(b'')",
     "    (tmp_path / 'm.gguf').write_bytes(b'')",
@@ -27,8 +28,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/local_model_check",
     "state": "passed",
-    "timestamp": 1798245939683,
-    "sourceHash": "sha256:774460370d569bb8ec166b8395bbc6227a08e6f50f5b9a086343d6610322ba3f",
+    "timestamp": 1798247499019,
+    "sourceHash": "sha256:4b20508d8149b329551054b79fac22bad2b095554c39705106abd4826a1b888b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -38,23 +39,26 @@
   },
   "describedBy": "human",
   "locked": false,
-  "order": 12,
+  "order": 13,
   "imports": [
     "import os",
+    "import re",
     "import socket",
     "import subprocess",
-    "from importlib.resources import files",
-    "from pathlib import Path",
-    "from typing import Literal",
+    "import time",
+    "import urllib.request",
     "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
     "from dcsctl.adapters.dcs_paths import saved_games_dir",
     "from dcsctl.core.chat import ChatSettings",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.models import StrictModel"
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
   ],
   "uses": [
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "local_model_check.py",
-  "codeHash": "sha256:774460370d569bb8ec166b8395bbc6227a08e6f50f5b9a086343d6610322ba3f"
+  "codeHash": "sha256:4b20508d8149b329551054b79fac22bad2b095554c39705106abd4826a1b888b"
 }

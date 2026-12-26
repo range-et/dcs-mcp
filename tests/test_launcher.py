@@ -3,13 +3,16 @@
 
 import socket
 import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from dcsctl.adapters import chat_cli, chat_ui, credentials, dcs_runtime, launcher, transactions
-from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.adapters.chat_store import ChatStore, read_settings
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import IoError, NotFoundError
 
@@ -69,6 +72,10 @@ def test_up_installs_both_hooks_then_reports_them_current(
 
     first = run(check_only=True)
     assert first["Joker bridge hook"] == ("fail", "missing; run joker2 up to install it")
+    assert run(check_only=True, dcs=True)["Joker bridge hook"] == (
+        "fail",
+        "missing; close DCS, then run joker2 up again",
+    )
     assert not hooks.exists()
     assert run(dcs=True)["Chat panel hook"] == (
         "fail",
@@ -154,6 +161,38 @@ def test_preflight_without_profile_bios_key_or_commands(
     assert found["DCS"] == ("info", "running")
 
 
+def test_hooks_need_a_dcs_bios_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_lfm(monkeypatch)
+    saved_games = tmp_path / "Saved Games"
+    saved_games.mkdir()
+    names = [
+        c.name
+        for c in launcher.preflight(
+            tmp_path,
+            saved_games,
+            ChatSettings(),
+            dcs_running=False,
+            check_only=False,
+            lfm_root=tmp_path,
+        )
+    ]
+    assert "Joker bridge hook" not in names
+    assert "Chat panel hook" not in names
+    assert not (saved_games / "Scripts").exists()
+
+
+def test_dcs_bios_detection_ignores_lua_comments(tmp_path: Path) -> None:
+    profile = _profile(tmp_path)
+    export = profile / "Scripts" / "Export.lua"
+    line = "dofile(lfs.writedir()..[[Scripts\\DCS-BIOS\\BIOS.lua]])"
+    export.write_text(f"-- {line}\n", encoding="utf-8")
+    assert launcher.dcs_bios_installed(profile) is False
+    export.write_text(f"--[[\n{line}\n]]\nlocal other = 1\n", encoding="utf-8")
+    assert launcher.dcs_bios_installed(profile) is False
+    export.write_text(f"--[==[ old ]==]\n{line} -- DCS-BIOS\n", encoding="utf-8")
+    assert launcher.dcs_bios_installed(profile) is True
+
+
 def test_dcs_bios_detection_needs_folder_and_export_line(tmp_path: Path) -> None:
     scripts = tmp_path / "Scripts"
     scripts.mkdir()
@@ -182,7 +221,9 @@ def test_local_model_states(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     _no_lfm(monkeypatch)
     assert launcher.lfm_listening() is False
-    assert launcher.local_model_check(tmp_path, wanted=True, check_only=False).status == "info"
+    missing = launcher.local_model_check(tmp_path, wanted=True, check_only=False)
+    assert missing.status == "fail"
+    assert launcher.local_model_check(tmp_path, wanted=False, check_only=False).status == "info"
     root = _lfm(tmp_path / "lfm")
     assert launcher.local_model_check(root, wanted=False, check_only=False).detail.startswith(
         "installed;"
@@ -207,11 +248,17 @@ def test_start_lfm_matches_script_arguments(
     class Proc:
         pid = 4242
 
+        def poll(self) -> int | None:
+            return None
+
     def fake(args: list[str], **kwargs: Any) -> Proc:
         seen.update(args=args, **kwargs)
         return Proc()
 
+    answers = iter([False, False, True])
     monkeypatch.setattr(subprocess, "Popen", fake)
+    monkeypatch.setattr(launcher, "lfm_ready", lambda: next(answers))
+    monkeypatch.setattr(time, "sleep", lambda _s: None)
     _no_lfm(monkeypatch)
     root = _lfm(tmp_path)
     started = launcher.local_model_check(root, wanted=True, check_only=False)
@@ -240,6 +287,51 @@ def test_start_lfm_matches_script_arguments(
     assert (root / "server.pid").read_text(encoding="utf-8") == "4242"
     assert (root / "server.stdout.log").is_file()
     assert (root / "server.stderr.log").is_file()
+
+
+def test_start_lfm_reports_early_exit_and_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Crashed:
+        pid = 7
+
+        def poll(self) -> int | None:
+            return 1
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: Crashed())
+    monkeypatch.setattr(launcher, "lfm_ready", lambda: True)
+    _no_lfm(monkeypatch)
+    root = _lfm(tmp_path)
+    failed = launcher.local_model_check(root, wanted=True, check_only=False)
+    assert failed.status == "fail"
+    assert failed.detail == (
+        f"could not start: server exited with code 1; see {root / 'server.stderr.log'}"
+    )
+    with pytest.raises(OSError, match=r"did not answer within 0 s"):
+        launcher.start_lfm(root / "b1" / "llama-server.exe", root / "model.gguf", root, timeout=0)
+
+
+def test_lfm_ready_needs_health_200(monkeypatch: pytest.MonkeyPatch) -> None:
+    codes = [503, 200]
+
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(codes.pop(0) if self.path == "/health" else 404)
+            self.end_headers()
+
+        def log_message(self, *_a: object) -> None:
+            return None
+
+    server = HTTPServer(("127.0.0.1", 0), Health)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        monkeypatch.setattr(launcher, "LFM_PORT", server.server_address[1])
+        assert launcher.lfm_ready() is False
+        assert launcher.lfm_ready() is True
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_lfm_files_picks_newest_build(tmp_path: Path) -> None:
@@ -313,6 +405,8 @@ def test_cli_up_checks_then_opens_window(
     missing = ["--home", str(home), "up", "--check", "--dcs-dir", str(tmp_path / "nope")]
     assert chat_cli.main(missing) == 1
     assert "1 problem(s) need attention." in capsys.readouterr().out
+    assert not home.exists()
+    assert read_settings(ChatStore(tmp_path / "fresh").path.parent) == ChatSettings()
 
     ChatStore(home).save_settings(ChatSettings(dcs_dir=str(profile)))
     assert chat_cli.main(["--home", str(home), "up"]) == 0
@@ -320,3 +414,7 @@ def test_cli_up_checks_then_opens_window(
     assert "Ready." in capsys.readouterr().out
     assert chat_cli.main(["--home", str(home), "up", "--check"]) == 0
     assert opened == [profile]
+    typo = ["--home", str(home), "up", "--dcs-dir", str(tmp_path / "typo")]
+    assert chat_cli.main(typo) == 0
+    assert opened == [profile, None]
+    assert read_settings(home).dcs_dir == str(profile)

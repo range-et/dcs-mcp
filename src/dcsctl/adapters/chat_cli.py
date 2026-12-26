@@ -18,7 +18,7 @@ from dcsctl.adapters import (
     launcher,
     native_commands,
 )
-from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.adapters.chat_store import ChatStore, default_home, read_settings
 from dcsctl.core.errors import DcsctlError
 
 
@@ -98,26 +98,29 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
     reply.add_argument("--file", type=Path, required=True, help="UTF-8 reply text file (max 32 KB)")
     args = parser.parse_args(argv)
     try:
+        profile = args.dcs_dir if args.command in ("up", "open") else None
+        if args.command == "up":
+            # Read-only until the checks pass: --check must not create the chat store.
+            settings = read_settings(args.home)
+            profile = launcher.resolve_profile(args.dcs_dir, settings.dcs_dir)
+            checks = launcher.preflight(
+                args.home,
+                profile,
+                settings,
+                dcs_running=launcher.dcs_running(),
+                check_only=args.check,
+                lfm_root=launcher.default_lfm_root(),
+            )
+            print(launcher.format_report(checks), flush=True)
+            if args.check:
+                return 1 if any(c.status == "fail" for c in checks) else 0
         store = ChatStore(args.home)
         if args.command in ("up", "open"):
-            profile = args.dcs_dir
-            if args.command == "up":
-                settings = store.settings()
-                profile = launcher.resolve_profile(args.dcs_dir, settings.dcs_dir)
-                checks = launcher.preflight(
-                    store.path.parent,
-                    profile,
-                    settings,
-                    dcs_running=launcher.dcs_running(),
-                    check_only=args.check,
-                    lfm_root=launcher.default_lfm_root(),
-                )
-                print(launcher.format_report(checks), flush=True)
-                if args.check:
-                    return 1 if any(c.status == "fail" for c in checks) else 0
             from dcsctl.adapters.chat_ui import launch  # noqa: PLC0415 - Tk optional for relay CLI
 
-            launch(store, profile)
+            # The window saves the profile; never let a mistyped up --dcs-dir replace it.
+            keep = args.command == "open" or (profile is not None and profile.is_dir())
+            launch(store, profile if keep else None)
         elif args.command in ("native-install", "native-uninstall"):
             if sys.platform == "win32":
                 if dcs_runtime.running_dcs():

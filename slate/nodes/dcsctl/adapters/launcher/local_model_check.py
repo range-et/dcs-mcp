@@ -11,8 +11,8 @@ def local_model_check(root: Path, *, wanted: bool, check_only: bool) -> LaunchCh
     if paths is None:
         return LaunchCheck(
             name=name,
-            status='info',
-            detail='not installed (optional); see docs/chat.md#running-lfm-locally'
+            status='fail' if wanted else 'info',
+            detail='selected in Settings but not installed; see docs/chat.md#running-lfm-locally' if wanted else 'not installed (optional); see docs/chat.md#running-lfm-locally'
         )
     if not wanted:
         return LaunchCheck(
@@ -28,14 +28,14 @@ def local_model_check(root: Path, *, wanted: bool, check_only: bool) -> LaunchCh
         )
     try:
         pid = start_lfm(paths[0], paths[1], root)
+        return LaunchCheck(
+            name=name,
+            status='ok',
+            detail=f'started (PID {pid}); logs in {root}'
+        )
     except OSError as exc:
         return LaunchCheck(
             name=name,
             status='fail',
             detail=f'could not start: {exc}'
         )
-    return LaunchCheck(
-        name=name,
-        status='ok',
-        detail=f'started (PID {pid}); logs in {root}'
-    )

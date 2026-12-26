@@ -22,6 +22,19 @@ def default_home() -> Path:
     return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "dcsctl/chat"
 
 
+def read_settings(home: Path) -> ChatSettings:
+    """Saved settings without creating or changing anything; defaults when none exist."""
+    path = home / "chat.sqlite3"
+    if not path.is_file():
+        return ChatSettings()
+    db = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=5)
+    try:
+        row = db.execute("SELECT value FROM settings WHERE id=1").fetchone()
+    finally:
+        db.close()
+    return ChatSettings.model_validate_json(row[0]) if row else ChatSettings()
+
+
 class ChatStore:
     def __init__(self, home: Path) -> None:
         home.mkdir(parents=True, exist_ok=True)

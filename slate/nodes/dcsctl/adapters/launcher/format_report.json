@@ -41,16 +41,19 @@
   "order": 2,
   "imports": [
     "import os",
+    "import re",
     "import socket",
     "import subprocess",
-    "from importlib.resources import files",
-    "from pathlib import Path",
-    "from typing import Literal",
+    "import time",
+    "import urllib.request",
     "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
     "from dcsctl.adapters.dcs_paths import saved_games_dir",
     "from dcsctl.core.chat import ChatSettings",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.models import StrictModel"
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
   ],
   "uses": [
     "dcsctl/adapters/launcher/_prelude"

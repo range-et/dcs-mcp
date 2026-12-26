@@ -5,4 +5,7 @@ def dcs_bios_installed(profile: Path) -> bool:
         return False
     if not export.is_file():
         return False
-    return 'dcs-bios' in export.read_text(encoding='utf-8', errors='replace').lower()
+    text = export.read_text(encoding='utf-8', errors='replace')
+    text = re.sub(r'--\[(=*)\[.*?\]\1\]', '', text, flags=re.DOTALL)
+    text = re.sub(r'--[^\n]*', '', text)
+    return 'dcs-bios' in text.lower()

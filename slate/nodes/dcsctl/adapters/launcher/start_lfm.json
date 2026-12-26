@@ -1,8 +1,11 @@
 {
   "slate": 3,
   "name": "start_lfm",
-  "intent": "Start the local llama.cpp server hidden in the background with logs and a pid file, like scripts/start_lfm.ps1.",
-  "contract": "Keep <12 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). With (root / 'server.stdout.log').open('wb') as out, (root / 'server.stderr.log').open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). (root / 'server.pid').write_text(str(proc.pid), encoding='utf-8'). Return proc.pid. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "intent": "Start the local llama.cpp server hidden with logs and a pid file, then wait until it answers or fails.",
+  "contract": "Keep <24 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). log = root / 'server.stderr.log'. With (root / 'server.stdout.log').open('wb') as out, log.open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). (root / 'server.pid').write_text(str(proc.pid), encoding='utf-8'). deadline = time.monotonic() + timeout. While time.monotonic() < deadline: code = proc.poll(); if code is not None: raise OSError(f'server exited with code {code}; see {log}'); if lfm_ready(): return proc.pid; time.sleep(0.25). After the loop: raise OSError(f'server did not answer within {timeout:g} s; see {log}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "context": [
+    "dcsctl/adapters/launcher/lfm_ready"
+  ],
   "check": [
     "def test_start_lfm(monkeypatch, tmp_path):",
     "    import socket",
@@ -10,22 +13,31 @@
     "    from pathlib import Path",
     "    from dcsctl.adapters import dcs_runtime",
     "    from dcsctl.core.chat import ChatSettings",
+    "    import time",
+    "    import pytest",
     "    seen = {}",
     "    class Proc:",
     "        pid = 42",
+    "        code = 3",
+    "        def poll(self):",
+    "            return self.code",
     "    def fake(args, **kwargs):",
     "        seen['args'] = args",
     "        return Proc()",
     "    monkeypatch.setattr(subprocess, 'Popen', fake)",
-    "    assert start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path) == 42",
+    "    monkeypatch.setattr(time, 'sleep', lambda _s: None)",
+    "    with pytest.raises(OSError, match='exited with code 3'):",
+    "        start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path)",
     "    assert seen['args'][:3] == [str(tmp_path / 's.exe'), '-m', str(tmp_path / 'm.gguf')]",
-    "    assert (tmp_path / 'server.pid').read_text(encoding='utf-8') == '42'"
+    "    assert (tmp_path / 'server.pid').read_text(encoding='utf-8') == '42'",
+    "    with pytest.raises(OSError, match='did not answer within 0 s'):",
+    "        start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path, timeout=0)"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/start_lfm",
     "state": "passed",
-    "timestamp": 1798245924037,
-    "sourceHash": "sha256:4b2998996b3d21d2281f1c7f2ea94b1093c182a7e0a03ac09ba891faf0c8c3d9",
+    "timestamp": 1798247240261,
+    "sourceHash": "sha256:e159780f8019e3bee8b56145f4920197299ca1c3fcef4e1b0a831136dbff7459",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,23 +47,26 @@
   },
   "describedBy": "human",
   "locked": false,
-  "order": 11,
+  "order": 12,
   "imports": [
     "import os",
+    "import re",
     "import socket",
     "import subprocess",
-    "from importlib.resources import files",
-    "from pathlib import Path",
-    "from typing import Literal",
+    "import time",
+    "import urllib.request",
     "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
     "from dcsctl.adapters.dcs_paths import saved_games_dir",
     "from dcsctl.core.chat import ChatSettings",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.models import StrictModel"
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
   ],
   "uses": [
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "start_lfm.py",
-  "codeHash": "sha256:4b2998996b3d21d2281f1c7f2ea94b1093c182a7e0a03ac09ba891faf0c8c3d9"
+  "codeHash": "sha256:e159780f8019e3bee8b56145f4920197299ca1c3fcef4e1b0a831136dbff7459"
 }

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "ensure_hook",
   "intent": "Install or update one Joker hook when DCS is closed, reporting the result as a LaunchCheck.",
-  "contract": "Keep <20 lines. name = HOOK_NAMES[kind]. state = hook_state(profile, kind). If state == 'current': return LaunchCheck(name=name, status='ok', detail='installed and current'). If check_only: return LaunchCheck(name=name, status='fail', detail=f'{state}; run joker2 up to install it'). If dcs_running: return LaunchCheck(name=name, status='fail', detail=f'{state}; close DCS, then run joker2 up again'). Try: hook_install.change(profile, packaged_hook(kind), kind=kind). Except (DcsctlError, OSError) as exc: return LaunchCheck(name=name, status='fail', detail=f'could not install: {exc}'). Return LaunchCheck(name=name, status='ok', detail='installed' if state == 'missing' else 'updated to this version'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "contract": "Keep <20 lines. name = HOOK_NAMES[kind]. state = hook_state(profile, kind). If state == 'current': return LaunchCheck(name=name, status='ok', detail='installed and current'). CRITICAL ORDER: the state == current return stays FIRST, then dcs_running, then check_only. If dcs_running: return LaunchCheck(name=name, status='fail', detail=f'{state}; close DCS, then run joker2 up again'). If check_only: return LaunchCheck(name=name, status='fail', detail=f'{state}; run joker2 up to install it'). Try: hook_install.change(profile, packaged_hook(kind), kind=kind). Except (DcsctlError, OSError) as exc: return LaunchCheck(name=name, status='fail', detail=f'could not install: {exc}'). Return LaunchCheck(name=name, status='ok', detail='installed' if state == 'missing' else 'updated to this version'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
   "context": [
     "dcsctl/adapters/launcher/hook_state",
     "dcsctl/adapters/launcher/packaged_hook",
@@ -15,7 +15,8 @@
     "    from pathlib import Path",
     "    from dcsctl.adapters import dcs_runtime",
     "    from dcsctl.core.chat import ChatSettings",
-    "    assert ensure_hook(tmp_path, 'bridge', dcs_running=False, check_only=True).status == 'fail'",
+    "    assert ensure_hook(tmp_path, 'bridge', dcs_running=False, check_only=True).detail == 'missing; run joker2 up to install it'",
+    "    assert ensure_hook(tmp_path, 'bridge', dcs_running=True, check_only=True).detail == 'missing; close DCS, then run joker2 up again'",
     "    assert ensure_hook(tmp_path, 'bridge', dcs_running=True, check_only=False).detail == 'missing; close DCS, then run joker2 up again'",
     "    done = ensure_hook(tmp_path, 'bridge', dcs_running=False, check_only=False)",
     "    assert (done.status, done.detail) == ('ok', 'installed')",
@@ -24,8 +25,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/ensure_hook",
     "state": "passed",
-    "timestamp": 1798245949881,
-    "sourceHash": "sha256:c57d34bf5d07bd9c57a425ed9bd95740be6652ecc52e3e0bd85ebe4731099137",
+    "timestamp": 1798247396116,
+    "sourceHash": "sha256:c19688b2aa7d74095e18bee3716ce41ff5feb01d43bd13be2b1220db31cad2e6",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -38,20 +39,23 @@
   "order": 8,
   "imports": [
     "import os",
+    "import re",
     "import socket",
     "import subprocess",
-    "from importlib.resources import files",
-    "from pathlib import Path",
-    "from typing import Literal",
+    "import time",
+    "import urllib.request",
     "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
     "from dcsctl.adapters.dcs_paths import saved_games_dir",
     "from dcsctl.core.chat import ChatSettings",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.models import StrictModel"
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
   ],
   "uses": [
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "ensure_hook.py",
-  "codeHash": "sha256:c57d34bf5d07bd9c57a425ed9bd95740be6652ecc52e3e0bd85ebe4731099137"
+  "codeHash": "sha256:c19688b2aa7d74095e18bee3716ce41ff5feb01d43bd13be2b1220db31cad2e6"
 }
