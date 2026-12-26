@@ -122,7 +122,7 @@ def test_settings_key_is_persisted_separately_from_chat(
         window.mailbox.folder.mkdir(parents=True)
         (window.mailbox.folder / "native-request.txt").write_bytes(b"123-456\nhello")
         assert window.mailbox.read() == ("123-456", "hello")
-    values = iter(["openrouter", "relay", "none", "F8", "base.en"])
+    values = iter(["openrouter", "relay", "none", "ptt", "F8", "base.en"])
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -152,7 +152,7 @@ def test_settings_rejects_mistyped_ptt_binding(
     window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     window.store.save_settings(ChatSettings(voice_ptt_key="Joy0:Btn24"))
-    values = iter(["openrouter", "catalogue", "none", "Joy0:btn24", "base.en"])
+    values = iter(["openrouter", "catalogue", "none", "ptt", "Joy0:btn24", "base.en"])
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -386,7 +386,7 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
     credentials.save(window.store.path.parent, "persisted-secret")
     window.api_key = credentials.load(window.store.path.parent)
     assert "saved" in window._ready_status()
-    values = iter(["openrouter", "catalogue", "none", "F9", "tiny.en"])
+    values = iter(["openrouter", "catalogue", "none", "ptt", "F9", "tiny.en"])
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )

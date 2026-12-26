@@ -1,0 +1,41 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Create an idle capture with a lock, a bounded frame queue and no open stream.",
+  "contract": "Keep <5 lines. self._lock = threading.Lock(). self._frames: deque[bytes] = deque(maxlen=CAPTURE_QUEUE_FRAMES). self._stream: Any = None. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test___init__():",
+    "    capture = ContinuousCapture()",
+    "    assert hasattr(capture, '_lock')",
+    "    assert isinstance(capture._lock, type(threading.Lock()))",
+    "    assert hasattr(capture, '_frames')",
+    "    assert isinstance(capture._frames, deque)",
+    "    assert capture._frames.maxlen == CAPTURE_QUEUE_FRAMES",
+    "    assert hasattr(capture, '_stream')",
+    "    assert capture._stream is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/__init__",
+    "state": "passed",
+    "timestamp": 1798259804833,
+    "sourceHash": "sha256:9f56c24e6b290ee2dc7496c8a56b43336f433e3aad7694ad517268eb6408eb1c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import threading",
+    "from collections import deque",
+    "from typing import Any",
+    "from dcsctl.core.voice import CAPTURE_QUEUE_FRAMES"
+  ],
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:9f56c24e6b290ee2dc7496c8a56b43336f433e3aad7694ad517268eb6408eb1c"
+}

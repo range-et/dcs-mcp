@@ -62,7 +62,11 @@ or both.
    natural-language request, destructive controls ask you to `/confirm` first.
 
 **Voice (optional):** run `uv sync --extra voice`, then hold the window's Mic button
-or the push-to-talk key (F8 by default) to speak. The window's TTS button reads replies aloud.
+or the push-to-talk key (F8 by default) to speak. For hands-free use, set **Voice mode**
+to *Wake word 'Joker'* in Settings and start each request with "Joker", as in
+"Joker, what's my fuel?". Saying just "Joker" gives you 6 seconds for the command.
+Speech runs offline on the CPU; the window's status line shows phrases it heard
+without the wake word. The window's TTS button reads replies aloud.
 
 **MCP clients:** `dcs-mcp` is a stdio MCP server with the same catalogue, observation
 and checked command tools. For example, in a client's MCP configuration:

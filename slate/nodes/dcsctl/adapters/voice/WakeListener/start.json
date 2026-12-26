@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "start",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Open the microphone with a fresh segmenter; no-op when already listening.",
+  "contract": "Keep <7 lines. If self.running: return. self.segmenter = UtteranceSegmenter(). self.capture.start(). self.running = True. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_start():",
+    "    from unittest.mock import MagicMock",
+    "    capture = MagicMock()",
+    "    wl = WakeListener(capture=capture)",
+    "    assert not wl.running",
+    "    wl.start()",
+    "    assert wl.running",
+    "    assert wl.segmenter is not None",
+    "    capture.start.assert_called_once()",
+    "    wl.start()",
+    "    assert capture.start.call_count == 1"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/start",
+    "state": "passed",
+    "timestamp": 1798259896966,
+    "sourceHash": "sha256:063c0b06242dab8eaa8e03e50198d12a92f52c98b80ed588daa4b7ce1c4bf377",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/voice/UtteranceSegmenter"
+  ],
+  "codeFile": "start.py",
+  "codeHash": "sha256:063c0b06242dab8eaa8e03e50198d12a92f52c98b80ed588daa4b7ce1c4bf377"
+}

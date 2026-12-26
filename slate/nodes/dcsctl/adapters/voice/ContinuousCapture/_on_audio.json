@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "_on_audio",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "PortAudio callback: queue one block of int16 PCM, dropping the oldest when the queue is full.",
+  "contract": "Keep <4 lines. With self._lock: self._frames.append(bytes(indata)). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: exactly two lines, `with self._lock:` then `self._frames.append(bytes(indata))`; the deque maxlen already drops the oldest, so never check its length or pop.",
+  "check": [
+    "def test__on_audio():",
+    "    from dcsctl.core.voice import CAPTURE_QUEUE_FRAMES",
+    "    cap = ContinuousCapture()",
+    "    for i in range(CAPTURE_QUEUE_FRAMES + 5):",
+    "        cap._on_audio(memoryview(bytes([i % 256, 1])), 1, None, None)",
+    "    frames = cap.drain()",
+    "    assert len(frames) == CAPTURE_QUEUE_FRAMES",
+    "    assert frames[0] == bytes([5, 1]) and isinstance(frames[0], bytes)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/_on_audio",
+    "state": "passed",
+    "timestamp": 1798259865391,
+    "sourceHash": "sha256:56ed94fe3e13ea3dc21e1d347fe52e21b4609e34ec81ecf69120ec48a778a622",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from typing import Any"
+  ],
+  "codeFile": "_on_audio.py",
+  "codeHash": "sha256:56ed94fe3e13ea3dc21e1d347fe52e21b4609e34ec81ecf69120ec48a778a622"
+}

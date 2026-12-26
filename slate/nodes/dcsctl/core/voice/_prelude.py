@@ -3,6 +3,8 @@
 
 VoiceModel = Literal["tiny.en", "base.en", "small.en"]
 VoiceState = Literal["idle", "listening", "transcribing"]
+VoiceMode = Literal["ptt", "wake"]
+GateEvent = Literal["none", "start", "end", "drop"]
 
 VOICE_MODELS: tuple[VoiceModel, ...] = ("tiny.en", "base.en", "small.en")
 SAMPLE_RATE_HZ = 16_000
@@ -13,6 +15,21 @@ MIN_RECORD_SECONDS = 0.25
 MIN_RECORD_BYTES = int(SAMPLE_RATE_HZ * SAMPLE_WIDTH_BYTES * MIN_RECORD_SECONDS)
 MAX_RECORD_BYTES = SAMPLE_RATE_HZ * SAMPLE_WIDTH_BYTES * MAX_RECORD_SECONDS
 SILENCE_RMS_THRESHOLD = 120.0
+
+# Hands-free wake word: 30 ms frames gated against a tracked background level.
+FRAME_SAMPLES = 480
+CAPTURE_QUEUE_FRAMES = 400
+GATE_RATIO = 4.0
+GATE_MIN_RMS = 200.0
+GATE_HANG_FRAMES = 20
+GATE_MIN_SPEECH_FRAMES = 8
+GATE_MAX_FRAMES = 333
+PREROLL_FRAMES = 10
+FOLLOW_UP_SECONDS = 6.0
+WAKE_RE = re.compile(
+    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)\b[\s,.:;!?-]*",
+    re.IGNORECASE,
+)
 
 # Standard Windows virtual-key codes for non-intrusive global push-to-talk polling.
 PTT_KEYS: dict[str, int | None] = {

@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "WakeListener",
+  "kind": "class",
+  "intent": "Hands-free voice: segments the always-on stream and keeps phrases addressed to Joker.",
+  "contract": "Deterministic typed adapter class WakeListener.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "codeFile": "WakeListener.py",
+  "codeHash": "sha256:f15d818ff64d1719775831037fdb16d19d48636832ad8354701ef625a8dcb054"
+}

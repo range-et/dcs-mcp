@@ -1,0 +1,44 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Transcribe one phrase; return what was heard and the command for Joker (None when not addressed to Joker).",
+  "contract": "Keep <8 lines. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). If follow_up and heard: return heard, heard. Return heard, match_wake_word(heard). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules).",
+  "check": [
+    "def test_transcribe():",
+    "    class Words:",
+    "        def __init__(self, text):",
+    "            self.text = text",
+    "        def transcribe(self, pcm16, model):",
+    "            return self.text",
+    "    class Idle:",
+    "        def start(self): pass",
+    "        def stop(self): pass",
+    "        def drain(self): return []",
+    "    assert WakeListener(Idle(), Words('  what is my fuel ')).transcribe(b'', 'base.en', False) == ('what is my fuel', None)",
+    "    assert WakeListener(Idle(), Words('what is my fuel')).transcribe(b'', 'base.en', True) == ('what is my fuel', 'what is my fuel')",
+    "    assert WakeListener(Idle(), Words('[BLANK_AUDIO]')).transcribe(b'', 'base.en', True) == ('', None)",
+    "    assert WakeListener(Idle(), Words('Joker.')).transcribe(b'', 'base.en', False) == ('Joker.', '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/transcribe",
+    "state": "passed",
+    "timestamp": 1798259948118,
+    "sourceHash": "sha256:c50e75dce3b24062aa278f3a20bd64c03ec65c147d2ee7a907dc7fe35b1ea12a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/voice/clean_transcript",
+    "dcsctl/core/voice/match_wake_word"
+  ],
+  "codeFile": "transcribe.py",
+  "codeHash": "sha256:c50e75dce3b24062aa278f3a20bd64c03ec65c147d2ee7a907dc7fe35b1ea12a"
+}

@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 from pydantic import StringConstraints, Field, field_validator
-from dcsctl.core.voice import VoiceModel
+from dcsctl.core.voice import VoiceMode, VoiceModel
 from dcsctl.core.models import StrictModel
 from dcsctl.core.voice import normalize_ptt_key
 
@@ -33,6 +33,7 @@ class ChatSettings(StrictModel):
     voice_ptt_key: str = Field(default="F8", max_length=32)
     voice_model: VoiceModel = "base.en"
     voice_tts_enabled: bool = False
+    voice_mode: VoiceMode = "ptt"
 
     # slate: nodes/dcsctl/core/chat/ChatSettings/_migrate_router
     # intent: Method _migrate_router on dcsctl/core/chat/ChatSettings.

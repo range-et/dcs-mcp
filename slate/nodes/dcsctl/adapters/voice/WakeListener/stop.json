@@ -1,0 +1,46 @@
+{
+  "slate": 3,
+  "name": "stop",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Close the microphone; no-op when not listening.",
+  "contract": "Keep <6 lines. If not self.running: return. self.running = False. self.capture.stop(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_stop():",
+    "    from unittest.mock import MagicMock",
+    "    mock_capture = MagicMock()",
+    "    mock_capture.stop_called = False",
+    "    def mock_stop():",
+    "        mock_capture.stop_called = True",
+    "    mock_capture.stop = mock_stop",
+    "    ",
+    "    wl = WakeListener(capture=mock_capture)",
+    "    wl.running = True",
+    "    wl.stop()",
+    "    assert not wl.running",
+    "    assert mock_capture.stop_called",
+    "    ",
+    "    # Reset and test no-op when not running",
+    "    mock_capture.stop_called = False",
+    "    wl.running = False",
+    "    wl.stop()",
+    "    assert not mock_capture.stop_called"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/stop",
+    "state": "passed",
+    "timestamp": 1798259901265,
+    "sourceHash": "sha256:96caca101d9b1a8ad3ae7c6dd833927fb29fda8fbbfd2720242746d8a498e05e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "codeFile": "stop.py",
+  "codeHash": "sha256:96caca101d9b1a8ad3ae7c6dd833927fb29fda8fbbfd2720242746d8a498e05e"
+}

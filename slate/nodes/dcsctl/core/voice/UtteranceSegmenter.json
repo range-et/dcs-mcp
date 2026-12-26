@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "UtteranceSegmenter",
+  "kind": "class",
+  "intent": "Cuts a stream of 30 ms PCM frames into spoken phrases using the speech gate.",
+  "contract": "Stateful pure class; no IO.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 13,
+  "codeFile": "UtteranceSegmenter.py",
+  "codeHash": "sha256:043dae119e5e169327315f721e96b5c709c799ac78fc8fd7a9f463d1e25032cb"
+}

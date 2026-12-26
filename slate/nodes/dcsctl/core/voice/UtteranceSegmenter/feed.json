@@ -1,0 +1,49 @@
+{
+  "slate": 3,
+  "name": "feed",
+  "classOwner": "dcsctl/core/voice/UtteranceSegmenter",
+  "intent": "Feed one frame; return the finished phrase (with pre-roll) when the gate closes on speech, otherwise None.",
+  "contract": "Keep <24 lines, MAX 6 return statements. self.state, event = gate_step(self.state, compute_rms_pcm16(frame)). If event == 'start': self.buffer = bytearray(b''.join(self.preroll)); self.buffer.extend(frame); self.preroll.clear(); return None. If event == 'end': self.buffer.extend(frame); utterance = bytes(self.buffer); self.buffer = bytearray(); return utterance. If event == 'drop': self.buffer = bytearray(); return None. If self.state.active: self.buffer.extend(frame). Else: self.preroll.append(frame). Return None. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: gate_step, compute_rms_pcm16 and GateState are already in scope; write no import lines at all (no slate.audio).",
+  "check": [
+    "def test_feed():",
+    "    import struct",
+    "    from dcsctl.core.voice import GATE_HANG_FRAMES, GATE_MAX_FRAMES, GATE_MIN_SPEECH_FRAMES",
+    "    quiet = b'\\x00\\x00' * 480",
+    "    loud = struct.pack('<480h', *([3000, -3000] * 240))",
+    "    seg = UtteranceSegmenter()",
+    "    for _ in range(3):",
+    "        assert seg.feed(quiet) is None",
+    "    for _ in range(GATE_MIN_SPEECH_FRAMES + 2):",
+    "        assert seg.feed(loud) is None",
+    "    for _ in range(GATE_HANG_FRAMES - 1):",
+    "        assert seg.feed(quiet) is None",
+    "    out = seg.feed(quiet)",
+    "    assert out is not None and len(out) == (3 + GATE_MIN_SPEECH_FRAMES + 2 + GATE_HANG_FRAMES) * 960",
+    "    assert out[:960] == quiet and out[3 * 960:4 * 960] == loud",
+    "    assert seg.feed(loud) is None",
+    "    for _ in range(GATE_HANG_FRAMES):",
+    "        assert seg.feed(quiet) is None",
+    "    assert seg.buffer == bytearray()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/UtteranceSegmenter/feed",
+    "state": "passed",
+    "timestamp": 1798259871735,
+    "sourceHash": "sha256:6f0d55f9196f5d38fcfb2e6ccf2c1294d09e78b560346d25e6567b384e2a02f7",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/voice/gate_step",
+    "dcsctl/core/voice/compute_rms_pcm16"
+  ],
+  "codeFile": "feed.py",
+  "codeHash": "sha256:6f0d55f9196f5d38fcfb2e6ccf2c1294d09e78b560346d25e6567b384e2a02f7"
+}

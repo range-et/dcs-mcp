@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 import tkinter as tk
+from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
@@ -18,21 +19,33 @@ from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.tts import SpeechQueue
 from dcsctl.adapters.ui_tokens import FONT, THEMES
-from dcsctl.adapters.voice import VoiceController
+from dcsctl.adapters.voice import VoiceController, WakeListener
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.hud_banner import HudTone, compact_hud_text, infer_hud_tone
-from dcsctl.core.voice import JOY_PTT_PRESETS, PTT_KEYS, VOICE_MODELS, parse_joy_ptt
+from dcsctl.core.voice import (
+    FOLLOW_UP_SECONDS,
+    JOY_PTT_PRESETS,
+    PTT_KEYS,
+    VOICE_MODELS,
+    parse_joy_ptt,
+)
+
+VOICE_MODE_LABELS = {
+    "ptt": "Push-to-talk (hold the key below)",
+    "wake": "Wake word 'Joker' (always listening)",
+}
 
 
 class ChatWindow:
-    def __init__(
+    def __init__(  # noqa: PLR0915 - explicit window state
         self,
         store: ChatStore,
         dcs_dir: Path | None,
         voice: VoiceController | None = None,
         speech: SpeechQueue | None = None,
+        wake: WakeListener | None = None,
     ) -> None:
         self.store = store
         store.save_settings(store.settings().model_copy(update={"router": "catalogue"}))
@@ -59,6 +72,10 @@ class ChatWindow:
         self.voice = voice or VoiceController()
         self.speech = speech or SpeechQueue()
         self.voice_job: Future[str] | None = None
+        self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
+        self.wake_job: Future[tuple[str, str | None]] | None = None
+        self.wake_pending: deque[bytes] = deque(maxlen=2)
+        self.follow_up_until = 0.0
         self.voice_label = tk.StringVar(value="Mic")
         self.tts_label = tk.StringVar(
             value="TTS: On" if store.settings().voice_tts_enabled else "TTS: Off"
@@ -79,6 +96,7 @@ class ChatWindow:
             self.active = self.store.new_chat()
         self._refresh()
         self._render()
+        self._sync_wake()
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         self.root.bind("<Escape>", lambda _event: self.root.iconify())
         self.root.after(400, self._poll)
@@ -370,6 +388,7 @@ class ChatWindow:
                 self.status.set(f"Voice unavailable: {exc}")
             else:
                 self._deliver_transcript(text)
+        self._poll_wake()
         action = self.voice.poll_ptt(self.store.settings().voice_ptt_key)
         if action == "start":
             self._voice_start()
@@ -377,6 +396,56 @@ class ChatWindow:
             self._voice_stop()
         if not self.stop.is_set():
             self.root.after(80, self._poll_voice)
+
+    def _sync_wake(self) -> None:
+        if self.store.settings().voice_mode != "wake":
+            self.wake.stop()
+            self.wake_pending.clear()
+            return
+        if self.wake.running:
+            return
+        try:
+            self.wake.start()
+        except Exception as exc:  # UI boundary: PortAudio errors are not OSError subclasses.
+            self.status.set(f"Wake word unavailable: {exc}")
+            return
+        self.status.set("Always listening: say 'Joker' then your command.")
+
+    def _poll_wake(self) -> None:
+        if self.wake_job is not None and self.wake_job.done():
+            job = self.wake_job
+            self.wake_job = None
+            try:
+                heard, command = job.result()
+            except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
+                self.status.set(f"Voice unavailable: {exc}")
+            else:
+                self._wake_result(heard, command)
+        utterances = self.wake.poll()
+        if self.voice.state == "idle":  # Push-to-talk owns the turn while it is in use.
+            self.wake_pending.extend(utterances)
+        if self.wake_job is not None or not self.wake_pending:
+            return
+        follow_up = time.monotonic() < self.follow_up_until
+        self.follow_up_until = 0.0
+        self.wake_job = self.pool.submit(
+            self.wake.transcribe,
+            self.wake_pending.popleft(),
+            self.store.settings().voice_model,
+            follow_up,
+        )
+
+    def _wake_result(self, heard: str, command: str | None) -> None:
+        if command is None:
+            if heard:
+                self.status.set(f"Heard (no wake word): {heard}")
+            return
+        if not command:
+            self.follow_up_until = time.monotonic() + FOLLOW_UP_SECONDS
+            self.status.set("Joker is listening: say your command.")
+            self._publish_hud("listening", "JOKER · LISTENING", "Go ahead.", ttl=6)
+            return
+        self._deliver_transcript(command)
 
     def _poll(self) -> None:
         self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
@@ -491,7 +560,7 @@ class ChatWindow:
     def _settings(self) -> None:  # noqa: PLR0915 - explicit settings sections
         window = tk.Toplevel(self.root)
         window.title("Joker 2 settings")
-        window.geometry("550x840")
+        window.geometry("550x900")
         form = ttk.Frame(window, padding=16)
         form.pack(fill="both", expand=True)
         settings = self.store.settings()
@@ -542,8 +611,16 @@ class ChatWindow:
             text="Session, aircraft, freshness, pause, permissions and control validation always stay on.",
             wraplength=490,
         ).pack(anchor="w")
-        voice_frame = ttk.LabelFrame(form, text="Voice · Push-to-Talk (offline CPU)")
+        voice_frame = ttk.LabelFrame(form, text="Voice · offline CPU")
         voice_frame.pack(fill="x", pady=6)
+        voice_mode = tk.StringVar(value=VOICE_MODE_LABELS[settings.voice_mode])
+        ttk.Label(voice_frame, text="Voice mode").pack(anchor="w")
+        ttk.Combobox(
+            voice_frame,
+            textvariable=voice_mode,
+            values=tuple(VOICE_MODE_LABELS.values()),
+            state="readonly",
+        ).pack(fill="x", pady=3)
         voice_auto_send = tk.BooleanVar(value=settings.voice_auto_send)
         ttk.Checkbutton(
             voice_frame,
@@ -622,6 +699,9 @@ class ChatWindow:
                         "voice_ptt_key": raw_ptt,
                         "voice_model": voice_model.get(),
                         "voice_tts_enabled": voice_tts_enabled.get(),
+                        "voice_mode": {v: k for k, v in VOICE_MODE_LABELS.items()}.get(
+                            voice_mode.get(), voice_mode.get()
+                        ),
                     }
                 )
                 self.store.save_settings(updated)
@@ -640,6 +720,7 @@ class ChatWindow:
             self.speech.set_muted(not updated.voice_tts_enabled)
             self.tts_label.set("TTS: On" if updated.voice_tts_enabled else "TTS: Off")
             self.status.set(self._ready_status())
+            self._sync_wake()
             window.destroy()
 
         actions = ttk.Frame(form)
@@ -650,6 +731,7 @@ class ChatWindow:
     def _close(self) -> None:
         self.stop.set()
         self.voice.close()
+        self.wake.stop()
         self.speech.set_muted(True)
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)

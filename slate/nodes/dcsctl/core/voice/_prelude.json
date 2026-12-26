@@ -7,8 +7,9 @@
   "locked": false,
   "imports": [
     "import re",
+    "from collections import deque",
     "from typing import Literal"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:d05fd0631c7e9bdb497c9bfc7463a5e562b6f31786d71ed4c43b0fae9920c7e4"
+  "codeHash": "sha256:8ea0d3c252bc69444a21ce320f7b4df81df4c61a738b119bedc224b651ab6f09"
 }

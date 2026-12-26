@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "GateState",
+  "kind": "class",
+  "intent": "Immutable speech-gate state: background level, whether a phrase is open, and its loud/quiet/total frame counts.",
+  "contract": "Frozen StrictModel; floats stay floats.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "GateState.py",
+  "codeHash": "sha256:3696be9df2ff91fe9eba24cd986c41830f8dbd4781f5d02b7312f245339bc1a8"
+}

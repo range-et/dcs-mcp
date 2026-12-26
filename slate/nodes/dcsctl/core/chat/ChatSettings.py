@@ -12,3 +12,4 @@ class ChatSettings(StrictModel):
     voice_ptt_key: str = Field(default="F8", max_length=32)
     voice_model: VoiceModel = "base.en"
     voice_tts_enabled: bool = False
+    voice_mode: VoiceMode = "ptt"
