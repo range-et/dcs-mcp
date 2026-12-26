@@ -1,0 +1,78 @@
+{
+  "slate": 3,
+  "name": "start_lfm",
+  "intent": "Start the local llama.cpp server hidden with logs and a pid file, then wait until it answers or fails.",
+  "contract": "Keep <28 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). log = root / 'server.stderr.log'. pid_file = root / 'server.pid'. With (root / 'server.stdout.log').open('wb') as out, log.open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). pid_file.write_text(str(proc.pid), encoding='utf-8'). deadline = time.monotonic() + timeout. While time.monotonic() < deadline: code = proc.poll(); if code is not None: pid_file.unlink(missing_ok=True); raise OSError(f'server exited with code {code}; see {log}'); if lfm_ready(): return proc.pid; time.sleep(0.25). After the loop: proc.kill(); pid_file.unlink(missing_ok=True); raise OSError(f'server did not answer within {timeout:g} s; see {log}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "context": [
+    "dcsctl/adapters/launcher/lfm_ready"
+  ],
+  "check": [
+    "def test_start_lfm(monkeypatch, tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    import time",
+    "    import pytest",
+    "    seen = {}",
+    "    class Proc:",
+    "        pid = 42",
+    "        code = 3",
+    "        killed = False",
+    "        def kill(self):",
+    "            Proc.killed = True",
+    "        def poll(self):",
+    "            return self.code",
+    "    def fake(args, **kwargs):",
+    "        seen['args'] = args",
+    "        return Proc()",
+    "    monkeypatch.setattr(subprocess, 'Popen', fake)",
+    "    monkeypatch.setattr(time, 'sleep', lambda _s: None)",
+    "    with pytest.raises(OSError, match='exited with code 3'):",
+    "        start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path)",
+    "    assert seen['args'][:3] == [str(tmp_path / 's.exe'), '-m', str(tmp_path / 'm.gguf')]",
+    "    assert not (tmp_path / 'server.pid').exists()",
+    "    assert Proc.killed is False",
+    "    with pytest.raises(OSError, match='did not answer within 0 s'):",
+    "        start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path, timeout=0)",
+    "    assert Proc.killed is True",
+    "    assert not (tmp_path / 'server.pid').exists()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/start_lfm",
+    "state": "passed",
+    "timestamp": 1798248299320,
+    "sourceHash": "sha256:697b4e195a02ef24fdab3c254382bc42406ccfa830cb9b39e7efc63d65a5afa9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 12,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "start_lfm.py",
+  "codeHash": "sha256:697b4e195a02ef24fdab3c254382bc42406ccfa830cb9b39e7efc63d65a5afa9"
+}

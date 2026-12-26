@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "LaunchCheck",
+  "kind": "class",
+  "intent": "One preflight result line: ok, fail (needs fixing) or info (optional or advisory).",
+  "contract": "Immutable StrictModel for LaunchCheck.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "LaunchCheck.py",
+  "codeHash": "sha256:5c694ca3441e08bbba76d1adf87b50a9de23c1e2501a2f91fbf7ff39080f0094"
+}

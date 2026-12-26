@@ -1,6 +1,6 @@
 # Pre-alpha command guide
 
-For the new chat companion, run `uv run joker2 open`. Native panel installation,
+For the new chat companion, run `uv run joker2 up`. Native panel installation,
 OpenRouter settings and supervised relay commands are in the [chat guide](chat.md).
 The `joker2` relay commands print JSON directly; the versioned envelope below
 belongs to the existing `dcsctl` commands.

@@ -1,0 +1,71 @@
+{
+  "slate": 3,
+  "name": "lfm_ready",
+  "intent": "Whether the local llama.cpp server has loaded its model and answers its health endpoint.",
+  "contract": "Keep <10 lines. opener = urllib.request.build_opener(urllib.request.ProxyHandler({})). Try: with opener.open(f'http://{LFM_HOST}:{LFM_PORT}/health', timeout=timeout) as response: return bool(response.status == 200) (CRITICAL: wrap in bool(); status is untyped). Except (OSError, ValueError): return False. CRITICAL: use LFM_HOST and LFM_PORT by name; the proxy-free opener is required. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_lfm_ready(monkeypatch):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    import urllib.error",
+    "    import urllib.request",
+    "    class Response:",
+    "        status = 200",
+    "        def __enter__(self):",
+    "            return self",
+    "        def __exit__(self, *_a):",
+    "            return None",
+    "    seen = []",
+    "    class Opener:",
+    "        def open(self, url, timeout):",
+    "            seen.append(url)",
+    "            return Response()",
+    "    monkeypatch.setattr(urllib.request, 'build_opener', lambda *_a: Opener())",
+    "    assert lfm_ready() is True",
+    "    assert seen == ['http://127.0.0.1:8001/health']",
+    "    class Loading:",
+    "        def open(self, url, timeout):",
+    "            raise urllib.error.HTTPError(url, 503, 'Loading model', {}, None)",
+    "    monkeypatch.setattr(urllib.request, 'build_opener', lambda *_a: Loading())",
+    "    assert lfm_ready() is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/lfm_ready",
+    "state": "passed",
+    "timestamp": 1798247267696,
+    "sourceHash": "sha256:24019fcf64cb7e32b558d2c6c2ba67d384acccdd288375f840865e241d8ff73b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "lfm_ready.py",
+  "codeHash": "sha256:24019fcf64cb7e32b558d2c6c2ba67d384acccdd288375f840865e241d8ff73b"
+}

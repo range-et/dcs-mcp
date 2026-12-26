@@ -1,0 +1,52 @@
+{
+  "slate": 3,
+  "name": "packaged_hook",
+  "intent": "Bytes of the hook file shipped in the dcsctl package for the given hook kind.",
+  "contract": "Keep <4 lines. CRITICAL: files is already imported at module level; the body is EXACTLY ONE return line: no import, no validation, no raise (HookKind is already a closed Literal). Return files('dcsctl').joinpath('lua', HOOK_FILES[kind]).read_bytes(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_packaged_hook():",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    assert b'dcsctl' in packaged_hook('bridge')",
+    "    assert packaged_hook('chat') != packaged_hook('bridge')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/packaged_hook",
+    "state": "passed",
+    "timestamp": 1798245986553,
+    "sourceHash": "sha256:7feae645859f8a7747374d4598605898f18c18f66b0d9bb6b9363b3540558c81",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "packaged_hook.py",
+  "codeHash": "sha256:7feae645859f8a7747374d4598605898f18c18f66b0d9bb6b9363b3540558c81"
+}

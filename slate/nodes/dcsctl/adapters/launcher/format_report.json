@@ -1,0 +1,63 @@
+{
+  "slate": 3,
+  "name": "format_report",
+  "intent": "Render preflight checks as readable terminal lines with a closing summary.",
+  "contract": "Keep <10 lines. tags = {'ok': 'ok', 'fail': '!!', 'info': '--'}. lines = [f'[{tags[c.status]}] {c.name}: {c.detail}' for c in checks]. fails = sum(1 for c in checks if c.status == 'fail'). lines.append('Ready.' if fails == 0 else f'{fails} problem(s) need attention.'). Return '\\n'.join(lines). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "context": [
+    "dcsctl/adapters/launcher/LaunchCheck"
+  ],
+  "cases": [
+    {
+      "code": "assert format_report([]) == 'Ready.'"
+    }
+  ],
+  "check": [
+    "def test_format_report():",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    ok = LaunchCheck(name='A', status='ok', detail='fine')",
+    "    bad = LaunchCheck(name='B', status='fail', detail='broken')",
+    "    note = LaunchCheck(name='C', status='info', detail='optional')",
+    "    assert format_report([ok, note]) == '[ok] A: fine\\n[--] C: optional\\nReady.'",
+    "    assert format_report([ok, bad]) == '[ok] A: fine\\n[!!] B: broken\\n1 problem(s) need attention.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/format_report",
+    "state": "passed",
+    "timestamp": 1798245915662,
+    "sourceHash": "sha256:aa61d04db9175c93a95eb683f1f78f4d4312fd727c856c2176958bd53fc78400",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "format_report.py",
+  "codeHash": "sha256:aa61d04db9175c93a95eb683f1f78f4d4312fd727c856c2176958bd53fc78400"
+}

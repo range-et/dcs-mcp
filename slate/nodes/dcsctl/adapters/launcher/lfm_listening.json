@@ -1,0 +1,54 @@
+{
+  "slate": 3,
+  "name": "lfm_listening",
+  "intent": "Whether something already listens on the local LFM port.",
+  "contract": "Keep <8 lines. CRITICAL: connect to (LFM_HOST, LFM_PORT) by name, never literal host or port values. Try: with socket.create_connection((LFM_HOST, LFM_PORT), timeout=timeout): return True. Except OSError: return False. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_lfm_listening(monkeypatch):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    def refuse(*_a, **_k):",
+    "        raise ConnectionRefusedError()",
+    "    monkeypatch.setattr(socket, 'create_connection', refuse)",
+    "    assert lfm_listening() is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/lfm_listening",
+    "state": "passed",
+    "timestamp": 1798245919049,
+    "sourceHash": "sha256:48e83d77cd2a78e27bc75c61248db1218a0a7d652954448d3558cd1c2fa8c070",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "imports": [
+    "import os",
+    "import re",
+    "import socket",
+    "import subprocess",
+    "import time",
+    "import urllib.request",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "lfm_listening.py",
+  "codeHash": "sha256:48e83d77cd2a78e27bc75c61248db1218a0a7d652954448d3558cd1c2fa8c070"
+}

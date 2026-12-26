@@ -16,8 +16,15 @@ Run from the project directory with Python 3.12+ and Tk available:
 
 ```powershell
 uv sync
-uv run joker2 open
+uv run joker2 up
 ```
+
+`joker2 up` reports each setup check, installs or updates the Joker bridge and
+native panel hooks in a profile with DCS-BIOS while DCS is closed, starts the local model when local interpreter
+`lfm` is selected, then opens the window. It never changes hooks while DCS is running
+or when it cannot tell. `--check` reports only and exits 1 when something needs
+fixing; `--dcs-dir` overrides the profile saved in Settings. `uv run joker2 open`
+opens the window without any checks.
 
 The desktop companion has a transcript, saved chat list, new/delete chat controls,
 and Settings. Enter submits; Escape minimizes. Replies never reopen or focus it.
@@ -28,7 +35,8 @@ input isolation still needs the live acceptance checks in `ui-references.md`.
 
 ## Native panel
 
-Close DCS before installing. Use your actual Saved Games profile:
+`joker2 up` installs the panel for you. To install it on its own, close DCS and use
+your actual Saved Games profile:
 
 ```powershell
 uv run joker2 native-install --dcs-dir "$env:USERPROFILE\Saved Games\DCS"
@@ -86,7 +94,7 @@ shared command workflow. Inline numeric values, completion and readable units ha
 separate acceptance gates (#53/#54/#59). An exported catalogue is discovery data,
 not proof that every entry can be executed or that a training mission can be flown.
 
-The OS `joker2` launcher currently offers window/install/catalogue/relay commands;
+The OS `joker2` launcher currently offers setup/window/install/catalogue/relay commands;
 it is not yet a complete headless mission-command client. Terminal/MCP parity with
 the interactive text CLI and mission/slot entry must be verified before claiming a
 CLI-only end-to-end mission pass. See the scope document's exact test definition.
@@ -140,7 +148,10 @@ requests, so prefix-cache reuse is not guaranteed.
 The owner's machine has llama.cpp **b12728**, its CUDA 13.5 runtime, and
 **LFM2.5-1.2B-Instruct-Q4_K_M.gguf** installed under `%LOCALAPPDATA%/dcsctl/lfm`.
 The server runs as a separate hidden process, bound to loopback; it is not installed
-as a Windows service and does not auto-start after reboot. Start it from this checkout:
+as a Windows service and does not auto-start after reboot. `joker2 up` starts it
+when local interpreter `lfm` is selected and nothing listens on port 8001. It uses
+the `llama-server.exe` in the last build folder by name and the first `.gguf` model
+directly in that LFM folder. To start it by hand from this checkout:
 
 ```powershell
 ./scripts/start_lfm.ps1
