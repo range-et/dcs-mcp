@@ -11,10 +11,12 @@ def gate_step(state: GateState, rms: float) -> tuple[GateState, GateEvent]:
     speech = state.speech + 1 if loud else state.speech
     silence = 0 if loud else state.silence + 1
 
-    if frames >= GATE_MAX_FRAMES:
-        return GateState(floor=max(state.floor, rms)), 'drop'
-
     if silence >= GATE_HANG_FRAMES:
         return GateState(floor=state.floor), 'end' if speech >= GATE_MIN_SPEECH_FRAMES else 'drop'
+
+    if frames >= GATE_MAX_FRAMES:
+        if speech * 10 >= frames * 9:
+            return GateState(floor=max(state.floor, rms)), 'drop'
+        return GateState(floor=state.floor), 'end'
 
     return GateState(floor=state.floor, active=True, speech=speech, silence=silence, frames=frames), 'none'

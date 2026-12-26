@@ -17,10 +17,11 @@ from dcsctl.core.chat import ChatSettings
 from dcsctl.core.semantic_guard import check_command_semantics, throttle_percent_to_axis
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
-from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals
+from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals, expand_query_tokens
+import math
 from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, normalize_fuel_kg
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.control_index import ControlEntry, search_entries, expand_query_tokens
+from dcsctl.core.control_index import ControlEntry, search_entries
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/_prelude
@@ -333,7 +334,7 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
 # intent: Validate permissions, live session, semantic intent, and throttle percentage conversion, execute the control, and include keybind feedback.
-# contract: Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}); if not tool.value_schema and value is not None: raise InvalidInputError('This command takes no value.'). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+# contract: Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
 def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = "") -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
@@ -347,6 +348,8 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
     if len(matches) != 1:
         raise InvalidInputError('Command changed or is no longer installed. Browse again.')
     tool = matches[0]
+    if not tool.value_schema:
+        value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value)
         if err:
@@ -360,8 +363,6 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft)
         return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."
     action = tool.proposal({'value': value} if tool.value_schema else {})
-    if not tool.value_schema and value is not None:
-        raise InvalidInputError('This command takes no value.')
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
     binds = load_keybind_map(profile, aircraft).get(key)
@@ -406,9 +407,9 @@ def get_workflow(profile: Path, workflow: str, aircraft: str = "") -> dict[str, 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_commands
 # intent: List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.
-# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): p, exp = expand_query_tokens(query); selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
+# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
 def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
-    if not 0 <= offset <= 20000:
+    if not (0 <= offset <= 20000):
         raise InvalidInputError('Invalid catalogue offset.')
 
     if aircraft.strip():
@@ -424,16 +425,22 @@ def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str
     selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]
 
     if not selected and query.strip():
-        p, exp = expand_query_tokens(query)
-        selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]
+        selected = rank_commands(list(all_tools), query)
 
-    items = [
-        describe(t, keymap.get(' '.join(t.label.lower().split())) or
-                 keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ())
-        for t in selected
-    ]
+    items = []
+    for t in selected:
+        tokens = ' '.join(t.label.lower().split())
+        alt_tokens = tokens.removeprefix('toggle ').removeprefix('cycle ')
+        bindings = keymap.get(tokens) or keymap.get(alt_tokens) or ()
+        items.append(describe(t, bindings))
 
-    return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}
+    return {
+        'aircraft': ac,
+        'session': sess,
+        'total': len(selected),
+        'offset': offset,
+        'commands': items[offset : offset + 30]
+    }
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_workflows
@@ -560,6 +567,35 @@ def normalize_aircraft(aircraft: str) -> str:
     if not cleaned:
         return ''
     return mapping.get(cleaned.lower(), cleaned)
+
+
+# slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
+# intent: Rank catalogue commands for a free-form request, weighting each word by how rare it is in this aircraft's catalogue so 'lock' outranks 'up'.
+# contract: Keep <20 lines. _primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) for tok, flags in hits.items()} (always positive, so a word every command shares still counts). scored = [(sum(weight[tok] for tok in tokens if hits[tok][i]), i) for i in range(n)]. Return [tools[i] for score, i in sorted(scored, key=lambda p: (-p[0], p[1])) if score > 0]. CRITICAL: ties keep catalogue order; one-letter fragments such as the s in what's never match. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
+def rank_commands(tools: list[Any], query: str) -> list[Any]:
+    _primary, expanded = expand_query_tokens(query)
+    tokens = {t for t in expanded if len(t) >= 2}
+    if not tokens:
+        return list(tools)
+    texts = [words(t.label + ' ' + t.category) for t in tools]
+    hits = {
+        tok: [any(w.startswith(tok) for w in ws) for ws in texts]
+        for tok in tokens
+    }
+    n = len(tools)
+    weight = {
+        tok: math.log(1 + n / max(1, sum(flags)))
+        for tok, flags in hits.items()
+    }
+    scored = [
+        (sum(weight[tok] for tok in tokens if hits[tok][i]), i)
+        for i in range(n)
+    ]
+    return [
+        tools[i]
+        for score, i in sorted(scored, key=lambda p: (-p[0], p[1]))
+        if score > 0
+    ]
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/resolve_aircraft

@@ -798,6 +798,70 @@ local function poll()
         state.last = "rejected: tactical failed"
       end
     end
+  elseif cmd == "spawn" then
+    -- One passive AI aircraft ahead of the player, same heading, for lock practice.
+    local typ, side, dist = arg:match("^([%w_%.%-]+),(%a+),(%d+)$")
+    dist = tonumber(dist)
+    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in
+        or not typ or #typ > 40 or (side ~= "hostile" and side ~= "friendly")
+        or not dist or dist < 500 or dist > 40000 then
+      state.last = "rejected: spawn unavailable"
+    else
+      local script = string.format([[
+        local typ, hostile, dist = %q, %s, %d
+        local player = world and world.getPlayer and world.getPlayer()
+        if not player or not player:isExist() then return "noplayer" end
+        local pos = player:getPosition()
+        local fx, fz = pos.x.x, pos.x.z
+        local n = math.sqrt(fx * fx + fz * fz)
+        if n < 0.01 then fx, fz = 1, 0 else fx, fz = fx / n, fz / n end
+        local x, z = pos.p.x + fx * dist, pos.p.z + fz * dist
+        local alt = math.max(pos.p.y, land.getHeight({x = x, y = z}) + 300)
+        local v = player:getVelocity()
+        local speed = math.max(150, math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z))
+        local mine = player:getCoalition()
+        local want = mine
+        if hostile then want = (mine == 1) and 2 or 1 end
+        local cid
+        for _, id in pairs(country.id) do
+          if coalition.getCountryCoalition(id) == want then cid = id break end
+        end
+        if not cid then return "nocountry" end
+        _G._dcsctl_spawn_n = (_G._dcsctl_spawn_n or 0) + 1
+        local name = "Joker-" .. typ .. "-" .. tostring(_G._dcsctl_spawn_n)
+        local hdg = math.atan2(fz, fx)
+        if hdg < 0 then hdg = hdg + 2 * math.pi end
+        local function wp(px, pz)
+          return {x = px, y = pz, alt = alt, alt_type = "BARO", speed = speed,
+            type = "Turning Point", action = "Turning Point"}
+        end
+        local ok = pcall(coalition.addGroup, cid, Group.Category.AIRPLANE, {
+          name = name, task = "CAP",
+          route = {points = {wp(x, z), wp(x + fx * 200000, z + fz * 200000)}},
+          units = {{name = name, type = typ, x = x, y = z, alt = alt, alt_type = "BARO",
+            speed = speed, heading = hdg, skill = "Average",
+            payload = {pylons = {}, fuel = 3000, flare = 0, chaff = 0, gun = 100}}},
+        })
+        local grp = ok and Group.getByName(name)
+        if not grp or grp:getSize() < 1 then return "badtype" end
+        local ctrl = grp:getController()
+        if ctrl and AI and AI.Option then
+          pcall(ctrl.setOption, ctrl, AI.Option.Air.id.ROE, AI.Option.Air.val.ROE.WEAPON_HOLD)
+          pcall(ctrl.setOption, ctrl, AI.Option.Air.id.REACTION_ON_THREAT,
+            AI.Option.Air.val.REACTION_ON_THREAT.NO_REACTION)
+        end
+        return "spawned " .. name
+      ]], typ, side == "hostile" and "true" or "false", dist)
+      local ok, out = pcall(net.dostring_in, "mission", script)
+      if not ok or type(out) ~= "string" or out == "" then
+        ok, out = pcall(net.dostring_in, "server", script)
+      end
+      if ok and type(out) == "string" and out:match("^spawned ") then
+        state.last = out
+      else
+        state.last = "rejected: spawn " .. (ok and type(out) == "string" and out or "failed")
+      end
+    end
   else
     state.last = "rejected: unknown request"
   end

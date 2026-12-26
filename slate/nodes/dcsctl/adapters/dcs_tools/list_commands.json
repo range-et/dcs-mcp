@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "list_commands",
   "intent": "List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.",
-  "contract": "Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): p, exp = expand_query_tokens(query); selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.",
+  "contract": "Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.",
   "context": [
     "dcsctl/adapters/dcs_tools/identity",
     "dcsctl/adapters/dcs_tools/resolve_aircraft",
@@ -22,13 +22,13 @@
     "",
     "    result = list_commands(profile, aircraft=\"F-16\", offset=0)",
     "    assert 'commands' in result and 'total' in result",
-    "    assert result['aircraft'] == \"F-16\""
+    "    assert result['aircraft'] == \"F-16C_50\""
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/list_commands",
-    "state": "passed",
-    "timestamp": 1796631790848,
-    "sourceHash": "sha256:d5e21da68d308539c6b280ccefe2324378f316f6ba72beedee4fdaf5be5aa6f8",
+    "state": "stale",
+    "timestamp": 1798264731209,
+    "sourceHash": "sha256:0aaa2fc9c5b0e5fe108329c174a629f20d2310f88586c168e902f6d2370e5395",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -42,6 +42,9 @@
     "from pathlib import Path",
     "from typing import Any"
   ],
+  "uses": [
+    "dcsctl/adapters/dcs_tools/rank_commands"
+  ],
   "codeFile": "list_commands.py",
-  "codeHash": "sha256:1fc8bea9d2a28edaddb752d2d8c09103542be76b8d46e3a3b7e94e727bb1102f"
+  "codeHash": "sha256:b97325eaa683c947533f8364e6cf6c38ff2de48039a78aa2fa172e2f4929d1d6"
 }

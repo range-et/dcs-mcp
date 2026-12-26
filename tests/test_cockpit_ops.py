@@ -546,7 +546,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 17
+    assert len(sim_assistant.schemas()) == 18
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }
@@ -583,11 +583,23 @@ def _check_assistant_and_mcp_ops_wiring(
     )
     assert sc_res is not None
     assert sc_res["aircraft"] == "F-16C_50"
+    spawned: list[tuple[Any, ...]] = []
+
+    def spawn(*args: Any) -> str:
+        spawned.append(args)
+        return "Spawned a hostile F-4E-45MC"
+
+    monkeypatch.setattr(tactical_adapter, "spawn_aircraft", spawn)
+    assert sim_assistant._ops_tool(
+        store, settings, "spawn_aircraft", {"aircraft": "F-4E", "distance_nm": 3}, stop
+    ) == ("Spawned a hostile F-4E-45MC", {})
+    assert spawned == [(Path(settings.dcs_dir), "F-4E", "hostile", 3.0)]
     for bad_name, bad_args in (
         ("send_radio_menu", {"steps": ""}),
         ("trigger_view", {"name": ""}),
         ("command_jester", {"action": ""}),
         ("build_scenario", {"aircraft": ""}),
+        ("spawn_aircraft", {}),
     ):
         with pytest.raises(ValueError, match="requires"):
             sim_assistant._ops_tool(store, settings, bad_name, bad_args, stop)

@@ -3,12 +3,13 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
     local = settings.local_interpreter == 'lfm'
     if not key and not local:
         return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'
-    messages: list[dict[str, Any]] = [{'role': 'system', 'content': SYSTEM}]
+    discovered: dict[str, tuple[str, str, str, str]] = {}
+    system, tools = _request_context(settings, text, discovered)
+    messages: list[dict[str, Any]] = [{'role': 'system', 'content': system}]
     history = [{'role': r['role'], 'content': r['text'][:3000]} for r in store.messages(chat)[-12:]]
     messages.extend(history)
     if not history or history[-1] != {'role': 'user', 'content': text[:3000]}:
         messages.append({'role': 'user', 'content': text[:3000]})
-    discovered: dict[str, tuple[str, str, str, str]] = {}
     observed_live = False
     for _turn in range(8):
         if stop.is_set():
@@ -16,7 +17,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         if on_progress:
             on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…')
         try:
-            message = _complete(settings.cloud_model, key, messages, local)
+            message = _complete(settings.cloud_model, key, messages, local, tools)
         except urllib.error.HTTPError as exc:
             if local and key:
                 local = False
@@ -40,7 +41,10 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
                 result = check_live_state_grounding(text, ans, observed_live) or check_action_grounding(text, ans, False) or ans[:8000]
                 return result
             return 'No answer returned.'
-        if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)):
+        if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(
+            isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict)
+            for c in calls
+        ) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)):
             return 'The assistant returned an invalid tool request. No command sent.'
         messages.append(message)
         for item in calls:

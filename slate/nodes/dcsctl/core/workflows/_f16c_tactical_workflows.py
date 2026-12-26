@@ -2,7 +2,7 @@ def _f16c_tactical_workflows() -> tuple[WorkflowSpec, ...]:
     step = WorkflowStep(
         phase='1. A-A Mode, Master Arm & FCR Lock',
         instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.',
-        control_queries=('MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'),
+        control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'),
         telemetry_checks=('MASTER_ARM_SW',)
     )
     spec = WorkflowSpec(

@@ -1,0 +1,63 @@
+{
+  "slate": 3,
+  "name": "spawn_aircraft",
+  "intent": "Spawn one AI aircraft ahead of the player in the running single-player mission through the dcsctl hook, so the pilot can practise locking or intercepting it.",
+  "contract": "Keep <26 lines. Use module-level SPAWN_TYPES (a dict[str, str] already defined in the prelude; NEVER define or redefine it). key = re.sub('[^a-z0-9]', '', aircraft.lower()). type_name = SPAWN_TYPES.get(key, ''). If not type_name: raise InvalidInputError(f'Cannot spawn {aircraft!r}. Choose one of: ' + ', '.join(sorted(set(SPAWN_TYPES.values()))) + '.'). If side not in ('hostile', 'friendly'): raise InvalidInputError('Spawn side must be hostile or friendly.'). If not 0.5 <= distance_nm <= 20: raise InvalidInputError('Spawn distance must be 0.5 to 20 nm.'). meters = round(distance_nm * 1852). before = runtime.bridge_status(profile). seq = runtime.send_request(profile, f'spawn {type_name},{side},{meters}', expected_session=before.get('session', '') or None). ready = runtime.wait_for(lambda: int(runtime.bridge_status(profile).get('request_seq', '0') or '0') >= seq, timeout=3.0, interval=0.1). If not ready: raise DcsctlError('Timed out waiting for DCS to spawn the aircraft.'). last = runtime.bridge_status(profile).get('last', ''). If not last.startswith('spawned '): raise DcsctlError(f\"DCS refused the spawn: {last or 'no reply'}.\"). Return f'Spawned a {side} {type_name} {distance_nm:g} nm ahead as {last[8:]}.'. Format EVERY if-raise across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_spawn_aircraft(tmp_path, monkeypatch):",
+    "    import pytest",
+    "    with pytest.raises(InvalidInputError, match='F-4E-45MC'):",
+    "        spawn_aircraft(tmp_path, 'B-52')",
+    "    with pytest.raises(InvalidInputError, match='side'):",
+    "        spawn_aircraft(tmp_path, 'F-4E', 'neutral')",
+    "    with pytest.raises(InvalidInputError, match='distance'):",
+    "        spawn_aircraft(tmp_path, 'F-4E', 'hostile', 25)",
+    "    sent = []",
+    "    status = {'session': 's1', 'request_seq': '4', 'last': 'idle'}",
+    "    def send(profile, line, expected_session=None):",
+    "        sent.append((line, expected_session))",
+    "        status.update(request_seq='5', last='spawned Joker F-4E-45MC 1')",
+    "        return 5",
+    "    monkeypatch.setattr(runtime, 'bridge_status', lambda p: dict(status))",
+    "    monkeypatch.setattr(runtime, 'send_request', send)",
+    "    monkeypatch.setattr(runtime, 'wait_for', lambda f, timeout, interval: f())",
+    "    out = spawn_aircraft(tmp_path, 'f4e', 'hostile', 3)",
+    "    assert sent == [('spawn F-4E-45MC,hostile,5556', 's1')]",
+    "    assert out == 'Spawned a hostile F-4E-45MC 3 nm ahead as Joker F-4E-45MC 1.'",
+    "    status.update(request_seq='5', last='idle')",
+    "    def refuse(profile, line, expected_session=None):",
+    "        status.update(request_seq='6', last='rejected: spawn noplayer')",
+    "        return 6",
+    "    monkeypatch.setattr(runtime, 'send_request', refuse)",
+    "    with pytest.raises(DcsctlError, match='noplayer'):",
+    "        spawn_aircraft(tmp_path, 'Viper', 'friendly')",
+    "    monkeypatch.setattr(runtime, 'wait_for', lambda f, timeout, interval: False)",
+    "    with pytest.raises(DcsctlError, match='Timed out'):",
+    "        spawn_aircraft(tmp_path, 'mig-29')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tactical/spawn_aircraft",
+    "state": "passed",
+    "timestamp": 1798265713460,
+    "sourceHash": "sha256:a31ed910f5968eba88d8eaa8f5b774c39c62c703911f0f7fea9ebcedc2c36197",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import re",
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_runtime as runtime"
+  ],
+  "uses": [
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "codeFile": "spawn_aircraft.py",
+  "codeHash": "sha256:a31ed910f5968eba88d8eaa8f5b774c39c62c703911f0f7fea9ebcedc2c36197"
+}

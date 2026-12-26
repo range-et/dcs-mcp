@@ -11,6 +11,8 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
     if len(matches) != 1:
         raise InvalidInputError('Command changed or is no longer installed. Browse again.')
     tool = matches[0]
+    if not tool.value_schema:
+        value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value)
         if err:
@@ -24,8 +26,6 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft)
         return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."
     action = tool.proposal({'value': value} if tool.value_schema else {})
-    if not tool.value_schema and value is not None:
-        raise InvalidInputError('This command takes no value.')
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
     binds = load_keybind_map(profile, aircraft).get(key)

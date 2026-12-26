@@ -1,0 +1,45 @@
+{
+  "slate": 3,
+  "name": "rank_commands",
+  "intent": "Rank catalogue commands for a free-form request, weighting each word by how rare it is in this aircraft's catalogue so 'lock' outranks 'up'.",
+  "contract": "Keep <20 lines. _primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) for tok, flags in hits.items()} (always positive, so a word every command shares still counts). scored = [(sum(weight[tok] for tok in tokens if hits[tok][i]), i) for i in range(n)]. Return [tools[i] for score, i in sorted(scored, key=lambda p: (-p[0], p[1])) if score > 0]. CRITICAL: ties keep catalogue order; one-letter fragments such as the s in what's never match. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_rank_commands():",
+    "    from types import SimpleNamespace as T",
+    "    tools = [T(label='r.2 Volume up', category='Radio'), T(label='Landing Gear Up', category='Systems'),",
+    "             T(label='Target Lock', category='Sensors'), T(label='View up', category='View'),",
+    "             T(label='Lock View (cycle padlock)', category='View Padlock'),",
+    "             T(label='Fuel Quantity Test', category='Systems')]",
+    "    ranked = [t.label for t in rank_commands(tools, 'lock him up')]",
+    "    assert ranked[:2] == ['Target Lock', 'Lock View (cycle padlock)']",
+    "    assert ranked.index('r.2 Volume up') > 1 and 'Fuel Quantity Test' not in ranked",
+    "    assert [t.label for t in rank_commands(tools, \"what's my fuel\")] == ['Fuel Quantity Test']",
+    "    assert rank_commands(tools, 'the') == tools",
+    "    assert rank_commands(tools, 'spawn bandit') == []",
+    "    assert [t.label for t in rank_commands(tools[2:3], 'target')] == ['Target Lock']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/rank_commands",
+    "state": "passed",
+    "timestamp": 1798265304619,
+    "sourceHash": "sha256:8fdbb1aff13fc8f7623b258a1a68227a678426868e9e8e7ff60611c90e16f72a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import math",
+    "from typing import Any",
+    "from dcsctl.core.control_index import expand_query_tokens"
+  ],
+  "uses": [
+    "dcsctl/adapters/dcs_tools/words"
+  ],
+  "codeFile": "rank_commands.py",
+  "codeHash": "sha256:8fdbb1aff13fc8f7623b258a1a68227a678426868e9e8e7ff60611c90e16f72a"
+}

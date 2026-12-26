@@ -461,6 +461,15 @@ def test_gate_step_thresholds_floor_and_phrase_end() -> None:
     assert gate_step(state, 300.0)[1] == "none"
     assert gate_step(state, 1200.0)[1] == "start"
 
+    # A long request with short breaths still reaches the cap: it is sent, not learned.
+    state, _ = gate_step(GateState(), 1000.0)
+    event = "none"
+    while event == "none":
+        loud = state.frames % 4 < 2
+        state, event = gate_step(state, 1000.0 if loud else 0.0)
+    assert event == "end"
+    assert state.floor == GateState().floor
+
 
 def test_match_wake_word() -> None:
     assert match_wake_word("Joker, lock up the F-4E.") == "lock up the F-4E."
@@ -770,6 +779,15 @@ def test_chat_window_wake_start_error_and_settings_save(
         f"Wake word unavailable: {voice_adapter.VOICE_INSTALL_HINT}"
     )
     assert not _listening(voice_window)
+
+    # Push-to-talk owns the mic: wake mode waits until the recording finishes.
+    streams = _fake_sounddevice(monkeypatch)
+    voice_window.voice_job = Future()
+    voice_window._sync_wake()
+    assert voice_window.wake_paused
+    assert not streams
+    voice_window.voice_job = None
+    voice_window.wake_paused = False
 
     # Choosing the wake-word label in Settings saves "wake" and opens the microphone.
     streams = _fake_sounddevice(monkeypatch)

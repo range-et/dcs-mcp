@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "reply",
   "intent": "Run bounded multi-step assistant loop enforcing live-telemetry grounding (#44), unexecuted-action grounding, workflow/tactical lookup, parallel read tools, HTTP 401/402 diagnostics, and local-to-cloud escalation.",
-  "contract": "Standard multi-line PEP-8 ONLY (NO semicolons, NO single-line 'if ...: return ...'). Keep <= 58 lines, zero blank lines. Use module-level SYSTEM and _READONLY_TOOLS. settings = store.settings(); local = settings.local_interpreter == 'lfm'. If not key and not local: return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'. messages: list[dict[str, Any]] = [{'role': 'system', 'content': SYSTEM}]; history = [{'role': r['role'], 'content': r['text'][:3000]} for r in store.messages(chat)[-12:]] (NOTE: store.messages rows have keys 'role' and 'text', NEVER 'content'!). Extend messages with history; if not history or history[-1] != {'role': 'user', 'content': text[:3000]}: append {'role': 'user', 'content': text[:3000]}. discovered: dict[str, tuple[str, str, str, str]] = {}; observed_live = False. For _turn in range(8): if stop.is_set(): raise InterruptedError('Request cancelled.'); if on_progress: on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…'); try: message = _complete(settings.cloud_model, key, messages, local); except urllib.error.HTTPError as exc: (if local and key: local = False; continue; if exc.code == 401: return 'OpenRouter rejected the API key (HTTP 401: invalid or expired). Update OPENROUTER_API_KEY or save a new key in Settings.'; if exc.code == 402: return 'OpenRouter returned HTTP 402 (insufficient credits). Switch to a free model or add credits.'; return f'OpenRouter returned HTTP {exc.code}. Check model and provider settings.'); except (OSError, ValueError, KeyError, TypeError): (if local and key: local = False; continue; return 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'). If stop.is_set(): raise InterruptedError('Request cancelled.'). calls = message.get('tool_calls'). If not calls: ans = message.get('content'); return (check_live_state_grounding(text, ans, observed_live) or check_action_grounding(text, ans, False) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'. Validate calls BEFORE iterating: if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)): return 'The assistant returned an invalid tool request. No command sent.'. messages.append(message). For item in calls: tname = item['function'].get('name', 'tool'); if on_progress: on_progress(f'Running {tname}…'); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live); if _is_live_observation(tname, res): observed_live = True; if done is not None: return done; messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'. ZERO imports!",
+  "contract": "Standard multi-line PEP-8 ONLY (NO semicolons, NO single-line 'if ...: return ...'). Keep <= 58 lines, zero blank lines. Use module-level SYSTEM and _READONLY_TOOLS. settings = store.settings(); local = settings.local_interpreter == 'lfm'. If not key and not local: return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'. discovered: dict[str, tuple[str, str, str, str]] = {}; system, tools = _request_context(settings, text, discovered); messages: list[dict[str, Any]] = [{'role': 'system', 'content': system}]; history = [{'role': r['role'], 'content': r['text'][:3000]} for r in store.messages(chat)[-12:]] (NOTE: store.messages rows have keys 'role' and 'text', NEVER 'content'!). Extend messages with history; if not history or history[-1] != {'role': 'user', 'content': text[:3000]}: append {'role': 'user', 'content': text[:3000]}. observed_live = False. For _turn in range(8): if stop.is_set(): raise InterruptedError('Request cancelled.'); if on_progress: on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…'); try: message = _complete(settings.cloud_model, key, messages, local, tools); except urllib.error.HTTPError as exc: (if local and key: local = False; continue; if exc.code == 401: return 'OpenRouter rejected the API key (HTTP 401: invalid or expired). Update OPENROUTER_API_KEY or save a new key in Settings.'; if exc.code == 402: return 'OpenRouter returned HTTP 402 (insufficient credits). Switch to a free model or add credits.'; return f'OpenRouter returned HTTP {exc.code}. Check model and provider settings.'); except (OSError, ValueError, KeyError, TypeError): (if local and key: local = False; continue; return 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'). If stop.is_set(): raise InterruptedError('Request cancelled.'). calls = message.get('tool_calls'). If not calls: ans = message.get('content'); return (check_live_state_grounding(text, ans, observed_live) or check_action_grounding(text, ans, False) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'. Validate calls BEFORE iterating: if not isinstance(calls, list) or not (1 <= len(calls) <= 8) or not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls) or (len(calls) > 1 and any(c['function'].get('name') not in _READONLY_TOOLS for c in calls)): return 'The assistant returned an invalid tool request. No command sent.'. messages.append(message). For item in calls: tname = item['function'].get('name', 'tool'); if on_progress: on_progress(f'Running {tname}…'); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat); if _is_live_observation(tname, res): observed_live = True; if done is not None: return done; messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'. ZERO imports!",
   "context": [
     "dcsctl/adapters/sim_assistant/_complete",
     "dcsctl/adapters/sim_assistant/_step_tool",
@@ -16,16 +16,15 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/reply",
-    "state": "stale",
-    "timestamp": 1798146374454,
-    "sourceHash": "sha256:a09f0a380416d6558b4e208c887c942e137f96a18019351073038dd88feea499",
+    "state": "passed",
+    "timestamp": 1798264880135,
+    "sourceHash": "sha256:492871242bf99c16c53a8378d0f0c39b51b4241ec382b5c9f0578173924cf49f",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 2
+    ]
   },
   "describedBy": "human",
   "locked": false,
@@ -39,8 +38,9 @@
     "from dcsctl.core.semantic_guard import check_action_grounding, check_live_state_grounding"
   ],
   "uses": [
-    "dcsctl/adapters/sim_assistant/_is_live_observation"
+    "dcsctl/adapters/sim_assistant/_is_live_observation",
+    "dcsctl/adapters/sim_assistant/_request_context"
   ],
   "codeFile": "reply.py",
-  "codeHash": "sha256:cf81f3018a63a6e430ffba1ada584fb263b01364b12663238c3f59eaf895a1f7"
+  "codeHash": "sha256:492871242bf99c16c53a8378d0f0c39b51b4241ec382b5c9f0578173924cf49f"
 }

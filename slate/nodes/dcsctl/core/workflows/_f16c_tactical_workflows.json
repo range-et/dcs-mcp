@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_f16c_tactical_workflows",
   "intent": "Define F-16C Viper Air-to-Air radar_lock WorkflowSpec protocol.",
-  "contract": "Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).', tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'), tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.', control_queries=('MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'), telemetry_checks=('MASTER_ARM_SW',)),)). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'",
+  "contract": "Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).', tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'), tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.', control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'), telemetry_checks=('MASTER_ARM_SW',)),)). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'",
   "context": [
     "dcsctl/core/workflows/WorkflowSpec",
     "dcsctl/core/workflows/WorkflowStep"
@@ -11,13 +11,14 @@
     "def test__f16c_tactical_workflows():",
     "    result = _f16c_tactical_workflows()",
     "    assert len(result) == 1",
-    "    assert result[0].workflow_id == 'radar_lock'"
+    "    assert result[0].workflow_id == 'radar_lock'",
+    "    assert result[0].steps[0].control_queries[:2] == ('Target Management Switch - Up', 'Target Management Switch - Down')"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/_f16c_tactical_workflows",
-    "state": "passed",
-    "timestamp": 1798145903580,
-    "sourceHash": "sha256:4e6cf382e2c7a7f2fc3c6d344b84d91cdcc5e019a89d057a9a9312022443465d",
+    "state": "stale",
+    "timestamp": 1798267087905,
+    "sourceHash": "sha256:cb161d1b65248b708d5c43ab48b3e8de15cf4510702f7dc11299291decc4ac10",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +30,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "_f16c_tactical_workflows.py",
-  "codeHash": "sha256:4e6cf382e2c7a7f2fc3c6d344b84d91cdcc5e019a89d057a9a9312022443465d"
+  "codeHash": "sha256:73a6b9dcc8886d858a3ddcd44e2a5c3a16258ac8541728a1bd4badb6047a4874"
 }

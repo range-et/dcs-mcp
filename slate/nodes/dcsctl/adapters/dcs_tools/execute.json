@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "execute",
   "intent": "Validate permissions, live session, semantic intent, and throttle percentage conversion, execute the control, and include keybind feedback.",
-  "contract": "Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f\"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}.\"). action = tool.proposal({'value': value} if tool.value_schema else {}); if not tool.value_schema and value is not None: raise InvalidInputError('This command takes no value.'). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f\"{out} [Keybind: {', '.join(binds)}]\" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)",
+  "contract": "Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f\"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}.\"). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f\"{out} [Keybind: {', '.join(binds)}]\" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)",
   "context": [
     "dcsctl/adapters/dcs_tools/command_id",
     "dcsctl/adapters/dcs_tools/commands",
@@ -21,9 +21,9 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/execute",
-    "state": "stale",
-    "timestamp": 1796633047619,
-    "sourceHash": "sha256:d0cfb819b4f8a71ede065083ae891445967a420e8e0f172f949796b32c54c12e",
+    "state": "passed",
+    "timestamp": 1798265142631,
+    "sourceHash": "sha256:5f545713086ad9053f7b0c5e259cd37938c1e701120d1ab93642a9d00813e8ea",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -44,5 +44,5 @@
     "from dcsctl.core.semantic_guard import throttle_percent_to_axis"
   ],
   "codeFile": "execute.py",
-  "codeHash": "sha256:97a29929484aba1491c55d65ad173b0c3588911362e3cf175465d662b22736c8"
+  "codeHash": "sha256:5f545713086ad9053f7b0c5e259cd37938c1e701120d1ab93642a9d00813e8ea"
 }

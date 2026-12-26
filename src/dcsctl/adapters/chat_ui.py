@@ -316,7 +316,7 @@ class ChatWindow:
             self.wake_paused = True
         try:
             self.voice.start_listening()
-        except (DcsctlError, OSError, RuntimeError) as exc:
+        except Exception as exc:  # UI boundary: PortAudio errors are not OSError subclasses.
             self.status.set(str(exc))
             return
         self.voice_label.set("Listening…")
@@ -409,6 +409,8 @@ class ChatWindow:
     def _drop_wake(self) -> None:
         self.wake.stop()
         self.wake_pending.clear()
+        if self.wake_job is not None:
+            self.wake_job.cancel()
         self.wake_job = None
         self.follow_up_until = 0.0
 
@@ -418,9 +420,13 @@ class ChatWindow:
             return
         if self.wake.running:
             return
+        if self.voice.state != "idle" or self.voice_job is not None:
+            self.wake_paused = True  # Push-to-talk owns the mic; resume when it finishes.
+            return
         try:
             self.wake.start()
         except Exception as exc:  # UI boundary: PortAudio errors are not OSError subclasses.
+            self.wake.stop()
             self.status.set(f"Wake word unavailable: {exc}")
             return
         if announce:

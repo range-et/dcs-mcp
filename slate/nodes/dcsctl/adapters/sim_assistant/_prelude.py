@@ -16,8 +16,11 @@ SYSTEM = (
     "to say confirm or /confirm; only call confirm_pending_action when the pilot explicitly confirms. "
     "5) On-demand practice missions for installed modules: call build_scenario. "
     "6) Procedural how-to questions: call get_workflow or search_bindings; never execute a control on a question. "
-    "7) Live telemetry questions: call search_telemetry then read_telemetry; never invent readings."
+    "7) Live telemetry questions: call search_telemetry then read_telemetry; never invent readings. "
+    "Never claim a control is already set unless you read it this turn; for an action request, execute it."
 )
+
+CONTEXT_CANDIDATES = 12
 
 _READONLY_TOOLS = frozenset(
     {
@@ -32,3 +35,9 @@ _READONLY_TOOLS = frozenset(
         "awacs_call",
     }
 )
+
+# Bare confirmations that approve a staged destructive command.
+_SHORT_YES = frozenset({
+    "yes", "yeah", "yep", "affirm", "affirmative", "confirm", "confirmed", "proceed",
+    "execute", "approved", "do it", "/confirm", "yes confirm", "yes do it", "yes proceed",
+})

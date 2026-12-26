@@ -345,7 +345,9 @@ def test_local_model_escalates_to_configured_cloud(
     store.save_settings(ChatSettings(local_interpreter="lfm"))
     calls: list[bool] = []
 
-    def complete(_model: str, _key: str, _messages: Any, local: bool) -> dict[str, Any]:
+    def complete(
+        _model: str, _key: str, _messages: Any, local: bool, _tools: Any = None
+    ) -> dict[str, Any]:
         calls.append(local)
         if local:
             if failure == "network":
@@ -458,7 +460,7 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
     monkeypatch.setattr(
         agent,
         "_complete",
-        lambda _m, _k, _msgs, local=False: (
+        lambda _m, _k, _msgs, local=False, _tools=None: (
             (_ for _ in ()).throw(http_err) if local else {"content": "Recovered on cloud."}
         ),
     )

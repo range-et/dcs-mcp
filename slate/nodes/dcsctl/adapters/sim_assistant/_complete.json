@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_complete",
   "intent": "Send bounded tool-calling completion request to local LFM (127.0.0.1:8001) or OpenRouter (2500 max_tokens, parallel read tools).",
-  "contract": "Keep <55 lines. If local: payload = _local_payload(messages); else: payload = {'model': model, 'messages': messages, 'tools': schemas(), 'parallel_tool_calls': True, 'max_tokens': 2500, 'tool_choice': 'auto'}. url = 'http://127.0.0.1:8001/v1/chat/completions' if local else 'https://openrouter.ai/api/v1/chat/completions'. headers = {'Content-Type': 'application/json'} if local else {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers: list[urllib.request.BaseHandler] = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073). If len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). message = json.loads(raw)['choices'][0]['message']; if not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, use monkeypatch.setattr(urllib.request, 'build_opener', ...) with a tiny dummy context-manager class returning b'{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}' and assert _complete('m', 'k', []) == {'content': 'ok'}.",
+  "contract": "Keep <32 lines. offered = tools if tools is not None else schemas(). If local: payload = _local_payload(messages, offered); url = 'http://127.0.0.1:8001/v1/chat/completions'; headers = {'Content-Type': 'application/json'}. Else: payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': True, 'max_tokens': 2500, 'tool_choice': 'auto'}; url = 'https://openrouter.ai/api/v1/chat/completions'; headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073); if len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). message = json.loads(raw)['choices'][0]['message']. If not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
   "context": [
     "dcsctl/adapters/sim_assistant/NoRedirect",
     "dcsctl/adapters/sim_assistant/schemas",
@@ -10,25 +10,26 @@
   ],
   "check": [
     "def test__complete(monkeypatch):",
+    "    sent = []",
     "    class DummyResponse:",
     "        def __enter__(self): return self",
     "        def __exit__(self, *args): pass",
     "        def read(self, _): return b'{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}'",
-    "",
     "    class DummyOpener:",
-    "        def open(self, req, timeout=None): return DummyResponse()",
-    "",
-    "    def dummy_build_opener(*handlers):",
-    "        return DummyOpener()",
-    "",
-    "    monkeypatch.setattr(urllib.request, 'build_opener', dummy_build_opener)",
-    "    assert _complete('m', 'k', []) == {'content': 'ok'}"
+    "        def open(self, req, timeout=None):",
+    "            sent.append(json.loads(req.data))",
+    "            return DummyResponse()",
+    "    monkeypatch.setattr(urllib.request, 'build_opener', lambda *handlers: DummyOpener())",
+    "    assert _complete('m', 'k', []) == {'content': 'ok'}",
+    "    assert len(sent[-1]['tools']) == len(schemas())",
+    "    one = [schemas()[0]]",
+    "    assert _complete('m', 'k', [], False, one) == {'content': 'ok'} and sent[-1]['tools'] == one"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_complete",
     "state": "passed",
-    "timestamp": 1796632669889,
-    "sourceHash": "sha256:f968a25b57b5bf22dca06534dce46443dc9220b95cc889e8ba81fef26d9ac124",
+    "timestamp": 1798264851121,
+    "sourceHash": "sha256:304c67c35eb9ef4e7cf9e2b82e6be250de7e9fdbccdceaf2b40c89aaf33980af",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -44,5 +45,5 @@
     "from typing import Any"
   ],
   "codeFile": "_complete.py",
-  "codeHash": "sha256:02826933f313518c6c3781e8f76d11b09bb7583b875f355c8691a46a411296a7"
+  "codeHash": "sha256:304c67c35eb9ef4e7cf9e2b82e6be250de7e9fdbccdceaf2b40c89aaf33980af"
 }
