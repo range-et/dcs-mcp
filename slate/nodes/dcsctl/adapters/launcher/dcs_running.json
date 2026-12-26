@@ -1,0 +1,53 @@
+{
+  "slate": 3,
+  "name": "dcs_running",
+  "intent": "Whether DCS is running; an unknown answer counts as running so hooks are never changed under a live DCS.",
+  "contract": "Keep <6 lines. Try: return bool(dcs_runtime.running_dcs()). Except (DcsctlError, OSError, ValueError, subprocess.SubprocessError): return True. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_dcs_running(monkeypatch):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    monkeypatch.setattr(dcs_runtime, 'running_dcs', lambda: ())",
+    "    assert dcs_running() is False",
+    "    def boom():",
+    "        raise OSError('no powershell')",
+    "    monkeypatch.setattr(dcs_runtime, 'running_dcs', boom)",
+    "    assert dcs_running() is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/dcs_running",
+    "state": "passed",
+    "timestamp": 1798245914644,
+    "sourceHash": "sha256:bfb2797920e213bb79303805328ea02a1e447cf3f340577ce49e451b27a90c91",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 13,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "dcs_running.py",
+  "codeHash": "sha256:bfb2797920e213bb79303805328ea02a1e447cf3f340577ce49e451b27a90c91"
+}

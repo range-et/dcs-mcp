@@ -1,0 +1,55 @@
+{
+  "slate": 3,
+  "name": "lfm_files",
+  "intent": "Find the local llama.cpp server executable and LFM model under the LFM folder.",
+  "contract": "Keep <6 lines. servers = sorted(root.glob('*/llama-server.exe')). models = sorted(root.glob('*.gguf')). Return (servers[-1], models[0]) if servers and models else None. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_lfm_files(tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    assert lfm_files(tmp_path) is None",
+    "    (tmp_path / 'b1').mkdir()",
+    "    (tmp_path / 'b2').mkdir()",
+    "    (tmp_path / 'b1' / 'llama-server.exe').write_bytes(b'')",
+    "    (tmp_path / 'b2' / 'llama-server.exe').write_bytes(b'')",
+    "    assert lfm_files(tmp_path) is None",
+    "    (tmp_path / 'm.gguf').write_bytes(b'')",
+    "    assert lfm_files(tmp_path) == (tmp_path / 'b2' / 'llama-server.exe', tmp_path / 'm.gguf')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/lfm_files",
+    "state": "passed",
+    "timestamp": 1798245921863,
+    "sourceHash": "sha256:7035f30f41cfe0f425a50237c0d9bde2bbe678dea4457ac9aa5ef2d79370cdb7",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "lfm_files.py",
+  "codeHash": "sha256:7035f30f41cfe0f425a50237c0d9bde2bbe678dea4457ac9aa5ef2d79370cdb7"
+}

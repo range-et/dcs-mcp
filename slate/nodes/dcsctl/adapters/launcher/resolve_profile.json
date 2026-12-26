@@ -1,0 +1,50 @@
+{
+  "slate": 3,
+  "name": "resolve_profile",
+  "intent": "Choose the Saved Games DCS profile: explicit flag, then saved setting, then the default Saved Games\\DCS folder.",
+  "contract": "Keep <10 lines. If explicit is not None: return explicit. If saved.strip(): return Path(saved.strip()). Try: return saved_games_dir() / 'DCS'. Except DcsctlError: return Path.home() / 'Saved Games' / 'DCS'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_resolve_profile():",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    assert resolve_profile(Path('x'), 'y') == Path('x')",
+    "    assert resolve_profile(None, '  C:/p  ') == Path('C:/p')",
+    "    assert resolve_profile(None, '').name == 'DCS'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/resolve_profile",
+    "state": "passed",
+    "timestamp": 1798245920662,
+    "sourceHash": "sha256:0000586900c960f64abad9e6be59d48f3b8f3ecd09939c9941f710187d898067",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "resolve_profile.py",
+  "codeHash": "sha256:0000586900c960f64abad9e6be59d48f3b8f3ecd09939c9941f710187d898067"
+}

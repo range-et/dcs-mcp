@@ -1,0 +1,51 @@
+{
+  "slate": 3,
+  "name": "default_lfm_root",
+  "intent": "Folder holding the optional local llama.cpp server and LFM model (%LOCALAPPDATA%/dcsctl/lfm).",
+  "contract": "Keep <6 lines. base = os.environ.get('LOCALAPPDATA', '').strip(). Return (Path(base) if base else Path.home() / 'AppData' / 'Local') / 'dcsctl' / 'lfm'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_default_lfm_root(monkeypatch, tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))",
+    "    assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'",
+    "    monkeypatch.setenv('LOCALAPPDATA', '  ')",
+    "    assert default_lfm_root() == Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'lfm'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/default_lfm_root",
+    "state": "passed",
+    "timestamp": 1798245915470,
+    "sourceHash": "sha256:56f07d122f50525dd733488d7e8ffbc86a28432b33bce3ead539b5e1cb9f1b3a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "default_lfm_root.py",
+  "codeHash": "sha256:56f07d122f50525dd733488d7e8ffbc86a28432b33bce3ead539b5e1cb9f1b3a"
+}

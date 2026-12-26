@@ -1,0 +1,60 @@
+{
+  "slate": 3,
+  "name": "preflight",
+  "intent": "Run every joker2 up check in order: profile, DCS-BIOS, both hooks, OpenRouter key, local model, cockpit commands, DCS.",
+  "contract": "Keep <30 lines. checks: list[LaunchCheck] = []. If profile.is_dir(): checks.append(LaunchCheck(name='DCS profile', status='ok', detail=str(profile))); checks.append(LaunchCheck(name='DCS-BIOS', status='ok', detail='installed') if dcs_bios_installed(profile) else LaunchCheck(name='DCS-BIOS', status='fail', detail=f'not found; install it from {BIOS_URL}')); checks.extend(ensure_hook(profile, kind, dcs_running=dcs_running, check_only=check_only) for kind in HOOK_KINDS). Else: checks.append(LaunchCheck(name='DCS profile', status='fail', detail=f'{profile} not found; pass --dcs-dir or set the profile in Settings')). key = credentials.status(home). checks.append(LaunchCheck(name='OpenRouter key', status='ok', detail=f\"configured ({key['source']})\") if key['configured'] else LaunchCheck(name='OpenRouter key', status='info', detail='missing; set OPENROUTER_API_KEY or save a key in Settings')). checks.append(local_model_check(lfm_root, wanted=settings.local_interpreter == 'lfm', check_only=check_only)). checks.append(LaunchCheck(name='Cockpit commands', status='ok', detail='enabled') if settings.commands_enabled else LaunchCheck(name='Cockpit commands', status='info', detail='off; enable them in Settings to let Joker operate the aircraft')). checks.append(LaunchCheck(name='DCS', status='info', detail='running' if dcs_running else 'not running; start a single-player mission')). Return checks. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "context": [
+    "dcsctl/adapters/launcher/dcs_bios_installed",
+    "dcsctl/adapters/launcher/ensure_hook",
+    "dcsctl/adapters/launcher/local_model_check",
+    "dcsctl/adapters/launcher/LaunchCheck"
+  ],
+  "check": [
+    "def test_preflight(monkeypatch, tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)",
+    "    monkeypatch.setattr(socket, 'create_connection', lambda *_a, **_k: (_ for _ in ()).throw(OSError()))",
+    "    missing = preflight(tmp_path, tmp_path / 'nope', ChatSettings(), dcs_running=False, check_only=True, lfm_root=tmp_path)",
+    "    assert [c.name for c in missing] == ['DCS profile', 'OpenRouter key', 'Local model (LFM)', 'Cockpit commands', 'DCS']",
+    "    assert missing[0].status == 'fail'",
+    "    full = preflight(tmp_path, tmp_path, ChatSettings(), dcs_running=True, check_only=True, lfm_root=tmp_path)",
+    "    assert [c.name for c in full][:4] == ['DCS profile', 'DCS-BIOS', 'Joker bridge hook', 'Chat panel hook']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/preflight",
+    "state": "passed",
+    "timestamp": 1798245962794,
+    "sourceHash": "sha256:20809749ebe76904ba2b8d7c2a33fd8ec16ea8d1a5e26891a9730043a8c100c4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 14,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "preflight.py",
+  "codeHash": "sha256:20809749ebe76904ba2b8d7c2a33fd8ec16ea8d1a5e26891a9730043a8c100c4"
+}

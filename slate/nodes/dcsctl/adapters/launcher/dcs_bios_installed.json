@@ -1,0 +1,54 @@
+{
+  "slate": 3,
+  "name": "dcs_bios_installed",
+  "intent": "Detect a DCS-BIOS install: Scripts/DCS-BIOS folder present and Export.lua loading it.",
+  "contract": "Keep <8 lines. scripts = profile / 'Scripts'. export = scripts / 'Export.lua'. If not (scripts / 'DCS-BIOS').is_dir() or not export.is_file(): return False. Return 'dcs-bios' in export.read_text(encoding='utf-8', errors='replace').lower(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_dcs_bios_installed(tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    assert dcs_bios_installed(tmp_path) is False",
+    "    (tmp_path / 'Scripts' / 'DCS-BIOS').mkdir(parents=True)",
+    "    assert dcs_bios_installed(tmp_path) is False",
+    "    (tmp_path / 'Scripts' / 'Export.lua').write_text('-- other export\\n', encoding='utf-8')",
+    "    assert dcs_bios_installed(tmp_path) is False",
+    "    (tmp_path / 'Scripts' / 'Export.lua').write_text('dofile(lfs.writedir()..[[Scripts\\\\DCS-BIOS\\\\BIOS.lua]])\\n', encoding='utf-8')",
+    "    assert dcs_bios_installed(tmp_path) is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/dcs_bios_installed",
+    "state": "passed",
+    "timestamp": 1798245921859,
+    "sourceHash": "sha256:61a2c49857f37306b0e7e817759f0db23590dcd6d34e8ef5c117b5de1f40f0c6",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "dcs_bios_installed.py",
+  "codeHash": "sha256:61a2c49857f37306b0e7e817759f0db23590dcd6d34e8ef5c117b5de1f40f0c6"
+}

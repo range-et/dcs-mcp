@@ -1,0 +1,23 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "One-command start for Joker: preflight checks, hook install, local model and window.",
+  "contract": "Deterministic typed prelude for dcsctl/adapters/launcher.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:85c14407da2df73c7fd0dccb38a60321655342d3e9e11adf1a49f7cde93ce992"
+}

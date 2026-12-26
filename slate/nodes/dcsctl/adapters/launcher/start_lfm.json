@@ -1,0 +1,57 @@
+{
+  "slate": 3,
+  "name": "start_lfm",
+  "intent": "Start the local llama.cpp server hidden in the background with logs and a pid file, like scripts/start_lfm.ps1.",
+  "contract": "Keep <12 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). With (root / 'server.stdout.log').open('wb') as out, (root / 'server.stderr.log').open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). (root / 'server.pid').write_text(str(proc.pid), encoding='utf-8'). Return proc.pid. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "check": [
+    "def test_start_lfm(monkeypatch, tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    seen = {}",
+    "    class Proc:",
+    "        pid = 42",
+    "    def fake(args, **kwargs):",
+    "        seen['args'] = args",
+    "        return Proc()",
+    "    monkeypatch.setattr(subprocess, 'Popen', fake)",
+    "    assert start_lfm(tmp_path / 's.exe', tmp_path / 'm.gguf', tmp_path) == 42",
+    "    assert seen['args'][:3] == [str(tmp_path / 's.exe'), '-m', str(tmp_path / 'm.gguf')]",
+    "    assert (tmp_path / 'server.pid').read_text(encoding='utf-8') == '42'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/start_lfm",
+    "state": "passed",
+    "timestamp": 1798245924037,
+    "sourceHash": "sha256:4b2998996b3d21d2281f1c7f2ea94b1093c182a7e0a03ac09ba891faf0c8c3d9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "start_lfm.py",
+  "codeHash": "sha256:4b2998996b3d21d2281f1c7f2ea94b1093c182a7e0a03ac09ba891faf0c8c3d9"
+}

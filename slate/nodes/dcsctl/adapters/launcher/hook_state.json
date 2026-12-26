@@ -1,0 +1,58 @@
+{
+  "slate": 3,
+  "name": "hook_state",
+  "intent": "Compare the profile's installed Joker hook with the packaged one.",
+  "contract": "Keep <8 lines. target = profile / 'Scripts' / 'Hooks' / HOOK_FILES[kind]. If not target.is_file(): return 'missing'. Return 'current' if target.read_bytes() == packaged_hook(kind) else 'outdated'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "context": [
+    "dcsctl/adapters/launcher/packaged_hook"
+  ],
+  "check": [
+    "def test_hook_state(tmp_path):",
+    "    import socket",
+    "    import subprocess",
+    "    from pathlib import Path",
+    "    from dcsctl.adapters import dcs_runtime",
+    "    from dcsctl.core.chat import ChatSettings",
+    "    assert hook_state(tmp_path, 'bridge') == 'missing'",
+    "    hooks = tmp_path / 'Scripts' / 'Hooks'",
+    "    hooks.mkdir(parents=True)",
+    "    (hooks / 'dcsctl-hook.lua').write_bytes(b'old')",
+    "    assert hook_state(tmp_path, 'bridge') == 'outdated'",
+    "    (hooks / 'dcsctl-hook.lua').write_bytes(packaged_hook('bridge'))",
+    "    assert hook_state(tmp_path, 'bridge') == 'current'",
+    "    assert hook_state(tmp_path, 'chat') == 'missing'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/launcher/hook_state",
+    "state": "passed",
+    "timestamp": 1798245928865,
+    "sourceHash": "sha256:8a97854299c515ae200a5d1f74f7450aabb6507a03a80422c3915c5ba4ac41b9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import os",
+    "import socket",
+    "import subprocess",
+    "from importlib.resources import files",
+    "from pathlib import Path",
+    "from typing import Literal",
+    "from dcsctl.adapters import credentials, dcs_runtime, hook_install",
+    "from dcsctl.adapters.dcs_paths import saved_games_dir",
+    "from dcsctl.core.chat import ChatSettings",
+    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/adapters/launcher/_prelude"
+  ],
+  "codeFile": "hook_state.py",
+  "codeHash": "sha256:8a97854299c515ae200a5d1f74f7450aabb6507a03a80422c3915c5ba4ac41b9"
+}
