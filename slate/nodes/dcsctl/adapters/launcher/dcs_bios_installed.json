@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "dcs_bios_installed",
   "intent": "Detect a DCS-BIOS install: Scripts/DCS-BIOS folder present and Export.lua loading it.",
-  "contract": "Keep <12 lines. scripts = profile / 'Scripts'. export = scripts / 'Export.lua'. If not (scripts / 'DCS-BIOS').is_dir() or not export.is_file(): return False. text = export.read_text(encoding='utf-8', errors='replace'). CRITICAL: strip Lua comments before searching: text = re.sub(r'--\\[(=*)\\[.*?\\]\\1\\]', '', text, flags=re.DOTALL); then text = re.sub(r'--[^\\n]*', '', text). Return 'dcs-bios' in text.lower(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
+  "contract": "Keep <12 lines. scripts = profile / 'Scripts'. export = scripts / 'Export.lua'. If not (scripts / 'DCS-BIOS').is_dir() or not export.is_file(): return False. text = export.read_text(encoding='utf-8', errors='replace'). CRITICAL: copy both regexes EXACTLY (the (?<!-) lookbehind keeps the Lua ---[[ toggle idiom a line comment); strip Lua comments before searching: text = re.sub(r'(?<!-)--\\[(=*)\\[.*?\\]\\1\\]', '', text, flags=re.DOTALL); then text = re.sub(r'--[^\\n]*', '', text). Return 'dcs-bios' in text.lower(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!",
   "check": [
     "def test_dcs_bios_installed(tmp_path):",
     "    import socket",
@@ -20,13 +20,15 @@
     "    export.write_text('--[[\\n' + line + '\\n]]\\n', encoding='utf-8')",
     "    assert dcs_bios_installed(tmp_path) is False",
     "    export.write_text('--[==[ old ]==]\\n' + line + ' -- keep\\n', encoding='utf-8')",
+    "    assert dcs_bios_installed(tmp_path) is True",
+    "    export.write_text('---[[\\n' + line + '\\n--]]\\n', encoding='utf-8')",
     "    assert dcs_bios_installed(tmp_path) is True"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/dcs_bios_installed",
     "state": "passed",
-    "timestamp": 1798247228645,
-    "sourceHash": "sha256:8610e36b1710fb08d33c1bc9ae319219d4d26804852127e8264e99d506ec5467",
+    "timestamp": 1798248301879,
+    "sourceHash": "sha256:acc2ca24fe5b92df367919274caaa0ad1b7865c9b86ac686409b955cbb1ad168",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -57,5 +59,5 @@
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "dcs_bios_installed.py",
-  "codeHash": "sha256:8610e36b1710fb08d33c1bc9ae319219d4d26804852127e8264e99d506ec5467"
+  "codeHash": "sha256:acc2ca24fe5b92df367919274caaa0ad1b7865c9b86ac686409b955cbb1ad168"
 }

@@ -2,9 +2,11 @@
 """joker2 up: preflight, hook install, local model start and the CLI entry, on temp profiles."""
 
 import socket
+import sqlite3
 import subprocess
 import threading
 import time
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -292,11 +294,16 @@ def test_start_lfm_matches_script_arguments(
 def test_start_lfm_reports_early_exit_and_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    kills: list[int] = []
+
     class Crashed:
         pid = 7
 
         def poll(self) -> int | None:
             return 1
+
+        def kill(self) -> None:
+            kills.append(self.pid)
 
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: Crashed())
     monkeypatch.setattr(launcher, "lfm_ready", lambda: True)
@@ -307,8 +314,25 @@ def test_start_lfm_reports_early_exit_and_timeout(
     assert failed.detail == (
         f"could not start: server exited with code 1; see {root / 'server.stderr.log'}"
     )
+    assert not (root / "server.pid").exists()
+    assert kills == []
     with pytest.raises(OSError, match=r"did not answer within 0 s"):
         launcher.start_lfm(root / "b1" / "llama-server.exe", root / "model.gguf", root, timeout=0)
+    assert kills == [7]
+    assert not (root / "server.pid").exists()
+
+
+def test_read_settings_relative_home_and_interrupted_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    ChatStore(Path("data")).save_settings(ChatSettings(dcs_dir="C:/Profile"))
+    assert read_settings(Path("data")).dcs_dir == "C:/Profile"
+    partial = tmp_path / "partial"
+    partial.mkdir()
+    with closing(sqlite3.connect(partial / "chat.sqlite3")) as db:
+        db.execute("CREATE TABLE chats(id TEXT PRIMARY KEY)")
+    assert read_settings(partial) == ChatSettings()
 
 
 def test_lfm_ready_needs_health_200(monkeypatch: pytest.MonkeyPatch) -> None:

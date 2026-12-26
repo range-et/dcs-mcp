@@ -78,7 +78,7 @@ def default_lfm_root() -> Path:
 
 # slate: nodes/dcsctl/adapters/launcher/dcs_bios_installed
 # intent: Detect a DCS-BIOS install: Scripts/DCS-BIOS folder present and Export.lua loading it.
-# contract: Keep <12 lines. scripts = profile / 'Scripts'. export = scripts / 'Export.lua'. If not (scripts / 'DCS-BIOS').is_dir() or not export.is_file(): return False. text = export.read_text(encoding='utf-8', errors='replace'). CRITICAL: strip Lua comments before searching: text = re.sub(r'--\[(=*)\[.*?\]\1\]', '', text, flags=re.DOTALL); then text = re.sub(r'--[^\n]*', '', text). Return 'dcs-bios' in text.lower(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
+# contract: Keep <12 lines. scripts = profile / 'Scripts'. export = scripts / 'Export.lua'. If not (scripts / 'DCS-BIOS').is_dir() or not export.is_file(): return False. text = export.read_text(encoding='utf-8', errors='replace'). CRITICAL: copy both regexes EXACTLY (the (?<!-) lookbehind keeps the Lua ---[[ toggle idiom a line comment); strip Lua comments before searching: text = re.sub(r'(?<!-)--\[(=*)\[.*?\]\1\]', '', text, flags=re.DOTALL); then text = re.sub(r'--[^\n]*', '', text). Return 'dcs-bios' in text.lower(). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
 def dcs_bios_installed(profile: Path) -> bool:
     scripts = profile / 'Scripts'
     export = scripts / 'Export.lua'
@@ -87,7 +87,7 @@ def dcs_bios_installed(profile: Path) -> bool:
     if not export.is_file():
         return False
     text = export.read_text(encoding='utf-8', errors='replace')
-    text = re.sub(r'--\[(=*)\[.*?\]\1\]', '', text, flags=re.DOTALL)
+    text = re.sub(r'(?<!-)--\[(=*)\[.*?\]\1\]', '', text, flags=re.DOTALL)
     text = re.sub(r'--[^\n]*', '', text)
     return 'dcs-bios' in text.lower()
 
@@ -166,10 +166,11 @@ def lfm_ready(timeout: float = 1.0) -> bool:
 
 # slate: nodes/dcsctl/adapters/launcher/start_lfm
 # intent: Start the local llama.cpp server hidden with logs and a pid file, then wait until it answers or fails.
-# contract: Keep <24 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). log = root / 'server.stderr.log'. With (root / 'server.stdout.log').open('wb') as out, log.open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). (root / 'server.pid').write_text(str(proc.pid), encoding='utf-8'). deadline = time.monotonic() + timeout. While time.monotonic() < deadline: code = proc.poll(); if code is not None: raise OSError(f'server exited with code {code}; see {log}'); if lfm_ready(): return proc.pid; time.sleep(0.25). After the loop: raise OSError(f'server did not answer within {timeout:g} s; see {log}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
+# contract: Keep <28 lines. flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0). log = root / 'server.stderr.log'. pid_file = root / 'server.pid'. With (root / 'server.stdout.log').open('wb') as out, log.open('wb') as err: proc = subprocess.Popen([str(server), '-m', str(model), *LFM_ARGS], stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags). pid_file.write_text(str(proc.pid), encoding='utf-8'). deadline = time.monotonic() + timeout. While time.monotonic() < deadline: code = proc.poll(); if code is not None: pid_file.unlink(missing_ok=True); raise OSError(f'server exited with code {code}; see {log}'); if lfm_ready(): return proc.pid; time.sleep(0.25). After the loop: proc.kill(); pid_file.unlink(missing_ok=True); raise OSError(f'server did not answer within {timeout:g} s; see {log}'). Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
 def start_lfm(server: Path, model: Path, root: Path, timeout: float = 60.0) -> int:
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     log = root / 'server.stderr.log'
+    pid_file = root / 'server.pid'
     with (root / 'server.stdout.log').open('wb') as out, log.open('wb') as err:
         proc = subprocess.Popen(
             [str(server), '-m', str(model), *LFM_ARGS],
@@ -178,16 +179,19 @@ def start_lfm(server: Path, model: Path, root: Path, timeout: float = 60.0) -> i
             stderr=err,
             creationflags=flags
         )
-    (root / 'server.pid').write_text(str(proc.pid), encoding='utf-8')
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        code = proc.poll()
-        if code is not None:
-            raise OSError(f'server exited with code {code}; see {log}')
-        if lfm_ready():
-            return proc.pid
-        time.sleep(0.25)
-    raise OSError(f'server did not answer within {timeout:g} s; see {log}')
+        pid_file.write_text(str(proc.pid), encoding='utf-8')
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            code = proc.poll()
+            if code is not None:
+                pid_file.unlink(missing_ok=True)
+                raise OSError(f'server exited with code {code}; see {log}')
+            if lfm_ready():
+                return proc.pid
+            time.sleep(0.25)
+        proc.kill()
+        pid_file.unlink(missing_ok=True)
+        raise OSError(f'server did not answer within {timeout:g} s; see {log}')
 
 
 # slate: nodes/dcsctl/adapters/launcher/local_model_check
