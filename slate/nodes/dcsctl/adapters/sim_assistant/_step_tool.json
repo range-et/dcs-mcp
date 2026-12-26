@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_step_tool",
   "intent": "Execute one assistant tool call with chat-scoped destructive confirmation (gated on commands_enabled and settings freshness), semantic/grounding checks, live-aircraft pinning, and cloud escalation.",
-  "contract": "JPL-60 <= 32 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature includes `acted: bool = False` as the last parameter. Inside try: arguments = json.loads(item['function']['arguments']); if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.'); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.'); ungrounded = answer_grounding_flow(user_text, msg, observed_live, acted); return (ungrounded or msg[:8000]), local, {}. If name == 'escalate': if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}; suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop, chat, user_text); if wt_msg is not None or wt_res is not None: return wt_msg, local, (wt_res or {}). If name == 'execute_command': ex_msg, ex_res = _exec_command(store, settings, arguments, discovered, stop, user_text, chat); return ex_msg, local, ex_res. result = _search_or_call(settings, name, arguments, user_text). For row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))). return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: return None, local, {'unavailable': str(exc)}. Check: use ChatStore(tmp_path), assert answer 'hi'.",
+  "contract": "JPL-60 <= 34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature includes `acted: bool = False` as the last parameter. Inside try: arguments = json.loads(item['function']['arguments']); if not isinstance(arguments, dict): raise ValueError('Tool arguments must be an object.'); name = item['function']['name']. If name == 'answer': msg = arguments.get('message'); if not isinstance(msg, str) or not msg.strip(): raise ValueError('Answer requires a nonempty message.'); ungrounded = answer_grounding_flow(user_text, msg, observed_live, acted); return (ungrounded or msg[:8000]), local, {}. If name == 'escalate': if local and key: return None, False, {'status': 'escalated to cloud; preserve the original request'}; suffix = 'OpenRouter escalation needs a saved key.' if not key else ''; return f'Please choose the intended control with /commands or /<control>. {suffix}', local, {}. wt_msg, wt_res = _ops_tool(store, settings, name, arguments, stop, chat, user_text); if wt_msg is not None or wt_res is not None: return wt_msg, local, (wt_res or {}). If name == 'execute_command': ex_msg, ex_res = _exec_command(store, settings, arguments, discovered, stop, user_text, chat); return ex_msg, local, ex_res. result = _search_or_call(settings, name, arguments, user_text). For row in result.get('commands', result.get('controls', [])): row_id = row.get('id') or row.get('control_id'); if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'): discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', ''))). return None, local, result. Except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc: next_local = False if (local and key) else local; return None, next_local, {'unavailable': str(exc)}. Unit Check ONLY (ZERO imports): def test_st(tmp_path): s = ChatStore(tmp_path); assert _step_tool(s, s.settings(), {'function': {'name': 'answer', 'arguments': '{\"message\": \"hi\"}'}}, 'k', False, {}, threading.Event())[0] == 'hi'",
   "context": [
     "dcsctl/adapters/sim_assistant/_search_or_call",
     "dcsctl/adapters/sim_assistant/_ops_tool",
@@ -10,26 +10,20 @@
   ],
   "check": [
     "def test__step_tool(tmp_path):",
-    "    from dcsctl.adapters.chat_store import ChatStore",
-    "    store = ChatStore(tmp_path)",
-    "    item = {'function': {'name': 'answer', 'arguments': '{\"message\": \"hi\"}'}}",
-    "    msg, local, res = _step_tool(store, {}, item, '', True, {}, threading.Event(), 'test', False, 'assistant', False)",
-    "    assert msg == 'hi'",
-    "    assert local is True",
-    "    assert res == {}"
+    "    s = ChatStore(tmp_path)",
+    "    assert _step_tool(s, s.settings(), {'function': {'name': 'answer', 'arguments': '{\"message\": \"hi\"}'}}, 'k', False, {}, threading.Event())[0] == 'hi'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_step_tool",
     "state": "passed",
-    "timestamp": 1798314239799,
-    "sourceHash": "sha256:e5bf42a2330e506e607f50ed7629a4e7abe64de3015ee2f983d1813f01763983",
+    "timestamp": 1798315699720,
+    "sourceHash": "sha256:dd31791d082f9a1296ced2cd1d9f6d0d7cc7a5e916af9ca3e037bd3693eab981",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
@@ -47,5 +41,5 @@
     "dcsctl/adapters/sim_assistant/_exec_command"
   ],
   "codeFile": "_step_tool.py",
-  "codeHash": "sha256:e5bf42a2330e506e607f50ed7629a4e7abe64de3015ee2f983d1813f01763983"
+  "codeHash": "sha256:dd31791d082f9a1296ced2cd1d9f6d0d7cc7a5e916af9ca3e037bd3693eab981"
 }

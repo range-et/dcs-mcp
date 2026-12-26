@@ -107,6 +107,7 @@ exclude = [
   "src/dcsctl/core/models.py",
   "src/dcsctl/core/natural_commands.py",
   "src/dcsctl/core/radio_views.py",
+  "src/dcsctl/core/routing_gate.py",
   "src/dcsctl/core/scenario_builder.py",
   "src/dcsctl/core/semantic_guard.py",
   "src/dcsctl/core/tactical.py",

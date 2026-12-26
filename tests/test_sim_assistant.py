@@ -364,7 +364,7 @@ def test_local_model_escalates_to_configured_cloud(
         return {"content": "Cloud answered."}
 
     monkeypatch.setattr(agent, "_complete", complete)
-    result = agent.reply(store, store.new_chat(), "help", key, threading.Event())
+    result = agent.reply(store, store.new_chat(), "combat power", key, threading.Event())
     if key:
         assert result == "Cloud answered."
         assert calls == [True, False]
@@ -472,7 +472,9 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
             (_ for _ in ()).throw(http_err) if local else {"content": "Recovered on cloud."}
         ),
     )
-    assert agent.reply(store, chat, "help", "key", threading.Event()) == "Recovered on cloud."
+    assert agent.reply(store, chat, "combat power", "key", threading.Event()) == (
+        "Recovered on cloud."
+    )
     store.save_settings(ChatSettings(local_interpreter="none"))
 
     # Parallel read-only tool calls succeed; parallel execute_command is refused.

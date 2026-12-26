@@ -1,0 +1,113 @@
+{
+  "slate": 3,
+  "name": "route_turn_flow",
+  "description": "Extract live context signals, apply the zero-latency deterministic complexity gate, and emit the slimmed 2-tool local prompt and tool subset (or full cloud route).",
+  "inputs": [
+    {
+      "name": "user_text",
+      "annotation": "str"
+    },
+    {
+      "name": "local_enabled",
+      "annotation": "bool"
+    },
+    {
+      "name": "cloud_configured",
+      "annotation": "bool"
+    },
+    {
+      "name": "system",
+      "annotation": "str"
+    },
+    {
+      "name": "tools",
+      "annotation": "list[dict[str, Any]]"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "decision",
+      "annotation": "RouteDecision"
+    },
+    {
+      "name": "local_system",
+      "annotation": "str"
+    },
+    {
+      "name": "local_tools",
+      "annotation": "list[dict[str, Any]]"
+    }
+  ],
+  "instances": [
+    {
+      "id": "ctx",
+      "node": "dcsctl/core/routing_gate/extract_route_signals"
+    },
+    {
+      "id": "decide",
+      "node": "dcsctl/core/routing_gate/decide_route"
+    },
+    {
+      "id": "prompt",
+      "node": "dcsctl/core/routing_gate/build_local_prompt"
+    },
+    {
+      "id": "slim",
+      "node": "dcsctl/core/routing_gate/filter_tools_for_route"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:system",
+      "to": "ctx.in:system"
+    },
+    {
+      "from": "input:user_text",
+      "to": "decide.in:user_text"
+    },
+    {
+      "from": "input:local_enabled",
+      "to": "decide.in:local_enabled"
+    },
+    {
+      "from": "input:cloud_configured",
+      "to": "decide.in:cloud_configured"
+    },
+    {
+      "from": "ctx.out",
+      "to": "decide.in:context"
+    },
+    {
+      "from": "decide.out",
+      "to": "prompt.in:decision"
+    },
+    {
+      "from": "ctx.out",
+      "to": "prompt.in:context"
+    },
+    {
+      "from": "input:user_text",
+      "to": "prompt.in:user_text"
+    },
+    {
+      "from": "decide.out",
+      "to": "slim.in:decision"
+    },
+    {
+      "from": "input:tools",
+      "to": "slim.in:tools"
+    },
+    {
+      "from": "decide.out",
+      "to": "output:decision"
+    },
+    {
+      "from": "prompt.out",
+      "to": "output:local_system"
+    },
+    {
+      "from": "slim.out",
+      "to": "output:local_tools"
+    }
+  ]
+}

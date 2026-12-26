@@ -6,6 +6,25 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ---
 
+## 2026-12-26 — Option B Hybrid Complexity Router (4/12 → 12/12), Spoken Aviation Units TTS & Issue Backlog Audit
+
+- **Scope:** Implemented the Option B hybrid routing architecture (zero-latency deterministic complexity gate → slimmed 2-tool local `LFM2.5-1.2B` vs direct OpenRouter Cloud + clean escalation without local hallucination poisoning), fixed TTS aviation unit pronunciation (`nm` → `nautical miles`), and triaged the GitHub issue backlog.
+- **What shipped:**
+  - **Deterministic complexity gate & slimmed local routing (`src/dcsctl/core/routing_gate.py`, `slate/flows/dcsctl/core/routing_gate/route_turn_flow.json`, `src/dcsctl/adapters/sim_assistant.py`):** Added 7 Qwen-forged Slate v3 nodes (`RouteContext`, `RouteDecision`, `extract_route_signals`, `decide_route`, `build_local_prompt`, `filter_tools_for_route`, `_prelude`) and cross-module `route_turn_flow` wired directly into `sim_assistant.reply` (**498 Slate nodes, 21 flows — 9 wired directly into production**). Clear short imperatives (≤ 8 words, non-question, non-compound, non-ops, non-radar-lock safe) run locally on `LFM2.5-1.2B` with a ~160-token prompt (direct controls ranked ahead of workflows, `[workflow axis` filtered out on non-axis requests, compact aviation glossary) and **2 tools** (`execute_command`+`escalate` or `set_power_mode`+`escalate`) instead of ~1,800 tokens + 22 tools. Questions, negations, compounds, multi-step/ops requests, tactical advice, and non-radar lock safety queries route in 0 ms directly to Cloud.
+  - **Clean local → cloud escalation (`sim_assistant.reply`, `_step_tool`):** Reset conversation turn messages (`_build_turn_messages(...)`) whenever a local turn escalates to Cloud (`was_local and not local`) so hallucinated 1.17B escalation reasons cannot poison Cloud decisions, and added automatic local → cloud escalation when a local tool call hits a semantic or validation guard.
+  - **Spoken aviation unit expansion (`src/dcsctl/core/tts.py:sanitize_for_speech`):** Expanded aviation units before speech synthesis (`nm` → `nautical miles`, `kt`/`kts`/`KIAS` → `knots`, `ft` → `feet`, `fpm`, `°`/`deg`, `°C`, `kg`, `lb`/`lbs`, `->` → `, then `) so Kokoro-82M / SAPI never read `"2 nm"` as `"nanometers"` (verified live with Kokoro-82M + Whisper).
+  - **GitHub issue backlog triage:** Audited all 59 open issues down to 17 active issues (22 closed completed, 20 closed superseded/not planned, 15 active issues updated).
+- **Verification & live evidence:**
+  - **Clean single-pass Option B benchmark (`scripts/benchmark_lfm_vs_cloud.py`, 12 combat/power/safety/advice cases):**
+    - **Local LFM only (`LFM2.5-1.2B-Instruct` Q4_K_M, `127.0.0.1:8001`):** **9 / 12 (75.0%)** (up from 4/12 before Option B), `0.20 s` avg, **19 local / 0 cloud calls**, **$0.0000**.
+    - **Option B Hybrid (Gate → Slimmed LFM → Clean Cloud Escalation):** **12 / 12 (100.0%)** (up from 4/12), `1.13 s` avg (**37.6% faster** than Cloud-only; 6/12 handled locally in `0.09–0.25 s` at `$0.00`, `simple_gear` escalated cleanly to Cloud, 5/12 routed directly to Cloud in 0 ms), **7 local / 9 cloud calls** (**40% fewer cloud calls**), **$0.0032** (**46.8% lower cloud cost** vs Cloud-only).
+    - **OpenRouter Cloud only (`openai/gpt-4.1-mini`):** **12 / 12 (100.0%)**, `1.81 s` avg, **0 local / 15 cloud calls**, **$0.0060**.
+    - **Cumulative OpenRouter spend across forging, 100-mission corpus, Option B & benchmarks:** **$1.30**.
+  - **Automated gates:** `scripts/build.py all` passed (**1,365 tests, 100.00% statement/branch coverage** across 10,314 statements / 3,596 branches, **498 Slate nodes & 21 flows — 9 wired in production**, Ruff, strict Mypy `145/145`, isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and **29/29 mutants killed**).
+- **Open limits:** Live in-DCS multi-turn validation of Option B hybrid routing (#55), local-only 1.17B complex-turn parity (#52), active 3D in-flight combat dispense in BMS/Nuclear Option, full DCS taxi/landing (#64), and combat drone kill (#65) remain open.
+
+---
+
 ## 2026-12-26 — Slate v3 DRY Consolidation, Node Collapse (508 → 491) & Production Flow Lifting (20 Flows)
 
 - **Scope:** Architectural deduplication pass collapsing repetitive per-aircraft/per-sim nodes into reusable data-driven primitives and wiring Slate v3 flows directly into production execution paths (up from 0 production flow callers).

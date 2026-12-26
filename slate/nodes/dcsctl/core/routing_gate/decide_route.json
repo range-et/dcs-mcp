@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "decide_route",
+  "intent": "Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative or power preset) or directly to cloud for questions, compounds, ops/tactical requests, or non-radar lock safety.",
+  "contract": "Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, is_question_or_negated_action, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r\"[A-Za-z0-9']+\", user_text). is_compound = bool(_COMPOUND_RE.search(user_text)) or (',' in user_text and len(words) > 3). power = normalize_power_mode(user_text). reason = ''. If is_question_or_negated_action(user_text): reason = 'question_or_negated'. Elif is_compound: reason = 'compound_request'. Elif power is not None: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')). Elif not words or len(words) > LOCAL_MAX_WORDS: reason = 'length_out_of_bounds'. Elif context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)): reason = 'non_radar_safety'. Elif _OPS_OR_COMPLEX_RE.search(user_text): reason = 'ops_or_tactical'. Elif not context.candidates: reason = 'no_candidates'. Else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate')). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(candidates=('- d1: Gear Down',)); assert decide_route('gear down', True, True, c).local_mode == 'command' and decide_route('how do I get more power?', True, True, c).target == 'cloud'",
+  "check": [
+    "def test_decide_route():",
+    "    c = RouteContext(candidates=('- d1: LG Handle - DN',))",
+    "    assert decide_route('gear down', True, True, c).local_mode == 'command'",
+    "    assert decide_route('combat power', True, True, c).local_mode == 'power'",
+    "    assert decide_route('go dogfight mode and lock him up', True, True, c).target == 'cloud'",
+    "    assert decide_route('how do I get more power?', True, True, c).target == 'cloud'",
+    "    p51 = RouteContext(no_aa_radar=True, candidates=('- t: Lock Throttle',))",
+    "    assert decide_route('lock him up', True, True, p51).target == 'cloud'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/routing_gate/decide_route",
+    "state": "passed",
+    "timestamp": 1798315683463,
+    "sourceHash": "sha256:08fc351edf04348bd6478ec00c3404fc7fb902c589d09a46cf48a6410d7d3e00",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import re",
+    "from dcsctl.core.flight_engineer import normalize_power_mode",
+    "from dcsctl.core.semantic_guard import is_question_or_negated_action"
+  ],
+  "uses": [
+    "dcsctl/core/routing_gate/_prelude",
+    "dcsctl/core/routing_gate/RouteContext",
+    "dcsctl/core/routing_gate/RouteDecision"
+  ],
+  "codeFile": "decide_route.py",
+  "codeHash": "sha256:08fc351edf04348bd6478ec00c3404fc7fb902c589d09a46cf48a6410d7d3e00"
+}

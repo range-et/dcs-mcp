@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "RouteDecision",
+  "kind": "class",
+  "intent": "Deterministic routing decision targeting slimmed local LLM or cloud.",
+  "contract": "Immutable StrictModel for RouteDecision.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/routing_gate/_prelude"
+  ],
+  "codeFile": "RouteDecision.py",
+  "codeHash": "sha256:1272ba7b763577bacc87ba044426cfbc7614630593b3df335e65aa7fa4363f05"
+}

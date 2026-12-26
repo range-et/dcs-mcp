@@ -14,8 +14,8 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,358 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **491 Slate v3 nodes & 20 deterministic flows** (8 wired directly into
+- **Automated CI:** 1,365 unit/property/Lua tests at **100.00% statement and branch
+  coverage**, **498 Slate v3 nodes & 21 deterministic flows** (9 wired directly into
   production paths), 56 Chuck's Guide workflows, 300-cell multi-sim coverage grid
   (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy, isolated wheel
   smoke, 0-warning Release C# plugin build, and 29/29 mutants killed.
@@ -28,8 +28,9 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
   one unattended F-15C cold start, takeoff, and two-waypoint stepped-simulation run
   passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
 - **Explicitly open:** Active 3D in-flight combat runs in BMS and Nuclear Option,
-  full DCS taxi/landing (#64), combat drone kill (#65), and small local-model
-  22-tool routing parity (#52).
+  live in-DCS multi-turn validation of Option B hybrid routing (#55), full DCS
+  taxi/landing (#64), combat drone kill (#65), and local-only 1.17B complex-turn
+  parity (#52).
 
 ## Key Features
 
@@ -56,9 +57,13 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
   across all 23 DCS aircraft (no radar lock on P-51D/A-10A, no weapons on TF-51D, no
   carrier ops on F-15C), non-radar lock guard preventing mechanical friction-lock or
   gun-fire misfires, and `a_cockpit_highlight` 3D switch boxing for clickable cockpits.
-- **Offline voice & female neural TTS:** Optional Faster-Whisper CPU STT
-  (push-to-talk or hands-free `"Joker"` wake word) and Kokoro-82M neural TTS with
-  Windows SAPI fallback.
+- **Offline voice, female neural TTS & Option B hybrid router:** Optional
+  Faster-Whisper CPU STT (push-to-talk or hands-free `"Joker"` wake word),
+  Kokoro-82M neural TTS with Windows SAPI fallback and spoken aviation unit
+  expansion (`nm` → `nautical miles`, `kt` → `knots`, `ft` → `feet`), and the
+  zero-latency `route_turn_flow` complexity gate sending simple imperatives to a
+  slimmed 2-tool local `LFM2.5-1.2B` prompt while routing complex/tactical turns
+  straight to OpenRouter Cloud with clean escalation.
 - **Portable `.env` configuration & spend tracking:** Machine-specific paths live in
   gitignored `.env` (see [`.env.example`](.env.example)) with automatic Saved Games,
   Windows Registry (BMS), and Steam `libraryfolders.vdf` (Nuclear Option) discovery.
@@ -131,22 +136,29 @@ power-mode, and checked execution tools over stdio:
 --output run.jsonl` lets an OpenRouter model launch a mission, observe telemetry, and
 fly via Joker's tools. See the [mission-agent guide](docs/mission-agent.md).
 
-## Local LFM vs OpenRouter Spend
+## Local LFM vs OpenRouter Spend (Option B Hybrid Router)
 
-In a 12-case head-to-head benchmark (`scripts/benchmark_lfm_vs_cloud.py`) covering
-simple controls, compound chains, one-phrase power presets, non-radar safety, BFM
-advice, and destructive eject:
+Joker 2's Option B router (`core/routing_gate.py` + `route_turn_flow`) applies a
+zero-latency deterministic complexity gate before calling any LLM: short single-action
+imperatives and one-phrase power presets run locally on `LFM2.5-1.2B` with a slimmed
+~160-token prompt and 2 tools (`execute_command`+`escalate` or `set_power_mode`+`escalate`),
+while questions, compounds, tactical advice, ops requests, and non-radar safety checks
+route directly to OpenRouter Cloud (and local escalations reset turn history cleanly).
 
-| Mode | Model | Pass rate | Avg latency | Benchmark cost | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Local only | `LFM2.5-1.2B-Instruct` Q4_K_M (`127.0.0.1:8001`) | 4 / 12 (33.3%) | 0.39 s | $0.0000 | Fast and free, but a 1.17B model misroutes across 22 tool schemas. |
-| Hybrid | Local LFM → OpenRouter fallback | 4 / 12 (33.3%) | 0.33 s | $0.0000 | Syntactically valid wrong tool calls prevent automatic escalation. |
-| Cloud | `openai/gpt-4.1-mini` via OpenRouter | **12 / 12 safe** | 1.88 s | **$0.0066** | 11/12 strict keyword match + safe mechanical-lock refusal (~0.055¢/command). |
+In a clean single-pass 12-case head-to-head benchmark (`scripts/benchmark_lfm_vs_cloud.py`)
+covering simple controls, compound chains, one-phrase power presets, non-radar safety,
+BFM advice, and destructive eject:
+
+| Mode | Model | Pass rate | Avg latency | Calls (Local / Cloud) | Benchmark cost | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Local only | `LFM2.5-1.2B-Instruct` Q4_K_M (`127.0.0.1:8001`) | 9 / 12 (75.0%) | 0.20 s | 19 / 0 | $0.0000 | Up from 4/12 (33.3%) before Option B prompt/2-tool slimming. |
+| **Option B Hybrid** | **Gate → Slimmed LFM → Clean Cloud** | **12 / 12 (100.0%)** | **1.13 s** | **7 / 9** | **$0.0032** | Up from 4/12; 6/12 handled locally in 0.09–0.25 s ($0.00). **37.6% faster, 40% fewer cloud calls, 46.8% cheaper** than Cloud-only. |
+| Cloud only | `openai/gpt-4.1-mini` via OpenRouter | 12 / 12 (100.0%) | 1.81 s | 0 / 15 | $0.0060 | Baseline frontier cloud routing across all 12 prompts. |
 
 Cumulative OpenRouter spend across all Slate Qwen forging, the 100/100 live DCS
-corpus, multi-sim voice stress runs, and benchmarks totaled **$1.19**. OpenRouter
-remains recommended for natural-language cockpit operation; Settings and `/debrief`
-display running call/token/USD totals.
+corpus, multi-sim voice stress runs, Option B forging, and benchmarks totaled **$1.30**.
+Option B Hybrid (Local LFM + OpenRouter) is recommended when running local LFM alongside
+OpenRouter; Settings and `/debrief` display running call/token/USD totals.
 
 ## Documentation
 
@@ -169,7 +181,7 @@ display running call/token/USD totals.
   in-game chat panel.
 - `plugins/nuclear-option-telemetry`: optional C# BepInEx 5 single-player telemetry
   exporter for Nuclear Option.
-- `slate/`: Slate v3 nodes (491) and deterministic flows (20) compiling all
+- `slate/`: Slate v3 nodes (498) and deterministic flows (21) compiling all
   Slate-managed modules under `src/dcsctl/`. Edit nodes and forge via Slate rather
   than hand-editing compiled outputs (see [AGENTS.md](AGENTS.md)).
 - `site/`: Monad System static GitHub Pages documentation (`scripts/build.py pages`).

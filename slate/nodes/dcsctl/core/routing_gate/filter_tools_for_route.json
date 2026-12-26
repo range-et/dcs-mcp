@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "filter_tools_for_route",
+  "intent": "Filter OpenAI function-calling tool schemas down to the slimmed local tool subset when RouteDecision specifies allowed_tools.",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def filter_tools_for_route(decision: RouteDecision, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:. If not decision.allowed_tools: return tools. allowed = set(decision.allowed_tools). Return [t for t in tools if isinstance(t.get('function'), dict) and t['function'].get('name') in allowed]. Unit Check ONLY: def test_ft(): d = RouteDecision(target='local', local_mode='command', reason='ok', allowed_tools=('execute_command', 'escalate')); ts = [{'function': {'name': 'execute_command'}}, {'function': {'name': 'answer'}}]; assert len(filter_tools_for_route(d, ts)) == 1",
+  "check": [
+    "def test_filter_tools_for_route():",
+    "    ts = [{'function': {'name': 'execute_command'}}, {'function': {'name': 'escalate'}}, {'function': {'name': 'answer'}}]",
+    "    d_slim = RouteDecision(target='local', local_mode='command', reason='ok', allowed_tools=('execute_command', 'escalate'))",
+    "    assert len(filter_tools_for_route(d_slim, ts)) == 2",
+    "    d_full = RouteDecision(target='cloud', local_mode='none', reason='q')",
+    "    assert filter_tools_for_route(d_full, ts) == ts"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/routing_gate/filter_tools_for_route",
+    "state": "passed",
+    "timestamp": 1798315687528,
+    "sourceHash": "sha256:accc18839d3598e8acc9d79dbf9b955ad61e8416d9dd9ea06880b5282dba005e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/routing_gate/RouteDecision"
+  ],
+  "codeFile": "filter_tools_for_route.py",
+  "codeHash": "sha256:accc18839d3598e8acc9d79dbf9b955ad61e8416d9dd9ea06880b5282dba005e"
+}

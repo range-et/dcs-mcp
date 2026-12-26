@@ -28,4 +28,5 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 discovered[row_id] = (result['aircraft'], result['session'], str(row.get('label', '')), str(row.get('interface', '')))
         return None, local, result
     except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc:
-        return None, local, {'unavailable': str(exc)}
+        next_local = False if (local and key) else local
+        return None, next_local, {'unavailable': str(exc)}

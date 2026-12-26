@@ -86,8 +86,8 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">491 nodes · 20 flows</div>
-          <div class="specs__note">JPL-60 atoms &amp; production-wired flows compiled to <code>src/dcsctl</code></div>
+          <div class="specs__value">498 nodes · 21 flows</div>
+          <div class="specs__note">JPL-60 atoms &amp; 9 production-wired flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Manuals &amp; test grid</div>
@@ -97,7 +97,7 @@
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,358 tests · Ruff · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,365 tests · Ruff · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -247,8 +247,9 @@
             <h3 class="entry__title">Kokoro-82M female TTS</h3>
             <div class="entry__code">uv sync --extra tts-kokoro</div>
             <p class="entry__text">
-              Optional local ONNX neural speech (<code>af_heart</code>) gives concise RIO/backseater
-              readbacks and falls back cleanly to Windows SAPI when omitted.
+              Optional local ONNX neural speech (<code>af_heart</code>) expands aviation units
+              (<code>nm</code> → nautical miles, <code>kt</code> → knots, <code>ft</code> → feet)
+              for concise RIO readbacks and falls back cleanly to Windows SAPI.
             </p>
           </div>
           <div class="entry">
@@ -340,10 +341,11 @@
           </div>
           <div class="entry">
             <div class="entry__n">4.2</div>
-            <h3 class="entry__title">20 Deterministic Slate v3 flows</h3>
+            <h3 class="entry__title">21 Deterministic Slate v3 flows</h3>
             <div class="entry__code">slate/flows/dcsctl/**/*.json</div>
             <p class="entry__text">
-              20 compiled flows (including production-wired <code>dcs_flight_context_flow</code>,
+              21 compiled flows (including 9 wired directly into production:
+              <code>route_turn_flow</code>, <code>dcs_flight_context_flow</code>,
               <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>,
               <code>grid_matrix_flow</code>, <code>answer_grounding_flow</code>,
               <code>random_scenario_flow</code>, <code>preflight_report_flow</code>, and
@@ -447,7 +449,7 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,358 tests at 100.00% statement/branch coverage (10,195 statements, 3,556 branches), 491 Slate nodes &amp; 20 flows (8 wired into production paths), 56 Chuck's Guide workflows, 300-cell multi-sim grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy (143/143), 29/29 mutants killed, and wheel smoke test.</td>
+                <td>1,365 tests at 100.00% statement/branch coverage (10,314 statements, 3,596 branches), 498 Slate nodes &amp; 21 flows (9 wired into production paths), 56 Chuck's Guide workflows, 300-cell multi-sim grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy (145/145), 29/29 mutants killed, and wheel smoke test.</td>
               </tr>
               <tr>
                 <td>DCS 100-mission corpus, power modes &amp; 3× voice eject</td>
@@ -455,9 +457,9 @@
                 <td><strong>100/100</strong> segregated micro-missions passed across all <strong>23 installed DCS aircraft</strong> and 8 categories (52 unrealistic combos pruned; 0 files in <code>Saved Games\DCS\Missions</code>), plus live P-51D WEP / K-14 lock guard / BFM advice and F-16C cruise power, Flight Engineer, and Ask-vs-Eager 3×-pulse voice eject (<code>LoSetCommand(83)</code>).</td>
               </tr>
               <tr>
-                <td>Local LFM vs OpenRouter benchmark &amp; spend</td>
-                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Real-model benchmark</span></td>
-                <td>12-case head-to-head: local <code>LFM2.5-1.2B</code> scored <strong>4/12 (33.3%)</strong> in 0.39 s ($0.00); <code>openai/gpt-4.1-mini</code> scored <strong>12/12 safe &amp; grounded</strong> in 1.88 s for <strong>$0.0066 total</strong> (~0.055¢/command). Cumulative OpenRouter spend across forging, 100-mission corpus, and benchmarks: <strong>$1.19</strong>.</td>
+                <td>Option B Hybrid Router vs Local &amp; Cloud benchmark</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Real-model benchmark</span></td>
+                <td>Clean 12-case head-to-head: <strong>Option B Hybrid</strong> (<code>route_turn_flow</code> → 2-tool local <code>LFM2.5-1.2B</code> / clean Cloud escalation) jumped from 4/12 to <strong>12/12 (100%)</strong> in <strong>1.13 s</strong> for <strong>$0.0032</strong> (6/12 local in 0.09–0.25 s; <strong>37.6% faster, 40% fewer cloud calls, 46.8% cheaper</strong> than Cloud-only <code>12/12</code> in 1.81 s / $0.0060). Local-only jumped 4/12 → <strong>9/12 (75%)</strong> in 0.20 s ($0.00). Cumulative OpenRouter spend: <strong>$1.30</strong>.</td>
               </tr>
               <tr>
                 <td>DCS 19-aircraft catalogue &amp; telemetry smoke</td>
@@ -475,9 +477,9 @@
                 <td>Live Nuclear Option 0.35.4 loaded 16/16 BepInEx plugins cleanly (including 0-warning <code>JokerTelemetryPlugin.dll</code>) and passed 7/7 voice probes + Combat Brain CMS; live Falcon BMS 4.38 opened <code>FalconSharedMemoryArea</code> (486 keybinds, safe 2D-UI/MP guards) and passed 8/8 strict voice probes. Active 3D in-flight combat dispense remains open.</td>
               </tr>
               <tr>
-                <td>Taxi, landing (#64), combat kill (#65), local LFM (#52)</td>
+                <td>Taxi, landing (#64), combat kill (#65), local LFM (#52, #55)</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--neutral">Open acceptance</span></td>
-                <td>Explicitly unverified in live DCS. Local 1.17B LFM scored 4/12 on the 22-tool benchmark (cloud escalation or compact tool subset remains required); broader takeoff/landing and drone shoot-down targets remain open.</td>
+                <td>Explicitly unverified in live DCS. Option B hybrid routing reached 12/12 in the live-model benchmark (live in-DCS multi-turn validation #55 and local-only complex-turn parity #52 remain open), alongside broader takeoff/landing and drone shoot-down targets.</td>
               </tr>
             </tbody>
           </table>

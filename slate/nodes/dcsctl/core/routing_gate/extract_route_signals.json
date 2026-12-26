@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "extract_route_signals",
+  "intent": "Extract live aircraft header, flight-state summary, non-radar sensor flag, and executable candidate lines from the assembled system context.",
+  "contract": "Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def extract_route_signals(system: str) -> RouteContext:. aircraft = ''; flight_state = ''; direct: list[str] = []; wf_cands: list[str] = []. For ln in system.splitlines(): s = ln.strip(); if s.startswith('Live aircraft: ') and not aircraft: aircraft = s.removeprefix('Live aircraft: ').split('. ', 1)[0]; elif s.startswith('Flight state:') and not flight_state: flight_state = s; elif s.startswith('- ') and not s.startswith('- [BLOCKED]'): (wf_cands if '[workflow' in s else direct).append(s). no_radar = 'no a/a fire-control radar' in system.lower(). Return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, candidates=(*direct, *wf_cands)). CRITICAL: Use tuple literal (*direct, *wf_cands), NEVER tuple([...]) (no C409)! Unit Check ONLY: def test_ers(): ctx = extract_route_signals('Live aircraft: P-51D (session s1). Note.\\nFlight state: AIRBORNE\\nSensors: No A/A fire-control radar\\n- w1: A [workflow]\\n- d1: Gear Down [Gear]'); assert ctx.aircraft == 'P-51D (session s1)' and ctx.no_aa_radar and ctx.candidates == ('- d1: Gear Down [Gear]', '- w1: A [workflow]')",
+  "check": [
+    "def test_extract_route_signals():",
+    "    ctx = extract_route_signals('Live aircraft: P-51D (session s1). Note.\\nFlight state: AIRBORNE\\nSensors: No A/A fire-control radar\\n- w1: A [workflow]\\n- d1: Gear Down [Gear]')",
+    "    assert ctx.aircraft == 'P-51D (session s1)'",
+    "    assert ctx.no_aa_radar",
+    "    assert ctx.candidates == ('- d1: Gear Down [Gear]', '- w1: A [workflow]')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/routing_gate/extract_route_signals",
+    "state": "passed",
+    "timestamp": 1798316077413,
+    "sourceHash": "sha256:582c798b9ea2a045d294fac59b3cfe30834fae7cb94827299c17581e2c0118c8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/routing_gate/RouteContext"
+  ],
+  "codeFile": "extract_route_signals.py",
+  "codeHash": "sha256:582c798b9ea2a045d294fac59b3cfe30834fae7cb94827299c17581e2c0118c8"
+}

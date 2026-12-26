@@ -1,10 +1,12 @@
 def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Event, *, on_progress: Callable[[str], None] | None = None) -> str:
     settings = store.settings()
-    local = settings.local_interpreter == 'lfm'
-    if not key and not local:
+    local_pref = settings.local_interpreter == 'lfm'
+    if not key and not local_pref:
         return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'
     discovered: dict[str, tuple[str, str, str, str]] = {}
     system, tools = _request_context(settings, text, discovered)
+    route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)
+    local = route_dec.target == 'local'
     messages = _build_turn_messages(store, chat, system, text)
     observed_live = _context_observed_live(system, text)
     executed: list[str] = []
@@ -14,8 +16,10 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         if on_progress:
             on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…')
         _LAST_USAGE.value = None
+        turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (local and local_sys and _turn == 0) else messages
+        turn_tools = local_tools if local else tools
         try:
-            message = _complete(settings.cloud_model, key, messages, local, tools)
+            message = _complete(settings.cloud_model, key, turn_msgs, local, turn_tools)
         except urllib.error.HTTPError as exc:
             if local and key:
                 local = False
@@ -37,8 +41,11 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             return 'No answer returned.'
         if not _valid_tool_calls(calls):
             return 'The assistant returned an invalid tool request. No command sent.'
+        was_local = local
         messages.append(message)
         finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress)
         if finished is not None:
             return finished
+        if was_local and not local:
+            messages = _build_turn_messages(store, chat, system, text)
     return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'
