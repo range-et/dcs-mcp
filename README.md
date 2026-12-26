@@ -58,10 +58,10 @@ or both.
 
 5. Start a single-player mission in DCS and press **Ctrl+Alt+J** to open the in-game
    panel. Try `/commands`, `/gear` to list the gear options, a question such as
-   `what's my fuel?`, `/awacs picture`, or `/coach cold_start`. Gear retraction
-   works only once airborne, more than 5 m above the ground. Slash commands run as
-   soon as you send them; when the assistant acts on a natural-language request,
-   destructive controls ask you to `/confirm` first.
+   `what's my fuel?`, `/awacs picture`, or `/coach cold_start`. In FC3 aircraft such
+   as the F-15C, Joker refuses gear retraction below 5 m above the ground. Slash
+   commands run as soon as you send them; when the assistant acts on a
+   natural-language request, destructive controls ask you to `/confirm` first.
 
 **Voice (optional):** run `uv sync --extra voice`, then hold the window's Mic button
 or the push-to-talk key (F8 by default) to speak. The window's TTS button reads replies aloud.
@@ -154,9 +154,11 @@ Exit codes: 0 ok, 2 usage (argparse, plain text on stderr), 3 invalid input,
 ## Development checks
 
 The Slate checks need the `slate-tool` submodule, Node.js 22 and a compiled Slate
-extension. Set them up once:
+extension, and the verifier runs Slate checks in the project's Python environment.
+Set them up once:
 
 ```text
+uv sync
 git submodule update --init
 npm ci --prefix slate-tool --ignore-scripts
 npm ci --prefix slate-tool/vscode-extension
