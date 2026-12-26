@@ -2,9 +2,8 @@
   "slate": 3,
   "name": "_complete",
   "intent": "Send bounded single-action-per-turn tool-calling completion request to local LFM (127.0.0.1:8001) or OpenRouter (2500 max_tokens, parallel_tool_calls=False to prevent accidental parallel mutating calls).",
-  "contract": "Keep <34 lines. _LAST_USAGE is already in module scope from _prelude — NEVER import it! offered = tools if tools is not None else schemas(). If local: payload = _local_payload(messages, offered); url = 'http://127.0.0.1:8001/v1/chat/completions'; headers = {'Content-Type': 'application/json'}. Else: payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': False, 'max_tokens': 2500, 'tool_choice': 'auto'}; url = 'https://openrouter.ai/api/v1/chat/completions'; headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073); if len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). body = json.loads(raw); _LAST_USAGE.value = body.get('usage') if isinstance(body.get('usage'), dict) else None; message = body['choices'][0]['message']. If not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "contract": "Keep <34 lines. _LAST_USAGE is already in module scope from _prelude \u2014 NEVER import it! offered = tools if tools is not None else schemas(). If local: payload = _local_payload(messages, offered); url = 'http://127.0.0.1:8001/v1/chat/completions'; headers = {'Content-Type': 'application/json'}. Else: payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': False, 'max_tokens': 2500, 'tool_choice': 'auto'}; url = 'https://openrouter.ai/api/v1/chat/completions'; headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073); if len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). body = json.loads(raw); _LAST_USAGE.value = body.get('usage') if isinstance(body.get('usage'), dict) else None; message = body['choices'][0]['message']. If not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
   "context": [
-    "dcsctl/adapters/sim_assistant/NoRedirect",
     "dcsctl/adapters/sim_assistant/schemas",
     "dcsctl/adapters/sim_assistant/_local_payload"
   ],
@@ -43,7 +42,8 @@
     "import json",
     "import threading",
     "import urllib.request",
-    "from typing import Any"
+    "from typing import Any",
+    "from dcsctl.adapters.credentials import NoRedirect"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude"

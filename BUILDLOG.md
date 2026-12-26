@@ -6,6 +6,18 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ---
 
+## 2026-12-26 — Slate v3 DRY Consolidation, Node Collapse (508 → 491) & Production Flow Lifting (20 Flows)
+
+- **Scope:** Architectural deduplication pass collapsing repetitive per-aircraft/per-sim nodes into reusable data-driven primitives and wiring Slate v3 flows directly into production execution paths (up from 0 production flow callers).
+- **What shipped:**
+  - **19 → 1 workflow builder collapse (`core/workflows.py`):** Replaced 19 hand-cloned per-aircraft workflow builder nodes (~650 LOC, 38 files deleted) with a single declarative `WORKFLOW_ROWS` table + forged `_build_workflows_from_rows` node preserving all 56 Chuck's Guide workflows identically.
+  - **Shared Slate nodes & leaf canonicalization:** Moved `NoRedirect` to leaf adapter `dcsctl.adapters.credentials` (eliminating duplicate `sim_assistant.NoRedirect` and circular imports); parameterized `parse_diff_lua_bindings(..., field='added'|'removed')` so `parse_diff_lua_removals` is a 1-line delegator; extracted `_parse_finite_floats` (shared by DCS flight/threat parsers), `_settings_stale` (shared by `_ops_tool`/`_exec_command`), and single-loop `build_coverage_grid`; delegated `default_lfm_root` and `default_kokoro_dir` to `dcs_paths.local_data_dir`.
+  - **Submodule flows & production flow wiring (`slate/flows/dcsctl/`, 17 → 20 flows, 8 flows wired into production):** Added cross-module flows `core/semantic_guard/answer_grounding_flow` (wired into both `sim_assistant._step_tool` and `reply`), `adapters/dcs_tools/random_scenario_flow` (wired into `cockpit_ops.build_scenario`), and `adapters/launcher/preflight_report_flow` (3-node flow wired into `chat_cli.py`), composed `wake_command_flow` inside `voice_debug_delta_flow`, and wired `dcs_flight_context_flow` (`cockpit_ops.live_flight_context`), `tactical_divert_flow` (`dcs_tools.tactical_brief`), `reply_presentation_flow` (`chat_ui.ChatWindow._poll`), and `grid_matrix_flow` (`scripts/run_mission_corpus.py`).
+  - **Library & UI DRY refactor (`sims/__init__.py`, `sim_registry.py`, `chat_ui.py`, `scripts/build.py`):** Lifted shared `guard_singleplayer_unpaused`, `strip_sim_prefix`, and `resolve_active_flight_state` across DCS/BMS/Nuclear Option/Auto-CMS/Flight Engineer; extracted `_poll_assist_job`, `_emit_assist_alert`, `_style_window_chrome`, `_sync_toggle_labels`, and settings widget builders in `chat_ui.py`; replaced duplicate `.env`/Steam VDF parsers in `scripts/build.py` with `dcsctl.core.env_config`.
+- **Verification:** `scripts/build.py all` passed (**1,358 tests, 100.00% statement/branch coverage** across 10,195 statements / 3,556 branches, **491 Slate nodes & 20 flows**, Ruff, strict Mypy `143/143`, wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and **29/29 mutants killed**).
+
+---
+
 ## 2026-12-26 — 300-Cell Multi-Sim Coverage Grid, 56 Chuck's Guide Workflows, Flight Engineer & Power Modes, Confirmation Toggle, Portable `.env`, and LFM vs OpenRouter Benchmark
 
 - **Scope:** Upgraded from randomized 100-mission spot checks to a systematic 300-cell multi-sim coverage grid grounded in Chuck's Guides across all 23 DCS aircraft + Falcon BMS 4.38 + Nuclear Option; added one-phrase power presets, modular Flight Engineer assist, toggleable Ask/Eager destructive confirmation, live energy/engine telemetry + 3x-pulse voice ejection, strict anonymization with `.env` portable discovery, and a head-to-head Local LFM vs OpenRouter spend benchmark.

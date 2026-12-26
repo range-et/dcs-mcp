@@ -1,0 +1,94 @@
+{
+  "slate": 3,
+  "name": "answer_grounding_flow",
+  "description": "Chain live-telemetry grounding and unexecuted-action grounding into one unified answer safety check.",
+  "inputs": [
+    {
+      "name": "user_text",
+      "annotation": "str"
+    },
+    {
+      "name": "answer_text",
+      "annotation": "str"
+    },
+    {
+      "name": "observed_live",
+      "annotation": "bool"
+    },
+    {
+      "name": "acted",
+      "annotation": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "rejection",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "live_check",
+      "node": "dcsctl/core/semantic_guard/check_live_state_grounding"
+    },
+    {
+      "id": "action_check",
+      "node": "dcsctl/core/semantic_guard/check_action_grounding"
+    },
+    {
+      "id": "pick",
+      "node": "dcsctl/core/semantic_guard/_first_nonempty"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:user_text",
+      "to": "live_check.in:user_text"
+    },
+    {
+      "from": "input:answer_text",
+      "to": "live_check.in:answer_text"
+    },
+    {
+      "from": "input:observed_live",
+      "to": "live_check.in:observed_live"
+    },
+    {
+      "from": "input:user_text",
+      "to": "action_check.in:user_text"
+    },
+    {
+      "from": "input:answer_text",
+      "to": "action_check.in:answer_text"
+    },
+    {
+      "from": "input:acted",
+      "to": "action_check.in:acted"
+    },
+    {
+      "from": "live_check.out",
+      "to": "pick.in:primary"
+    },
+    {
+      "from": "action_check.out",
+      "to": "pick.in:secondary"
+    },
+    {
+      "from": "pick.out",
+      "to": "output:rejection"
+    }
+  ],
+  "cases": [
+    {
+      "id": "blocks_hallucinated_action",
+      "description": "Rejects unexecuted Wilco claim when acted is False",
+      "inputs": {
+        "user_text": "Lower the gear",
+        "answer_text": "Wilco.",
+        "observed_live": true,
+        "acted": false
+      },
+      "expected": "No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback."
+    }
+  ]
+}

@@ -10,8 +10,7 @@ def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
     aircraft = str(obs.get('self.Name', '') or '')
-    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft)
-    info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
+    info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}
     summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."

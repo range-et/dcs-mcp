@@ -465,6 +465,11 @@ def test_flight_engineer_ui_poll_and_paused_multisim_guards(
     win.eng_job = empty_fut
     chat_ui.ChatWindow._poll_flight_engineer(win)
     assert win._speak.call_count == 1
+    silent_fut: Future[EngineAssistDecision | None] = Future()
+    silent_fut.set_result(EngineAssistDecision(action="advisory", callout="", reason="nominal"))
+    win.eng_job = silent_fut
+    chat_ui.ChatWindow._poll_flight_engineer(win)
+    assert win._speak.call_count == 1
 
 
 def test_paused_multisim_guards(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,10 +13,15 @@ from pathlib import Path
 
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry, search_entries
-from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.models import StrictModel
 from dcsctl.core.semantic_guard import is_destructive_request
-from dcsctl.sims import SIM_INSTALL_SPECS, _win32_input, discover_sim_install
+from dcsctl.sims import (
+    SIM_INSTALL_SPECS,
+    _win32_input,
+    discover_sim_install,
+    guard_singleplayer_unpaused,
+    strip_sim_prefix,
+)
 
 SHM_FLIGHT_DATA = "FalconSharedMemoryArea"
 SHM_FLIGHT_DATA2 = "FalconSharedMemoryArea2"
@@ -1002,11 +1007,7 @@ class BmsSimPlugin:
         return ctx.model_copy(update={"session": f"bms-3d-{self._session_seq}"}), threat
 
     def _guard_not_multiplayer(self) -> None:
-        state = self.read_state()
-        if state is not None and state[0].multiplayer:
-            raise InvalidInputError("Blocked in Falcon BMS multiplayer.")
-        if state is not None and state[0].paused:
-            raise InvalidInputError("Blocked while Falcon BMS is paused.")
+        guard_singleplayer_unpaused(self.read_state(), "Falcon BMS")
 
     def bindings(self) -> dict[str, BmsKeyBinding]:
         """Return cached BMS keyboard bindings loaded from the detected installation."""
@@ -1037,9 +1038,7 @@ class BmsSimPlugin:
 
     def execute_control(self, name: str, *, allow_destructive: bool = False) -> str:
         """Dispatch a Falcon BMS control keybinding; block destructive controls unless allowed."""
-        key = name.strip()
-        if key.lower().startswith("bms:"):
-            key = key.split(":", 1)[1].strip()
+        key = strip_sim_prefix(name, "bms")
         binding = self._find_binding(key)
         callback = binding.callback if binding is not None else key
         description = binding.description if binding is not None else ""

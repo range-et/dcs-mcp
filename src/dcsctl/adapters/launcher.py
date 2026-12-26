@@ -7,16 +7,16 @@ import subprocess
 import time
 import urllib.request
 from dcsctl.adapters import credentials, dcs_runtime, hook_install
-from dcsctl.adapters.dcs_paths import saved_games_dir
+from dcsctl.adapters.dcs_paths import saved_games_dir, local_data_dir
 from dcsctl.core.errors import DcsctlError
 from importlib.resources import files
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.models import StrictModel
 import json
 import urllib.error
-from dcsctl.adapters.chat_backend import NoRedirect
+from dcsctl.adapters.credentials import NoRedirect
 
 
 # slate: nodes/dcsctl/adapters/launcher/_prelude
@@ -74,12 +74,9 @@ def resolve_profile(explicit: Path | None, saved: str) -> Path:
 
 # slate: nodes/dcsctl/adapters/launcher/default_lfm_root
 # intent: Folder holding the optional local llama.cpp server and LFM model (%LOCALAPPDATA%/dcsctl/lfm).
-# contract: Keep <6 lines. base = os.environ.get('LOCALAPPDATA', '').strip(). Return (Path(base) if base else Path.home() / 'AppData' / 'Local') / 'dcsctl' / 'lfm'. Format EVERY if-return across 2 lines (NO E701!). ZERO imports!
+# contract: Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def default_lfm_root() -> Path:. Return local_data_dir('lfm'). Unit Check ONLY: def test_dlr(monkeypatch, tmp_path): monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'
 def default_lfm_root() -> Path:
-    base = os.environ.get('LOCALAPPDATA', '').strip()
-    if base:
-        return Path(base) / 'dcsctl' / 'lfm'
-    return Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'lfm'
+    return local_data_dir('lfm')
 
 
 # slate: nodes/dcsctl/adapters/launcher/dcs_bios_installed
@@ -279,7 +276,7 @@ def preflight(home: Path, profile: Path, settings: ChatSettings, *, dcs_running:
 
 # slate: nodes/dcsctl/adapters/launcher/probe_openrouter_key
 # intent: Verify an OpenRouter API key against /api/v1/key without logging secrets and report balance, free-tier status, or 401 expiry.
-# contract: Keep <28 lines, ZERO blank lines, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Use NoRedirect (imported from dcsctl.adapters.chat_backend; never redefine it). Signature: def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:. stripped = key.strip(). If not stripped: return LaunchCheck(name='OpenRouter auth', status='info', detail='no key configured'). req = urllib.request.Request('https://openrouter.ai/api/v1/key', headers={'Authorization': f'Bearer {stripped}', 'User-Agent': 'dcsctl/1.0'}). opener = urllib.request.build_opener(NoRedirect()). Try: with opener.open(req, timeout=timeout) as resp: data = json.loads(resp.read(16384).decode('utf-8', errors='replace')).get('data', {}); rem = data.get('limit_remaining'); free = bool(data.get('is_free_tier', False)); bal = f'${float(rem):.2f} remaining' if not isinstance(rem, bool) and isinstance(rem, (int, float)) else 'active'; tier = 'free tier' if free else 'paid'; return LaunchCheck(name='OpenRouter auth', status='ok', detail=f'valid ({tier}, {bal})'). Except urllib.error.HTTPError as exc: (if exc.code == 401: return LaunchCheck(name='OpenRouter auth', status='fail', detail='HTTP 401 (key invalid or expired; check OPENROUTER_API_KEY env var vs Settings)'); return LaunchCheck(name='OpenRouter auth', status='fail', detail=f'HTTP {exc.code}')). Except (OSError, ValueError, KeyError, TypeError) as exc: return LaunchCheck(name='OpenRouter auth', status='info', detail=f'check skipped ({exc})'). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_pok(): assert probe_openrouter_key('').status == 'info'
+# contract: Keep <28 lines, ZERO blank lines, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Use NoRedirect (imported from dcsctl.adapters.credentials; never redefine it). Signature: def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:. stripped = key.strip(). If not stripped: return LaunchCheck(name='OpenRouter auth', status='info', detail='no key configured'). req = urllib.request.Request('https://openrouter.ai/api/v1/key', headers={'Authorization': f'Bearer {stripped}', 'User-Agent': 'dcsctl/1.0'}). opener = urllib.request.build_opener(NoRedirect()). Try: with opener.open(req, timeout=timeout) as resp: data = json.loads(resp.read(16384).decode('utf-8', errors='replace')).get('data', {}); rem = data.get('limit_remaining'); free = bool(data.get('is_free_tier', False)); bal = f'${float(rem):.2f} remaining' if not isinstance(rem, bool) and isinstance(rem, (int, float)) else 'active'; tier = 'free tier' if free else 'paid'; return LaunchCheck(name='OpenRouter auth', status='ok', detail=f'valid ({tier}, {bal})'). Except urllib.error.HTTPError as exc: (if exc.code == 401: return LaunchCheck(name='OpenRouter auth', status='fail', detail='HTTP 401 (key invalid or expired; check OPENROUTER_API_KEY env var vs Settings)'); return LaunchCheck(name='OpenRouter auth', status='fail', detail=f'HTTP {exc.code}')). Except (OSError, ValueError, KeyError, TypeError) as exc: return LaunchCheck(name='OpenRouter auth', status='info', detail=f'check skipped ({exc})'). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_pok(): assert probe_openrouter_key('').status == 'info'
 def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:
     stripped = key.strip()
     if not stripped:
@@ -300,3 +297,16 @@ def probe_openrouter_key(key: str, timeout: float = 5.0) -> LaunchCheck:
         return LaunchCheck(name='OpenRouter auth', status='fail', detail=f'HTTP {exc.code}')
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return LaunchCheck(name='OpenRouter auth', status='info', detail=f'check skipped ({exc})')
+
+
+# slate: flows/dcsctl/adapters/launcher/preflight_report_flow
+class PreflightReportFlowResult(NamedTuple):
+    checks: list[LaunchCheck]
+    report: str
+
+
+def preflight_report_flow(home: Path, profile: Path, settings: ChatSettings, dcs_running: bool, check_only: bool) -> PreflightReportFlowResult:
+    v_lfm_dir = default_lfm_root()
+    v_run_checks = preflight(home=home, profile=profile, settings=settings, dcs_running=dcs_running, check_only=check_only, lfm_root=v_lfm_dir)
+    v_render = format_report(checks=v_run_checks)
+    return PreflightReportFlowResult(checks=v_run_checks, report=v_render)

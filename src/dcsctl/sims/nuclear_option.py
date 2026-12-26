@@ -16,10 +16,15 @@ from typing import Any
 from dcsctl.adapters import dcs_paths
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry, format_combo, search_entries
-from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.models import StrictModel
 from dcsctl.core.semantic_guard import is_destructive_request
-from dcsctl.sims import SIM_INSTALL_SPECS, _win32_input, discover_sim_install
+from dcsctl.sims import (
+    SIM_INSTALL_SPECS,
+    _win32_input,
+    discover_sim_install,
+    guard_singleplayer_unpaused,
+    strip_sim_prefix,
+)
 
 
 class NuclearOptionBinding(StrictModel):
@@ -527,9 +532,7 @@ class NuclearOptionPlugin:
         )
 
     def _find_binding(self, name: str) -> NuclearOptionBinding | None:
-        raw = name.strip()
-        if raw.lower().startswith("nuclear_option:"):
-            raw = raw.split(":", 1)[1].strip()
+        raw = strip_sim_prefix(name, "nuclear_option")
         needle = " ".join(raw.lower().split())
         for binding in self._get_bindings().values():
             if binding.name.lower() == needle or str(binding.action_id) == needle:
@@ -537,11 +540,7 @@ class NuclearOptionPlugin:
         return None
 
     def _guard_not_multiplayer(self) -> None:
-        state = self.read_state()
-        if state is not None and state[0].multiplayer:
-            raise InvalidInputError("Blocked in Nuclear Option multiplayer.")
-        if state is not None and state[0].paused:
-            raise InvalidInputError("Blocked while Nuclear Option is paused.")
+        guard_singleplayer_unpaused(self.read_state(), self.display_name)
 
     def execute_control(self, name: str, *, allow_destructive: bool = False) -> str:
         """Send one Nuclear Option control; refuse destructive actions unless allow_destructive."""

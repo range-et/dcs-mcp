@@ -1,443 +1,78 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only manual-grounded aircraft workflow protocols; models choose actions from telemetry."""
+"""Manual-grounded aircraft procedure workflows for human pilots, local LFM, and OpenRouter."""
 
 PROTOCOL_NOTE = (
-    "Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls. "
-    "Observe telemetry_checks via flight_observe or read_telemetry before and after each action, "
-    "and issue at most one mission-changing command per turn."
+    "TOOL PROTOCOL: Call get_workflow(workflow, aircraft) once to receive pre-hydrated "
+    "installed command IDs and keybinds. Only execute commands explicitly requested by the pilot, "
+    "one mutating call at a time, and verify telemetry checkpoints before advancing."
 )
 
-# Chuck's Guide workflow rows:
-# (workflow_id, aircraft_family, title, summary, tags, ((phase, instruction, control_queries, telemetry_checks), ...))
-CHUCKS_EXTRA_ROWS: tuple[
-    tuple[
-        str,
-        str,
-        str,
-        str,
-        tuple[str, ...],
-        tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...],
-    ],
-    ...,
-] = (
-    (
-        "engine_power",
-        "P-51D",
-        "P-51D Merlin V-1650 Power & Radiator Management",
-        "WEP 67 inHg/3000 RPM (5 min), MIL 61/3000, Max Continuous/Climb 46/2700, Cruise 30-36/2350; increase RPM before throttle, decrease throttle before RPM, radiators AUTO (OPEN if coolant >115 C).",
-        ("engine", "power", "rpm", "wep", "climb", "cruise", "radiator", "merlin", "combat"),
-        (
-            (
-                "1. Prop RPM, Mixture & Radiators",
-                "Set Mixture RUN, Coolant and Oil Radiators AUTO (OPEN if hot), Supercharger AUTO; advance Propeller RPM before increasing throttle, reduce throttle before decreasing RPM.",
-                ("Propeller RPM", "Mixture Control", "Coolant Radiator", "Oil Radiator"),
-                ("engine.RPM.left",),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "P-51D",
-        "P-51D HVAR Rockets & Dive Bombing",
-        "Arm bombs/rockets switches, set K-14 fixed sight mode, stabilize shallow dive, release ordnance, and recover cleanly.",
-        ("ground", "ag", "bomb", "rocket", "hvar", "attack", "ccip"),
-        (
-            (
-                "1. Arm Ordnance & Sight",
-                "Select Rockets/Bombs Release Mode and Arm switches, set K-14 sight fixed reticle, dive on target, release, and pull out above fragmentation altitude.",
-                ("Rockets", "Bomb", "Gun Safety"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "emergency_eject",
-        "P-51D",
-        "P-51D Bailout & Engine Overheat Emergency",
-        "Open radiators full and cut power if overheating; for bailout pull Canopy Emergency Release and Eject (3x).",
-        ("emergency", "eject", "bailout", "overheat", "canopy"),
-        (
-            (
-                "1. Canopy Release & Bailout",
-                "If engine fails or catches fire, pull Canopy Emergency Release Handle and trigger Eject (3 times).",
-                ("Canopy Emergency", "Eject"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "F-16C_50",
-        "F-16C Air-to-Ground CCIP / CCRP & TGP",
-        "Select ICP A-G master mode, verify Master Arm and CAT I/III stores config, choose CCIP/CCRP on SMS, slew TGP/FCR, and pickle on solution.",
-        ("ground", "ag", "ccip", "ccrp", "bomb", "tgp", "maverick", "harm", "sead"),
-        (
-            (
-                "1. A-G Master Mode & Stores",
-                "Press ICP Master Mode Button - A-G, verify MASTER ARM and STORES CONFIG CAT I/III, select CCIP/CCRP on SMS, and designate target.",
-                ("ICP Master Mode Button - A-G", "MASTER ARM", "STORES CONFIG"),
-                ("MASTER_ARM",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "F-16C_50",
-        "F-16C KC-135 Boom Air-to-Air Refueling",
-        "Tune tanker TACAN A/A T/R, set AIR REFUEL Switch OPEN (verify RDY light), fly 290-310 KIAS stabilized astern, and take boom contact.",
-        ("aar", "refuel", "tanker", "boom", "kc135"),
-        (
-            (
-                "1. Open Slipway & Tanker Comms",
-                "Set AIR REFUEL Switch OPEN, verify RDY light, call tanker intent to refuel on UHF/VHF, and hold director lights.",
-                ("AIR REFUEL", "TACAN"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "navigation_ils",
-        "F-16C_50",
-        "F-16C TACAN / ILS & Autopilot Navigation",
-        "Press ICP 1 (T-ILS), enter TACAN channel and ILS frequency/course, select HSI TCN/ILS mode, and engage Pitch/Roll Autopilot as needed.",
-        ("navigation", "nav", "ils", "tacan", "steerpoint", "autopilot"),
-        (
-            (
-                "1. T-ILS & Autopilot",
-                "Enter TACAN/ILS on ICP T-ILS page, select steerpoint or TCN/ILS on HSI, and engage AP Pitch/Roll switches if cruising.",
-                ("ICP", "Autopilot", "HSI"),
-                ("self.Heading",),
-            ),
-        ),
-    ),
-    (
-        "emergency_eject",
-        "F-16C_50",
-        "F-16C Emergency Stores Jettison & Ejection",
-        "Verify ejection seat safety ARMED; use Emergency Stores Jettison to drop heavy drag/stores or pull Ejection Handle / Eject (3x).",
-        ("emergency", "eject", "jettison", "bailout"),
-        (
-            (
-                "1. Seat Arm, Jettison & Eject",
-                "Confirm Ejection Safety Lever ARMED; press Emergency Stores Jettison if required or pull Ejection Handle / Eject (3 times).",
-                ("Ejection", "Jettison"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "FA-18C_hornet",
-        "F/A-18C Air-to-Ground CCIP / AUTO & FLIR",
-        "Select A/G Master Mode, arm Master Arm, configure weapon EFUZ/MFUZ and CCIP/AUTO on STORES DDI, slew ATFLIR/TDC, and release.",
-        ("ground", "ag", "ccip", "ccrp", "auto", "bomb", "flir", "tgp", "harm", "maverick"),
-        (
-            (
-                "1. A/G Mode & STORES Setup",
-                "Press Master Mode A/G and set Master Arm ARM, configure weapon fuzing and delivery mode on STORES DDI, designate target, and pickle.",
-                ("A/G", "Master Arm Switch - ARM", "TDC"),
-                ("MASTER_ARM_SW",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "FA-18C_hornet",
-        "F/A-18C Drogue Air-to-Air Refueling",
-        "Tune tanker TACAN A/A, set Refueling Probe Switch EXTEND, stabilize left observation then behind basket, and fly formation on pod.",
-        ("aar", "refuel", "tanker", "drogue", "probe"),
-        (
-            (
-                "1. Extend Probe & Rendezvous",
-                "Set Probe Switch EXTEND, verify tanker TACAN A/A, call ready pre-contact, and fly smoothly into basket.",
-                ("Probe", "TACAN"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "navigation_ils",
-        "FA-18C_hornet",
-        "F/A-18C UFC TACAN / ICLS & ATC Cruise",
-        "Enter TACAN and ICLS channels on UFC, box TCN/ILS on HSI, and toggle ATC auto-throttle for cruise speed or approach AoA hold.",
-        ("navigation", "nav", "ils", "icls", "tacan", "atc", "autopilot"),
-        (
-            (
-                "1. UFC TACAN/ICLS & ATC",
-                "Select TCN and ILS on UFC, box on HSI, and engage Throttle ATC Switch for speed/AoA hold as appropriate.",
-                ("UFC", "ATC", "Autopilot"),
-                ("self.Heading",),
-            ),
-        ),
-    ),
-    (
-        "emergency_eject",
-        "FA-18C_hornet",
-        "F/A-18C Emergency Jettison & Ejection",
-        "Confirm Ejection Seat SAFE/ARMED lever ARMED; use Emergency Jettison button for drag/stores or pull Ejection Control Handle / Eject (3x).",
-        ("emergency", "eject", "jettison", "bailout"),
-        (
-            (
-                "1. Emergency Jettison & Ejection",
-                "Verify Ejection Seat ARMED; press Emergency Jettison if ditching stores or pull Ejection Control Handle / Eject (3 times).",
-                ("Ejection", "Jettison"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "takeoff",
-        "F-14B",
-        "F-14A/B Shore Runway Takeoff",
-        "Wings AUTO (20 deg), full flaps, nosewheel steering ON, advance throttles smoothly (MIL F-14B; smooth MIL/AB on F-14A TF30), rotate ~140 kt, clean up gear and flaps.",
-        ("takeoff", "departure", "runway", "shore", "tomcat"),
-        (
-            (
-                "1. Wing Sweep AUTO, Flaps & Roll",
-                "Verify Wing Sweep AUTO, set Flaps Down, disengage Parking Brake, advance throttles smoothly, rotate ~140 kt, then raise Gears Up and Flaps Up.",
-                ("Wing Sweep Auto", "Flaps Down", "Gears Up", "Flaps Up"),
-                ("ias_mps > 70", "mechanical.gear.value < 0.1"),
-            ),
-        ),
-    ),
-    (
-        "engine_power",
-        "F-14B",
-        "F-14A/B Wing Sweep, Auto-Throttle & TF30/F110 Power",
-        "Use Wing Sweep AUTO for BFM/cruise, BOMB (55 deg) for A/G or AAR stability, Auto-Throttle for CASE I approach; on F-14A TF30 avoid abrupt high-AoA throttle slams.",
-        ("engine", "power", "sweep", "throttle", "tf30", "combat", "cruise", "climb"),
-        (
-            (
-                "1. Wing Sweep & Throttle Mode",
-                "Select Wing Sweep AUTO for maneuvering or BOMB for A/G/AAR, and toggle Auto Throttle only when stabilized on approach or cruise.",
-                ("Wing Sweep", "Toggle Auto Throttle", "Throttle Both"),
-                ("engine.RPM.left", "engine.RPM.right"),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "F-14B",
-        "F-14A/B Air-to-Ground & Jester LANTIRN",
-        "Select HUD A/G mode, Wing Sweep BOMB (55 deg), Master Arm ON, coordinate Jester for LANTIRN target designation/lasing, and release.",
-        ("ground", "ag", "bomb", "ccip", "ccrp", "lantirn", "jester"),
-        (
-            (
-                "1. A/G HUD, Wing Sweep BOMB & Arm",
-                "Set HUD Mode A/G, Master Arm ON, Wing Sweep BOMB, and cue Jester for LANTIRN/A-G ordnance setup.",
-                ("A/G", "Master arm on", "Wing Sweep"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "F-14B",
-        "F-14A/B Drogue Air-to-Air Refueling",
-        "Set Refuel Probe EXTEND, place Wing Sweep in BOMB/MAN (~55 deg) to stop sweep oscillations, trim fingertip, and plug basket.",
-        ("aar", "refuel", "tanker", "drogue", "probe"),
-        (
-            (
-                "1. Refuel Probe & Wing Sweep Stability",
-                "Extend Refueling Probe, lock Wing Sweep BOMB/MAN for stability, call tanker, and fly smooth formation into basket.",
-                ("Refuel", "Wing Sweep"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "emergency_eject",
-        "F-14B",
-        "F-14A/B Emergency Jettison & Dual Ejection",
-        "Verify Pilot/RIO ejection seats ARMED; command Jester eject or pull Ejection Handle / Eject (3x) if unrecoverable flat spin or fire.",
-        ("emergency", "eject", "jettison", "bailout", "spin"),
-        (
-            (
-                "1. Ejection & Jettison",
-                "Verify Ejection Seat Safety ARMED; trigger Eject (3 times) or Jester eject RIO if departing aircraft.",
-                ("Eject", "Jettison"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "carrier_launch",
-        "A-4E-C",
-        "A-4E-C Skyhawk Catapult Launch",
-        "Taxi onto shuttle (no wing fold on A-4E), Flaps HALF, 6-8 deg nose-up trim, full MIL throttle, salute catapult, and clean up gear/flaps.",
-        ("carrier", "launch", "catapult", "salute", "deck", "skyhawk"),
-        (
-            (
-                "1. Catapult Setup & Launch",
-                "Set Flaps HALF, nose-up trim, advance Throttle to 100% MIL, launch off catapult, and raise Landing Gear Handle and Flaps UP.",
-                ("Flaps", "Landing Gear Handle - UP", "Throttle"),
-                ("ias_mps > 65", "mechanical.gear.value < 0.1"),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "A-4E-C",
-        "A-4E-C CP-741 / LABS / Shrike Air-to-Ground",
-        "Arm Master Arm and Station switches 1-5, choose BOMBS/ROCKETS/LABS/SHRIKE on Function Selector, configure AWRS ripple, and release.",
-        ("ground", "ag", "bomb", "rocket", "labs", "shrike", "sead", "cp741"),
-        (
-            (
-                "1. Master Arm, Stations & Function Selector",
-                "Enable Master Arm, select active weapon Stations 1-5, set Function Selector (Bombs/Rockets/LABS/Shrike), and execute attack run.",
-                ("Master Arm", "Station", "Function"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "weapons_attack",
-        "A-4E-C",
-        "A-4E-C 20mm Guns & AIM-9 Sidewinder Attack",
-        "Arm Master Arm and Guns switch, power optical gunsight, listen for AIM-9 IR tone (no A/A radar), and fire inside visual envelope.",
-        ("combat", "guns", "aim9", "sidewinder", "gunsight", "attack", "dogfight"),
-        (
-            (
-                "1. Arm Guns / Sidewinder & Optical Sight",
-                "Set Master Arm ON, enable Gun switch or Sidewinder station, acquire visual sight/IR tone, and fire.",
-                ("Master Arm", "Gun", "Gunsight"),
-                ("flight.payload.gun_rounds",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "A-4E-C",
-        "A-4E-C Fixed-Probe Drogue Refueling",
-        "Set Flight Refuel / Drop Press switch to FLIGHT REFUEL, match tanker airspeed, and fly fixed right-side probe into drogue basket.",
-        ("aar", "refuel", "tanker", "drogue", "probe"),
-        (
-            (
-                "1. Flight Refuel Switch & Basket Contact",
-                "Set Drop/Pressurization Refuel switch to FLIGHT REFUEL, call tanker pre-contact, and track basket smoothly.",
-                ("Refuel", "TACAN"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "radar_lock",
-        "F-22A",
-        "F-22A BVR / ACM Radar Lock & Stealth Bay Override",
-        "Select Master Arm ON, BVR (2) or ACM (3/4), enable Radar On/Off, lock bandit with Target Lock, and use Weapon Bay Override if needed.",
-        ("radar", "lock", "bvr", "acm", "combat", "enemy", "bandit", "dogfight", "raptor"),
-        (
-            (
-                "1. Master Arm, Radar Mode & Lock",
-                "Set Master Arm ON, select (2) BVR or (3)/(4) ACM mode, ensure Radar On, and press Target Lock.",
-                ("Master Arm", "(2) Air-to-Air", "Radar On/Off", "Target Lock"),
-                ("flight.payload.missiles",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "F-22A",
-        "F-22A Boom Air-to-Air Refueling",
-        "Open AAR Refueling Port, rendezvous with KC-135 boom tanker on radio, stabilize under boom, and close port after disconnect.",
-        ("aar", "refuel", "tanker", "boom", "raptor"),
-        (
-            (
-                "1. Open AAR Port & Take Fuel",
-                "Open AAR Port / Refueling Boom door, call tanker ready pre-contact, stabilize, and close port on disconnect.",
-                ("AAR", "Refueling"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "engine_power",
-        "F-22A",
-        "F-22A Supercruise & Combat Power Management",
-        "Use MIL dry (~80%) for Mach 1.5+ fuel-efficient supercruise; full AB (-1.0) for climb/dogfight energy.",
-        ("engine", "power", "supercruise", "combat", "cruise", "climb", "raptor"),
-        (
-            (
-                "1. Supercruise MIL vs Full AB",
-                "Set Throttle Both to MIL dry for supercruise or MAX AB for combat energy; keep speedbrake stowed.",
-                ("Throttle Both", "Airbrake Off"),
-                ("engine.RPM.left", "engine.RPM.right"),
-            ),
-        ),
-    ),
-    (
-        "air_to_ground",
-        "F-15C",
-        "FC3 Air-to-Ground Modes (A-10A / Su-25 / Su-25T / Flanker / Fulcrum)",
-        "Select (7) Air-to-Ground Mode, enable Laser/Shkval/ELINT/IRCM on attack jets (Su-25/T) or CCRP/Maverick on A-10A, designate, and release.",
-        ("ground", "ag", "ccip", "ccrp", "bomb", "rocket", "maverick", "shkval", "laser", "sead"),
-        (
-            (
-                "1. A-G Mode & Target Sensor",
-                "Select (7) Air-to-Ground Modes; on Su-25/Su-25T enable Laser Designator / Electro-Optical Shkval / ELINT Pod as equipped, designate, and fire.",
-                ("(7) Air-to-Ground Modes", "Laser Designator", "Electro-Optical System", "Weapon Fire"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
-    (
-        "carrier_launch",
-        "F-15C",
-        "Su-33 Kuznetsov Ski-Jump Launch & Recovery",
-        "Unfold wings, engage wheel chocks/brakes, Flaps Down, full Special Afterburner, launch off ski-jump; drop Tail Hook and Autothrust for wire trap.",
-        ("carrier", "launch", "kuznetsov", "skijump", "hook", "wing", "su33"),
-        (
-            (
-                "1. Unfold Wings, Special AB & Ski-Jump",
-                "Unfold Folding Wings, set Flaps Down, advance to Special Afterburner Mode for heavy launch, and use Tail Hook + Autothrust on recovery.",
-                ("Folding Wings", "Special Afterburner", "Tail Hook", "Autothrust"),
-                ("ias_mps > 60",),
-            ),
-        ),
-    ),
-    (
-        "aar_refuel",
-        "F-15C",
-        "FC3 Air-to-Air Refueling (F-15C / A-10A / Su-33)",
-        "Open Refueling Boom/Bay or extend Su-33 probe + ASC Refueling Mode, rendezvous with tanker, and fly smooth formation.",
-        ("aar", "refuel", "tanker", "boom", "probe"),
-        (
-            (
-                "1. Refueling Door / Probe & ASC",
-                "Toggle Refueling Boom / Bay (and ASC Refueling Mode on Su-33), call tanker pre-contact, and hold steady.",
-                ("Refueling", "ASC Refueling"),
-                ("flight.ias_mps",),
-            ),
-        ),
-    ),
-    (
-        "engine_power",
-        "F-15C",
-        "FC3 Power, Afterburner & Corner-Speed Management",
-        "Manage MIL dry for climb/cruise endurance, MAX AB for BFM corner speed (380-450 kt jets, 220-260 kt attack), and Autothrust where equipped.",
-        ("engine", "power", "combat", "climb", "cruise", "max continuous", "afterburner"),
-        (
-            (
-                "1. Throttle & Drag Discipline",
-                "Retract Airbrake Off, set Throttle Both to MIL/AB as needed for corner speed, and watch fuel/RPM.",
-                ("Throttle Both", "Airbrake Off", "Autothrust"),
-                ("engine.RPM.left",),
-            ),
-        ),
-    ),
-    (
-        "emergency_eject",
-        "F-15C",
-        "FC3 Emergency Fuel Jettison & Ejection",
-        "Jettison external fuel tanks/stores if losing thrust or speed; trigger Eject (3 times) if unrecoverable.",
-        ("emergency", "eject", "jettison", "bailout"),
-        (
-            (
-                "1. Jettison Tanks or Eject (3x)",
-                "Use Jettison Fuel Tanks / Weapons if needed to regain energy, or trigger Eject (3 times) to bail out.",
-                ("Jettison", "Eject"),
-                ("flight.altitude_agl_m",),
-            ),
-        ),
-    ),
+WorkflowRow = tuple[
+    str,
+    str,
+    str,
+    str,
+    tuple[str, ...],
+    tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...],
+    str,
+]
+
+# Declarative table of all 56 Chuck's Guide workflows (collapses 19 per-aircraft boilerplate builders).
+WORKFLOW_ROWS: tuple[WorkflowRow, ...] = (
+    ('cold_start', 'F-15C', 'F-15C / FC3 Cold Start', 'Electrical power, canopy close, throttle idle (+1.0), combined engine start, and >60% RPM idle check.', ('startup', 'cold', 'engine', 'ramp'), (('1. Power & Canopy', 'Set Throttle Both to idle (+1.0), turn Electric Power Switch ON once, and close canopy.', ('Electric Power Switch', 'Canopy Open/Close', 'Throttle Both'), ('engine.RPM.left == 0', 'mechanical.canopy.value')), ('2. Engine Start & Idle Check', 'Trigger Engines Start and wait ~90-100 sim seconds until both engines stabilize above 60% RPM (~67% idle, ~500 C EGT); enable lights/flaps as needed.', ('Engines Start', 'Toggle navigation lights', 'Flaps Up/Down'), ('engine.RPM.left > 60', 'engine.RPM.right > 60'))), ''),
+    ('takeoff', 'F-15C', 'F-15C / FC3 Runway Takeoff & Climb', 'Max thrust (-1.0), +0.15..+0.20 pitch pulse at 75 m/s IAS, gear/flaps cleanup, and throttle back out of afterburner.', ('takeoff', 'departure', 'climb', 'runway'), (('1. Roll & Rotate (~75 m/s)', 'Align runway with neutral stick/rudder, advance Throttle Both to -1.0, and near 75 m/s IAS apply a short +0.15..+0.20 pitch pulse to ~10 deg nose up.', ('Throttle Both', 'Pitch', 'Roll', 'Rudder'), ('ias_mps >= 75', 'self.Pitch')), ('2. Clean Up & Climb Thrust', 'Confirm positive vertical_speed_mps and AGL climb, retract Landing Gear Up and Flaps Up, and pull throttle to +0.2..+0.4 for 160-200 m/s climb.', ('Landing Gear Up', 'Flaps Up', 'Throttle Both'), ('vertical_speed_mps > 3', 'mechanical.gear.value'))), ''),
+    ('landing', 'F-15C', 'F-15C / FC3 ILS & Visual Landing', 'Navigation/ILS mode, airbrake deceleration <125 m/s, gear and landing flaps down, ~72 m/s final, flare, idle, and braking.', ('landing', 'approach', 'ils', 'touchdown', 'rollout'), (('1. Approach Mode & Deceleration', 'Select (1) Navigation Modes, reduce throttle (+0.6..+0.8), and use Airbrake On to slow below 125 m/s IAS.', ('(1) Navigation Modes', 'Airbrake On', 'Airbrake Off', 'Throttle Both'), ('ias_mps < 125', 'altitude_agl_m')), ('2. Gear, Flaps & Flare Rollout', 'Extend Landing Gear Down and Flaps Landing Position, fly ~70-75 m/s final, flare at threshold, set Throttle Both idle (+1.0), aerobrake, then apply Wheel Brake On.', ('Landing Gear Down', 'Flaps Landing Position', 'Pitch', 'Wheel Brake On'), ('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.5', 'vertical_speed_mps'))), ''),
+    ('radar_lock', 'F-15C', 'F-15C Enemy Radar Lock & Engagement (BVR / ACM)', 'Acquire hostile targets in BVR RWS/TWS (>10 nm) or instant WVR ACM Vertical Scan / Bore (<10 nm), lock, select weapon, and fire.', ('combat', 'lock', 'enemy', 'radar', 'bvr', 'acm', 'dogfight', 'target'), (('1. BVR or Dogfight ACM Mode', 'For >10 nm select (2) Air-to-Air Beyond Visual Range Modes and Radar On/Off (plus Radar RWS/TWS Mode Select). For <10 nm select (3) Close Air Combat Vertical Scan Mode or (4) Close Air Combat Bore Mode.', ('(2) Air-to-Air Beyond Visual Range Modes', 'Radar On/Off', 'Radar RWS/TWS Mode Select', '(3) Close Air Combat Vertical Scan Mode', '(4) Close Air Combat Bore Mode'), ('ias_mps', 'self.Heading')), ('2. Lock Target & Employ Weapon', 'Command Target Lock (or place ACM reticle on bandit for auto-lock), select missile/gun via Weapon Change or Cannon, verify HUD LA shoot cue, and press Weapon Fire.', ('Target Lock', 'Weapon Change', 'Cannon', 'Weapon Fire'), ('self.Pitch', 'altitude_msl_m'))), ''),
+    ('waypoint_flight', 'F-15C', 'F-15C Stepped Waypoint Navigation', 'Intercept mission_targets route gates using small +/-0.01..0.03 roll pulses and stable 160-200 m/s cruise.', ('waypoint', 'navigation', 'route', 'steerpoint'), (('1. Turn to Mission Gate Bearing', 'Read mission_targets bearing_deg via flight_observe; use +/-0.01..0.03 roll pulses (0.5-1s steps) to bank 15-30 deg, neutralize roll, and roll out on bearing_deg.', ('Roll', 'Pitch', 'Throttle Both'), ('self.Bank', 'self.Heading', 'altitude_msl_m')), ('2. Cruise & Gate Crossing', 'Advance in 5-10 sim-second steps holding 160-200 m/s IAS and target MSL band until distance_m < 1000 m.', ('Pitch', 'Throttle Both'), ('ias_mps', 'altitude_msl_m', 'vertical_speed_mps'))), ''),
+    ('cold_start', 'F-14B', 'F-14B NATOPS Cold Start (Pilot + Jester)', 'Parking brake & oxygen ON, right-then-left engine crank to 62-78% idle RPM, SAS switches ON, and Master Reset.', ('startup', 'cold', 'engine', 'ramp', 'natops', 'jester'), (('1. Pre-Start & Right/Left Crank', 'Set PILOT Parking Brake Handle and PILOT Oxygen On, close canopy, crank Right engine (PILOT Engine Crank -> R, idle at 20% RPM -> 62-78% RPM), then repeat for Left engine (or Auto Start).', ('PILOT Parking Brake Handle', 'PILOT Oxygen On', 'PILOT Engine Crank', 'Auto Start'), ('engine.RPM.right > 62', 'engine.RPM.left > 62')), ('2. Post-Start SAS & Master Reset', 'Enable Pitch/Roll/Yaw SAS switches, Air Source BOTH ENG, keep wings overswept on carrier deck until catapult, and press PILOT Master Reset.', ('PILOT Pitch SAS', 'PILOT Roll SAS', 'PILOT Yaw SAS', 'PILOT Master Reset'), ('PLT_MASTER_RESET',))), ''),
+    ('carrier_launch', 'F-14B', 'F-14B Supercarrier Deck Taxi & Catapult Launch', 'Spread wings AUTO + Master Reset, full flaps, nose strut kneel, hook up, MIL/AB run-up, and Catapult Salute.', ('carrier', 'catapult', 'launch', 'takeoff', 'salute', 'kneel', 'deck'), (('1. Wings AUTO, Flaps, Kneel & Hook Up', 'At catapult set Wing Sweep AUTO, press PILOT Master Reset, lower Flaps Down, command Nose strut kneel (LCtrl+A), and Catapult Hook up (U).', ('TOGGLE PILOT Wing Sweep Auto Mode', 'PILOT Master Reset', 'PILOT Flaps Lever', 'Nose strut kneel', 'Catapult Hook up'), ('mechanical.flaps.value',)), ('2. Run-Up, Catapult Salute & Clean Up', 'Advance Throttle Both to MIL/AB, command Catapult Salute (LShift+U), and on positive climb retract gear and flaps.', ('Throttle Both', 'Catapult Salute', 'PILOT Landing Gear Lever', 'Flaps Up'), ('ias_mps', 'vertical_speed_mps > 3', 'mechanical.gear.value'))), ''),
+    ('landing', 'F-14B', 'F-14B Carrier Case I & Airfield Recovery', 'Notify Jester (case1 recovery / ground landing), hook down for CV, gear <250 kt, full flaps & DLC <225 kt, and 15-unit AoA approach.', ('landing', 'carrier', 'case1', 'recovery', 'trap', 'approach', 'dlc'), (('1. Recovery Call, Hook, Gear & DLC', 'Trigger Jester case1 recovery (or ground landing), lower PILOT Hook Lever for carrier, slow <250 kt for PILOT Landing Gear Lever, and <225 kt for full PILOT Flaps Lever + DLC toggle.', ('case1 recovery', 'ground landing', 'PILOT Hook Lever', 'PILOT Landing Gear Lever', 'PILOT Flaps Lever', 'DLC Toggle / Countermeasure Dispense'), ('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.8')), ('2. On-Speed 15-Unit AoA & Touchdown', 'Fly 15 units AoA using throttle and DLC for glidepath; go MIL/AB on carrier touchdown until wire trap stops aircraft, then idle (or flare/brake on airfield).', ('Pitch', 'Throttle Both', 'Wheel Brake both'), ('ias_mps', 'vertical_speed_mps', 'altitude_agl_m'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('radar_lock', 'F-14B', 'F-14B Enemy Radar Lock & Weapons (Pilot ACM + Jester BVR)', 'Arm Master Arm, select AIM-54/AIM-7/AIM-9/Gun on stick, and acquire lock via Pilot PAL (15 nm), VSL/PLM (5 nm dogfight), or Jester BVR STT/TWS.', ('combat', 'lock', 'enemy', 'radar', 'bvr', 'acm', 'pal', 'vsl', 'plm', 'jester', 'phoenix', 'sparrow', 'sidewinder'), (('1. Master Arm & Stick Weapon Select', 'Lift PILOT Master Arm Cover, set PILOT Master Arm Switch ON, enable A/A mode (Enable ACM guns AA = 1), and select Sparrow/Phoenix, Sidewinder, or Gun on stick selector.', ('PILOT Master Arm Cover', 'PILOT Master Arm Switch', 'Enable ACM guns AA', 'Weapon Selector Sparrow or Phoenix Missiles', 'Weapon Selector Sidewinder Missiles', 'Weapon Selector Gun'), ('PLT_MASTER_ARM_COVER', 'PLT_MASTER_ARM_SW')), ('2. Pilot WVR/Mid-Range Auto-Lock (<= 15 NM)', 'Within 15 NM use Target designate fwd / PAL (8-bar +/-20 deg auto-lock); within 5 NM dogfight use PLM button (boresight ADL cross) or pilot VSL (value=1 for vertical scan lock).', ('Target designate fwd / PAL', 'PLM button', 'pilot VSL'), ('self.Heading', 'self.Pitch')), ('3. Jester BVR Lock (> 15 NM) & Launch', 'Beyond 15 NM set Jester TID range (0.2=50nm, 0.3=100nm) and Jester radar track target id (0.01..0.99) or radar azimuth/elevation; verify lock/hot trigger and launch.', ('Jester TID range', 'Jester WCS', 'Jester radar track target id', 'Jester radar drop track', 'Jester wpn aa launch'), ('ias_mps', 'altitude_msl_m'))), ''),
+    ('cold_start', 'FA-18C_hornet', 'F/A-18C Hornet Cold Start (Chuck Guide)', 'Battery & APU ON, right engine crank at 25% RPM, DDIs/HUD/OBOGS, 360-deg Bleed Air cycle, INS CV/GND alignment, left engine crank, HALF flaps, FCS RESET, and T/O TRIM.', ('startup', 'cold', 'engine', 'apu', 'ins', 'fcs', 'hornet'), (('1. Battery, APU & Right Engine Crank', 'Set Parking Brake, Master Arm SAFE, Battery Switch ON, and APU Control Switch ON; wait for green APU READY light, set Engine Crank Switch RIGHT, and move right throttle to IDLE at >=25% RPM.', ('Battery Switch', 'APU Control Switch', 'Engine Crank Switch', 'Master Arm Switch'), ('BATTERY_SW', 'APU_READY_LT', 'engine.RPM.right > 60')), ('2. Avionics, Bleed Air, INS, Left Crank & FCS Trim', 'Power DDIs/AMPCD/HUD, OBOGS ON, cycle Bleed Air Knob 360 deg to NORM, set INS Switch to CV (carrier) or GND (shore) + STD HDG (then IFA), crank Left Engine to IDLE, set FLAP Switch - HALF, press FCS RESET Button, and hold T/O TRIM.', ('Bleed Air Knob', 'INS Switch', 'FLAP Switch - HALF', 'FCS RESET Button'), ('engine.RPM.left > 60', 'INS_SW', 'FLAP_SW'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('takeoff', 'FA-18C_hornet', 'F/A-18C Hornet Shore Takeoff (Chuck Guide)', 'Anti-Skid ON, HALF flaps, NWS lineup, hold brakes to 80% RPM then MAX AB, pull to 7 deg AoA at ~150 kts, gear up <240 kts, and flaps AUTO.', ('takeoff', 'shore', 'departure', 'runway', 'hornet'), (('1. Half Flaps, NWS Lineup & AB Run-Up', 'Verify Anti-Skid ON, FLAP Switch - HALF, Launch Bar RETRACT, steer onto centerline with Undesignate/Nose Wheel Steer Switch, hold Wheel Brake to 80% RPM, then release and advance Throttle to MAX AB (-1.0).', ('FLAP Switch - HALF', 'Undesignate/Nose Wheel Steer Switch', 'Wheel Brake - ON/OFF', 'Throttle Both'), ('ias_mps', 'self.Heading')), ('2. Rotate ~150 kts (7 deg AoA) & Clean Up', 'At ~150 kts (77 m/s) pull stick to 7 deg AoA until HUD waterline rises above horizon; on positive climb retract Landing Gear Control Handle - UP (<240 kts) and set FLAP Switch - AUTO.', ('Pitch', 'Landing Gear Control Handle - UP', 'FLAP Switch - AUTO'), ('ias_mps >= 77', 'vertical_speed_mps > 3', 'mechanical.gear.value'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('carrier_launch', 'FA-18C_hornet', 'F/A-18C Supercarrier Taxi & Catapult Launch (Chuck Guide)', 'INS IFA, Anti-Skid OFF, HOOK BYPASS CARRIER, taxi folded with NWS HI, spread/lock wings, HALF flaps + 16-19 deg T/O trim, Launch Bar hookup, MIL/AB, and Catapult Salute.', ('carrier', 'catapult', 'launch', 'salute', 'launchbar', 'hornet', 'deck'), (('1. Deck Taxi (NWS HI), Spread Wings & Launch Bar', 'Verify INS IFA, Anti-Skid OFF, HOOK BYPASS CARRIER, FLAP Switch - HALF; hold Undesignate/Nose Wheel Steer Switch for NWS HI (+/-75 deg), at catapult spread & lock Wing Fold, set weight T/O TRIM (16-19 deg), and extend Launch Bar into shuttle (Catapult Hook-Up).', ('HOOK BYPASS Switch', 'FLAP Switch - HALF', 'Undesignate/Nose Wheel Steer Switch', 'Launch Bar', 'Catapult Hook-Up'), ('LAUNCH_BAR_SW', 'FLAP_SW')), ('2. AB Run-Up, Catapult Salute & Clearing Turn', 'Advance Throttle to MIL/MAX AB, wipe controls, command Catapult Salute (hands off stick as FCS sets climb attitude), raise Landing Gear Control Handle - UP (<240 kts) and FLAP Switch - AUTO, and fly 20-deg clearing turn at 500 ft / 300 kts within 7 nm.', ('Throttle Both', 'Catapult Salute', 'Landing Gear Control Handle - UP', 'FLAP Switch - AUTO'), ('ias_mps', 'vertical_speed_mps > 3', 'FLP_LG_NOSE_GEAR_LT'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('landing', 'FA-18C_hornet', 'F/A-18C Carrier Case I & Airfield Recovery (Chuck Guide)', 'Anti-Skid OFF, Hook DOWN + CARRIER bypass, break/slow <250 kts, Gear DOWN + FULL flaps, trim to 8.1-deg AoA HUD E-bracket, throttle for meatball, and MIL power on trap.', ('landing', 'carrier', 'case1', 'recovery', 'trap', 'ebracket', 'hornet'), (('1. Hook, Break & Dirty-Up (<250 kts)', 'Set Anti-Skid OFF, Hook Lever DOWN (H) and HOOK BYPASS CARRIER (or Anti-Skid ON + FIELD ashore); use Speed Brake Switch - EXTEND to slow <250 kts, lower Landing Gear Control Handle - DOWN and FLAP Switch - FULL.', ('Hook Lever', 'Arresting Hook Handle - Cycle', 'HOOK BYPASS Switch', 'Speed Brake Switch - EXTEND', 'Landing Gear Control Handle - DOWN', 'FLAP Switch - FULL'), ('HOOK_LEVER', 'FLP_LG_FULL_FLAPS_LT', 'mechanical.gear.value > 0.9')), ('2. On-Speed 8.1-deg AoA E-Bracket & Deck Trap', 'Trim pitch to center velocity vector inside HUD E-bracket (8.1 deg on-speed AoA) and fly glidepath/IFLOLS meatball strictly with throttle; slam throttle to MIL power on deck touchdown for bolter safety until wire stops aircraft, then idle.', ('Pitch', 'Throttle Both', 'Wheel Brake - ON/OFF'), ('ias_mps', 'vertical_speed_mps', 'altitude_agl_m'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('radar_lock', 'FA-18C_hornet', 'F/A-18C AN/APG-73 Enemy Radar Lock & Weapons (Chuck Guide)', 'Master Arm ARM, A/A Master Mode, HOTAS AMRAAM/Sidewinder/Gun select, and lock via BVR TDC Depress (LTWS/STT), JHMCS Helmet HACQ/LHACQ, or ACM BST/VACQ/WACQ.', ('combat', 'lock', 'enemy', 'radar', 'bvr', 'acm', 'hacq', 'vacq', 'wacq', 'amraam', 'hornet', 'target'), (('1. Master Arm, A/A Mode & Weapon Select', 'Set Master Arm Switch - ARM/SAFE to ARM (M), press Master Mode Button - A/A (1), ensure Radar knob is OPR, and choose weapon via Select AMRAAM, Select Sidewinder, or Select Gun.', ('Master Arm Switch - ARM/SAFE', 'Master Mode Button - A/A', 'Select AMRAAM', 'Select Sidewinder', 'Select Gun'), ('MASTER_ARM_SW', 'MASTER_MODE_AA')), ('2. BVR TDC Lock (>10 nm) or Instant JHMCS/ACM Lock', 'For BVR press Sensor Control Switch - Right to slave TDC to RDR ATTK DDI, adjust Radar Elevation Control, slew TDC (; . , /) onto brick, and press Throttle Designator Controller - Depress (Enter: once=LTWS, twice=STT). For close/helmet lock press Sensor Control Switch - Fwd (<0.8s HACQ 10nm / >0.8s LHACQ 40nm with HMD, or BST -> Aft VACQ / Left WACQ with HMD off); Undesignate drops lock, fire with Weapon Release Button or Gun Trigger.', ('Sensor Control Switch - Right', 'Throttle Designator Controller - Depress', 'Sensor Control Switch - Fwd', 'Sensor Control Switch - Aft', 'Sensor Control Switch - Left', 'Radar Elevation Control', 'Undesignate/Nose Wheel Steer Switch', 'Weapon Release Button', 'Gun Trigger - SECOND DETENT'), ('ias_mps', 'self.Heading', 'self.Pitch'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('cold_start', 'F-16C_50', 'F-16C Viper Cold Start (Chuck Guide)', 'MAIN PWR BATT/MAIN PWR, FUEL MASTER & ENGINE FEED NORM, AIR SOURCE NORM, JFS START 2, throttle IDLE at 20% RPM, Avionics Power ON, INS STOR HDG to NAV, FCR/RWR/HMCS, and Canopy close/lock.', ('startup', 'cold', 'engine', 'jfs', 'ins', 'viper', 'f16'), (('1. Electrical Power, Fuel & JFS Engine Start', 'Set Master Arm OFF, MAIN PWR Switch to MAIN PWR, FUEL MASTER Switch to MASTER, ENGINE FEED Knob to NORM, AIR SOURCE Knob to NORM, and JFS Switch to START 2; wait for JFS RUN light and >=20% RPM, then advance Throttle to IDLE.', ('MAIN PWR Switch', 'ENGINE FEED Knob', 'JFS Switch', 'AIR SOURCE Knob'), ('MAIN_PWR_SW', 'engine.RPM.left > 60')), ('2. Avionics Power, INS Alignment & Canopy', 'Switch MMC, ST STA, MFD, UFC, GPS, DL, and MIDS LVT ON, rotate INS Knob to STOR HDG (then NAV once RDY), power FCR and RWR, close and lock Canopy Handle, and verify HUD & MFDs.', ('MMC Switch', 'MFD Switch', 'UFC Switch', 'Canopy Handle'), ('MMC_PWR_SW', 'MFD_SW', 'UFC_SW'))), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; observe telemetry_checks before and after each action.'),
+    ('takeoff', 'F-16C_50', 'F-16C Viper Takeoff', 'Verify canopy locked, NWS off above 70 kt, MIL/AB rotation at 150-165 kt to 10 deg pitch, and gear up before 250 kt.', ('takeoff', 'departure', 'launch', 'viper', 'f16'), (('1. Roll, Rotate & Gear Up', 'Confirm Canopy closed and Master Arm OFF, advance Throttle to MIL or full AB, disengage NWS around 70 kt, rotate smoothly at 150-165 kt to 10 deg pitch, and raise LG Handle - UP on positive climb before 250 kt.', ('LG Handle - UP', 'Throttle', 'Canopy Handle'), ('ias_mps > 77', 'vertical_speed_mps > 2', 'GEAR_HANDLE == 0')),), 'Read-only procedure guide: observe speed, pitch, and gear telemetry before raising gear.'),
+    ('landing', 'F-16C_50', 'F-16C Viper Approach & Landing', 'Decelerate below 300 kt with speedbrake, lower LG Handle DN, fly 11-13 deg AoA E-bracket to touchdown, and hold aerobraking pitch before braking.', ('landing', 'approach', 'recovery', 'viper', 'f16'), (('1. Gear Down, 13 deg AoA & Aerobrake', 'Extend SPD BRK below 300 kt, lower LG Handle - DN, place Flight Path Marker in HUD AoA bracket (11-13 deg), touchdown gently, hold 10-13 deg nose-high aerobrake to ~100 kt, then apply wheel brakes.', ('LG Handle - DN', 'SPD BRK Switch - Aft/EXTEND (Momentary)', 'Wheel Brake'), ('ias_mps < 154', 'GEAR_HANDLE == 1')),), 'Read-only procedure guide: verify speed < 300 kt before extending landing gear.'),
+    ('radar_lock', 'F-16C_50', 'F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', 'Select Master Arm ARM, press DOGFIGHT switch for DGFT guns/ACM mode (or ICP A-A for BVR), press TMS Up to lock (ACM Bore), TMS Right for ACM 30x20 HUD scan, TMS Down to break lock, and FCR Switch for radar power.', ('radar', 'lock', 'unlock', 'combat', 'bvr', 'acm', 'bore', 'dogfight', 'dgft', 'gun', 'guns', 'amraam', 'tms', 'fcr', 'viper', 'f16'), (('1. A-A Mode, Master Arm & FCR Lock', 'Set MASTER ARM Switch - MASTER ARM, select DOGFIGHT/Missile Override Switch - DOGFIGHT (or ICP Master Mode Button - A-A), enable FCR Switch - FCR if off, and press Target Management Switch - Up to lock (ACM Bore), Target Management Switch - Right for ACM 30x20 HUD scan, or Target Management Switch - Down to unlock/break lock.', ('Target Management Switch - Up', 'Target Management Switch - Down', 'Target Management Switch - Right', 'DOGFIGHT/Missile Override Switch - DOGFIGHT', 'DOGFIGHT/Missile Override Switch - CENTER', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'FCR Switch - FCR'), ('MASTER_ARM_SW',)),), 'Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; execute requested radar, lock, or dogfight controls directly without asking for confirmation.'),
+    ('cold_start', 'P-51D', 'P-51D Merlin Cold Start', 'Battery/Generator ON, fuel shut-off & booster ON, mixture cut-off, prime 3-4s, crank starter, and mixture RUN on catch.', ('startup', 'cold', 'engine', 'merlin', 'ramp'), (('1. Electrical & Fuel', 'Turn Battery ON, Generator ON, Fuel Shut-Off Valve ON, and Fuel Booster On/Off ON.', ('Battery', 'Generator', 'Fuel Shut-Off Valve', 'Fuel Booster On/Off'), ('BATTERY', 'GENERATOR')), ('2. Prime, Starter & Mixture RUN', 'Hold Primer Activate 3-4s with Mixture Control in CUT-OFF, engage Starter Switch Cover + Starter, and set Mixture Control to RUN as engine catches.', ('Primer Activate', 'Starter Switch Cover', 'Mixture Control'), ('engine.RPM.left > 600',))), ''),
+    ('takeoff', 'P-51D', 'P-51D Taildragger Takeoff', '5 deg right rudder trim, stick-aft tailwheel lock, smooth throttle advance to 61 inHg with right rudder, and gear up on climb.', ('takeoff', 'taildragger', 'departure', 'runway'), (('1. Right Rudder Trim & Tailwheel Lock', 'Set Rudder Trim 5 deg right, flaps UP, and hold stick aft to keep tailwheel locked on lineup.', ('Rudder Trim', 'Flaps Control Handle', 'Pitch', 'Rudder'), ('self.Heading',)), ('2. Power Roll & Gear Up', 'Advance Throttle smoothly countering left yaw with right rudder, liftoff ~105 mph (47 m/s), and raise Landing Gear Control Handle on positive climb.', ('Throttle', 'Rudder', 'Landing Gear Control Handle'), ('ias_mps > 46', 'vertical_speed_mps > 2', 'mechanical.gear.value'))), ''),
+    ('landing', 'P-51D', 'P-51D Approach & Three-Point Landing', 'Gear down <170 mph, progressive full flaps <165 mph, 110-120 mph final, three-point flare, stick-aft rollout, and gentle braking.', ('landing', 'approach', 'threepoint', 'rollout'), (('1. Gear & Progressive Flaps', 'Slow <170 mph (76 m/s) to lower Landing Gear Control Handle, and <165 mph to lower full Flaps Control Handle.', ('Landing Gear Control Handle', 'Flaps Control Handle'), ('mechanical.gear.value > 0.9', 'mechanical.flaps.value > 0.8')), ('2. Three-Point Flare & Braking', 'Fly 110-120 mph final, flare to three-point attitude at idle, hold stick full aft on rollout to lock tailwheel, and apply Wheel brake Both gently.', ('Pitch', 'Wheel brake Both'), ('ias_mps', 'altitude_agl_m', 'vertical_speed_mps'))), ''),
+    ('weapons_attack', 'P-51D', 'P-51D K-14 Gunsight & Target Attack', 'Enable gun safety switch, power K-14 gyro gunsight, range wingspan, stabilize pipper on target, and fire.', ('combat', 'lock', 'enemy', 'attack', 'gunsight', 'gun', 'weapons', 'target'), (('1. Arm Guns & K-14 Sight', 'Select Gun safety switch ON and turn Gunsight On/Off ON; set target wingspan/range.', ('Gun safety switch (rotary)', 'Gunsight On/Off'), ('GUNSIGHT_ON_OFF',)), ('2. Track & Fire', 'Stabilize gyro pipper on bandit for 1 second, then squeeze Weapon Fire.', ('Weapon Fire',), ('ias_mps', 'self.Pitch'))), ''),
+    ('cold_start', 'A-4E-C', 'A-4E-C Skyhawk Cold Start', 'Connect ground air/power, throttle OFF, starter button press, advance throttle to IGN at 5% RPM and IDLE at 15% RPM, close canopy, and enable AFCS/radars.', ('startup', 'cold', 'engine', 'skyhawk', 'a4e'), (('1. Ground Air, Starter & Throttle Idle', 'Request ground electrical power and air supply, verify Throttle OFF, press Starter Button, advance Throttle to IGN at 5% RPM and IDLE at 15% RPM, wait for 55% idle RPM.', ('Starter', 'Throttle', 'Fuel Control'), ('engine.RPM.left > 50',)), ('2. Canopy, Avionics & Flight Controls', 'Close Canopy, disconnect ground power/air, enable Radar/TACAN/Lights as needed, and verify Flaps and Trim.', ('Canopy', 'Radar', 'Flaps'), ('mechanical.canopy.value',))), ''),
+    ('takeoff', 'A-4E-C', 'A-4E-C Skyhawk Takeoff', 'Half flaps, 6 deg nose-up trim, full throttle roll, rotate ~130 kt, retract gear and flaps before 220 kt.', ('takeoff', 'departure', 'launch', 'skyhawk', 'a4e'), (('1. Lineup, Rotate & Clean Up', 'Set Flaps HALF, hold brakes to 100% RPM, release and rotate smoothly at ~130 kt, then raise Landing Gear Handle and Flaps UP on positive climb before 220 kt.', ('Flaps', 'Landing Gear', 'Throttle'), ('ias_mps > 65', 'vertical_speed_mps > 2', 'mechanical.gear.value < 0.1')),), ''),
+    ('landing', 'A-4E-C', 'A-4E-C Skyhawk Approach & Landing', 'Decelerate below 220 kt with speedbrake, drop gear & full flaps, fly on-speed AoA donut (~125-135 kt), touchdown and brake.', ('landing', 'approach', 'carrier', 'recovery', 'skyhawk', 'a4e'), (('1. Speedbrake, Gear, Full Flaps & Touchdown', 'Extend Speedbrake below 220 kt, lower Landing Gear and Full Flaps (and Hook for carrier), fly on-speed AoA to touchdown, then idle and brake.', ('Speedbrake', 'Landing Gear', 'Flaps', 'Hook'), ('ias_mps < 115', 'mechanical.gear.value > 0.9')),), ''),
+    ('cold_start', 'F-22A', 'F-22A Raptor Cold Start', 'Battery ON, APU start, Left/Right F119 engines start to idle, avionics/MFDs ON, and close Canopy.', ('startup', 'cold', 'engine', 'apu', 'raptor', 'f22'), (('1. Battery, APU & Engine Start', 'Switch Battery ON, engage APU Start, then start Left and Right engines (Engines Start) and verify RPM stabilizes at idle.', ('Battery', 'APU', 'Engines Start', 'Throttle'), ('engine.RPM.left > 55', 'engine.RPM.right > 55')), ('2. Canopy & Avionics', 'Close Canopy, confirm HUD/MFDs active, and check exterior navigation lights before taxi.', ('Canopy', 'Navigation lights'), ('mechanical.canopy.value',))), ''),
+    ('takeoff', 'F-22A', 'F-22A Raptor Takeoff', 'Verify canopy locked, advance throttles to MIL/AB, rotate ~140-150 kt, and retract Landing Gear Up on positive climb.', ('takeoff', 'departure', 'launch', 'raptor', 'f22'), (('1. Roll, Rotate & Gear Up', 'Confirm Canopy closed, advance Throttle Both to MIL or AB, rotate smoothly at ~145 kt to 10 deg pitch, and command Landing Gear Up on positive climb.', ('Throttle Both', 'Landing Gear Up', 'Canopy'), ('ias_mps > 72', 'vertical_speed_mps > 2', 'mechanical.gear.value < 0.1')),), ''),
+    ('landing', 'F-22A', 'F-22A Raptor Approach & Landing', 'Decelerate below 250 kt with Airbrake, lower Landing Gear Down, fly ~135-145 kt approach, flare and aerobrake.', ('landing', 'approach', 'recovery', 'raptor', 'f22'), (('1. Airbrake, Gear Down & Touchdown', 'Use Airbrake On to slow below 250 kt, command Landing Gear Down, fly stable ~140 kt final, flare gently to idle, aerobrake, then apply wheel brakes.', ('Airbrake On', 'Landing Gear Down', 'Wheel Brake'), ('ias_mps < 130', 'mechanical.gear.value > 0.9')),), ''),
+    ('engine_power', 'P-51D', 'P-51D Merlin V-1650 Power & Radiator Management', 'WEP 67 inHg/3000 RPM (5 min), MIL 61/3000, Max Continuous/Climb 46/2700, Cruise 30-36/2350; increase RPM before throttle, decrease throttle before RPM, radiators AUTO (OPEN if coolant >115 C).', ('engine', 'power', 'rpm', 'wep', 'climb', 'cruise', 'radiator', 'merlin', 'combat'), (('1. Prop RPM, Mixture & Radiators', 'Set Mixture RUN, Coolant and Oil Radiators AUTO (OPEN if hot), Supercharger AUTO; advance Propeller RPM before increasing throttle, reduce throttle before decreasing RPM.', ('Propeller RPM', 'Mixture Control', 'Coolant Radiator', 'Oil Radiator'), ('engine.RPM.left',)),), ''),
+    ('air_to_ground', 'P-51D', 'P-51D HVAR Rockets & Dive Bombing', 'Arm bombs/rockets switches, set K-14 fixed sight mode, stabilize shallow dive, release ordnance, and recover cleanly.', ('ground', 'ag', 'bomb', 'rocket', 'hvar', 'attack', 'ccip'), (('1. Arm Ordnance & Sight', 'Select Rockets/Bombs Release Mode and Arm switches, set K-14 sight fixed reticle, dive on target, release, and pull out above fragmentation altitude.', ('Rockets', 'Bomb', 'Gun Safety'), ('flight.altitude_agl_m',)),), ''),
+    ('emergency_eject', 'P-51D', 'P-51D Bailout & Engine Overheat Emergency', 'Open radiators full and cut power if overheating; for bailout pull Canopy Emergency Release and Eject (3x).', ('emergency', 'eject', 'bailout', 'overheat', 'canopy'), (('1. Canopy Release & Bailout', 'If engine fails or catches fire, pull Canopy Emergency Release Handle and trigger Eject (3 times).', ('Canopy Emergency', 'Eject'), ('flight.altitude_agl_m',)),), ''),
+    ('air_to_ground', 'F-16C_50', 'F-16C Air-to-Ground CCIP / CCRP & TGP', 'Select ICP A-G master mode, verify Master Arm and CAT I/III stores config, choose CCIP/CCRP on SMS, slew TGP/FCR, and pickle on solution.', ('ground', 'ag', 'ccip', 'ccrp', 'bomb', 'tgp', 'maverick', 'harm', 'sead'), (('1. A-G Master Mode & Stores', 'Press ICP Master Mode Button - A-G, verify MASTER ARM and STORES CONFIG CAT I/III, select CCIP/CCRP on SMS, and designate target.', ('ICP Master Mode Button - A-G', 'MASTER ARM', 'STORES CONFIG'), ('MASTER_ARM',)),), ''),
+    ('aar_refuel', 'F-16C_50', 'F-16C KC-135 Boom Air-to-Air Refueling', 'Tune tanker TACAN A/A T/R, set AIR REFUEL Switch OPEN (verify RDY light), fly 290-310 KIAS stabilized astern, and take boom contact.', ('aar', 'refuel', 'tanker', 'boom', 'kc135'), (('1. Open Slipway & Tanker Comms', 'Set AIR REFUEL Switch OPEN, verify RDY light, call tanker intent to refuel on UHF/VHF, and hold director lights.', ('AIR REFUEL', 'TACAN'), ('flight.ias_mps',)),), ''),
+    ('navigation_ils', 'F-16C_50', 'F-16C TACAN / ILS & Autopilot Navigation', 'Press ICP 1 (T-ILS), enter TACAN channel and ILS frequency/course, select HSI TCN/ILS mode, and engage Pitch/Roll Autopilot as needed.', ('navigation', 'nav', 'ils', 'tacan', 'steerpoint', 'autopilot'), (('1. T-ILS & Autopilot', 'Enter TACAN/ILS on ICP T-ILS page, select steerpoint or TCN/ILS on HSI, and engage AP Pitch/Roll switches if cruising.', ('ICP', 'Autopilot', 'HSI'), ('self.Heading',)),), ''),
+    ('emergency_eject', 'F-16C_50', 'F-16C Emergency Stores Jettison & Ejection', 'Verify ejection seat safety ARMED; use Emergency Stores Jettison to drop heavy drag/stores or pull Ejection Handle / Eject (3x).', ('emergency', 'eject', 'jettison', 'bailout'), (('1. Seat Arm, Jettison & Eject', 'Confirm Ejection Safety Lever ARMED; press Emergency Stores Jettison if required or pull Ejection Handle / Eject (3 times).', ('Ejection', 'Jettison'), ('flight.altitude_agl_m',)),), ''),
+    ('air_to_ground', 'FA-18C_hornet', 'F/A-18C Air-to-Ground CCIP / AUTO & FLIR', 'Select A/G Master Mode, arm Master Arm, configure weapon EFUZ/MFUZ and CCIP/AUTO on STORES DDI, slew ATFLIR/TDC, and release.', ('ground', 'ag', 'ccip', 'ccrp', 'auto', 'bomb', 'flir', 'tgp', 'harm', 'maverick'), (('1. A/G Mode & STORES Setup', 'Press Master Mode A/G and set Master Arm ARM, configure weapon fuzing and delivery mode on STORES DDI, designate target, and pickle.', ('A/G', 'Master Arm Switch - ARM', 'TDC'), ('MASTER_ARM_SW',)),), ''),
+    ('aar_refuel', 'FA-18C_hornet', 'F/A-18C Drogue Air-to-Air Refueling', 'Tune tanker TACAN A/A, set Refueling Probe Switch EXTEND, stabilize left observation then behind basket, and fly formation on pod.', ('aar', 'refuel', 'tanker', 'drogue', 'probe'), (('1. Extend Probe & Rendezvous', 'Set Probe Switch EXTEND, verify tanker TACAN A/A, call ready pre-contact, and fly smoothly into basket.', ('Probe', 'TACAN'), ('flight.ias_mps',)),), ''),
+    ('navigation_ils', 'FA-18C_hornet', 'F/A-18C UFC TACAN / ICLS & ATC Cruise', 'Enter TACAN and ICLS channels on UFC, box TCN/ILS on HSI, and toggle ATC auto-throttle for cruise speed or approach AoA hold.', ('navigation', 'nav', 'ils', 'icls', 'tacan', 'atc', 'autopilot'), (('1. UFC TACAN/ICLS & ATC', 'Select TCN and ILS on UFC, box on HSI, and engage Throttle ATC Switch for speed/AoA hold as appropriate.', ('UFC', 'ATC', 'Autopilot'), ('self.Heading',)),), ''),
+    ('emergency_eject', 'FA-18C_hornet', 'F/A-18C Emergency Jettison & Ejection', 'Confirm Ejection Seat SAFE/ARMED lever ARMED; use Emergency Jettison button for drag/stores or pull Ejection Control Handle / Eject (3x).', ('emergency', 'eject', 'jettison', 'bailout'), (('1. Emergency Jettison & Ejection', 'Verify Ejection Seat ARMED; press Emergency Jettison if ditching stores or pull Ejection Control Handle / Eject (3 times).', ('Ejection', 'Jettison'), ('flight.altitude_agl_m',)),), ''),
+    ('takeoff', 'F-14B', 'F-14A/B Shore Runway Takeoff', 'Wings AUTO (20 deg), full flaps, nosewheel steering ON, advance throttles smoothly (MIL F-14B; smooth MIL/AB on F-14A TF30), rotate ~140 kt, clean up gear and flaps.', ('takeoff', 'departure', 'runway', 'shore', 'tomcat'), (('1. Wing Sweep AUTO, Flaps & Roll', 'Verify Wing Sweep AUTO, set Flaps Down, disengage Parking Brake, advance throttles smoothly, rotate ~140 kt, then raise Gears Up and Flaps Up.', ('Wing Sweep Auto', 'Flaps Down', 'Gears Up', 'Flaps Up'), ('ias_mps > 70', 'mechanical.gear.value < 0.1')),), ''),
+    ('engine_power', 'F-14B', 'F-14A/B Wing Sweep, Auto-Throttle & TF30/F110 Power', 'Use Wing Sweep AUTO for BFM/cruise, BOMB (55 deg) for A/G or AAR stability, Auto-Throttle for CASE I approach; on F-14A TF30 avoid abrupt high-AoA throttle slams.', ('engine', 'power', 'sweep', 'throttle', 'tf30', 'combat', 'cruise', 'climb'), (('1. Wing Sweep & Throttle Mode', 'Select Wing Sweep AUTO for maneuvering or BOMB for A/G/AAR, and toggle Auto Throttle only when stabilized on approach or cruise.', ('Wing Sweep', 'Toggle Auto Throttle', 'Throttle Both'), ('engine.RPM.left', 'engine.RPM.right')),), ''),
+    ('air_to_ground', 'F-14B', 'F-14A/B Air-to-Ground & Jester LANTIRN', 'Select HUD A/G mode, Wing Sweep BOMB (55 deg), Master Arm ON, coordinate Jester for LANTIRN target designation/lasing, and release.', ('ground', 'ag', 'bomb', 'ccip', 'ccrp', 'lantirn', 'jester'), (('1. A/G HUD, Wing Sweep BOMB & Arm', 'Set HUD Mode A/G, Master Arm ON, Wing Sweep BOMB, and cue Jester for LANTIRN/A-G ordnance setup.', ('A/G', 'Master arm on', 'Wing Sweep'), ('flight.altitude_agl_m',)),), ''),
+    ('aar_refuel', 'F-14B', 'F-14A/B Drogue Air-to-Air Refueling', 'Set Refuel Probe EXTEND, place Wing Sweep in BOMB/MAN (~55 deg) to stop sweep oscillations, trim fingertip, and plug basket.', ('aar', 'refuel', 'tanker', 'drogue', 'probe'), (('1. Refuel Probe & Wing Sweep Stability', 'Extend Refueling Probe, lock Wing Sweep BOMB/MAN for stability, call tanker, and fly smooth formation into basket.', ('Refuel', 'Wing Sweep'), ('flight.ias_mps',)),), ''),
+    ('emergency_eject', 'F-14B', 'F-14A/B Emergency Jettison & Dual Ejection', 'Verify Pilot/RIO ejection seats ARMED; command Jester eject or pull Ejection Handle / Eject (3x) if unrecoverable flat spin or fire.', ('emergency', 'eject', 'jettison', 'bailout', 'spin'), (('1. Ejection & Jettison', 'Verify Ejection Seat Safety ARMED; trigger Eject (3 times) or Jester eject RIO if departing aircraft.', ('Eject', 'Jettison'), ('flight.altitude_agl_m',)),), ''),
+    ('carrier_launch', 'A-4E-C', 'A-4E-C Skyhawk Catapult Launch', 'Taxi onto shuttle (no wing fold on A-4E), Flaps HALF, 6-8 deg nose-up trim, full MIL throttle, salute catapult, and clean up gear/flaps.', ('carrier', 'launch', 'catapult', 'salute', 'deck', 'skyhawk'), (('1. Catapult Setup & Launch', 'Set Flaps HALF, nose-up trim, advance Throttle to 100% MIL, launch off catapult, and raise Landing Gear Handle and Flaps UP.', ('Flaps', 'Landing Gear Handle - UP', 'Throttle'), ('ias_mps > 65', 'mechanical.gear.value < 0.1')),), ''),
+    ('air_to_ground', 'A-4E-C', 'A-4E-C CP-741 / LABS / Shrike Air-to-Ground', 'Arm Master Arm and Station switches 1-5, choose BOMBS/ROCKETS/LABS/SHRIKE on Function Selector, configure AWRS ripple, and release.', ('ground', 'ag', 'bomb', 'rocket', 'labs', 'shrike', 'sead', 'cp741'), (('1. Master Arm, Stations & Function Selector', 'Enable Master Arm, select active weapon Stations 1-5, set Function Selector (Bombs/Rockets/LABS/Shrike), and execute attack run.', ('Master Arm', 'Station', 'Function'), ('flight.altitude_agl_m',)),), ''),
+    ('weapons_attack', 'A-4E-C', 'A-4E-C 20mm Guns & AIM-9 Sidewinder Attack', 'Arm Master Arm and Guns switch, power optical gunsight, listen for AIM-9 IR tone (no A/A radar), and fire inside visual envelope.', ('combat', 'guns', 'aim9', 'sidewinder', 'gunsight', 'attack', 'dogfight'), (('1. Arm Guns / Sidewinder & Optical Sight', 'Set Master Arm ON, enable Gun switch or Sidewinder station, acquire visual sight/IR tone, and fire.', ('Master Arm', 'Gun', 'Gunsight'), ('flight.payload.gun_rounds',)),), ''),
+    ('aar_refuel', 'A-4E-C', 'A-4E-C Fixed-Probe Drogue Refueling', 'Set Flight Refuel / Drop Press switch to FLIGHT REFUEL, match tanker airspeed, and fly fixed right-side probe into drogue basket.', ('aar', 'refuel', 'tanker', 'drogue', 'probe'), (('1. Flight Refuel Switch & Basket Contact', 'Set Drop/Pressurization Refuel switch to FLIGHT REFUEL, call tanker pre-contact, and track basket smoothly.', ('Refuel', 'TACAN'), ('flight.ias_mps',)),), ''),
+    ('radar_lock', 'F-22A', 'F-22A BVR / ACM Radar Lock & Stealth Bay Override', 'Select Master Arm ON, BVR (2) or ACM (3/4), enable Radar On/Off, lock bandit with Target Lock, and use Weapon Bay Override if needed.', ('radar', 'lock', 'bvr', 'acm', 'combat', 'enemy', 'bandit', 'dogfight', 'raptor'), (('1. Master Arm, Radar Mode & Lock', 'Set Master Arm ON, select (2) BVR or (3)/(4) ACM mode, ensure Radar On, and press Target Lock.', ('Master Arm', '(2) Air-to-Air', 'Radar On/Off', 'Target Lock'), ('flight.payload.missiles',)),), ''),
+    ('aar_refuel', 'F-22A', 'F-22A Boom Air-to-Air Refueling', 'Open AAR Refueling Port, rendezvous with KC-135 boom tanker on radio, stabilize under boom, and close port after disconnect.', ('aar', 'refuel', 'tanker', 'boom', 'raptor'), (('1. Open AAR Port & Take Fuel', 'Open AAR Port / Refueling Boom door, call tanker ready pre-contact, stabilize, and close port on disconnect.', ('AAR', 'Refueling'), ('flight.ias_mps',)),), ''),
+    ('engine_power', 'F-22A', 'F-22A Supercruise & Combat Power Management', 'Use MIL dry (~80%) for Mach 1.5+ fuel-efficient supercruise; full AB (-1.0) for climb/dogfight energy.', ('engine', 'power', 'supercruise', 'combat', 'cruise', 'climb', 'raptor'), (('1. Supercruise MIL vs Full AB', 'Set Throttle Both to MIL dry for supercruise or MAX AB for combat energy; keep speedbrake stowed.', ('Throttle Both', 'Airbrake Off'), ('engine.RPM.left', 'engine.RPM.right')),), ''),
+    ('air_to_ground', 'F-15C', 'FC3 Air-to-Ground Modes (A-10A / Su-25 / Su-25T / Flanker / Fulcrum)', 'Select (7) Air-to-Ground Mode, enable Laser/Shkval/ELINT/IRCM on attack jets (Su-25/T) or CCRP/Maverick on A-10A, designate, and release.', ('ground', 'ag', 'ccip', 'ccrp', 'bomb', 'rocket', 'maverick', 'shkval', 'laser', 'sead'), (('1. A-G Mode & Target Sensor', 'Select (7) Air-to-Ground Modes; on Su-25/Su-25T enable Laser Designator / Electro-Optical Shkval / ELINT Pod as equipped, designate, and fire.', ('(7) Air-to-Ground Modes', 'Laser Designator', 'Electro-Optical System', 'Weapon Fire'), ('flight.altitude_agl_m',)),), ''),
+    ('carrier_launch', 'F-15C', 'Su-33 Kuznetsov Ski-Jump Launch & Recovery', 'Unfold wings, engage wheel chocks/brakes, Flaps Down, full Special Afterburner, launch off ski-jump; drop Tail Hook and Autothrust for wire trap.', ('carrier', 'launch', 'kuznetsov', 'skijump', 'hook', 'wing', 'su33'), (('1. Unfold Wings, Special AB & Ski-Jump', 'Unfold Folding Wings, set Flaps Down, advance to Special Afterburner Mode for heavy launch, and use Tail Hook + Autothrust on recovery.', ('Folding Wings', 'Special Afterburner', 'Tail Hook', 'Autothrust'), ('ias_mps > 60',)),), ''),
+    ('aar_refuel', 'F-15C', 'FC3 Air-to-Air Refueling (F-15C / A-10A / Su-33)', 'Open Refueling Boom/Bay or extend Su-33 probe + ASC Refueling Mode, rendezvous with tanker, and fly smooth formation.', ('aar', 'refuel', 'tanker', 'boom', 'probe'), (('1. Refueling Door / Probe & ASC', 'Toggle Refueling Boom / Bay (and ASC Refueling Mode on Su-33), call tanker pre-contact, and hold steady.', ('Refueling', 'ASC Refueling'), ('flight.ias_mps',)),), ''),
+    ('engine_power', 'F-15C', 'FC3 Power, Afterburner & Corner-Speed Management', 'Manage MIL dry for climb/cruise endurance, MAX AB for BFM corner speed (380-450 kt jets, 220-260 kt attack), and Autothrust where equipped.', ('engine', 'power', 'combat', 'climb', 'cruise', 'max continuous', 'afterburner'), (('1. Throttle & Drag Discipline', 'Retract Airbrake Off, set Throttle Both to MIL/AB as needed for corner speed, and watch fuel/RPM.', ('Throttle Both', 'Airbrake Off', 'Autothrust'), ('engine.RPM.left',)),), ''),
+    ('emergency_eject', 'F-15C', 'FC3 Emergency Fuel Jettison & Ejection', 'Jettison external fuel tanks/stores if losing thrust or speed; trigger Eject (3 times) if unrecoverable.', ('emergency', 'eject', 'jettison', 'bailout'), (('1. Jettison Tanks or Eject (3x)', 'Use Jettison Fuel Tanks / Weapons if needed to regain energy, or trigger Eject (3 times) to bail out.', ('Jettison', 'Eject'), ('flight.altitude_agl_m',)),), ''),
 )

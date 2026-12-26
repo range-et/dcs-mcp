@@ -118,17 +118,17 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
             # Read-only until the checks pass: --check must not create the chat store.
             settings = read_settings(home)
             profile = launcher.resolve_profile(args.dcs_dir, settings.dcs_dir)
-            checks = launcher.preflight(
+            checks, report = launcher.preflight_report_flow(
                 home,
                 profile,
                 settings,
-                dcs_running=launcher.dcs_running(),
-                check_only=args.check,
-                lfm_root=launcher.default_lfm_root(),
+                launcher.dcs_running(),
+                args.check,
             )
             if args.probe_auth:
                 checks.append(launcher.probe_openrouter_key(credentials.load(home)))
-            print(launcher.format_report(checks), flush=True)
+                report = launcher.format_report(checks)
+            print(report, flush=True)
             if args.check:
                 return 1 if any(c.status == "fail" for c in checks) else 0
         store = ChatStore(home)

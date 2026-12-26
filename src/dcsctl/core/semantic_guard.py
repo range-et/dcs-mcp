@@ -5,6 +5,21 @@ from typing import Any
 import math
 
 
+# slate: nodes/dcsctl/core/semantic_guard/_first_nonempty
+# intent: Return the first non-empty string between primary and secondary grounding diagnostics.
+# contract: Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def _first_nonempty(primary: str, secondary: str) -> str:. Return primary or secondary. Unit Check ONLY: def test_fn(): assert _first_nonempty('a', 'b') == 'a' and _first_nonempty('', 'b') == 'b'
+def _first_nonempty(primary: str, secondary: str) -> str:
+    return primary if primary else secondary
+
+
+# slate: flows/dcsctl/core/semantic_guard/answer_grounding_flow
+def answer_grounding_flow(user_text: str, answer_text: str, observed_live: bool, acted: bool) -> str:
+    v_live_check = check_live_state_grounding(user_text=user_text, answer_text=answer_text, observed_live=observed_live)
+    v_action_check = check_action_grounding(user_text=user_text, answer_text=answer_text, acted=acted)
+    v_pick = _first_nonempty(primary=v_live_check, secondary=v_action_check)
+    return v_pick
+
+
 # slate: nodes/dcsctl/core/semantic_guard/check_action_grounding
 # intent: Reject obvious hallucinated cockpit-action completion claims (including Wilco) when acted is False while allowing honest refusals, advisory phrasing, and status readings answering informational questions. Structural checks only: no English clause-grammar parsing.
 # contract: Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:

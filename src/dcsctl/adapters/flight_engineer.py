@@ -98,18 +98,12 @@ class FlightEngineerController:
         if stop.is_set() or not settings.auto_engine_management or not settings.commands_enabled:
             return None
         ts = time.monotonic() if now is None else now
-        dcs_state = (
-            auto_cms.read_dcs_state(settings.dcs_dir, now=wall_now)
-            if "dcs" in settings.enabled_sims
-            else None
+        active = sim_registry.resolve_active_flight_state(
+            settings, lambda d, t: auto_cms.read_dcs_state(d, now=t), wall_now=wall_now
         )
-        if dcs_state is not None:
-            ctx = dcs_state[0]
-        else:
-            opt = sim_registry.active_optional_sim(settings.enabled_sims)
-            if opt is None:
-                return None
-            ctx = opt[1]
+        if active is None:
+            return None
+        ctx = active[1]
         key = f"{ctx.sim}:{ctx.session}"
         last = self._last_alert_at.get(key, -1e9)
         decision = decide_engine_assist(

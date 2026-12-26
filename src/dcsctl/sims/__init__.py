@@ -12,6 +12,7 @@ from typing import Protocol
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry
 from dcsctl.core.env_config import parse_steam_library_paths
+from dcsctl.core.errors import InvalidInputError
 
 SIM_ENV_VARS: dict[SimId, str] = {
     "dcs": "DCS_INSTALL_DIR",
@@ -102,6 +103,28 @@ def discover_sim_install(
             candidates.extend((os_cand, marker) for os_cand in _os_sim_candidates(sim_id))
         candidates.extend((Path(cand), cand_marker) for cand, cand_marker in entries)
     return next((root for root, mk in candidates if (root / mk).exists()), None)
+
+
+def guard_singleplayer_unpaused(
+    state: tuple[FlightContext, ThreatState] | None, sim_label: str
+) -> None:
+    """Reject cockpit actuation when the simulator is in multiplayer or paused."""
+    if state is None:
+        return
+    ctx = state[0]
+    if ctx.multiplayer:
+        raise InvalidInputError(f"Blocked in {sim_label} multiplayer.")
+    if ctx.paused:
+        raise InvalidInputError(f"Blocked while {sim_label} is paused.")
+
+
+def strip_sim_prefix(raw: str, sim_id: SimId) -> str:
+    """Strip an optional '<sim_id>:' namespace prefix from a control identifier."""
+    key = raw.strip()
+    prefix = f"{sim_id}:"
+    if key.lower().startswith(prefix):
+        return key[len(prefix) :].strip()
+    return key
 
 
 class SimPlugin(Protocol):

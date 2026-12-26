@@ -19,8 +19,10 @@ from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
 from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals, expand_query_tokens
 import math
-from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, normalize_fuel_kg
+from dcsctl import tactical_divert_flow
+from dcsctl.core.tactical import format_gci_picture
 from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.scenario_builder import generate_random_situation, ScenarioSpec
 from dcsctl.core.control_index import ControlEntry, search_entries
 
 
@@ -127,6 +129,13 @@ def observe(profile: Path, identifiers: list[str]) -> dict[str, Any]:
         profile, state["aircraft"], identifiers, seconds=2, transport="tcp", wait_for_fields=True
     )
     return {**snapshot, "simulator_status": state}
+
+
+# slate: flows/dcsctl/adapters/dcs_tools/random_scenario_flow
+def random_scenario_flow(aircraft: str, seed: int, situation: str) -> ScenarioSpec:
+    v_norm = normalize_aircraft(aircraft=aircraft)
+    v_gen = generate_random_situation(aircraft=v_norm, seed=seed, situation=situation)
+    return v_gen
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/_default_lua_paths
@@ -649,7 +658,7 @@ def search_bindings(profile: Path, query: str = "", aircraft: str = "", only_bou
 
 # slate: nodes/dcsctl/adapters/dcs_tools/tactical_brief
 # intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using aircraft-aware normalized fuel units.
-# contract: Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. Standard multi-line PEP-8, ZERO imports!
+# contract: Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY (ZERO imports, NEVER touch sys.modules): def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
 def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
@@ -662,8 +671,7 @@ def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
     aircraft = str(obs.get('self.Name', '') or '')
-    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft)
-    info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
+    info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}
     summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."

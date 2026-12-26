@@ -62,6 +62,28 @@
 
     <section aria-label="Log entries">
 
+      <article class="log-entry" id="log-2026-12-26-dry">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--info">DRY &amp; Flow Lifting</span>
+          <span class="log-entry__ref">491 nodes · 20 flows · -17 nodes</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Slate v3 node collapse (508 → 491), shared primitives &amp; production flow wiring (20 flows)</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>19 → 1 workflow builder collapse (<code>core/workflows.py</code>):</strong> Replaced 19 cloned per-aircraft workflow builder nodes (~650 LOC) with a single declarative <code>WORKFLOW_ROWS</code> table and forged <code>_build_workflows_from_rows</code> node preserving all 56 Chuck's Guide workflows identically.</li>
+            <li><strong>Shared Slate atoms &amp; leaf canonicalization:</strong> Canonicalized <code>NoRedirect</code> into leaf adapter <code>credentials</code> (removing duplicate <code>sim_assistant.NoRedirect</code>), parameterized <code>parse_diff_lua_bindings</code> so <code>parse_diff_lua_removals</code> delegates in 1 line, extracted shared <code>_parse_finite_floats</code> and <code>_settings_stale</code>, collapsed <code>build_coverage_grid</code> to a single loop, and delegated <code>default_lfm_root</code> / <code>default_kokoro_dir</code> to <code>dcs_paths.local_data_dir</code>.</li>
+            <li><strong>Cross-module flows wired directly into production (0 → 8 active flows):</strong> Added <code>answer_grounding_flow</code> (wired into <code>sim_assistant._step_tool</code> and <code>reply</code>), <code>random_scenario_flow</code> (wired into <code>cockpit_ops.build_scenario</code>), and <code>preflight_report_flow</code> (3-node flow wired into <code>chat_cli.py</code>); composed <code>wake_command_flow</code> inside <code>voice_debug_delta_flow</code>; wired <code>dcs_flight_context_flow</code>, <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>, and <code>grid_matrix_flow</code> into production paths.</li>
+            <li><strong>Multi-sim &amp; UI DRY helpers:</strong> Extracted shared <code>guard_singleplayer_unpaused</code>, <code>strip_sim_prefix</code>, and <code>resolve_active_flight_state</code> across DCS/BMS/Nuclear Option/Auto-CMS/Flight Engineer, unified assist-polling/chrome/settings helpers in <code>chat_ui.py</code>, and deduplicated <code>.env</code>/Steam VDF parsing in <code>scripts/build.py</code> via <code>core/env_config.py</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Automated quality gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,358 tests</strong> at <strong>100.00% statement/branch coverage</strong> (10,195 statements, 3,556 branches), <strong>491 Slate nodes / 20 flows</strong>, Ruff, strict Mypy (143/143), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>29/29 mutants killed</strong>.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="log-entry" id="log-2026-12-26-grid">
         <div class="log-entry__meta">
           <span class="log-entry__date">2026-12-26</span>

@@ -21,11 +21,11 @@ def build_scenario(
 ) -> dict[str, Any]:
     if not str(profile).strip() or profile == Path("."):
         raise InvalidInputError("Configure the DCS profile in Settings first.")
-    norm_ac = dcs_tools.normalize_aircraft(aircraft)
     sit = situation.strip().lower()
     if seed is not None or sit in ("random", "any") or (sit and sit != "free_flight"):
-        spec = generate_random_situation(norm_ac, 42 if seed is None else seed, sit or "any")
+        spec = random_scenario_flow(aircraft, 42 if seed is None else seed, sit or "any")
     else:
+        norm_ac = dcs_tools.normalize_aircraft(aircraft)
         nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
         payload = {
             "aircraft": norm_ac, "airfield": airfield.strip().lower(),

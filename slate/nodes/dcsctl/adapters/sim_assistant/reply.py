@@ -33,7 +33,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         if not calls:
             ans = message.get('content')
             if isinstance(ans, str) and ans.strip():
-                return check_live_state_grounding(text, ans, observed_live) or check_action_grounding(text, ans, bool(executed)) or ans[:8000]
+                return answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]
             return 'No answer returned.'
         if not _valid_tool_calls(calls):
             return 'The assistant returned an invalid tool request. No command sent.'

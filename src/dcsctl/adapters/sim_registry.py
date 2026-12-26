@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +16,15 @@ from dcsctl.core.assists import (
     ThreatState,
     format_flight_context,
 )
+from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.semantic_guard import check_command_semantics
-from dcsctl.sims import SIM_INSTALL_SPECS, SimPlugin, discover_sim_install
+from dcsctl.sims import (
+    SIM_INSTALL_SPECS,
+    SimPlugin,
+    discover_sim_install,
+    guard_singleplayer_unpaused,
+)
 
 _PLUGIN_MODULES: dict[str, tuple[str, str]] = {
     "bms": ("dcsctl.sims.bms", "BmsSimPlugin"),
@@ -81,6 +88,20 @@ def active_optional_sim(
         if state is not None:
             return plugin, state[0], state[1]
     return None
+
+
+def resolve_active_flight_state(
+    settings: ChatSettings,
+    read_dcs: Callable[[str, float | None], tuple[FlightContext, ThreatState] | None],
+    *,
+    wall_now: float | None = None,
+) -> tuple[SimPlugin | None, FlightContext, ThreatState] | None:
+    """Resolve active flight/threat state across DCS (if enabled) or optional simulator plugins."""
+    if "dcs" in settings.enabled_sims:
+        dcs_state = read_dcs(settings.dcs_dir, wall_now)
+        if dcs_state is not None:
+            return None, dcs_state[0], dcs_state[1]
+    return active_optional_sim(settings.enabled_sims)
 
 
 def list_active_sim_controls(
@@ -176,11 +197,8 @@ def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safet
     state = plugin.read_state()
     if state is None:
         raise InvalidInputError(f"{plugin.display_name} is not in an active flight session.")
+    guard_singleplayer_unpaused(state, plugin.display_name)
     ctx = state[0]
-    if ctx.multiplayer:
-        raise InvalidInputError(f"Blocked in {plugin.display_name} multiplayer.")
-    if ctx.paused:
-        raise InvalidInputError(f"Blocked while {plugin.display_name} is paused.")
     live_ac = ctx.aircraft or plugin.display_name
     live_sess = ctx.session or f"{plugin.sim_id}-live"
     if (aircraft and live_ac != aircraft) or (session and live_sess != session):

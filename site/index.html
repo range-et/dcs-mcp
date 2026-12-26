@@ -86,8 +86,8 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">508 nodes · 17 flows</div>
-          <div class="specs__note">JPL-60 atoms compiled deterministically to <code>src/dcsctl</code></div>
+          <div class="specs__value">491 nodes · 20 flows</div>
+          <div class="specs__note">JPL-60 atoms &amp; production-wired flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Manuals &amp; test grid</div>
@@ -97,7 +97,7 @@
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,357 tests · Ruff · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,358 tests · Ruff · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -340,18 +340,20 @@
           </div>
           <div class="entry">
             <div class="entry__n">4.2</div>
-            <h3 class="entry__title">17 Deterministic Slate v3 flows</h3>
-            <div class="entry__code">slate/flows/dcsctl/*.json</div>
+            <h3 class="entry__title">20 Deterministic Slate v3 flows</h3>
+            <div class="entry__code">slate/flows/dcsctl/**/*.json</div>
             <p class="entry__text">
-              <code>dcs_combat_brain_flow</code>, <code>dcs_flight_context_flow</code>,
-              <code>evasion_callout_flow</code>, <code>flight_engineer_flow</code>,
-              <code>grid_matrix_flow</code>, <code>wake_command_flow</code>,
-              <code>reply_presentation_flow</code>, <code>clickable_highlight_flow</code>,
-              <code>random_situation_flow</code>, <code>mission_corpus_flow</code>,
-              <code>voice_debug_delta_flow</code>, <code>command_safety_flow</code>,
-              <code>action_grounding_flow</code>, <code>evaluate_checks_flow</code>,
-              <code>tactical_divert_flow</code>, <code>workflow_family_flow</code>, and
-              <code>main</code> compile directly with zero LLM glue code.
+              20 compiled flows (including production-wired <code>dcs_flight_context_flow</code>,
+              <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>,
+              <code>grid_matrix_flow</code>, <code>answer_grounding_flow</code>,
+              <code>random_scenario_flow</code>, <code>preflight_report_flow</code>, and
+              <code>wake_command_flow</code> inside <code>voice_debug_delta_flow</code>, alongside
+              <code>dcs_combat_brain_flow</code>, <code>evasion_callout_flow</code>,
+              <code>flight_engineer_flow</code>, <code>clickable_highlight_flow</code>,
+              <code>mission_corpus_flow</code>, <code>random_situation_flow</code>,
+              <code>command_safety_flow</code>, <code>action_grounding_flow</code>,
+              <code>evaluate_checks_flow</code>, <code>workflow_family_flow</code>, and
+              <code>main</code>) compile directly with zero LLM glue code.
             </p>
           </div>
           <div class="entry">
@@ -445,7 +447,7 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,357 tests at 100.00% statement/branch coverage (10,280 statements, 3,598 branches), 508 Slate nodes &amp; 17 flows, 56 Chuck's Guide workflows, 300-cell multi-sim grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy (143/143), 29/29 mutants killed, and wheel smoke test.</td>
+                <td>1,358 tests at 100.00% statement/branch coverage (10,195 statements, 3,556 branches), 491 Slate nodes &amp; 20 flows (8 wired into production paths), 56 Chuck's Guide workflows, 300-cell multi-sim grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy (143/143), 29/29 mutants killed, and wheel smoke test.</td>
               </tr>
               <tr>
                 <td>DCS 100-mission corpus, power modes &amp; 3× voice eject</td>

@@ -141,7 +141,7 @@ def tactical_divert_flow(airbases: tuple[TacticalAirbase, ...], own_x: float, ow
 # slate: flows/dcsctl/voice_debug_delta_flow
 def voice_debug_delta_flow(probe: PilotProbe, raw_transcript: str, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
     v_clean = clean_transcript(text=raw_transcript)
-    v_wake = match_wake_word(text=v_clean)
+    v_wake = wake_command_flow(raw_transcript=raw_transcript)
     v_eval = evaluate_debug_delta(probe=probe, heard_transcript=v_clean, wake_command=v_wake, joker_reply=joker_reply, before_status=before_status, after_status=after_status)
     return v_eval
 

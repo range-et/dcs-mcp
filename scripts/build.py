@@ -17,6 +17,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -130,32 +131,18 @@ def _uv_run(*args: str) -> list[str]:
     return [_resolve_uv(), "run", *args]
 
 
+def _load_env_config() -> Any:
+    script = REPO_ROOT / "src" / "dcsctl" / "core" / "env_config.py"
+    spec = importlib.util.spec_from_file_location("dcsctl_env_config", script)
+    if spec is None or spec.loader is None:
+        raise BuildError(f"Unable to load {script}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _load_local_env() -> None:
-    env_file = REPO_ROOT / ".env"
-    if not env_file.is_file():
-        return
-    try:
-        text = env_file.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].strip()
-        if "=" not in line:
-            continue
-        key, val = line.split("=", 1)
-        key, val = key.strip(), val.strip()
-        if not key or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
-            continue
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-            val = val[1:-1]
-        elif " #" in val:
-            val = val.split(" #", 1)[0].strip()
-        if val and key not in os.environ:
-            os.environ[key] = val
+    _load_env_config().load_dotenv(REPO_ROOT / ".env")
 
 
 def _windows_node_dirs() -> list[Path]:
@@ -397,14 +384,14 @@ def _resolve_game_dir(override: Path | None) -> Path:
         return override
     if env_dir := os.environ.get("NUCLEAR_OPTION_DIR"):
         return Path(env_dir)
+    env_cfg = _load_env_config()
     for vdf in (
         Path(r"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf"),
         Path(r"C:\Program Files\Steam\steamapps\libraryfolders.vdf"),
     ):
         if vdf.is_file():
             text = vdf.read_text(encoding="utf-8", errors="replace")
-            for m in re.finditer(r'"path"\s+"([^"]+)"', text):
-                lib = Path(m.group(1).replace("\\\\", "\\"))
+            for lib in env_cfg.parse_steam_library_paths(text):
                 cand = lib / "steamapps" / "common" / "Nuclear Option"
                 if (cand / "NuclearOption.exe").is_file():
                     return cand

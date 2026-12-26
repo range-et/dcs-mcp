@@ -2,7 +2,6 @@ def live_flight_context(profile: Path) -> str:
     status = dcs_runtime.fresh_bridge_status(profile, 5.0)
     if not status or not status.get('aircraft') or not status.get('session'):
         return ''
-    ctx, threat = parse_dcs_flight_context(status)
     tac_note = ''
     tpath = profile / 'dcsctl' / 'tactical.tsv'
     if tpath.is_file():
@@ -10,7 +9,7 @@ def live_flight_context(profile: Path) -> str:
             snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace'))
             raw_mt = status.get('model_time', '')
             fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True
-            if snap.session == ctx.session and fresh_tac:
+            if snap.session == status.get('session', '') and fresh_tac:
                 raw_x = status.get('flight.self.Position.x', '')
                 raw_z = status.get('flight.self.Position.z', '')
                 raw_h = status.get('flight.self.Heading', '')
@@ -23,4 +22,4 @@ def live_flight_context(profile: Path) -> str:
                         tac_note = f'{pic}{dtxt}'
         except (core_errors.DcsctlError, OSError, ValueError):
             tac_note = ''
-    return format_flight_context(ctx, threat, tac_note)
+    return dcs_flight_context_flow(status, tac_note)

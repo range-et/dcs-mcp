@@ -1,0 +1,27 @@
+{
+  "slate": 3,
+  "name": "_first_nonempty",
+  "intent": "Return the first non-empty string between primary and secondary grounding diagnostics.",
+  "contract": "Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def _first_nonempty(primary: str, secondary: str) -> str:. Return primary or secondary. Unit Check ONLY: def test_fn(): assert _first_nonempty('a', 'b') == 'a' and _first_nonempty('', 'b') == 'b'",
+  "check": [
+    "def test_fn():",
+    "    assert _first_nonempty('a', 'b') == 'a' and _first_nonempty('', 'b') == 'b'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/_first_nonempty",
+    "state": "passed",
+    "timestamp": 1798313748710,
+    "sourceHash": "sha256:97d829f76f11fc270644f98ffcd55c50bcce170ecac1fafc3fd0b5c0a60e0d06",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "codeFile": "_first_nonempty.py",
+  "codeHash": "sha256:97d829f76f11fc270644f98ffcd55c50bcce170ecac1fafc3fd0b5c0a60e0d06"
+}

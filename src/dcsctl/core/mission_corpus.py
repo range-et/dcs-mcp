@@ -278,60 +278,21 @@ def propose_corpus_candidate(seed: int, aircraft_csv: str = "") -> ScenarioSpec:
 
 # slate: nodes/dcsctl/core/mission_corpus/build_coverage_grid
 # intent: Generate the deterministic 300-cell multi-sim coverage grid (23 DCS aircraft + Falcon BMS F-16C + Nuclear Option x 12 orthogonal functionalities), explicitly pruning nonsensical combinations.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use DEFAULT_CORPUS_AIRCRAFT, GRID_CAPABILITIES, DUPLICATE_ARCHETYPES, GRID_VOICE_PROMPTS, GRID_SITUATION_MAP, GridCell, and _dcs_grid_reason (all in scope). Signature: def build_coverage_grid() -> tuple[GridCell, ...]:. cells: list[GridCell] = []. For ac in DEFAULT_CORPUS_AIRCRAFT: is_canon = ac not in DUPLICATE_ARCHETYPES; (for cap in GRID_CAPABILITIES: r = _dcs_grid_reason(ac, cap); ok = not r; cells.append(GridCell(cell_id=f'dcs:{ac}:{cap}', sim='dcs', aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))). For cap in GRID_CAPABILITIES: r = 'non_carrier_aircraft' if cap == 'carrier_ops' else ''; ok = not r; cells.append(GridCell(cell_id=f'bms:F-16C_50:{cap}', sim='bms', aircraft='F-16C_50', capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=ok)). no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}. For cap in GRID_CAPABILITIES: r = no_skip.get(cap, ''); ok = not r; cells.append(GridCell(cell_id=f'nuclear_option:Unified:{cap}', sim='nuclear_option', aircraft='Unified', capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=ok)). Return tuple(cells). In Unit Check, write ONLY: def test_bcg(): g = build_coverage_grid(); assert len(g) == 300 and sum(c.applicable for c in g) == 246 and sum(c.canonical_live for c in g) == 196
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use DEFAULT_CORPUS_AIRCRAFT, GRID_CAPABILITIES, DUPLICATE_ARCHETYPES, GRID_VOICE_PROMPTS, GRID_SITUATION_MAP, GridCell, and _dcs_grid_reason (all in scope). Signature: def build_coverage_grid() -> tuple[GridCell, ...]:. no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}. profiles: list[tuple[Literal['dcs', 'bms', 'nuclear_option'], str, bool]] = [('dcs', ac, ac not in DUPLICATE_ARCHETYPES) for ac in DEFAULT_CORPUS_AIRCRAFT] + [('bms', 'F-16C_50', True), ('nuclear_option', 'Unified', True)]. cells: list[GridCell] = []. For sim, ac, is_canon in profiles: (for cap in GRID_CAPABILITIES: r = _dcs_grid_reason(ac, cap) if sim == 'dcs' else (('non_carrier_aircraft' if cap == 'carrier_ops' else '') if sim == 'bms' else no_skip.get(cap, '')); ok = not r; cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))). Return tuple(cells). Unit Check ONLY: def test_bcg(): g = build_coverage_grid(); assert len(g) == 300 and sum(c.applicable for c in g) == 246 and sum(c.canonical_live for c in g) == 196
 def build_coverage_grid() -> tuple[GridCell, ...]:
+    no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}
+    profiles: list[tuple[Literal['dcs', 'bms', 'nuclear_option'], str, bool]] = [('dcs', ac, ac not in DUPLICATE_ARCHETYPES) for ac in DEFAULT_CORPUS_AIRCRAFT] + [('bms', 'F-16C_50', True), ('nuclear_option', 'Unified', True)]
     cells: list[GridCell] = []
-    for ac in DEFAULT_CORPUS_AIRCRAFT:
-        is_canon = ac not in DUPLICATE_ARCHETYPES
+    for sim, ac, is_canon in profiles:
         for cap in GRID_CAPABILITIES:
-            r = _dcs_grid_reason(ac, cap)
+            if sim == 'dcs':
+                r = _dcs_grid_reason(ac, cap)
+            elif sim == 'bms':
+                r = 'non_carrier_aircraft' if cap == 'carrier_ops' else ''
+            else:
+                r = no_skip.get(cap, '')
             ok = not r
-            cells.append(GridCell(
-                cell_id=f'dcs:{ac}:{cap}',
-                sim='dcs',
-                aircraft=ac,
-                capability=cap,
-                applicable=ok,
-                prune_reason=r,
-                situation=GRID_SITUATION_MAP[cap] if ok else '',
-                voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (),
-                canonical_live=is_canon and ok
-            ))
-    for cap in GRID_CAPABILITIES:
-        r = 'non_carrier_aircraft' if cap == 'carrier_ops' else ''
-        ok = not r
-        cells.append(GridCell(
-            cell_id=f'bms:F-16C_50:{cap}',
-            sim='bms',
-            aircraft='F-16C_50',
-            capability=cap,
-            applicable=ok,
-            prune_reason=r,
-            situation=GRID_SITUATION_MAP[cap] if ok else '',
-            voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (),
-            canonical_live=ok
-        ))
-    no_skip = {
-        'cold_start': 'hot_spawn_only',
-        'carrier_ops': 'no_carrier_binds',
-        'engine_power': 'no_engine_assist_needed',
-        'nav_ils_tacan': 'no_nav_binds',
-        'aar_refuel': 'no_aar_in_sim'
-    }
-    for cap in GRID_CAPABILITIES:
-        r = no_skip.get(cap, '')
-        ok = not r
-        cells.append(GridCell(
-            cell_id=f'nuclear_option:Unified:{cap}',
-            sim='nuclear_option',
-            aircraft='Unified',
-            capability=cap,
-            applicable=ok,
-            prune_reason=r,
-            situation=GRID_SITUATION_MAP[cap] if ok else '',
-            voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (),
-            canonical_live=ok
-        ))
+            cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))
     return tuple(cells)
 
 

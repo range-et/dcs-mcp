@@ -1,0 +1,57 @@
+{
+  "slate": 3,
+  "name": "random_scenario_flow",
+  "description": "Normalize a pilot aircraft alias and generate a deterministic seeded ScenarioSpec for random training missions.",
+  "inputs": [
+    {
+      "name": "aircraft",
+      "annotation": "str"
+    },
+    {
+      "name": "seed",
+      "annotation": "int"
+    },
+    {
+      "name": "situation",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "spec",
+      "annotation": "ScenarioSpec"
+    }
+  ],
+  "instances": [
+    {
+      "id": "norm",
+      "node": "dcsctl/adapters/dcs_tools/normalize_aircraft"
+    },
+    {
+      "id": "gen",
+      "node": "dcsctl/core/scenario_builder/generate_random_situation"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:aircraft",
+      "to": "norm.in:aircraft"
+    },
+    {
+      "from": "norm.out",
+      "to": "gen.in:aircraft"
+    },
+    {
+      "from": "input:seed",
+      "to": "gen.in:seed"
+    },
+    {
+      "from": "input:situation",
+      "to": "gen.in:situation"
+    },
+    {
+      "from": "gen.out",
+      "to": "output:spec"
+    }
+  ]
+}

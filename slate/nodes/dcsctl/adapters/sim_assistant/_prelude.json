@@ -6,7 +6,8 @@
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
-    "import threading"
+    "import threading",
+    "from typing import Any"
   ],
   "codeFile": "_prelude.py",
   "codeHash": "sha256:33006f27b4919d989f8ffa70e5235246e6a934b1a8ab93ff5cf5b5f8fa3b99a6"

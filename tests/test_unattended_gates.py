@@ -536,9 +536,9 @@ def test_remaining_adapter_branch_coverage(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_final_edge_branches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert (
-        sim_assistant.NoRedirect().redirect_request(None, None, 302, "M", {}, "https://x") is None
-    )
+    from dcsctl.adapters.credentials import NoRedirect  # noqa: PLC0415
+
+    assert NoRedirect().redirect_request(None, None, 302, "M", {}, "https://x") is None
     assert "0 pilot feedback" in trace_record.format_debrief(
         [
             {

@@ -2,16 +2,18 @@
   "slate": 3,
   "name": "tactical_brief",
   "intent": "Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using aircraft-aware normalized fuel units.",
-  "contract": "Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\"; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. Standard multi-line PEP-8, ZERO imports!",
+  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY (ZERO imports, NEVER touch sys.modules): def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')",
   "check": [
     "def test_tactical_brief(tmp_path):",
-    "    assert pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')"
+    "    import pytest",
+    "    with pytest.raises(ValueError):",
+    "        tactical_brief(tmp_path, 'bad')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/tactical_brief",
     "state": "passed",
-    "timestamp": 1798173358334,
-    "sourceHash": "sha256:0003dfb6e213c2b8e7110278aa5448abeff279d78ff44e8d98d10e9b52958bc1",
+    "timestamp": 1798314187867,
+    "sourceHash": "sha256:c08c89ac7d5114f09679e087dc020944662381d4cfa6a40f73932ab03d2e9cae",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,9 +26,10 @@
   "imports": [
     "from pathlib import Path",
     "from typing import Any",
+    "from dcsctl import tactical_divert_flow",
     "from dcsctl.adapters import flight_observation, tactical",
-    "from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, normalize_fuel_kg"
+    "from dcsctl.core.tactical import format_gci_picture"
   ],
   "codeFile": "tactical_brief.py",
-  "codeHash": "sha256:0003dfb6e213c2b8e7110278aa5448abeff279d78ff44e8d98d10e9b52958bc1"
+  "codeHash": "sha256:c08c89ac7d5114f09679e087dc020944662381d4cfa6a40f73932ab03d2e9cae"
 }

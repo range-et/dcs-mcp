@@ -1,11 +1,7 @@
 def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant', user_text: str = '') -> tuple[str | None, dict[str, Any] | None]:
     if name not in _OPS_TOOL_NAMES:
         return None, None
-    updated_settings = store.settings().model_copy(update={
-        'auto_countermeasures': settings.auto_countermeasures,
-        'auto_engine_management': settings.auto_engine_management
-    })
-    if updated_settings != settings:
+    if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
     if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and user_text.strip() and is_question_or_negated_action(user_text):
         raise ValueError('Do not execute cockpit ops on a question or negated request.')

@@ -2,19 +2,17 @@
   "slate": 3,
   "name": "default_kokoro_dir",
   "intent": "Return the local cache directory for optional Kokoro ONNX voice model weights (%LOCALAPPDATA%/dcsctl/models/kokoro).",
-  "contract": "Keep <8 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def default_kokoro_dir() -> Path:. base = os.environ.get('LOCALAPPDATA', '').strip(). If base: return Path(base) / 'dcsctl' / 'models' / 'kokoro'. Return Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'kokoro'. ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_dkd(): assert default_kokoro_dir().name == 'kokoro'",
+  "contract": "Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def default_kokoro_dir() -> Path:. Return local_data_dir('models', 'kokoro'). Unit Check ONLY: def test_dkd(monkeypatch, tmp_path): monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_kokoro_dir() == tmp_path / 'dcsctl' / 'models' / 'kokoro'",
   "check": [
-    "def test_default_kokoro_dir(monkeypatch):",
-    "    monkeypatch.setenv('LOCALAPPDATA', 'C:/TestAppData')",
-    "    assert default_kokoro_dir() == Path('C:/TestAppData/dcsctl/models/kokoro')",
-    "    monkeypatch.delenv('LOCALAPPDATA', raising=False)",
-    "    assert default_kokoro_dir().name == 'kokoro'"
+    "def test_default_kokoro_dir(monkeypatch, tmp_path):",
+    "    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))",
+    "    assert default_kokoro_dir() == tmp_path / 'dcsctl' / 'models' / 'kokoro'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/tts/default_kokoro_dir",
     "state": "passed",
-    "timestamp": 1798274477009,
-    "sourceHash": "sha256:ef1bf58c7b7f1c12261d710430c13fd9364a41066cf18d3fb0396dc7c7ac0680",
+    "timestamp": 1798313469653,
+    "sourceHash": "sha256:9662f9e1f20e7e43248db0e2e695e5fb9f11761497b575cf7cc382d03234b56a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,9 +24,9 @@
   "locked": false,
   "order": 3,
   "imports": [
-    "import os",
-    "from pathlib import Path"
+    "from pathlib import Path",
+    "from dcsctl.adapters.dcs_paths import local_data_dir"
   ],
   "codeFile": "default_kokoro_dir.py",
-  "codeHash": "sha256:ef1bf58c7b7f1c12261d710430c13fd9364a41066cf18d3fb0396dc7c7ac0680"
+  "codeHash": "sha256:9662f9e1f20e7e43248db0e2e695e5fb9f11761497b575cf7cc382d03234b56a"
 }

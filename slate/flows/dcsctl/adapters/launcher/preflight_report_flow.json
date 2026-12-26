@@ -1,0 +1,89 @@
+{
+  "slate": 3,
+  "name": "preflight_report_flow",
+  "description": "Run Joker 2 startup preflight checks and render the formatted terminal report in one deterministic flow.",
+  "inputs": [
+    {
+      "name": "home",
+      "annotation": "Path"
+    },
+    {
+      "name": "profile",
+      "annotation": "Path"
+    },
+    {
+      "name": "settings",
+      "annotation": "ChatSettings"
+    },
+    {
+      "name": "dcs_running",
+      "annotation": "bool"
+    },
+    {
+      "name": "check_only",
+      "annotation": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "checks",
+      "annotation": "list[LaunchCheck]"
+    },
+    {
+      "name": "report",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "lfm_dir",
+      "node": "dcsctl/adapters/launcher/default_lfm_root"
+    },
+    {
+      "id": "run_checks",
+      "node": "dcsctl/adapters/launcher/preflight"
+    },
+    {
+      "id": "render",
+      "node": "dcsctl/adapters/launcher/format_report"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:home",
+      "to": "run_checks.in:home"
+    },
+    {
+      "from": "input:profile",
+      "to": "run_checks.in:profile"
+    },
+    {
+      "from": "input:settings",
+      "to": "run_checks.in:settings"
+    },
+    {
+      "from": "input:dcs_running",
+      "to": "run_checks.in:dcs_running"
+    },
+    {
+      "from": "input:check_only",
+      "to": "run_checks.in:check_only"
+    },
+    {
+      "from": "lfm_dir.out",
+      "to": "run_checks.in:lfm_root"
+    },
+    {
+      "from": "run_checks.out",
+      "to": "render.in:checks"
+    },
+    {
+      "from": "run_checks.out",
+      "to": "output:checks"
+    },
+    {
+      "from": "render.out",
+      "to": "output:report"
+    }
+  ]
+}

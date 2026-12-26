@@ -1,12 +1,5 @@
 def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:
-    nums: dict[str, float] = {}
-    for k in ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare'):
-        raw = status.get(k, '')
-        if raw:
-            with contextlib.suppress(ValueError):
-                v = float(raw)
-                if math.isfinite(v):
-                    nums[k] = v
+    nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare'))
     bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'
     return ThreatState(
         radar_lock=status.get('flight.threat.radar_lock') == 'true',

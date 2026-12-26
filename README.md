@@ -14,11 +14,11 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,357 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **508 Slate v3 nodes & 17 deterministic flows**, 56 Chuck's Guide
-  workflows, 300-cell multi-sim coverage grid (246 applicable, 54 pruned, 196
-  canonical live), Ruff, strict Mypy, isolated wheel smoke, 0-warning Release C#
-  plugin build, and 29/29 mutants killed.
+- **Automated CI:** 1,358 unit/property/Lua tests at **100.00% statement and branch
+  coverage**, **491 Slate v3 nodes & 20 deterministic flows** (8 wired directly into
+  production paths), 56 Chuck's Guide workflows, 300-cell multi-sim coverage grid
+  (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy, isolated wheel
+  smoke, 0-warning Release C# plugin build, and 29/29 mutants killed.
 - **Live simulator evidence:** **100/100** segregated DCS micro-missions passed
   across all **23 installed DCS aircraft** using real Kokoro-82M TTS → Faster-Whisper
   STT → OpenRouter → live cockpit execution; live P-51D WEP / K-14 non-radar guard /
@@ -169,7 +169,7 @@ display running call/token/USD totals.
   in-game chat panel.
 - `plugins/nuclear-option-telemetry`: optional C# BepInEx 5 single-player telemetry
   exporter for Nuclear Option.
-- `slate/`: Slate v3 nodes (508) and deterministic flows (17) compiling all
+- `slate/`: Slate v3 nodes (491) and deterministic flows (20) compiling all
   Slate-managed modules under `src/dcsctl/`. Edit nodes and forge via Slate rather
   than hand-editing compiled outputs (see [AGENTS.md](AGENTS.md)).
 - `site/`: Monad System static GitHub Pages documentation (`scripts/build.py pages`).

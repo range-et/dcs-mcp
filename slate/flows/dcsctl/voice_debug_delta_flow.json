@@ -37,7 +37,7 @@
     },
     {
       "id": "wake",
-      "node": "dcsctl/core/voice/match_wake_word"
+      "node": "dcsctl/wake_command_flow"
     },
     {
       "id": "eval",
@@ -50,8 +50,8 @@
       "to": "clean.in:text"
     },
     {
-      "from": "clean.out",
-      "to": "wake.in:text"
+      "from": "input:raw_transcript",
+      "to": "wake.in:raw_transcript"
     },
     {
       "from": "input:probe",

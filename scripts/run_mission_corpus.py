@@ -650,6 +650,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 "live_status": dict(sorted(by_status.items())),
                 "categories": dict(sorted(by_cat.items())),
                 "aircraft_count": len(by_ac),
+                "coverage_grid": dcsctl.grid_matrix_flow(),
                 "top_live_issues": issue_counts.most_common(25),
             },
             indent=2,

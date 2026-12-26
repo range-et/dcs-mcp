@@ -7,16 +7,17 @@ from typing import Any
 from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight
 from dcsctl.core.radio_views import PendingConfirmation
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
+from dcsctl.adapters.dcs_tools import random_scenario_flow
 from dcsctl.core.clickable import find_clickable_switch
+from dcsctl import dcs_flight_context_flow
 from dcsctl.core import errors as core_errors
-from dcsctl.core.assists import format_flight_context, parse_dcs_flight_context
 from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError, DcsctlError
 from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command, stage_confirmation, consume_confirmation, cancel_confirmation
 from dcsctl.core.crew_ai import resolve_jester_action
 from dcsctl.core.tactical import format_awacs_call, normalize_fuel_kg
-from dcsctl.core.scenario_builder import ScenarioSpec, generate_random_situation, write_scenario_miz
+from dcsctl.core.scenario_builder import ScenarioSpec, write_scenario_miz
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/_prelude
@@ -127,7 +128,7 @@ def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/build_scenario
 # intent: Validate DCS profile and installed aircraft module, then write a launchable explicit or seeded random Caucasus .miz into <profile>/Missions/Joker.
-# contract: CRITICAL JPL-60: MUST be <= 34 lines total! Put def signature on 1-2 lines and keep dicts compact on 1-2 lines (NEVER put each key on a separate line!). Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False, *, weather: str = 'clear', situation: str = '', use_carrier: bool = False, weapons_mode: str = 'default', seed: int | None = None) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). norm_ac = dcs_tools.normalize_aircraft(aircraft); sit = situation.strip().lower(). If seed is not None or sit in ('random', 'any') or (sit and sit != 'free_flight'): spec = generate_random_situation(norm_ac, 42 if seed is None else seed, sit or 'any'). Else: nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''; payload = {'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'weather': weather.strip().lower(), 'use_carrier': use_carrier, 'weapons_mode': weapons_mode.strip().lower(), 'bandit_aircraft': nb, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}; try: spec = ScenarioSpec.model_validate(payload); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'weather': spec.weather, 'situation': spec.situation, 'use_carrier': spec.use_carrier, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! In Unit Check, write ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', situation='guns_dogfight', seed=7); assert Path(res['path']).exists() and res['situation'] == 'guns_dogfight'
+# contract: STRICT JPL-60: ENTIRE function MUST be <= 38 lines! Put the def parameters on 4-5 lines (multiple params per line) and pack dict literals across <= 4 lines (NEVER 1 key per line!). Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False, *, weather: str = 'clear', situation: str = '', use_carrier: bool = False, weapons_mode: str = 'default', seed: int | None = None) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). sit = situation.strip().lower(). If seed is not None or sit in ('random', 'any') or (sit and sit != 'free_flight'): spec = random_scenario_flow(aircraft, 42 if seed is None else seed, sit or 'any'). Else: norm_ac = dcs_tools.normalize_aircraft(aircraft); nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''; payload = {'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'weather': weather.strip().lower(), 'use_carrier': use_carrier, 'weapons_mode': weapons_mode.strip().lower(), 'bandit_aircraft': nb, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}; try: spec = ScenarioSpec.model_validate(payload); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'weather': spec.weather, 'situation': spec.situation, 'use_carrier': spec.use_carrier, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! Unit Check ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', situation='guns_dogfight', seed=7); assert Path(res['path']).exists() and res['situation'] == 'guns_dogfight'
 def build_scenario(
     profile: Path,
     aircraft: str,
@@ -151,11 +152,11 @@ def build_scenario(
 ) -> dict[str, Any]:
     if not str(profile).strip() or profile == Path("."):
         raise InvalidInputError("Configure the DCS profile in Settings first.")
-    norm_ac = dcs_tools.normalize_aircraft(aircraft)
     sit = situation.strip().lower()
     if seed is not None or sit in ("random", "any") or (sit and sit != "free_flight"):
-        spec = generate_random_situation(norm_ac, 42 if seed is None else seed, sit or "any")
+        spec = random_scenario_flow(aircraft, 42 if seed is None else seed, sit or "any")
     else:
+        norm_ac = dcs_tools.normalize_aircraft(aircraft)
         nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
         payload = {
             "aircraft": norm_ac, "airfield": airfield.strip().lower(),
@@ -281,12 +282,11 @@ def highlight_switch(profile: Path, query: str, aircraft: str = "") -> str:
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/live_flight_context
 # intent: Read fresh DCS status.txt via dcs_runtime.fresh_bridge_status and cached tactical.tsv (<1 ms) and format compact flight, stores, RWR/threat, and tactical context for Joker.
-# contract: Keep <36 lines, ZERO blank lines, MAX 3 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def live_flight_context(profile: Path) -> str:. status = dcs_runtime.fresh_bridge_status(profile, 5.0). If not status or not status.get('aircraft') or not status.get('session'): return ''. ctx, threat = parse_dcs_flight_context(status). tac_note = ''. tpath = profile / 'dcsctl' / 'tactical.tsv'. If tpath.is_file(): try: snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace')); raw_mt = status.get('model_time', ''); fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True; (if snap.session == ctx.session and fresh_tac: raw_x = status.get('flight.self.Position.x', ''); raw_z = status.get('flight.self.Position.z', ''); raw_h = status.get('flight.self.Heading', ''); (if raw_x and raw_z and raw_h: ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0; (if all(math.isfinite(v) for v in (ox, oz, oh)): pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh); div = nearest_friendly_divert(snap.airbases, ox, oz, oh); dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''; tac_note = f'{pic}{dtxt}')))); except (core_errors.DcsctlError, OSError, ValueError): tac_note = ''. Return format_flight_context(ctx, threat, tac_note). ZERO imports! In Unit Check, write ONLY: def test_lfc(tmp_path): assert live_flight_context(tmp_path) == ''
+# contract: Keep <34 lines, ZERO blank lines, MAX 3 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def live_flight_context(profile: Path) -> str:. status = dcs_runtime.fresh_bridge_status(profile, 5.0). If not status or not status.get('aircraft') or not status.get('session'): return ''. tac_note = ''. tpath = profile / 'dcsctl' / 'tactical.tsv'. If tpath.is_file(): try: snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace')); raw_mt = status.get('model_time', ''); fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True; (if snap.session == status.get('session', '') and fresh_tac: raw_x = status.get('flight.self.Position.x', ''); raw_z = status.get('flight.self.Position.z', ''); raw_h = status.get('flight.self.Heading', ''); (if raw_x and raw_z and raw_h: ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0; (if all(math.isfinite(v) for v in (ox, oz, oh)): pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh); div = nearest_friendly_divert(snap.airbases, ox, oz, oh); dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''; tac_note = f'{pic}{dtxt}')))); except (core_errors.DcsctlError, OSError, ValueError): tac_note = ''. Return dcs_flight_context_flow(status, tac_note). ZERO imports! Unit Check ONLY: def test_lfc(tmp_path): assert live_flight_context(tmp_path) == ''
 def live_flight_context(profile: Path) -> str:
     status = dcs_runtime.fresh_bridge_status(profile, 5.0)
     if not status or not status.get('aircraft') or not status.get('session'):
         return ''
-    ctx, threat = parse_dcs_flight_context(status)
     tac_note = ''
     tpath = profile / 'dcsctl' / 'tactical.tsv'
     if tpath.is_file():
@@ -294,7 +294,7 @@ def live_flight_context(profile: Path) -> str:
             snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace'))
             raw_mt = status.get('model_time', '')
             fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True
-            if snap.session == ctx.session and fresh_tac:
+            if snap.session == status.get('session', '') and fresh_tac:
                 raw_x = status.get('flight.self.Position.x', '')
                 raw_z = status.get('flight.self.Position.z', '')
                 raw_h = status.get('flight.self.Heading', '')
@@ -307,4 +307,4 @@ def live_flight_context(profile: Path) -> str:
                         tac_note = f'{pic}{dtxt}'
         except (core_errors.DcsctlError, OSError, ValueError):
             tac_note = ''
-    return format_flight_context(ctx, threat, tac_note)
+    return dcs_flight_context_flow(status, tac_note)

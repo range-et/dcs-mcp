@@ -807,3 +807,31 @@ def test_debug_delta_edge_branches_and_scenario_overflow(
         scenario_builder.write_scenario_miz(
             scenario_builder.ScenarioSpec(aircraft="F-16C_50"), tmp_path
         )
+
+
+def test_submodule_flows_and_shared_sim_helpers(tmp_path: Path) -> None:
+    from dcsctl.adapters import launcher  # noqa: PLC0415
+    from dcsctl.core.semantic_guard import answer_grounding_flow  # noqa: PLC0415
+    from dcsctl.sims import guard_singleplayer_unpaused, strip_sim_prefix  # noqa: PLC0415
+
+    assert answer_grounding_flow("Lower gear", "Wilco.", True, False) != ""
+    assert answer_grounding_flow("How much fuel?", "4000 lbs.", False, False) != ""
+    assert answer_grounding_flow("Lower gear", "Gear Down sent.", True, True) == ""
+
+    spec = dcs_tools.random_scenario_flow("f16", 7, "guns_dogfight")
+    assert spec.aircraft == "F-16C_50"
+    assert spec.situation == "guns_dogfight"
+
+    res = launcher.preflight_report_flow(
+        tmp_path / "home",
+        tmp_path / "dcs",
+        ChatSettings(),
+        False,
+        True,
+    )
+    assert res.checks
+    assert res.report
+
+    guard_singleplayer_unpaused(None, "Demo")
+    assert strip_sim_prefix("bms:SimGear", "bms") == "SimGear"
+    assert strip_sim_prefix("SimGear", "bms") == "SimGear"

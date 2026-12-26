@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import hashlib
 import time
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.adapters.chat_backend import NoRedirect
+from dcsctl.adapters.credentials import NoRedirect
 from dcsctl.core.mission import AgentLimits
 from dcsctl.core.mission_context import provider_messages
 from dcsctl.core.errors import DcsctlError, InvalidInputError

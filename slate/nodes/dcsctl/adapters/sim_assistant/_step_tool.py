@@ -8,7 +8,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             msg = arguments.get('message')
             if not isinstance(msg, str) or not msg.strip():
                 raise ValueError('Answer requires a nonempty message.')
-            ungrounded = check_live_state_grounding(user_text, msg, observed_live) or check_action_grounding(user_text, msg, acted)
+            ungrounded = answer_grounding_flow(user_text, msg, observed_live, acted)
             return (ungrounded or msg[:8000]), local, {}
         if name == 'escalate':
             if local and key:

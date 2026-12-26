@@ -9,6 +9,7 @@ import tempfile
 import wave
 from pathlib import Path
 import threading
+from dcsctl.adapters.dcs_paths import local_data_dir
 import importlib
 from dcsctl.core.tts import SpeechUtterance, enqueue_utterance
 
@@ -152,12 +153,9 @@ class SpeechQueue:
 
 # slate: nodes/dcsctl/adapters/tts/default_kokoro_dir
 # intent: Return the local cache directory for optional Kokoro ONNX voice model weights (%LOCALAPPDATA%/dcsctl/models/kokoro).
-# contract: Keep <8 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def default_kokoro_dir() -> Path:. base = os.environ.get('LOCALAPPDATA', '').strip(). If base: return Path(base) / 'dcsctl' / 'models' / 'kokoro'. Return Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'kokoro'. ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_dkd(): assert default_kokoro_dir().name == 'kokoro'
+# contract: Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def default_kokoro_dir() -> Path:. Return local_data_dir('models', 'kokoro'). Unit Check ONLY: def test_dkd(monkeypatch, tmp_path): monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_kokoro_dir() == tmp_path / 'dcsctl' / 'models' / 'kokoro'
 def default_kokoro_dir() -> Path:
-    base = os.environ.get('LOCALAPPDATA', '').strip()
-    if base:
-        return Path(base) / 'dcsctl' / 'models' / 'kokoro'
-    return Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'kokoro'
+    return local_data_dir('models', 'kokoro')
 
 
 # slate: nodes/dcsctl/adapters/tts/KokoroBackend

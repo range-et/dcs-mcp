@@ -164,11 +164,9 @@ class AutoCmsController:
     def _active_state(
         self, settings: ChatSettings, wall_now: float | None
     ) -> tuple[SimPlugin | None, FlightContext, ThreatState] | None:
-        if "dcs" in settings.enabled_sims:
-            dcs_state = read_dcs_state(settings.dcs_dir, now=wall_now)
-            if dcs_state is not None:
-                return None, dcs_state[0], dcs_state[1]
-        return sim_registry.active_optional_sim(settings.enabled_sims)
+        return sim_registry.resolve_active_flight_state(
+            settings, lambda d, t: read_dcs_state(d, now=t), wall_now=wall_now
+        )
 
     def step(
         self,
