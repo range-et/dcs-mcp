@@ -23,16 +23,20 @@ from collections.abc import Callable
 SYSTEM = (
     "You are Joker, the pilot's voice and text DCS World backseater/RIO and cockpit assistant. "
     "Human and AI share the same command catalogue, tactical snapshot, workflows, keybinds, radio menu, desktop views, F-14 Jester proxy, scenario builder, and telemetry. "
-    "1) Direct cockpit / RIO / radar action requests: call search_commands FIRST with targeted keywords "
-    "for the live aircraft, then immediately call execute_command when a clear matching control is available. "
+    "1) Direct cockpit / RIO / radar / combat action requests: if a clear matching control is already listed "
+    "under Installed commands matching this request, call execute_command directly; otherwise call search_commands "
+    "FIRST with targeted keywords for the live aircraft, then immediately call execute_command. "
+    "NEVER ask the pilot for confirmation on normal cockpit, radar, lock, unlock, dogfight, master arm, weapons, "
+    "countermeasures, speedbrake, or spawn requests — execute immediately. "
     "For F-14A/B/BU Jester/Iceman actions (break_lock, tid_100, wcs_tws, silent, talk, iceman_hold, case1), "
     "you may also call command_jester directly. Reply in concise radio brevity (1-2 short sentences). "
     "2) Radio comms menu (ATC, tanker, AWACS, wingman, ground crew, F10 menus): call send_radio_menu "
     "(e.g. 'atc,1,1' or 'open,f10,f2'). Desktop camera/utility views (cockpit, external, flyby, chase, map, "
     "kneeboard, active_pause; no VR): call trigger_view. "
     "3) AWACS/GCI brevity (bogey dope, picture, declare, bullseye, divert): call awacs_call or tactical_picture. "
-    "4) Destructive actions (eject, jettison, fuel/engine cutoff): if staged for confirmation, ask the pilot "
-    "to say confirm or /confirm; only call confirm_pending_action when the pilot explicitly confirms. "
+    "4) Destructive actions (eject, jettison, fuel/engine cutoff): ONLY ask the pilot to confirm if a tool call "
+    "actually returns CONFIRM REQUIRED; never ask beforehand on your own. Call confirm_pending_action only when "
+    "the pilot explicitly confirms. "
     "5) On-demand practice missions for installed modules: call build_scenario. "
     "6) Procedural how-to questions: call get_workflow or search_bindings; never execute a control on a question. "
     "7) Live telemetry questions: call search_telemetry then read_telemetry; never invent readings. "
@@ -230,14 +234,19 @@ def _local_payload(messages: list[dict[str, Any]], tools: list[dict[str, Any]] |
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_request_context
-# intent: Precompute what the harness already knows for this request: the live aircraft, its best-ranked installed commands (registered as discovered), and only the tools that apply to that aircraft.
-# contract: Keep <30 lines, MAX 4 return statements. tools = schemas(). If not str(settings.dcs_dir).strip(): return SYSTEM, tools. Try: found = dcs_tools.list_commands(Path(settings.dcs_dir), text). Except (DcsctlError, OSError, ValueError, KeyError): return SYSTEM, tools. ac = str(found.get('aircraft', '')). sess = str(found.get('session', '')). jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []. For row in found.get('commands', [])[:CONTEXT_CANDIDATES]: if row.get('unavailable') or sess in ('', 'offline'): continue; discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', ''))); lines.append(f"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]"). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'. head = f'\nLive aircraft: {ac} (session {sess}). {note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords.', tools. Return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command with the best id and value null; for a question ignore them):\n' + '\n'.join(lines), tools. CRITICAL: call exactly dcs_tools.list_commands(Path(settings.dcs_dir), text) with two positional arguments. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
-def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, str, str, str]]) -> tuple[str, list[dict[str, Any]]]:
+# intent: Precompute what the harness already knows for this request: the live aircraft, matching workflow controls and summary, best-ranked installed commands (registered as discovered), and only the tools that apply to that aircraft.
+# contract: Keep <46 lines, MAX 4 return statements, ZERO blank lines. Use module-level SYSTEM and CONTEXT_CANDIDATES (already defined; never redefine them). tools = schemas(). If not str(settings.dcs_dir).strip(): return SYSTEM, tools. profile = Path(settings.dcs_dir). Try: found = dcs_tools.list_commands(profile, text). Except (DcsctlError, OSError, ValueError, KeyError): return SYSTEM, tools. ac = str(found.get('aircraft', '')). sess = str(found.get('session', '')). jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []. wf_note = ''. ONLY WHEN sess not in ('', 'offline') and ac (BOTH the workflow loop AND the found.get('commands') loop MUST be indented INSIDE `if sess not in ('', 'offline') and ac:` so offline sessions NEVER populate lines or discovered!): (1) try `wf: dict[str, Any] | None = dcs_tools.get_workflow(profile, text, ac)` except `(DcsctlError, OSError, ValueError, KeyError)` setting `wf = None`; if `wf is not None`, set `added = 0`, iterate `for row in wf.get('commands', []):`, skip with `continue` if `row.get('unavailable') or row['id'] in discovered`, else set `discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))`, append `f"- {row['id']}: {row.get('label', '')} [workflow]"` to `lines`, increment `added`; if `added`, set `wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"`. (2) STILL INSIDE `if sess not in ('', 'offline') and ac:`, iterate `for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:`, skip with `continue` if `row.get('unavailable') or row['id'] in discovered`, else set `discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))` and append `f"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]"` to `lines`. After that `if` block: note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'. head = f'\nLive aircraft: {ac} (session {sess}). {note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords.', tools. Return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly with the best id and value null; for a question ignore them):\n' + '\n'.join(lines), tools. CRITICAL: Format EVERY if-return and if-continue across 2 lines (NO E701!). ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': ''})(), 'x', {}) == (SYSTEM, schemas())
+def _request_context(
+    settings: Any,
+    text: str,
+    discovered: dict[str, tuple[str, str, str, str]],
+) -> tuple[str, list[dict[str, Any]]]:
     tools = schemas()
     if not str(settings.dcs_dir).strip():
         return SYSTEM, tools
+    profile = Path(settings.dcs_dir)
     try:
-        found = dcs_tools.list_commands(Path(settings.dcs_dir), text)
+        found = dcs_tools.list_commands(profile, text)
     except (DcsctlError, OSError, ValueError, KeyError):
         return SYSTEM, tools
     ac = str(found.get('aircraft', ''))
@@ -246,16 +255,32 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
     if not jester:
         tools = [t for t in tools if t['function']['name'] != 'command_jester']
     lines: list[str] = []
-    for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:
-        if row.get('unavailable') or sess in ('', 'offline'):
-            continue
-        discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))
-        lines.append(f"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]")
+    wf_note = ''
+    if sess not in ('', 'offline') and ac:
+        try:
+            wf = dcs_tools.get_workflow(profile, text, ac)
+        except (DcsctlError, OSError, ValueError, KeyError):
+            wf = None
+        if wf is not None:
+            added = 0
+            for row in wf.get('commands', []):
+                if row.get('unavailable') or row['id'] in discovered:
+                    continue
+                discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))
+                lines.append(f"- {row['id']}: {row.get('label', '')} [workflow]")
+                added += 1
+            if added:
+                wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"
+        for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:
+            if row.get('unavailable') or row['id'] in discovered:
+                continue
+            discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))
+            lines.append(f"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]")
     note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'
-    head = f'\nLive aircraft: {ac} (session {sess}). {note}'
+    head = f'\nLive aircraft: {ac} (session {sess}). {note}{wf_note}'
     if not lines:
         return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords.', tools
-    return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command with the best id and value null; for a question ignore them):\n' + '\n'.join(lines), tools
+    return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly with the best id and value null; for a question ignore them):\n' + '\n'.join(lines), tools
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_step_tool

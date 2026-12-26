@@ -40,13 +40,19 @@ CASES: list[tuple[str, str, str, str]] = [
     ("what's my fuel", "F-15C", "none", r""),
     ("spawn an F-4E in front of me", "F-15C", "spawn", r"F-4E"),
     ("lock him up", "F-14B", "jester|execute", r"lock|tid|stt|pal|vsl|plm"),
-    ("lock up the guy in front of me", "F-16C", "execute", r"lock|TMS|designate"),
+    ("lock up the guy in front of me", "F-16C", "execute", r"Target Management Switch - Up"),
+    ("break lock", "F-16C", "execute", r"Target Management Switch - Down"),
+    ("dogfight mode", "F-16C", "execute", r"DOGFIGHT/Missile Override Switch - DOGFIGHT"),
+    ("master arm on", "F-16C", "execute", r"MASTER ARM Switch - MASTER ARM"),
+    ("speedbrake out", "F-16C", "execute", r"SPD BRK Switch - Aft/EXTEND"),
+    ("drop flares", "F-16C", "execute", r"CHAFF/FLARE|Countermeasures"),
 ]
 
 
 def run_case(
-    profile: Path, key: str, local: bool, phrase: str, aircraft: str
+    profile: Path, key: str, case: tuple[str, str], *, local: bool = False, model: str = ""
 ) -> list[tuple[str, str]]:
+    phrase, aircraft = case
     actions: list[tuple[str, str]] = []
     session = "acceptance"
     live = {"aircraft": dcs_tools.normalize_aircraft(aircraft) or aircraft, "session": session}
@@ -59,9 +65,17 @@ def run_case(
         return {**live, "live": True}
 
     original_list = dcs_tools.list_commands
+    original_wf = dcs_tools.get_workflow
 
     def list_commands(p: Path, query: str = "", offset: int = 0, ac: str = "") -> dict[str, Any]:
         result = original_list(p, query, offset, live["aircraft"])
+        result["session"] = session
+        for row in result.get("commands", []):
+            labels[row["id"]] = row["label"]
+        return result
+
+    def get_workflow(p: Path, workflow: str, ac: str = "") -> dict[str, Any]:
+        result = original_wf(p, workflow, live["aircraft"])
         result["session"] = session
         for row in result.get("commands", []):
             labels[row["id"]] = row["label"]
@@ -92,6 +106,7 @@ def run_case(
         (dcs_tools, "identity", identity),
         (dcs_tools, "resolve_aircraft", resolve),
         (dcs_tools, "list_commands", list_commands),
+        (dcs_tools, "get_workflow", get_workflow),
         (dcs_tools, "execute", execute),
         (cockpit_ops, "stage_destructive", stage),
         (sim_assistant, "_ops_tool", ops),
@@ -102,15 +117,14 @@ def run_case(
     try:
         with tempfile.TemporaryDirectory() as tmp:
             store = ChatStore(Path(tmp))
-            store.save_settings(
-                store.settings().model_copy(
-                    update={
-                        "dcs_dir": str(profile),
-                        "cockpit_commands": True,
-                        "local_interpreter": "lfm" if local else "none",
-                    }
-                )
-            )
+            updates: dict[str, Any] = {
+                "dcs_dir": str(profile),
+                "cockpit_commands": True,
+                "local_interpreter": "lfm" if local else "none",
+            }
+            if model:
+                updates["cloud_model"] = model
+            store.save_settings(store.settings().model_copy(update=updates))
             chat = store.new_chat()
             store.append(chat, "user", phrase)
             reply = sim_assistant.reply(store, chat, phrase, key, threading.Event())
@@ -135,6 +149,7 @@ def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="Use the local LFM first.")
+    parser.add_argument("--model", default="", help="Override OpenRouter cloud model.")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--profile", default=str(Path.home() / "Saved Games" / "DCS"))
     args = parser.parse_args()
@@ -145,7 +160,9 @@ def main() -> int:
     for phrase, aircraft, kind, pattern in CASES:
         for _ in range(args.repeat):
             started = time.monotonic()
-            actions = run_case(Path(args.profile), key, args.local, phrase, aircraft)
+            actions = run_case(
+                Path(args.profile), key, (phrase, aircraft), local=args.local, model=args.model
+            )
             took = time.monotonic() - started
             ok = verdict(kind, pattern, actions)
             passed += ok

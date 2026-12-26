@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_request_context",
-  "intent": "Precompute what the harness already knows for this request: the live aircraft, its best-ranked installed commands (registered as discovered), and only the tools that apply to that aircraft.",
-  "contract": "Keep <30 lines, MAX 4 return statements. tools = schemas(). If not str(settings.dcs_dir).strip(): return SYSTEM, tools. Try: found = dcs_tools.list_commands(Path(settings.dcs_dir), text). Except (DcsctlError, OSError, ValueError, KeyError): return SYSTEM, tools. ac = str(found.get('aircraft', '')). sess = str(found.get('session', '')). jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []. For row in found.get('commands', [])[:CONTEXT_CANDIDATES]: if row.get('unavailable') or sess in ('', 'offline'): continue; discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', ''))); lines.append(f\"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]\"). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'. head = f'\\nLive aircraft: {ac} (session {sess}). {note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords.', tools. Return SYSTEM + head + '\\nInstalled commands matching this request, already discovered (for an action call execute_command with the best id and value null; for a question ignore them):\\n' + '\\n'.join(lines), tools. CRITICAL: call exactly dcs_tools.list_commands(Path(settings.dcs_dir), text) with two positional arguments. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "intent": "Precompute what the harness already knows for this request: the live aircraft, matching workflow controls and summary, best-ranked installed commands (registered as discovered), and only the tools that apply to that aircraft.",
+  "contract": "Keep <46 lines, MAX 4 return statements, ZERO blank lines. Use module-level SYSTEM and CONTEXT_CANDIDATES (already defined; never redefine them). tools = schemas(). If not str(settings.dcs_dir).strip(): return SYSTEM, tools. profile = Path(settings.dcs_dir). Try: found = dcs_tools.list_commands(profile, text). Except (DcsctlError, OSError, ValueError, KeyError): return SYSTEM, tools. ac = str(found.get('aircraft', '')). sess = str(found.get('session', '')). jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []. wf_note = ''. ONLY WHEN sess not in ('', 'offline') and ac (BOTH the workflow loop AND the found.get('commands') loop MUST be indented INSIDE `if sess not in ('', 'offline') and ac:` so offline sessions NEVER populate lines or discovered!): (1) try `wf: dict[str, Any] | None = dcs_tools.get_workflow(profile, text, ac)` except `(DcsctlError, OSError, ValueError, KeyError)` setting `wf = None`; if `wf is not None`, set `added = 0`, iterate `for row in wf.get('commands', []):`, skip with `continue` if `row.get('unavailable') or row['id'] in discovered`, else set `discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))`, append `f\"- {row['id']}: {row.get('label', '')} [workflow]\"` to `lines`, increment `added`; if `added`, set `wf_note = f\"\\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}\"`. (2) STILL INSIDE `if sess not in ('', 'offline') and ac:`, iterate `for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:`, skip with `continue` if `row.get('unavailable') or row['id'] in discovered`, else set `discovered[row['id']] = (ac, sess, str(row.get('label', '')), str(row.get('interface', '')))` and append `f\"- {row['id']}: {row.get('label', '')} [{row.get('category', '')}]\"` to `lines`. After that `if` block: note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'. head = f'\\nLive aircraft: {ac} (session {sess}). {note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords.', tools. Return SYSTEM + head + '\\nInstalled commands matching this request, already discovered (for an action call execute_command directly with the best id and value null; for a question ignore them):\\n' + '\\n'.join(lines), tools. CRITICAL: Format EVERY if-return and if-continue across 2 lines (NO E701!). ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': ''})(), 'x', {}) == (SYSTEM, schemas())",
   "check": [
     "def test__request_context(tmp_path, monkeypatch):",
     "    from dcsctl.adapters import dcs_tools",
@@ -13,14 +13,17 @@
     "    rows = [{'id': 'c1', 'label': 'Target Lock', 'category': 'Sensors', 'interface': 'bind'},",
     "            {'id': 'c2', 'label': 'Gone', 'category': 'X', 'interface': 'bind', 'unavailable': 'missing'}]",
     "    monkeypatch.setattr(dcs_tools, 'list_commands', lambda p, q: {'aircraft': 'F-15C', 'session': 's1', 'commands': rows})",
+    "    monkeypatch.setattr(dcs_tools, 'get_workflow', lambda p, q, a: {'title': 'Lock', 'summary': 'Press TMS Up', 'commands': [{'id': 'w1', 'label': 'TMS Up', 'interface': 'bind', 'unavailable': ''}, {'id': 'c1', 'label': 'Target Lock', 'interface': 'bind', 'unavailable': ''}, {'id': 'w2', 'label': 'Skip', 'interface': 'bind', 'unavailable': 'missing'}]})",
     "    found = {}",
     "    system, tools = _request_context(store.settings(), 'lock him up', found)",
     "    names = [t['function']['name'] for t in tools]",
     "    assert 'command_jester' not in names and 'execute_command' in names",
     "    assert system.startswith(SYSTEM) and 'Live aircraft: F-15C' in system",
-    "    assert '- c1: Target Lock [Sensors]' in system and 'Gone' not in system",
-    "    assert found == {'c1': ('F-15C', 's1', 'Target Lock', 'bind')}",
+    "    assert 'Relevant procedure (Lock): Press TMS Up' in system",
+    "    assert '- w1: TMS Up [workflow]' in system and 'Gone' not in system and 'Skip' not in system",
+    "    assert found == {'w1': ('F-15C', 's1', 'TMS Up', 'bind'), 'c1': ('F-15C', 's1', 'Target Lock', 'bind')}",
     "    monkeypatch.setattr(dcs_tools, 'list_commands', lambda p, q: {'aircraft': 'F-14B', 'session': 's1', 'commands': []})",
+    "    monkeypatch.setattr(dcs_tools, 'get_workflow', lambda p, q, a: (_ for _ in ()).throw(ValueError('none')))",
     "    system, tools = _request_context(store.settings(), 'lock him up', {})",
     "    assert 'command_jester' in [t['function']['name'] for t in tools] and 'search_commands' in system",
     "    monkeypatch.setattr(dcs_tools, 'list_commands', lambda p, q: {'aircraft': 'F-15C', 'session': 'offline', 'commands': rows})",
@@ -33,9 +36,9 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_request_context",
-    "state": "stale",
-    "timestamp": 1798264836638,
-    "sourceHash": "sha256:4350a2a64e93ea4d612625fb3b85c797931144c93e45ed0b754b94b8ab3611bb",
+    "state": "passed",
+    "timestamp": 1798270550973,
+    "sourceHash": "sha256:b27f2f5017ac933081ad51289061bdc3908c3ca275c0406fb47ddd2b4f8b0539",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -55,5 +58,5 @@
     "dcsctl/adapters/sim_assistant/schemas"
   ],
   "codeFile": "_request_context.py",
-  "codeHash": "sha256:4350a2a64e93ea4d612625fb3b85c797931144c93e45ed0b754b94b8ab3611bb"
+  "codeHash": "sha256:b27f2f5017ac933081ad51289061bdc3908c3ca275c0406fb47ddd2b4f8b0539"
 }

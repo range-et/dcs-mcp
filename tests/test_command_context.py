@@ -55,6 +55,47 @@ def test_request_context_names_the_aircraft_and_its_matching_commands(
     assert "command_jester" in _names(tools)
     assert "search_commands" in system
 
+    # Matching workflow controls are merged ahead of ranked commands without duplicates.
+    listed("F-16C_50", "s1", ROWS)
+    monkeypatch.setattr(
+        dcs_tools,
+        "get_workflow",
+        lambda _p, _q, _a: {
+            "title": "F-16C Lock",
+            "summary": "Press TMS Up to lock.",
+            "commands": [
+                {
+                    "id": "w1",
+                    "label": "Target Management Switch - Up",
+                    "interface": "bind",
+                    "unavailable": "",
+                },
+                {"id": "c1", "label": "Target Lock", "interface": "bind", "unavailable": ""},
+                {"id": "w2", "label": "Skip", "interface": "bind", "unavailable": "missing"},
+            ],
+        },
+    )
+    found = {}
+    system, tools = agent._request_context(settings, "lock up the guy in front of me", found)
+    assert "Relevant procedure (F-16C Lock): Press TMS Up to lock." in system
+    assert "- w1: Target Management Switch - Up [workflow]" in system
+    assert "Skip" not in system
+    assert found == {
+        "w1": ("F-16C_50", "s1", "Target Management Switch - Up", "bind"),
+        "c1": ("F-16C_50", "s1", "Target Lock", "bind"),
+    }
+
+    # Unmatched workflow errors degrade cleanly to list_commands alone.
+    monkeypatch.setattr(
+        dcs_tools,
+        "get_workflow",
+        lambda _p, _q, _a: (_ for _ in ()).throw(InvalidInputError("none")),
+    )
+    found = {}
+    system, _tools = agent._request_context(settings, "unknown phrase", found)
+    assert "Relevant procedure" not in system
+    assert found == {"c1": ("F-16C_50", "s1", "Target Lock", "bind")}
+
     # Offline catalogues are shown to no one as executable.
     listed("F-15C", "offline", ROWS)
     found = {}

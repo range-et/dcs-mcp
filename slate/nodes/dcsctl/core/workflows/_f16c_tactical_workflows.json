@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_f16c_tactical_workflows",
   "intent": "Define F-16C Viper Air-to-Air radar_lock WorkflowSpec protocol.",
-  "contract": "Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).', tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'), tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.', control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'), telemetry_checks=('MASTER_ARM_SW',)),)). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'",
+  "contract": "Keep <30 lines, ZERO blank lines. EXACT signature: def _f16c_tactical_workflows() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import ANYTHING (WorkflowSpec and WorkflowStep are ALREADY in global scope!), do NOT import pydantic, do NOT use @validate_call, do NOT define any nested def! Directly return a flat 1-tuple (spec,) where spec = WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press DOGFIGHT switch for DGFT guns/ACM mode (or ICP A-A for BVR), press TMS Up to lock (ACM Bore), TMS Right for ACM 30x20 HUD scan, TMS Down to break lock, and FCR Switch for radar power.', tags=('radar', 'lock', 'unlock', 'combat', 'bvr', 'acm', 'bore', 'dogfight', 'dgft', 'gun', 'guns', 'amraam', 'tms', 'fcr', 'viper', 'f16'), tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; execute requested radar, lock, or dogfight controls directly without asking for confirmation.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch - MASTER ARM, select DOGFIGHT/Missile Override Switch - DOGFIGHT (or ICP Master Mode Button - A-A), enable FCR Switch - FCR if off, and press Target Management Switch - Up to lock (ACM Bore), Target Management Switch - Right for ACM 30x20 HUD scan, or Target Management Switch - Down to unlock/break lock.', control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'Target Management Switch - Right', 'DOGFIGHT/Missile Override Switch - DOGFIGHT', 'DOGFIGHT/Missile Override Switch - CENTER', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'FCR Switch - FCR'), telemetry_checks=('MASTER_ARM_SW',)),)). In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'",
   "context": [
     "dcsctl/core/workflows/WorkflowSpec",
     "dcsctl/core/workflows/WorkflowStep"
@@ -12,23 +12,23 @@
     "    result = _f16c_tactical_workflows()",
     "    assert len(result) == 1",
     "    assert result[0].workflow_id == 'radar_lock'",
-    "    assert result[0].steps[0].control_queries[:2] == ('Target Management Switch - Up', 'Target Management Switch - Down')"
+    "    assert result[0].steps[0].control_queries[:3] == ('Target Management Switch - Up', 'Target Management Switch - Down', 'Target Management Switch - Right')",
+    "    assert 'without asking for confirmation' in result[0].tool_protocol"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/_f16c_tactical_workflows",
-    "state": "stale",
-    "timestamp": 1798267087905,
-    "sourceHash": "sha256:cb161d1b65248b708d5c43ab48b3e8de15cf4510702f7dc11299291decc4ac10",
+    "state": "passed",
+    "timestamp": 1798270550732,
+    "sourceHash": "sha256:54ac508e4175d6f14458125a4f85cecc2eb1889905aa2770865dda1865535a32",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
   "codeFile": "_f16c_tactical_workflows.py",
-  "codeHash": "sha256:73a6b9dcc8886d858a3ddcd44e2a5c3a16258ac8541728a1bd4badb6047a4874"
+  "codeHash": "sha256:54ac508e4175d6f14458125a4f85cecc2eb1889905aa2770865dda1865535a32"
 }

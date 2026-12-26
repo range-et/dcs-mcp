@@ -401,22 +401,23 @@ def _f16c_cold_start() -> tuple[WorkflowSpec, ...]:
 
 # slate: nodes/dcsctl/core/workflows/_f16c_tactical_workflows
 # intent: Define F-16C Viper Air-to-Air radar_lock WorkflowSpec protocol.
-# contract: Keep <35 lines. Return a 1-tuple containing WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).', tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'), tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.', control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'), telemetry_checks=('MASTER_ARM_SW',)),)). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'
+# contract: Keep <30 lines, ZERO blank lines. EXACT signature: def _f16c_tactical_workflows() -> tuple[WorkflowSpec, ...]:. FORBIDDEN: Do NOT import ANYTHING (WorkflowSpec and WorkflowStep are ALREADY in global scope!), do NOT import pydantic, do NOT use @validate_call, do NOT define any nested def! Directly return a flat 1-tuple (spec,) where spec = WorkflowSpec(workflow_id='radar_lock', aircraft_family='F-16C_50', title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)', summary='Select Master Arm ARM, press DOGFIGHT switch for DGFT guns/ACM mode (or ICP A-A for BVR), press TMS Up to lock (ACM Bore), TMS Right for ACM 30x20 HUD scan, TMS Down to break lock, and FCR Switch for radar power.', tags=('radar', 'lock', 'unlock', 'combat', 'bvr', 'acm', 'bore', 'dogfight', 'dgft', 'gun', 'guns', 'amraam', 'tms', 'fcr', 'viper', 'f16'), tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; execute requested radar, lock, or dogfight controls directly without asking for confirmation.', steps=(WorkflowStep(phase='1. A-A Mode, Master Arm & FCR Lock', instruction='Set MASTER ARM Switch - MASTER ARM, select DOGFIGHT/Missile Override Switch - DOGFIGHT (or ICP Master Mode Button - A-A), enable FCR Switch - FCR if off, and press Target Management Switch - Up to lock (ACM Bore), Target Management Switch - Right for ACM 30x20 HUD scan, or Target Management Switch - Down to unlock/break lock.', control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'Target Management Switch - Right', 'DOGFIGHT/Missile Override Switch - DOGFIGHT', 'DOGFIGHT/Missile Override Switch - CENTER', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'FCR Switch - FCR'), telemetry_checks=('MASTER_ARM_SW',)),)). In Unit Check, write ONLY: def test_f16tac(): assert _f16c_tactical_workflows()[0].workflow_id == 'radar_lock'
 def _f16c_tactical_workflows() -> tuple[WorkflowSpec, ...]:
-    step = WorkflowStep(
-        phase='1. A-A Mode, Master Arm & FCR Lock',
-        instruction='Set MASTER ARM Switch to MASTER ARM, select ICP Master Mode Button - A-A (or DOGFIGHT/Missile Override Switch), slew FCR cursor over target, and press TMS Up to bug/STT lock.',
-        control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'DOGFIGHT/Missile Override Switch - DOGFIGHT'),
-        telemetry_checks=('MASTER_ARM_SW',)
-    )
     spec = WorkflowSpec(
         workflow_id='radar_lock',
         aircraft_family='F-16C_50',
         title='F-16C Viper Air-to-Air Radar Lock (BVR / DGFT)',
-        summary='Select Master Arm ARM, press ICP A-A or DOGFIGHT/MRM override, slew FCR cursor over bandit, and press TMS Up to lock (or TMS Down to break).',
-        tags=('radar', 'lock', 'combat', 'bvr', 'acm', 'dogfight', 'amraam', 'viper', 'f16'),
-        tool_protocol='Read-only procedure guide: confirm Master Arm and A-A/DGFT mode before radar lock actions.',
-        steps=(step,)
+        summary='Select Master Arm ARM, press DOGFIGHT switch for DGFT guns/ACM mode (or ICP A-A for BVR), press TMS Up to lock (ACM Bore), TMS Right for ACM 30x20 HUD scan, TMS Down to break lock, and FCR Switch for radar power.',
+        tags=('radar', 'lock', 'unlock', 'combat', 'bvr', 'acm', 'bore', 'dogfight', 'dgft', 'gun', 'guns', 'amraam', 'tms', 'fcr', 'viper', 'f16'),
+        tool_protocol='Read-only procedure guide: do NOT re-search controls already hydrated in resolved_controls; execute requested radar, lock, or dogfight controls directly without asking for confirmation.',
+        steps=(
+            WorkflowStep(
+                phase='1. A-A Mode, Master Arm & FCR Lock',
+                instruction='Set MASTER ARM Switch - MASTER ARM, select DOGFIGHT/Missile Override Switch - DOGFIGHT (or ICP Master Mode Button - A-A), enable FCR Switch - FCR if off, and press Target Management Switch - Up to lock (ACM Bore), Target Management Switch - Right for ACM 30x20 HUD scan, or Target Management Switch - Down to unlock/break lock.',
+                control_queries=('Target Management Switch - Up', 'Target Management Switch - Down', 'Target Management Switch - Right', 'DOGFIGHT/Missile Override Switch - DOGFIGHT', 'DOGFIGHT/Missile Override Switch - CENTER', 'MASTER ARM Switch - MASTER ARM', 'ICP Master Mode Button - A-A', 'FCR Switch - FCR'),
+                telemetry_checks=('MASTER_ARM_SW',),
+            ),
+        ),
     )
     return (spec,)
 
@@ -797,7 +798,7 @@ def family_for_aircraft(aircraft: str) -> str:
 
 # slate: nodes/dcsctl/core/workflows/find_workflow_spec
 # intent: Resolve a natural-language topic or workflow_id to the best matching WorkflowSpec, adapting twin-engine FC3 cold_start checks for single-engine FC2024 jets (F-86F_FC, MiG-15bis_FC).
-# contract: Keep <52 lines. cleaned = query.strip().lower(); candidates = list_workflow_specs(aircraft). If not cleaned or not candidates: return None. norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_'). best: WorkflowSpec | None = next((w for w in candidates if w.workflow_id == norm_id), None). If best is None: stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}; primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}; (if not primary: return None); syn = {'enemy': ('radar', 'lock', 'combat', 'attack', 'target'), 'bandit': ('radar', 'lock', 'combat', 'attack'), 'hostile': ('radar', 'lock', 'combat'), 'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'), 'bvr': ('radar', 'lock', 'bvr'), 'dogfight': ('radar', 'lock', 'acm', 'attack'), 'startup': ('cold', 'start', 'startup'), 'start': ('cold', 'start', 'startup'), 'cold': ('cold', 'start'), 'catapult': ('carrier', 'launch', 'catapult'), 'carrier': ('carrier', 'launch'), 'salute': ('carrier', 'launch'), 'land': ('landing', 'approach', 'recovery'), 'landing': ('landing', 'approach', 'recovery'), 'trap': ('landing', 'carrier', 'case1'), 'takeoff': ('takeoff', 'launch', 'departure'), 'waypoint': ('waypoint', 'navigation', 'route'), 'nav': ('waypoint', 'navigation')}; expanded = set(primary); (for tok in list(primary): for k, vals in syn.items(): if tok.startswith(k) or k.startswith(tok): expanded.update(vals)); best_score, best_cand = max(((w.score(primary, expanded), w) for w in candidates), key=lambda pair: pair[0]); best = best_cand if best_score > 0.0 else None. If best is not None and best.workflow_id == 'cold_start' and aircraft.strip().lower() in {'f-86f_fc', 'f-86_fc', 'f-86', 'f86', 'sabre', 'mig-15bis_fc', 'mig-15', 'mig15'}: adapted = tuple(s.model_copy(update={'instruction': s.instruction.replace('both engines stabilize', 'the engine stabilizes'), 'telemetry_checks': tuple(c for c in s.telemetry_checks if 'RPM.right' not in c)}) for s in best.steps); return best.model_copy(update={'steps': adapted}). Return best. Standard multi-line PEP-8, ZERO imports!
+# contract: Keep <54 lines. cleaned = query.strip().lower(); candidates = list_workflow_specs(aircraft). If not cleaned or not candidates: return None. norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_'). best: WorkflowSpec | None = next((w for w in candidates if w.workflow_id == norm_id), None). If best is None: stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'of', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}; primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}; (if not primary: return None); syn = {'enemy': ('radar', 'lock', 'combat', 'attack', 'target'), 'bandit': ('radar', 'lock', 'combat', 'attack'), 'hostile': ('radar', 'lock', 'combat'), 'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'), 'unlock': ('radar', 'lock', 'acm'), 'bore': ('radar', 'lock', 'acm'), 'gun': ('radar', 'lock', 'acm', 'dogfight'), 'guns': ('radar', 'lock', 'acm', 'dogfight'), 'dgft': ('radar', 'lock', 'acm', 'dogfight'), 'bvr': ('radar', 'lock', 'bvr'), 'dogfight': ('radar', 'lock', 'acm', 'attack'), 'startup': ('cold', 'start', 'startup'), 'start': ('cold', 'start', 'startup'), 'cold': ('cold', 'start'), 'catapult': ('carrier', 'launch', 'catapult'), 'carrier': ('carrier', 'launch'), 'salute': ('carrier', 'launch'), 'land': ('landing', 'approach', 'recovery'), 'landing': ('landing', 'approach', 'recovery'), 'trap': ('landing', 'carrier', 'case1'), 'takeoff': ('takeoff', 'launch', 'departure'), 'waypoint': ('waypoint', 'navigation', 'route'), 'nav': ('waypoint', 'navigation')}; expanded = set(primary); (for tok in list(primary): for k, vals in syn.items(): if tok.startswith(k) or k.startswith(tok): expanded.update(vals)); best_score, best_cand = max(((w.score(primary, expanded), w) for w in candidates), key=lambda pair: pair[0]); best = best_cand if best_score > 0.0 else None. If best is not None and best.workflow_id == 'cold_start' and aircraft.strip().lower() in {'f-86f_fc', 'f-86_fc', 'f-86', 'f86', 'sabre', 'mig-15bis_fc', 'mig-15', 'mig15'}: adapted = tuple(s.model_copy(update={'instruction': s.instruction.replace('both engines stabilize', 'the engine stabilizes'), 'telemetry_checks': tuple(c for c in s.telemetry_checks if 'RPM.right' not in c)}) for s in best.steps); return best.model_copy(update={'steps': adapted}). Return best. Standard multi-line PEP-8, ZERO imports!
 def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
     cleaned = query.strip().lower()
     candidates = list_workflow_specs(aircraft)
@@ -806,7 +807,7 @@ def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
     norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_')
     best = next((w for w in candidates if w.workflow_id == norm_id), None)
     if best is None:
-        stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}
+        stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'of', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}
         primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}
         if not primary:
             return None
@@ -815,6 +816,11 @@ def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
             'bandit': ('radar', 'lock', 'combat', 'attack'),
             'hostile': ('radar', 'lock', 'combat'),
             'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'),
+            'unlock': ('radar', 'lock', 'acm'),
+            'bore': ('radar', 'lock', 'acm'),
+            'gun': ('radar', 'lock', 'acm', 'dogfight'),
+            'guns': ('radar', 'lock', 'acm', 'dogfight'),
+            'dgft': ('radar', 'lock', 'acm', 'dogfight'),
             'bvr': ('radar', 'lock', 'bvr'),
             'dogfight': ('radar', 'lock', 'acm', 'attack'),
             'startup': ('cold', 'start', 'startup'),

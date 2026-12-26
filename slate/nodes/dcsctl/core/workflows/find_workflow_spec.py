@@ -6,7 +6,7 @@ def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
     norm_id = re.sub(r'[^a-z0-9]+', '_', cleaned).strip('_')
     best = next((w for w in candidates if w.workflow_id == norm_id), None)
     if best is None:
-        stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}
+        stop_words = {'a', 'an', 'the', 'on', 'to', 'for', 'in', 'of', 'with', 'how', 'do', 'i', 'me', 'help', 'workflow', 'procedure', 'sequence'}
         primary = {t for t in re.findall(r'[a-z0-9]+', cleaned) if t not in stop_words and len(t) > 1}
         if not primary:
             return None
@@ -15,6 +15,11 @@ def find_workflow_spec(query: str, aircraft: str = "") -> WorkflowSpec | None:
             'bandit': ('radar', 'lock', 'combat', 'attack'),
             'hostile': ('radar', 'lock', 'combat'),
             'lock': ('radar', 'lock', 'acm', 'bvr', 'attack'),
+            'unlock': ('radar', 'lock', 'acm'),
+            'bore': ('radar', 'lock', 'acm'),
+            'gun': ('radar', 'lock', 'acm', 'dogfight'),
+            'guns': ('radar', 'lock', 'acm', 'dogfight'),
+            'dgft': ('radar', 'lock', 'acm', 'dogfight'),
             'bvr': ('radar', 'lock', 'bvr'),
             'dogfight': ('radar', 'lock', 'acm', 'attack'),
             'startup': ('cold', 'start', 'startup'),

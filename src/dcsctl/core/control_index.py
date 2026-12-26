@@ -90,47 +90,27 @@ class ControlEntry(StrictModel):
 
 # slate: nodes/dcsctl/core/control_index/expand_query_tokens
 # intent: Split a query into primary keywords and synonym-expanded tokens for DCS controls.
-# contract: Find r'[a-z0-9]+' in query.lower(), drop {'the','a','an','and','or','my','for','to','in','on','of','is','what','whats','where','how','show','give','me','please','key','keys','keybind','keybinds','binding','bindings','command','commands','control','controls'}. Put remaining in primary. Start expanded = set(primary), add tok[:-1] for tok in primary if len(tok)>3 and tok.endswith('s'), and expand groups ({'nav','navigation','position','exterior'}, {'cat','catapult','launch','launchbar','salute','hook','strut','kneel'}, {'startup','start','crank','apu','battery','power'}, {'chaff','flare','cms','countermeasure','dispense'}, {'airbrake','speedbrake','brake'}, {'radar','wcs','awg','tid','ddd','lock'}): if expanded intersects a group, union that group into expanded. Return (primary, expanded).
+# contract: Keep <25 lines, ZERO blank lines, ZERO trailing spaces, standard PEP-8 spacing after commas. Find r'[a-z0-9]+' in query.lower(), drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start expanded = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'), and expand groups ({'nav', 'navigation', 'position', 'exterior'}, {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'}): if expanded intersects a group, union that group into expanded. Return (primary, expanded). ZERO imports!
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
-    # Extract tokens matching r'[a-z0-9]+' from lowercased query
     tokens = re.findall(r'[a-z0-9]+', query.lower())
-
-    # Define stop words to drop
-    stop_words = {
-        'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of',
-        'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please',
-        'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings',
-        'command', 'commands', 'control', 'controls'
-    }
-
-    # Primary tokens: tokens not in stop_words
+    stop_words = {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}
     primary = [t for t in tokens if t not in stop_words]
-    primary_set = set(primary)
-
-    # Start expanded with primary
-    expanded = set(primary_set)
-
-    # Add singular forms for plural tokens (len > 3 and ends with 's')
+    expanded = set(primary)
     for tok in primary:
         if len(tok) > 3 and tok.endswith('s'):
             expanded.add(tok[:-1])
-
-    # Define synonym groups
     groups = (
         {'nav', 'navigation', 'position', 'exterior'},
         {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},
         {'startup', 'start', 'crank', 'apu', 'battery', 'power'},
         {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'},
-        {'airbrake', 'speedbrake', 'brake'},
-        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock'}
+        {'airbrake', 'speedbrake', 'brake', 'spd', 'brk'},
+        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'}
     )
-
-    # Expand with intersected groups
     for group in groups:
         if expanded & group:
             expanded |= group
-
-    return (primary_set, expanded)
+    return (set(primary), expanded)
 
 
 # slate: nodes/dcsctl/core/control_index/format_combo
@@ -246,34 +226,33 @@ def parse_diff_lua_bindings(diff_data: dict[str, Any], device_name: str) -> dict
 
 # slate: nodes/dcsctl/core/control_index/search_entries
 # intent: Filter, score, and rank ControlEntry items for control and keybind lookup.
-# contract: Filter items = [e for e in entries if (bool(e.bindings) if only_bound else True)], clamp lim = max(1, limit). If not query.strip(), return items[:lim]. Call primary, expanded = expand_query_tokens(query); if not primary and not expanded, return items[:lim]. Score each item via s = e.score(primary, expanded), keep s > 0.0, sort by (-s, bool(e.unavailable), len(e.label), e.label.lower()), and return top lim items. In Unit Check, instantiate ControlEntry(...) and call search_entries(...) directly (no imports from your_module).
-def search_entries(entries: tuple[ControlEntry, ...] | list[ControlEntry], query: str, limit: int = 25, only_bound: bool = False) -> list[ControlEntry]:
-    # Filter items
+# contract: Keep <24 lines. Filter items = [e for e in entries if (bool(e.bindings) if only_bound else True)], clamp lim = max(1, limit). q_low = ' '.join(query.lower().split()). If not q_low: return items[:lim]. Call primary, expanded = expand_query_tokens(query); if not primary and not expanded: return items[:lim]. Score each item via s = e.score(primary, expanded), keep s > 0.0, sort by (' '.join(e.label.lower().split()) != q_low, -s, bool(e.unavailable), len(e.label), e.label.lower()), and return top lim items. Format EVERY if-return across 2 lines (NO E701!). ZERO imports! In Unit Check, instantiate ControlEntry(...) and call search_entries(...) directly (no imports from your_module).
+def search_entries(
+    entries: tuple[ControlEntry, ...] | list[ControlEntry],
+    query: str,
+    limit: int = 25,
+    only_bound: bool = False,
+) -> list[ControlEntry]:
     items = [e for e in entries if (bool(e.bindings) if only_bound else True)]
-
-    # Clamp limit
     lim = max(1, limit)
-
-    # Handle empty query
-    if not query.strip():
+    q_low = ' '.join(query.lower().split())
+    if not q_low:
         return items[:lim]
-
-    # Expand query tokens
     primary, expanded = expand_query_tokens(query)
-
-    # Handle empty tokens
     if not primary and not expanded:
         return items[:lim]
-
-    # Score and filter
     scored = []
     for e in items:
         s = e.score(primary, expanded)
         if s > 0.0:
-            scored.append((s, e))
-
-    # Sort by (-score, unavailable, len(label), label.lower())
-    scored.sort(key=lambda x: (-x[0], bool(x[1].unavailable), len(x[1].label), x[1].label.lower()))
-
-    # Return top lim items
-    return [e for _, e in scored[:lim]]
+            scored.append((e, s))
+    scored.sort(
+        key=lambda x: (
+            ' '.join(x[0].label.lower().split()) != q_low,
+            -x[1],
+            bool(x[0].unavailable),
+            len(x[0].label),
+            x[0].label.lower(),
+        )
+    )
+    return [e for e, _ in scored[:lim]]
