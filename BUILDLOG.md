@@ -193,7 +193,7 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ## 2026-12-25 — One-Command `joker2 up`, 19-Aircraft Live Smoke & Slate CI Gate
 
-- **PRs:** [#69](https://github.com/range-et/dcs-mcp/pull/69) (`20ceb20`), [#68](https://github.com/range-et/dcs-mcp/pull/68) (`5165f01`), [#67](https://github.com/range-et/dcs-mcp/pull/67) (`6fa63d8`)
+- **PRs:** [#69](https://github.com/range-et/joker_2/pull/69) (`20ceb20`), [#68](https://github.com/range-et/joker_2/pull/68) (`5165f01`), [#67](https://github.com/range-et/joker_2/pull/67) (`6fa63d8`)
 - **What shipped:**
   - **`joker2 up` (#69):** Single startup entrypoint inspecting Saved Games DCS profile, DCS-BIOS, provider readiness, bridge/chat hooks, optional local LFM server, and desktop companion relay.
   - **Cockpit ops & 17+ module DCS-BIOS mirror (#67):** Added BIOS mirror, radio menu views, F-14 Jester operations, AWACS brevity, Radio TTS, 2-step confirmation for destructive actions, `.miz` scenario builder, and FC3 5 m gear retraction guard.

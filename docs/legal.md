@@ -2,7 +2,7 @@
 
 This is the project's working assumption, recorded so contributors know where the
 boundary is. It is not legal advice and not legal clearance. Eagle Dynamics has not
-reviewed or approved this project. Tracking issue: [#3](https://github.com/range-et/dcs-mcp/issues/3).
+reviewed or approved this project. Tracking issue: [#3](https://github.com/range-et/joker_2/issues/3).
 
 ## Working assumption
 

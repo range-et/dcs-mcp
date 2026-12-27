@@ -49,5 +49,5 @@ guessing control names.
 - **Terminal CLI:**
   - `joker2 workflows --dcs-dir "$env:USERPROFILE/Saved Games/DCS" --aircraft F-14B`
   - `joker2 workflows --dcs-dir "$env:USERPROFILE/Saved Games/DCS" --aircraft F-15C --workflow radar_lock`
-- **MCP (`dcs-mcp`) & Mission Agent (`joker2 mission`):**
+- **MCP (`joker2-mcp` / `dcs-mcp`) & Mission Agent (`joker2 mission`):**
   - `list_workflows(aircraft="")` and `get_workflow(workflow="...", aircraft="")`.

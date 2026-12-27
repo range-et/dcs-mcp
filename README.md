@@ -9,7 +9,7 @@ lazily as optional simulator plugins when enabled in Settings.
 
 Humans and AI agents share the same command discovery, live telemetry, tactical
 awareness, and checked execution engine through the unified Monad Dark desktop
-window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
+window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
@@ -143,7 +143,7 @@ both.
    requests like `"dogfight mode and lock him up"`, `"combat power"`, or
    `"how do I squeeze more power out in this turn?"`.
 
-**MCP clients:** `dcs-mcp` exposes the same catalogue, telemetry, workflow, assist,
+**MCP clients:** `joker2-mcp` (also aliased as `dcs-mcp`) exposes the same catalogue, telemetry, workflow, assist,
 power-mode, and checked execution tools over stdio:
 
 ```json
@@ -151,7 +151,7 @@ power-mode, and checked execution tools over stdio:
   "mcpServers": {
     "joker": {
       "command": "uv",
-      "args": ["run", "--directory", "C:/path/to/dcs-mcp", "dcs-mcp",
+      "args": ["run", "--directory", "C:/path/to/joker_2", "joker2-mcp",
                "--dcs-dir", "C:/Users/you/Saved Games/DCS"]
     }
   }
@@ -256,7 +256,7 @@ BMS, Nuclear Option, or TrackIR. Joker uses exposed user-installed Lua/shared-me
 /BepInEx export interfaces without patching binaries, injecting code, bypassing DRM,
 or enabling multiplayer automation. Independent open-source project; not affiliated
 with Eagle Dynamics, Benchmark Sims, or Shockfront Studios. See
-[docs/legal.md](docs/legal.md) and [issue #3](https://github.com/range-et/dcs-mcp/issues/3).
+[docs/legal.md](docs/legal.md) and [issue #3](https://github.com/range-et/joker_2/issues/3).
 
 Visual tokens and web styling come verbatim from the pinned
 [Monad System](https://github.com/range-et/monad_system) (`design-tokens/`, MIT

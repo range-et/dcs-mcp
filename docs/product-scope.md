@@ -85,7 +85,7 @@ checks as separate evidence. Retain accepted cases when later features change.
 
 ### Lower-end mission target: takeoff and landing through Joker only
 
-Tracked in [issue #64](https://github.com/range-et/dcs-mcp/issues/64).
+Tracked in [issue #64](https://github.com/range-et/joker_2/issues/64).
 
 Select installed takeoff and landing training missions and record their exact files,
 versions, aircraft, initial conditions and success criteria before running them.
@@ -106,7 +106,7 @@ mission and must be fixed before the run, not invented after seeing the result.
 
 ### Upper-end mission target: agent enters combat mission and downs a drone
 
-Tracked in [issue #65](https://github.com/range-et/dcs-mcp/issues/65).
+Tracked in [issue #65](https://github.com/range-et/joker_2/issues/65).
 
 Use the owner's described **"seldos" combat mission** as the intended fixture.
 Its exact title, `.miz` file, version, aircraft/slot and drone identity are not yet
@@ -154,7 +154,7 @@ timestamps, requested versus selected actions, decision summaries, observed outc
 provider latency, interventions and final result. Record explicit decision summaries,
 not assumed access to a provider's private reasoning. Keep credentials out of evidence.
 
-Work one feature at a time against the [feature backlog](https://github.com/range-et/dcs-mcp/issues/50).
+Work one feature at a time against the [feature backlog](https://github.com/range-et/joker_2/issues/50).
 Capture new feedback as a requirement and regression. Close only with the required
 behavioral/model/visual/live evidence; record a blocker and explicit disposition
 before moving on if a gate cannot be completed. Unit pass counts, coverage and schema

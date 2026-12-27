@@ -11,10 +11,10 @@ The owner has expanded acceptance beyond a manually flown chat companion:
 
 - Lower-end target: complete selected takeoff and landing training missions using
   Joker commands only; distinguish human-directed from agent-directed runs
-  ([#64](https://github.com/range-et/dcs-mcp/issues/64)).
+  ([#64](https://github.com/range-et/joker_2/issues/64)).
 - Upper-end target: an OpenRouter/comparable agent enters the owner's "seldos"
   combat mission, collects telemetry, decides and issues commands, and attempts
-  to shoot down a simulated drone ([#65](https://github.com/range-et/dcs-mcp/issues/65)).
+  to shoot down a simulated drone ([#65](https://github.com/range-et/joker_2/issues/65)).
   Exact mission file and conditions remain to select.
 - Record objective simulator evidence, all interventions, telemetry and commands.
   Manual piloting or private test shortcuts do not establish a CLI-only pass.
@@ -26,7 +26,7 @@ Earlier manual-pilot/player-only restrictions are superseded.
 Implement missing capabilities explicitly; preserve session, semantic and capability
 checks. A first F-15C mission test need not await acceptance of every other aircraft.
 
-Use [tracker #50](https://github.com/range-et/dcs-mcp/issues/50) for the sequential
+Use [tracker #50](https://github.com/range-et/joker_2/issues/50) for the sequential
 feature backlog and feedback gates. Issues #51–#61 cover current implementation
 slices; #43/#46–#49 cover integrated mission/procedure evidence. #62/#63 remain
 deferred aliases/fine-tuning. Earlier controller phases below are historical and
@@ -112,9 +112,9 @@ workstream. Gate C validates the providers actually used, not a mandatory custom
 
 ## Issue index and implementation evidence
 
-Current Joker work is coordinated by [tracker #50](https://github.com/range-et/dcs-mcp/issues/50).
+Current Joker work is coordinated by [tracker #50](https://github.com/range-et/joker_2/issues/50).
 The earlier infrastructure/control backlog below is retained under
-[tracker #1](https://github.com/range-et/dcs-mcp/issues/1); completed code is not
+[tracker #1](https://github.com/range-et/joker_2/issues/1); completed code is not
 equivalent to a passed hardware or mission gate.
 
 | Workstream | Issues | Current evidence / remaining gate |
@@ -125,7 +125,7 @@ equivalent to a passed hardware or mission gate.
 | Runtime integration | #24–#29, #38 | Lua 5.1 harness, bounded protocol, BIOS definitions/freshness, journalled hook install/restore, mission presets and timestamped events. Richer capture metadata and remaining Gate C cases stay open. |
 | Aircraft actions | #30–#33 | F-15C light toggle, P-51D set/restore and F-14 8→0→8/no-op confirmed. TX16S default conflicts repaired and F-14 profile migrated; physical acceptance remains open. |
 | Release/MCP | #34–#37 | Wheel/sdist builds and clean-install CI added. Release/compatibility acceptance remain; MCP #37 is active shared-interface work. |
-| Touch Portal | [#39](https://github.com/range-et/dcs-mcp/issues/39) | Installed schema audited, 135 event references repaired, F-14 dimmers use BIOS state. Tablet round trip, TrackIR hotkey resolution and physical coexistence remain. |
+| Touch Portal | [#39](https://github.com/range-et/joker_2/issues/39) | Installed schema audited, 135 event references repaired, F-14 dimmers use BIOS state. Tablet round trip, TrackIR hotkey resolution and physical coexistence remain. |
 
 See [hardware inventory](hardware.md), [commands](commands.md), and
 [dated acceptance evidence](history/acceptance-2026-11-17.md). Historical TrackIR coexistence
