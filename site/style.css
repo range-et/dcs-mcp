@@ -2,8 +2,13 @@
  * Joker 2 — GitHub Pages layout layer.
  * Built strictly on pinned Monad System tokens (--strata-*, --space-*, --type-*).
  * Discipline: zero hardcoded hex colors, zero border-radius, zero gradients,
- * zero decorative box-shadows, zero colored top accent borders.
+ * zero decorative box-shadows, zero colored accent edge borders.
  */
+
+/* Neutralize Monad's colored left accent border on code blocks */
+pre {
+  border: 1px solid var(--strata-border);
+}
 
 /* Reset Monad inline <code> border/padding inside <pre> blocks */
 pre code {
@@ -282,6 +287,22 @@ pre code {
   color: var(--strata-text-secondary);
 }
 
+/* Neutral boundary note (replaces .atomos-notice with zero colored left edge) */
+.note {
+  padding: var(--space-2) var(--space-3);
+  background: var(--strata-layer-01);
+  border: 1px solid var(--strata-border);
+  font-size: var(--type-sm);
+}
+.note__title {
+  font-weight: 500;
+  color: var(--strata-text-primary);
+  margin-bottom: 4px;
+}
+.note__msg {
+  color: var(--strata-text-secondary);
+}
+
 /* Spacing utilities */
 .stack > * + * {
   margin-top: var(--space-3);
@@ -363,6 +384,7 @@ pre code {
   line-height: 1.65;
   background: var(--strata-layer-01);
   color: var(--strata-text-primary);
+  border: 1px solid var(--strata-border);
   white-space: pre-wrap;
   word-break: break-word;
 }

@@ -37,7 +37,7 @@ LUACHECK_IMAGE = (
     "sha256:46601a794d24e86dda2a94d957cfba6a451db7c0f4f61f8abe04c4fcd5184e0f"
 )
 MUTATION_CAMPAIGNS = ("natural", "catalogue-dialogue", "mission", "greptile")
-BANNED_TOP_ACCENT_TOKENS = (
+BANNED_ACCENT_BORDER_TOKENS = (
     "--strata-interactive",
     "--strata-info",
     "--strata-error",
@@ -516,6 +516,11 @@ def _check_html_links(out_dir: Path) -> list[str]:
             errors.append(
                 f"{html_file.name}: uses `.atomos-stat` (adds a top accent border); use `.specs`."
             )
+        if "atomos-notice" in collector.classes:
+            errors.append(
+                f"{html_file.name}: uses `.atomos-notice` (adds a colored left accent border); "
+                "use `.note`."
+            )
         for attr, ref in collector.refs:
             if ref.startswith(EXTERNAL_SCHEMES):
                 continue
@@ -555,16 +560,17 @@ def _check_site_css(css_path: Path) -> list[str]:
         if val not in {"0", "0px"}:
             errors.append(f"{css_path.name}: forbidden non-zero border-radius: {match.group(0)}")
 
-    top_border_pattern = re.compile(
-        r"(?:border-top(?:-(?:color|width|style))?|border-block-start(?:-(?:color|width|style))?)"
+    edge_border_pattern = re.compile(
+        r"(?:border-(?:top|bottom|left|right|block-start|block-end|inline-start|inline-end)"
+        r"(?:-(?:color|width|style))?)"
         r"\s*:\s*([^;{}]+)",
         flags=re.I,
     )
-    for match in top_border_pattern.finditer(stripped):
+    for match in edge_border_pattern.finditer(stripped):
         decl = match.group(0)
-        for token in BANNED_TOP_ACCENT_TOKENS:
+        for token in BANNED_ACCENT_BORDER_TOKENS:
             if token in decl:
-                errors.append(f"{css_path.name}: forbidden colored top accent border: {decl}")
+                errors.append(f"{css_path.name}: forbidden colored accent edge border: {decl}")
     return errors
 
 

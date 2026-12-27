@@ -62,4 +62,4 @@ uv run python scripts/build.py plugin --strict-plugin --install
 `.github/workflows/pages.yml` checks out submodules, runs
 `uv run python scripts/build.py pages --check`, and deploys `build/site/` via GitHub Actions Pages.
 Every CSS rule in `site/style.css` is gated for zero hardcoded hex colors, zero non-zero
-`border-radius`, and zero colored top accent borders.
+`border-radius`, and zero colored accent edge borders.
