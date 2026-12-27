@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "build_situation_spec",
+  "intent": "Construct a deterministic ScenarioSpec for any of the 16 DCS tactical situations using SITUATION_DEFAULTS plus compact dynamic overrides.",
+  "contract": "CRITICAL: STRICT <= 32 lines total (NEVER exceed 45 lines)! Put the function signature on 1-2 lines and EVERY kw.update(...) on ONE single line (never wrap arguments across multiple lines!). ZERO blank lines, ZERO imports, SINGLE return statement at end. Signature: def build_situation_spec(aircraft: str, sit: SituationKind, seed: int, af: Literal['vaziani', 'batumi', 'kobuleti'], tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'], wx: WeatherPreset, wdir: int, unconstrained: bool = False) -> ScenarioSpec:. rng = random.Random(seed ^ 0x5A5A); all_b = MODERN_BANDITS + WARBIRD_BANDITS; kw: dict[str, Any] = {'aircraft': aircraft, 'airfield': af, 'start_mode': 'airborne', 'time_of_day': tod, 'weather': wx, 'wind_dir_deg': wdir, 'situation': sit, 'seed': seed}; kw.update(SITUATION_DEFAULTS.get(sit, {})). If sit == 'carrier_deck': kw.update(airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')), wind_dir_deg=180, use_carrier=True). Elif sit in ('carrier_approach', 'carrier_case3_night'): kw.update(airfield='batumi', start_mode='approach', wind_dir_deg=180, use_carrier=True, include_awacs=False); (if sit == 'carrier_case3_night' and not unconstrained: kw.update(time_of_day='night', weather=rng.choice(('overcast', 'storm', 'fog')))). Elif sit == 'guns_dogfight': b_pool = WARBIRD_BANDITS if (aircraft in WARBIRD_AIRCRAFT and (not unconstrained or rng.random() < 0.8)) else (all_b if (unconstrained and rng.random() < 0.15) else MODERN_BANDITS); kw.update(weapons_mode='guns_only', weather=wx if unconstrained else rng.choice(('clear', 'scattered', 'overcast')), bandit_aircraft=rng.choice(b_pool), bandit_count=1, bandit_distance_nm=float(rng.choice((2, 3, 4))) if unconstrained else 2.0, bandit_altitude_ft=float(rng.choice((10000, 15000, 20000, 25000))) if unconstrained else 15000.0). Elif sit == 'bfm_fox2': kw.update(weather=wx if unconstrained else rng.choice(('clear', 'scattered', 'overcast')), bandit_aircraft=rng.choice(MODERN_BANDITS)). Elif sit == 'bvr_intercept': b_pool = all_b if (unconstrained and rng.random() < 0.15) else MODERN_BANDITS; kw.update(weapons_mode='combat', bandit_aircraft=rng.choice(b_pool), bandit_count=rng.choice((1, 2)), bandit_distance_nm=float(rng.choice((25, 35, 45, 60))) if unconstrained else 40.0, bandit_altitude_ft=float(rng.choice((18000, 22000, 26000, 30000))) if unconstrained else 24000.0). Elif sit == 'airshow': kw.update(airfield=rng.choice(('batumi', 'kobuleti')), start_mode=rng.choice(('runway', 'airborne')), time_of_day=tod if unconstrained else rng.choice(('morning', 'noon', 'sunset')), weather=wx if unconstrained else rng.choice(('clear', 'scattered')), weapons_mode='unarmed', include_awacs=False). Return ScenarioSpec(**kw). In Unit Check, write ONLY: def test_bss(): s = build_situation_spec('F-16C_50', 'sead_strike', 7, 'vaziani', 'noon', 'clear', 0); assert s.ground_target == 'sam_site' and s.weapons_mode == 'sead'",
+  "check": [
+    "def test_build_situation_spec():",
+    "    s1 = build_situation_spec('F-16C_50', 'sead_strike', 7, 'vaziani', 'noon', 'clear', 0)",
+    "    assert s1.ground_target == 'sam_site' and s1.weapons_mode == 'sead'",
+    "    s2 = build_situation_spec('FA-18C_hornet', 'anti_ship_strike', 7, 'batumi', 'noon', 'clear', 0)",
+    "    assert s2.ground_target == 'naval_ship' and s2.weapons_mode == 'anti_ship'",
+    "    s3 = build_situation_spec('F-15C', 'bomber_intercept', 7, 'vaziani', 'noon', 'clear', 0)",
+    "    assert s3.bandit_aircraft == 'Tu-95MS'",
+    "    s4 = build_situation_spec('F-16C_50', 'emergency_divert', 7, 'batumi', 'dusk', 'storm', 90)",
+    "    assert s4.fuel_fraction < 0.25",
+    "    s5 = build_situation_spec('FA-18C_hornet', 'carrier_case3_night', 7, 'batumi', 'noon', 'clear', 0)",
+    "    assert s5.use_carrier and s5.time_of_day == 'night' and s5.weather in ('overcast', 'storm', 'fog')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/build_situation_spec",
+    "state": "passed",
+    "timestamp": 1798350385005,
+    "sourceHash": "sha256:ec3c10662495bd23d8149730ea0680e2198dcf48be4fee94f801e439a6b43833",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/scenario_builder/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec"
+  ],
+  "codeFile": "build_situation_spec.py",
+  "codeHash": "sha256:ec3c10662495bd23d8149730ea0680e2198dcf48be4fee94f801e439a6b43833"
+}

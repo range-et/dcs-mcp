@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "_lua_aux_groups",
+  "intent": "Build optional Blue AWACS/tanker groups (boom KC-135 vs drogue KC135MPRS) and Red bandit/bomber plus ground/SAM/naval threat Lua fragments.",
+  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. CRITICAL: Put EVERY statement on its own line — NEVER use semicolons `;` (NO Ruff E702!). Signature: def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:. extra: list[str] = []; gid, uid = 2, 2. If spec.include_awacs: append _lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0)), then gid, uid = gid + 1, uid + 1. If spec.include_tanker: t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'; tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0); append _lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, _lua_wp(1, 'Turning Point', 'Turning Point', ta, 170.0, tx, ty), _lua_unit(1, uid, 'Texaco-1-1', t_type, 'High', ta, 170.0, tx, ty, th)), then gid, uid = gid + 1, uid + 1. red_lua = ''. If spec.bandit_aircraft: bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT; b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1)); red_lua = f'[\"plane\"] = {{ [\"group\"] = {{ {_lua_group(1, gid, \"Bandit-1\", \"CAP\", bx, sy, b_pts, b_u)} }} }}, '; gid, uid = gid + 1, uid + spec.bandit_count. If spec.ground_target: gx, gy = (px, py) if spec.ground_target == 'naval_ship' else (sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM); red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg). Return extra, red_lua. In Unit Check, write ONLY: def test_lag(): ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', situation='aar_tanker', include_tanker=True, ground_target='sam_site'), 0.0, 0.0, 0.0, 0.0, 0.0, 4500.0, False); assert any('KC135MPRS' in g for g in ex) and 'Kub 1S91 str' in red",
+  "check": [
+    "def test_lua_aux_groups():",
+    "    ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', situation='aar_tanker', include_tanker=True, ground_target='sam_site'), 0.0, 0.0, 0.0, 0.0, 0.0, 4500.0, False)",
+    "    assert any('KC135MPRS' in g for g in ex) and 'Kub 1S91 str' in red",
+    "    ex2, red2 = _lua_aux_groups(ScenarioSpec(aircraft='F-16C_50', include_tanker=True, bandit_aircraft='Tu-95MS'), 0.0, 0.0, 0.0, 0.0, 0.0, 4500.0, True)",
+    "    assert any('KC-135' in g for g in ex2) and 'Tu-95MS' in red2"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/_lua_aux_groups",
+    "state": "passed",
+    "timestamp": 1798350501118,
+    "sourceHash": "sha256:f960e9c26984b2aa6495206029a2b3da9d25c4ccecc4f3cd99b0a1a08f32e8e6",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "uses": [
+    "dcsctl/core/scenario_builder/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec",
+    "dcsctl/core/scenario_builder/_lua_group",
+    "dcsctl/core/scenario_builder/_lua_wp",
+    "dcsctl/core/scenario_builder/_lua_unit",
+    "dcsctl/core/scenario_builder/_lua_red_threats"
+  ],
+  "codeFile": "_lua_aux_groups.py",
+  "codeHash": "sha256:f960e9c26984b2aa6495206029a2b3da9d25c4ccecc4f3cd99b0a1a08f32e8e6"
+}

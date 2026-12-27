@@ -16,7 +16,7 @@ def evaluate_debug_delta(
         if va not in (vb, ''):
             if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')):
                 moved = False
-            elif lbl != 'seq' and vb != '':
+            if lbl != 'seq' and vb != '':
                 try:
                     moved = abs(float(va) - float(vb)) >= 0.05
                 except ValueError:
@@ -31,9 +31,10 @@ def evaluate_debug_delta(
     hd_toks = set(wk_clean.split())
     asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks))
     left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0')
+    wf_intents = ('ag_workflow', 'sead_workflow', 'aar_workflow')
     bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you')
-    hit_bad = next((b for b in bad if b in low), '')
-    info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch')
+    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf_intents and b in ('unavailable:', 'currently unavailable'))), '')
+    info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch', 'ag_workflow', 'sead_workflow', 'aar_workflow', 'divert_advice', 'fuel_check')
     acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true'))
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'

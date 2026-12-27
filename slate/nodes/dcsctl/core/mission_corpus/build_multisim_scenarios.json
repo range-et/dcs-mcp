@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "build_multisim_scenarios",
+  "intent": "Return the complete catalog of unique tactical scenario archetypes across DCS World (16), Falcon BMS (10), and Nuclear Option (10), optionally filtered by simulator.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_multisim_scenarios(sim: str = 'all') -> tuple[TacticalScenario, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). Return tuple(TacticalScenario(scenario_id=sid, sim=s, domain=dom, situation=sit, aircraft=ac, summary=desc, voice_prompts=prompts) for sid, s, dom, sit, ac, desc, prompts in MULTISIM_TACTICAL_ROWS if sim == 'all' or s == sim). In Unit Check, write ONLY: def test_bms_scen(): all_s = build_multisim_scenarios(); assert len(all_s) == 36 and len(build_multisim_scenarios('dcs')) == 16 and len(build_multisim_scenarios('bms')) == 10 and len(build_multisim_scenarios('nuclear_option')) == 10",
+  "check": [
+    "def test_build_multisim_scenarios():",
+    "    assert len(build_multisim_scenarios()) == 36",
+    "    assert len(build_multisim_scenarios('dcs')) == 16",
+    "    assert len(build_multisim_scenarios('bms')) == 10",
+    "    assert len(build_multisim_scenarios('nuclear_option')) == 10",
+    "    pytest.raises(ValueError, build_multisim_scenarios, 'msfs')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/build_multisim_scenarios",
+    "state": "passed",
+    "timestamp": 1798350413471,
+    "sourceHash": "sha256:1bb6902798bb3d2fa31fb0fa4090b2cc8052a47ab8f38be885180bb22033482a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/mission_corpus/TacticalScenario"
+  ],
+  "codeFile": "build_multisim_scenarios.py",
+  "codeHash": "sha256:1bb6902798bb3d2fa31fb0fa4090b2cc8052a47ab8f38be885180bb22033482a"
+}

@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_lua_red_threats",
+  "intent": "Format Red coalition ground armor convoy, live radar SAM battery, or offshore naval surface ship Lua tables for DCS A/G, SEAD, and anti-ship scenarios.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: Declare `units: tuple[tuple[str, float, float], ...]` before assigning tuples of length 2 or 3 so strict mypy passes! Signature: def _lua_red_threats(target: GroundTargetKind, gid: int, uid: int, tx: float, ty: float, heading: float) -> str:. If not target: return ''. Declare `units: tuple[tuple[str, float, float], ...]`. If target == 'naval_ship': units = (('ALBATROS', 0.0, 0.0), ('MOLNIYA', 350.0, 200.0)); section = 'ship'; gname = 'Red-Surface-1'; task = 'Ground Nothing'. Elif target == 'sam_site': units = (('Kub 1S91 str', 0.0, 0.0), ('Kub 2P25 ln', 80.0, 60.0), ('Osa 9A33 ln', -80.0, 60.0)); section = 'vehicle'; gname = 'Red-SAM-1'; task = 'Ground Nothing'. Else: units = (('T-72B', 0.0, 0.0), ('BMP-2', 50.0, 30.0), ('Ural-375', 100.0, 60.0)); section = 'vehicle'; gname = 'Red-Armor-1'; task = 'Ground Nothing'. u_lua = ', '.join(f'[{i}] = {{ [\"unitId\"] = {uid + i - 1}, [\"name\"] = \"{gname}-{i}\", [\"type\"] = \"{utype}\", [\"skill\"] = \"Average\", [\"x\"] = {tx + dx:.2f}, [\"y\"] = {ty + dy:.2f}, [\"heading\"] = {heading:.4f} }}' for i, (utype, dx, dy) in enumerate(units, 1)). pts = f'[1] = {{ [\"type\"] = \"Turning Point\", [\"action\"] = \"Off Road\", [\"speed\"] = 0, [\"x\"] = {tx:.2f}, [\"y\"] = {ty:.2f}, [\"ETA\"] = 0, [\"ETA_locked\"] = true }}'. Return f'[\"{section}\"] = {{ [\"group\"] = {{ [1] = {{ [\"groupId\"] = {gid}, [\"name\"] = \"{gname}\", [\"task\"] = \"{task}\", [\"x\"] = {tx:.2f}, [\"y\"] = {ty:.2f}, [\"route\"] = {{ [\"points\"] = {{ {pts} }} }}, [\"units\"] = {{ {u_lua} }} }} }} }}, '. In Unit Check, write ONLY: def test_lrt(): assert _lua_red_threats('', 1, 1, 0.0, 0.0, 0.0) == '' and 'Kub 1S91 str' in _lua_red_threats('sam_site', 9, 20, 1.0, 2.0, 0.0) and 'ALBATROS' in _lua_red_threats('naval_ship', 9, 20, 1.0, 2.0, 0.0)",
+  "check": [
+    "def test_lua_red_threats():",
+    "    assert _lua_red_threats('', 1, 1, 0.0, 0.0, 0.0) == ''",
+    "    sam = _lua_red_threats('sam_site', 9, 20, 100.0, 200.0, 0.0)",
+    "    assert 'Kub 1S91 str' in sam and 'Osa 9A33 ln' in sam and '[\"vehicle\"]' in sam",
+    "    armor = _lua_red_threats('armor_convoy', 9, 20, 100.0, 200.0, 0.0)",
+    "    assert 'T-72B' in armor and 'BMP-2' in armor",
+    "    ship = _lua_red_threats('naval_ship', 9, 20, 100.0, 200.0, 0.0)",
+    "    assert 'ALBATROS' in ship and '[\"ship\"]' in ship"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/_lua_red_threats",
+    "state": "passed",
+    "timestamp": 1798350541285,
+    "sourceHash": "sha256:25c6f8e51ba6c00de3ad6b43d4e830b6347974d0aab8c83de04952a09a9a537c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/scenario_builder/_prelude"
+  ],
+  "codeFile": "_lua_red_threats.py",
+  "codeHash": "sha256:25c6f8e51ba6c00de3ad6b43d4e830b6347974d0aab8c83de04952a09a9a537c"
+}

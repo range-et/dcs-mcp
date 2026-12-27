@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "TacticalScenario",
+  "kind": "class",
+  "intent": "Strict immutable specification for one multi-sim tactical scenario archetype across DCS World, Falcon BMS, and Nuclear Option.",
+  "contract": "Immutable StrictModel for TacticalScenario.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from dcsctl.core.assists import SimId"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "TacticalScenario.py",
+  "codeHash": "sha256:6588acbd3867eb3c5385be7cce4af3b01e4451283e9d5ab62c16821f3916d66c"
+}

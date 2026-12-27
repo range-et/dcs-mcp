@@ -171,15 +171,21 @@ def cmd_generate(args: argparse.Namespace) -> int:  # noqa: PLR0915
         pool = mission_corpus.DEFAULT_CORPUS_AIRCRAFT
     aircraft_csv = ",".join(pool)
     target_total = args.target_kept if not args.append else len(kept_list) + args.append
+    per_sit = int(getattr(args, "per_situation", 0) or 0)
+    sit_counts: Counter[str] = Counter(str(item["category"]) for item in kept_list)
+    all_sits = set(scenario_builder.ALL_SITUATIONS)
 
     pruned_log = corpus_dir / "pruned.jsonl"
     new_kept = 0
     new_pruned = 0
 
-    max_attempts = max(2000, target_total * 20)
+    max_attempts = max(4000, max(target_total, per_sit * len(all_sits)) * 30)
     attempts = 0
     with pruned_log.open("a", encoding="utf-8") as pf:
-        while len(kept_list) < target_total and attempts < max_attempts:
+        while (
+            len(kept_list) < target_total
+            or (per_sit > 0 and any(sit_counts[s] < per_sit for s in all_sits))
+        ) and attempts < max_attempts:
             attempts += 1
             if seed in existing_seeds:
                 seed += 1
@@ -196,6 +202,9 @@ def cmd_generate(args: argparse.Namespace) -> int:  # noqa: PLR0915
                 continue
 
             cat = str(entry["category"])
+            if per_sit > 0 and len(kept_list) >= target_total and sit_counts[cat] >= per_sit:
+                seed += 1
+                continue
             cat_dir = corpus_dir / "kept" / cat
             cat_dir.mkdir(parents=True, exist_ok=True)
             stem = f"m{seed:04d}_{spec.aircraft}_{cat}_{spec.time_of_day}_{spec.weather}"
@@ -222,6 +231,7 @@ def cmd_generate(args: argparse.Namespace) -> int:  # noqa: PLR0915
             }
             (cat_dir / f"{stem}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
             kept_list.append(meta)
+            sit_counts[cat] += 1
             existing_seeds.add(seed)
             new_kept += 1
             seed += 1
@@ -323,10 +333,13 @@ def _run_one_loaded_mission(  # noqa: PLR0912, PLR0913, PLR0915
 
         cms_cmds = auto_cms.pick_dcs_cms_commands(dcs_profile, live_ac or expected_ac, "both")
         res["cms_command_count"] = len(cms_cmds)
-        if spec.weapons_mode == "combat" and expected_ac in scenario_builder.COMBAT_PYLONS:
+        if spec.weapons_mode in (
+            "combat",
+            "wvr_missile",
+        ) and expected_ac in scenario_builder.PYLON_LOADOUTS.get(spec.weapons_mode, {}):
             msls = int(float(status.get("flight.payload.missiles") or "0"))
             if msls <= 0:
-                res["issues"].append(f"bvr_zero_missiles_loaded:{expected_ac}")
+                res["issues"].append(f"{spec.weapons_mode}_zero_missiles_loaded:{expected_ac}")
 
         probes = mission_corpus.build_tiered_probes(spec)
         speaker = _PILOT_VOICES[(spec.seed or 0) % len(_PILOT_VOICES)]
@@ -430,6 +443,16 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
         if ac_filter and item["aircraft"] not in ac_filter:
             continue
         selected.append(item)
+
+    per_cat = int(getattr(args, "per_category", 0) or 0)
+    if per_cat > 0:
+        buckets: dict[str, list[dict[str, Any]]] = {}
+        for item in selected:
+            buckets.setdefault(str(item["category"]), []).append(item)
+        balanced: list[dict[str, Any]] = []
+        for cat_name in sorted(buckets):
+            balanced.extend(buckets[cat_name][:per_cat])
+        selected = balanced
 
     batch = selected[args.offset : args.offset + args.batch_size]
     if not batch:
@@ -683,12 +706,14 @@ def main() -> int:
 
     p_gen = sub.add_parser("generate")
     p_gen.add_argument("--target-kept", type=int, default=100)
+    p_gen.add_argument("--per-situation", type=int, default=0)
     p_gen.add_argument("--append", type=int, default=0)
     p_gen.add_argument("--seed-start", type=int, default=None)
     p_gen.add_argument("--aircraft", default="")
 
     p_play = sub.add_parser("play")
     p_play.add_argument("--batch-size", type=int, default=20)
+    p_play.add_argument("--per-category", type=int, default=0)
     p_play.add_argument("--offset", type=int, default=0)
     p_play.add_argument("--recycle-every", type=int, default=20)
     p_play.add_argument("--load-timeout", type=float, default=45.0)
