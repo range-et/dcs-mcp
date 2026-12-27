@@ -11,14 +11,18 @@ def _ops_tool(
         return None, None
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
-    if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and user_text.strip() and is_question_or_negated_action(user_text):
+    mut_ops = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and bool(user_text.strip())
+    if mut_ops and is_question_or_negated_action(user_text):
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
+    if mut_ops and evaluate_repeat_guard(user_text)[0] != 'none':
+        raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.')
+    more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
     if name in ('set_auto_cms', 'set_engine_assist'):
         en = arguments.get('enabled')
         if not isinstance(en, bool):
             raise ValueError(f'{name} requires a boolean enabled flag.')
-        field, label = ('auto_countermeasures', 'Auto countermeasures') if name == 'set_auto_cms' else ('auto_engine_management', 'Flight Engineer assist')
+        field = 'auto_countermeasures' if name == 'set_auto_cms' else 'auto_engine_management'
+        label = 'Auto countermeasures' if name == 'set_auto_cms' else 'Flight Engineer assist'
         store.save_settings(store.settings().model_copy(update={field: en}))
         out = f'{label} enabled.' if en else f'{label} disabled.'
         return (None, {'executed': out}) if more else (out, {})

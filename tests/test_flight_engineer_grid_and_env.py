@@ -435,6 +435,14 @@ def test_flight_engineer_controller_loop(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(
         flight_engineer, "execute_power_mode", MagicMock(side_effect=DcsctlError("err"))
     )
+    adv_err = ctrl.step(settings, stop, now=50.0)
+    assert adv_err is not None
+    assert adv_err.action == "advisory"
+    assert "open radiators manually" in adv_err.callout
+    ctrl.reset()
+    monkeypatch.setattr(
+        flight_engineer, "execute_power_mode", MagicMock(side_effect=InterruptedError("cancelled"))
+    )
     assert ctrl.step(settings, stop, now=50.0) is None
     monkeypatch.setattr(
         flight_engineer,

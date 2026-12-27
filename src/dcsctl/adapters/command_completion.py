@@ -42,38 +42,30 @@ def native(store: ChatStore, chat: str, request: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/command_completion/suggest
-# intent: Return up to 5 read-only slash command or prompt-option completion suggestions including workflows, bindings, TrackIR, feedback, and debrief.
-# contract: Keep <40 lines. If not text or len(text) > 4000 or not store.settings().dcs_dir: return (). profile = Path(store.settings().dcs_dir); state = dcs_tools.identity(profile); key = (str(profile.resolve()), state['aircraft'], state['session']); prefix = text.lower(). If prefix.startswith('/'): Step A: run 'with _lock:\n    cached = _cache.get(key)' and close that with-block! Step B (OUTSIDE _lock — NEVER nest two 'with _lock:' blocks!): if cached is None or cached[0] < time.monotonic(): tools = dcs_tools.commands(profile, state['aircraft']); choices = (*tuple('/' + name for name in names([tool.label for tool in tools])), '/workflow', '/workflows', '/bindings', '/trackir', '/feedback', '/debrief', '/commands', '/telemetry', '/read', '/status', '/cancel'); then run 'with _lock:\n    _cache.clear()\n    _cache[key] = (time.monotonic() + 30, choices)'; else: choices = cached[1]. Else: with slash_commands._lock: prompt = slash_commands._pending.get((str(store.path.resolve()), chat)); if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']): return (); choices = names([tool.label for tool in prompt.tools]). Return tuple(choice for choice in choices if choice.startswith(prefix) and choice != prefix)[:5]. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — pass a real ChatStore(tmp_path) (which passes Pydantic's isinstance(store, ChatStore) check)! In Unit Check, write ONLY: def test_s(tmp_path): assert suggest(ChatStore(tmp_path), 'a', '') == ()
+# intent: Return up to 5 read-only slash command or prompt-option completion suggestions, releasing command_completion._lock before dcs_tools.commands I/O so cache refreshes never block concurrent completions.
+# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). NEVER hold `_lock` while calling `dcs_tools.commands(...)`! Signature: def suggest(store: ChatStore, chat: str, text: str) -> tuple[str, ...]:. If not text or len(text) > 4000 or not store.settings().dcs_dir: return (). profile = Path(store.settings().dcs_dir); state = dcs_tools.identity(profile); key = (str(profile.resolve()), state['aircraft'], state['session']); prefix = text.lower(). If prefix.startswith('/'): FIRST acquire `with _lock:` ONLY for `cached = _cache.get(key)` (exit the `with _lock:` block immediately!). THEN outside `_lock`: if cached is None or cached[0] < time.monotonic(): tools = dcs_tools.commands(profile, state['aircraft']); choices = (*tuple('/' + name for name in names([tool.label for tool in tools])), '/workflow', '/workflows', '/bindings', '/trackir', '/feedback', '/debrief', '/commands', '/telemetry', '/read', '/status', '/cancel'); with _lock: _cache.clear(); _cache[key] = (time.monotonic() + 30, choices). Else: choices = cached[1]. Else: with slash_commands._lock: prompt = slash_commands._pending.get((str(store.path.resolve()), chat)); (if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']): return ()); choices = names([tool.label for tool in prompt.tools]). Return tuple(choice for choice in choices if choice.startswith(prefix) and choice != prefix)[:5]. Unit Check ONLY: def test_s(tmp_path): s = ChatStore(tmp_path); s.save_settings(s.settings().model_copy(update={'dcs_dir': str(tmp_path)})); assert suggest(s, 'a', '') == ()
 def suggest(store: ChatStore, chat: str, text: str) -> tuple[str, ...]:
-    if not isinstance(text, str) or len(text) > 4000 or not store.settings().dcs_dir:
+    if not text or len(text) > 4000 or not store.settings().dcs_dir:
         return ()
     profile = Path(store.settings().dcs_dir)
     state = dcs_tools.identity(profile)
     key = (str(profile.resolve()), state['aircraft'], state['session'])
     prefix = text.lower()
     if prefix.startswith('/'):
-        with slash_commands._lock:
+        with _lock:
             cached = _cache.get(key)
         if cached is None or cached[0] < time.monotonic():
             tools = dcs_tools.commands(profile, state['aircraft'])
-            choices = (
-                *tuple('/' + name for name in names([tool.label for tool in tools])),
-                '/workflow', '/workflows', '/bindings', '/trackir',
-                '/feedback', '/debrief', '/commands', '/telemetry',
-                '/read', '/status', '/cancel'
-            )
-            with slash_commands._lock:
+            choices = (*tuple('/' + name for name in names([tool.label for tool in tools])), '/workflow', '/workflows', '/bindings', '/trackir', '/feedback', '/debrief', '/commands', '/telemetry', '/read', '/status', '/cancel')
+            with _lock:
                 _cache.clear()
                 _cache[key] = (time.monotonic() + 30, choices)
-            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]
         else:
             choices = cached[1]
-            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]
     else:
         with slash_commands._lock:
             prompt = slash_commands._pending.get((str(store.path.resolve()), chat))
-            if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']):
-                return ()
-            choices = names([tool.label for tool in prompt.tools])
-            return tuple(c for c in choices if c.startswith(prefix) and c != prefix)[:5]
-_cache = {}
+        if prompt is None or prompt.value or prompt.expires < time.monotonic() or (prompt.aircraft, prompt.session) != (state['aircraft'], state['session']):
+            return ()
+        choices = names([tool.label for tool in prompt.tools])
+    return tuple(choice for choice in choices if choice.startswith(prefix) and choice != prefix)[:5]

@@ -29,7 +29,8 @@ LOCAL_SYSTEM_COMMAND = (
     "(LG=Landing Gear, DN=Down, UP=Up, SPD BRK=Speedbrake/Boards, TMS=Target Lock, DGFT=Dogfight). "
     "Execute the pilot's requested control directly without second-guessing flight state: "
     "call execute_command with the exact matching command_id and value (null for bind/action/fixed_step, "
-    "or an integer in the shown range for set_state: max for ON/enable, 0 for OFF/disable). "
+    "or an integer in the shown range only when the switch encoding is unambiguous; "
+    "prefer directional bind controls over ambiguous set_state switches). "
     "Call escalate ONLY if no listed control matches the requested control or direction."
 )
 LOCAL_SYSTEM_POWER = (

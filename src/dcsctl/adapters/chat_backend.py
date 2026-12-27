@@ -108,23 +108,21 @@ class NativeMailbox:
         return request_id, text
 
     # slate: nodes/dcsctl/adapters/chat_backend/NativeMailbox/_claim
-    # intent: Durably consume before dispatch: a crash may lose a request, never replay i
-    # contract: Deterministic typed unit for _claim.
+    # intent: Durably consume a native DCS chat request ID before dispatch, pruning the oldest 5000 rows once 10000 lifetime entries accumulate so the mailbox never permanently bricks.
+    # contract: Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _claim(self, request_id: str) -> bool:. First ensure `self.folder.mkdir(parents=True, exist_ok=True)`. db = sqlite3.connect(self.folder / 'native-consumed.sqlite3', timeout=2). Try: with db: db.execute('CREATE TABLE IF NOT EXISTS consumed(id TEXT PRIMARY KEY)'); db.execute('BEGIN IMMEDIATE'); (if db.execute('SELECT 1 FROM consumed WHERE id=?', (request_id,)).fetchone(): return False); (if db.execute('SELECT count(*) FROM consumed').fetchone()[0] >= 10000: db.execute('DELETE FROM consumed WHERE rowid IN (SELECT rowid FROM consumed ORDER BY rowid ASC LIMIT 5000)')); db.execute('INSERT INTO consumed VALUES(?)', (request_id,)); return True. Finally: db.close().
     def _claim(self, request_id: str) -> bool:
-        """Durably consume before dispatch: a crash may lose a request, never replay it."""
-        db = sqlite3.connect(self.folder / "native-consumed.sqlite3", timeout=2)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.folder / 'native-consumed.sqlite3', timeout=2)
         try:
             with db:
-                db.execute("CREATE TABLE IF NOT EXISTS consumed(id TEXT PRIMARY KEY)")
-                db.execute("BEGIN IMMEDIATE")
-                if db.execute("SELECT 1 FROM consumed WHERE id=?", (request_id,)).fetchone():
+                db.execute('CREATE TABLE IF NOT EXISTS consumed(id TEXT PRIMARY KEY)')
+                db.execute('BEGIN IMMEDIATE')
+                if db.execute('SELECT 1 FROM consumed WHERE id=?', (request_id,)).fetchone():
                     return False
-                if db.execute("SELECT count(*) FROM consumed").fetchone()[0] >= 10000:
-                    raise ValueError(
-                        "Native consumed-request limit reached; refusing new requests."
-                    )
-                db.execute("INSERT INTO consumed VALUES(?)", (request_id,))
-            return True
+                if db.execute('SELECT count(*) FROM consumed').fetchone()[0] >= 10000:
+                    db.execute('DELETE FROM consumed WHERE rowid IN (SELECT rowid FROM consumed ORDER BY rowid ASC LIMIT 5000)')
+                db.execute('INSERT INTO consumed VALUES(?)', (request_id,))
+                return True
         finally:
             db.close()
 

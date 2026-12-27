@@ -2,13 +2,31 @@
   "slate": 3,
   "name": "_claim",
   "classOwner": "dcsctl/adapters/chat_backend/NativeMailbox",
-  "intent": "Durably consume before dispatch: a crash may lose a request, never replay i",
-  "contract": "Deterministic typed unit for _claim.",
+  "intent": "Durably consume a native DCS chat request ID before dispatch, pruning the oldest 5000 rows once 10000 lifetime entries accumulate so the mailbox never permanently bricks.",
+  "contract": "Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _claim(self, request_id: str) -> bool:. First ensure `self.folder.mkdir(parents=True, exist_ok=True)`. db = sqlite3.connect(self.folder / 'native-consumed.sqlite3', timeout=2). Try: with db: db.execute('CREATE TABLE IF NOT EXISTS consumed(id TEXT PRIMARY KEY)'); db.execute('BEGIN IMMEDIATE'); (if db.execute('SELECT 1 FROM consumed WHERE id=?', (request_id,)).fetchone(): return False); (if db.execute('SELECT count(*) FROM consumed').fetchone()[0] >= 10000: db.execute('DELETE FROM consumed WHERE rowid IN (SELECT rowid FROM consumed ORDER BY rowid ASC LIMIT 5000)')); db.execute('INSERT INTO consumed VALUES(?)', (request_id,)); return True. Finally: db.close().",
+  "check": [
+    "def test__claim(tmp_path):",
+    "    m = NativeMailbox(tmp_path)",
+    "    assert m._claim('1-1') is True",
+    "    assert m._claim('1-1') is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/chat_backend/NativeMailbox/_claim",
+    "state": "passed",
+    "timestamp": 1798367924974,
+    "sourceHash": "sha256:8f392baea979e4bf04a3d8eb2ce6b7c26eeff52fb382a9c216edd1ff041489c9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 2,
   "imports": [
     "import sqlite3"
   ],
   "codeFile": "_claim.py",
-  "codeHash": "sha256:3581d5ac7797e1c37e2ff066a887aaac38c61e4936f357a149c033d6facdc7df"
+  "codeHash": "sha256:8f392baea979e4bf04a3d8eb2ce6b7c26eeff52fb382a9c216edd1ff041489c9"
 }

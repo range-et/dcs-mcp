@@ -1,8 +1,25 @@
 {
   "slate": 3,
   "name": "clear_highlight",
-  "intent": "Clear an active 3D cockpit switch highlight by ID through the dcsctl bridge hook.",
-  "contract": "Deterministic typed unit for clear_highlight.",
+  "intent": "Clear an active 3D cockpit switch highlight by ID serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {})); assert clear_highlight(tmp_path, 1) == 8",
+  "check": [
+    "def test_clear_highlight(tmp_path, monkeypatch):",
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {}))",
+    "    assert clear_highlight(tmp_path, 1) == 8"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/highlight/clear_highlight",
+    "state": "passed",
+    "timestamp": 1798371346705,
+    "sourceHash": "sha256:f50084e880f43482881c099f7803a8172fea983e23e8f973715c630ea9e0a30c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 2,
   "imports": [
@@ -13,5 +30,5 @@
     "dcsctl/core/errors/InvalidInputError"
   ],
   "codeFile": "clear_highlight.py",
-  "codeHash": "sha256:2b26a712d9a1c5feba69b3c68a27c522f576b71b147e82c90562867fc4a88612"
+  "codeHash": "sha256:f50084e880f43482881c099f7803a8172fea983e23e8f973715c630ea9e0a30c"
 }

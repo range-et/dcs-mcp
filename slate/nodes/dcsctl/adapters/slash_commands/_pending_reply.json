@@ -1,8 +1,26 @@
 {
   "slate": 3,
   "name": "_pending_reply",
-  "intent": "Atomic helper _pending_reply in dcsctl/adapters/slash_commands.",
-  "contract": "Deterministic typed unit for _pending_reply.",
+  "intent": "Resolve a pending slash-command disambiguation choice or value prompt while preserving the original initiating user_text for Repeat-Call Guard verification.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _pending_reply(store: ChatStore, key: tuple[str, str], pending: Prompt, state: dict[str, str], text: str, stop: threading.Event) -> str:. If pending.expires < time.monotonic() or (pending.aircraft, pending.session) != (state['aircraft'], state['session']): with _lock: _pending.pop(key, None); return 'Command expired or aircraft changed. Start the slash command again.'. If pending.value: return _finish(store, key, pending, pending.tools[0], text, stop, pending.user_text). selected = _choose(pending.tools, text). If len(selected) == 1: return _finish(store, key, pending, selected[0], None, stop, pending.user_text). Return _menu(pending). Unit Check ONLY: def test_pr(tmp_path): s = ChatStore(tmp_path); assert 'expired' in _pending_reply(s, ('k', 'c'), Prompt('F-15C', 's1', (), 0.0, False, 'eject eject eject'), {'aircraft': 'F-15C', 'session': 's1'}, '1', threading.Event()).lower()",
+  "check": [
+    "def test__pending_reply(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    msg = _pending_reply(s, ('k', 'c'), Prompt('F-15C', 's1', (), 0.0, False, 'eject eject eject'), {'aircraft': 'F-15C', 'session': 's1'}, '1', threading.Event())",
+    "    assert 'expired' in msg.lower()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_pending_reply",
+    "state": "passed",
+    "timestamp": 1798367830391,
+    "sourceHash": "sha256:95e46fb466e9d8fda79ddf4217bca8a22e04a6448a7d48aac8f8cc95b36cb0f2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 7,
   "imports": [
@@ -17,5 +35,5 @@
     "dcsctl/adapters/slash_commands/_menu"
   ],
   "codeFile": "_pending_reply.py",
-  "codeHash": "sha256:b589bdf4fc2a333f09d5d18717b3314989dde53df388fee22fadd31ea2d80e2d"
+  "codeHash": "sha256:95e46fb466e9d8fda79ddf4217bca8a22e04a6448a7d48aac8f8cc95b36cb0f2"
 }

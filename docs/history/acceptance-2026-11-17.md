@@ -38,7 +38,7 @@ lighting checks stated above; no general autopilot, flight or combat automation 
 ## Automated validation
 
 At PR #40's implementation head `b84e681`, hosted
-[CI run 44027351815](https://github.com/range-et/dcs-mcp/actions/runs/44027351815)
+[CI run 44027351815](https://github.com/range-et/joker_2/actions/runs/44027351815) (historical pre-rename URL)
 passed all six jobs: Windows/Linux on Python 3.12/3.14, Lua lint and the existing axis
 mutation campaign. The checks include strict typing, lint/format, branch coverage,
 wheel/sdist build and isolated wheel installation with its packaged Lua resource.

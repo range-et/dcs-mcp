@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import threading
 import zipfile
 from importlib import import_module
 from pathlib import Path
@@ -11,7 +15,25 @@ from types import SimpleNamespace
 import pytest
 
 import dcsctl
-from dcsctl.adapters import dcs_tools, sim_assistant
+from dcsctl.adapters import (
+    auto_cms,
+    bios_mirror,
+    coach,
+    cockpit_ops,
+    command_completion,
+    dcs_runtime,
+    dcs_tools,
+    highlight,
+    launcher,
+    mcp_server,
+    native_commands,
+    sim_assistant,
+    sim_registry,
+    slash_commands,
+)
+from dcsctl.adapters import flight_engineer as fe_adapter
+from dcsctl.adapters import tts as tts_adapter
+from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core import (
     aircraft_modules,
@@ -19,19 +41,30 @@ from dcsctl.core import (
     control_index,
     crew_ai,
     flight_engineer,
+    hud_banner,
     lua_data,
     mission_corpus,
     routing_gate,
     scenario_builder,
     semantic_guard,
+    tactical,
+    trace_record,
     voice,
     workflows,
 )
+from dcsctl.core import tts as tts_core
+from dcsctl.core.assists import FlightContext, SimId, ThreatState
+from dcsctl.core.chat import ChatSettings
+from dcsctl.core.dcsbios import ExportMemory
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.scenario_builder import ScenarioSpec
 from dcsctl.sims import bms as bms_mod
 from dcsctl.sims.bms import BmsSimPlugin
-from dcsctl.sims.nuclear_option import DEFAULT_BINDINGS, NuclearOptionPlugin
+from dcsctl.sims.nuclear_option import (
+    DEFAULT_BINDINGS,
+    NuclearOptionPlugin,
+    plan_nuclear_option_cms,
+)
 
 
 def test_chucks_180_case_subsystem_matrix_flow_and_filters() -> None:
@@ -150,7 +183,11 @@ def test_f14_lantirn_jester_floats_clickable_f14bu_and_lua_pdcp_dfcs() -> None:
         return files['test/dcsctl\\status.txt']
       end
     """)
-    runtime.execute(Path("src/dcsctl/lua/dcsctl-hook.lua").read_text(encoding="utf-8"))
+    runtime.execute(
+        (Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-hook.lua").read_text(
+            encoding="utf-8"
+        )
+    )
     for idx, (ac, cat, name) in enumerate(
         (
             ("F-14B", "PDCP", "Display mode air to ground"),
@@ -386,46 +423,1047 @@ def test_local_exec_momentary_error_escalates_cleanly(
     assert "b1" in disc2
 
 
-def test_live_installed_catalogs_chucks_180_case_ranking() -> None:
-    """Verify every control & repeat_exec row against real installed DCS/BMS/NO catalogs."""
-    dcs_dir = Path.home() / "Saved Games" / "DCS"
-    if not (dcs_dir / "dcsctl" / "catalog-F-14B.tsv").is_file():
+def test_adversarial_round1_safety_and_mcp_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative tests covering Round 1 repeat-guard, cross-control, and MCP sim:* fixes."""
+    # C1: Single-utterance cross-synonym repeat-guard bypasses blocked.
+    assert semantic_guard.evaluate_repeat_guard("cut throttle to off", "Throttle - OFF")[0] == (
+        "repeat_required"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard("fire weapon release", "Weapon Release Button")[0]
+        == "repeat_required"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "left engine fire, pull fire extinguisher", "Left Engine Fire Ext"
+        )[0]
+        == "repeat_required"
+    )
+    # C3: Cross-control misfires blocked + A-4E-C pickle & P-51D bailout verified.
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "pickle, pickle", "Weapon Function Selector - BOMBS & GM ARM"
+        )[0]
+        == "mismatch"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard("eject, eject, eject", "Ejection Seat Safety Lever")[0]
+        == "mismatch"
+    )
+    assert semantic_guard.evaluate_repeat_guard("pickle", "Bomb Release Button")[0] == (
+        "repeat_required"
+    )
+    assert semantic_guard.evaluate_repeat_guard("bail out, bail out, bail out", "Bailout")[0] == (
+        "satisfied"
+    )
+    assert semantic_guard.check_action_grounding("lower gear", "", False) == ""
+
+    # C1/C2/C3/C4 QA: Nuclear Option numeric IDs + cross-category bleed + BMS SimPickle + MCP.
+    tel_path = tmp_path / "no_tel.json"
+    tel_path.write_text(
+        '{"aircraft": "FS-20 Vortex", "session": "no-1", "airborne": true, '
+        '"paused": false, "multiplayer": false}',
+        encoding="utf-8",
+    )
+    no_plug = NuclearOptionPlugin(
+        telemetry_path=tel_path,
+        bindings={b.name: b for b in DEFAULT_BINDINGS},
+        send_key=lambda _b: None,
+    )
+    bms_root = tmp_path / "bms"
+    cfg = bms_root / "User" / "Config"
+    cfg.mkdir(parents=True)
+    (cfg / "BMS - Full.key").write_text(
+        'SimPickle -1 0 0x39 0 0 0 1 "STICK: Pickle"\n'
+        'SimTriggerSecondDetent -1 0 0x20 0 0 0 1 "STICK: SECOND TRIGGER DETENT"\n'
+        'SimEwsJett -1 0 0x24 2 0 0 1 "CMDS: Jett"\n'
+        'SimFuelDump -1 0 0x20 4 0 0 1 "CKPIT: Dump Fuel"\n',
+        encoding="utf-8",
+    )
+    bms_plug = BmsSimPlugin(install_dir=bms_root, sender=lambda _evs: None)
+    bms_plug.read_state = lambda: (  # type: ignore[method-assign]
+        FlightContext(sim="bms", aircraft="F-16C_50", session="bms-3d", airborne=True),
+        ThreatState(),
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "load_plugin",
+        lambda sid: no_plug if sid == "nuclear_option" else (bms_plug if sid == "bms" else None),
+    )
+    assert sim_registry._resolve_control_label(no_plug, "5") == "Fire"
+    assert sim_registry._guard_label("STICK: Pickle", "SimPickle") == "STICK: Pickle (SimPickle)"
+    sim_guard_cases: tuple[tuple[str, tuple[SimId, ...], str, bool, str], ...] = (
+        (
+            "sim:nuclear_option:5",
+            ("nuclear_option",),
+            "turn on nav lights",
+            False,
+            "weapon_release_blocked",
+        ),
+        (
+            "sim:nuclear_option:16",
+            ("nuclear_option",),
+            "turn on nav lights",
+            True,
+            "destructive_command_blocked",
+        ),
+        (
+            "sim:nuclear_option:50",
+            ("nuclear_option",),
+            "fox 2, fox 2",
+            False,
+            "destructive_command_blocked",
+        ),
+        ("sim:bms:SimPickle", ("bms",), "turn on nav lights", False, "weapon_release_blocked"),
+        ("sim:bms:SimFuelDump", ("bms",), "fox 2, fox 2", False, "destructive_command_blocked"),
+        ("sim:bms:SimEwsJett", ("bms",), "fox 2, fox 2", False, "destructive_command_blocked"),
+        ("sim:nuclear_option:fire", ("nuclear_option",), "", False, "Repeat call required"),
+        ("sim:bms:SimPickle", ("bms",), "", False, "Repeat call required"),
+    )
+    for cmd_id, sims, text, eager, pattern in sim_guard_cases:
+        with pytest.raises(InvalidInputError, match=pattern):
+            sim_registry.execute_sim_control(cmd_id, sims, user_text=text, allow_destructive=eager)
+
+    st_sim = ChatSettings(dcs_dir="", cockpit_commands=True, enabled_sims=("nuclear_option", "bms"))
+    cue_no = mcp_server._check_mcp_repeat_guard(
+        st_sim, tmp_path, "sim:nuclear_option:fire", "FS-20 Vortex", "no-1", None, ""
+    )
+    assert cue_no is not None
+    assert "Repeat call required" in cue_no
+    cue_bms = mcp_server._check_mcp_repeat_guard(
+        st_sim, tmp_path, "sim:bms:SimPickle", "F-16C_50", "bms-3d", None, ""
+    )
+    assert cue_bms is not None
+    assert "Repeat call required" in cue_bms
+    assert (
+        mcp_server._check_mcp_repeat_guard(
+            st_sim, tmp_path, "sim:bms:SimPickle", "F-16C_50", "bms-3d", None, "pickle, pickle"
+        )
+        is None
+    )
+    with pytest.raises(InvalidInputError, match="weapon_release_blocked"):
+        mcp_server._check_mcp_repeat_guard(
+            st_sim, tmp_path, "sim:bms:SimPickle", "F-16C_50", "bms-3d", None, "nav lights"
+        )
+    assert (
+        mcp_server._check_mcp_repeat_guard(st_sim, tmp_path, "sim:bad", "x", "s", None, "") is None
+    )
+    assert (
+        mcp_server._check_mcp_repeat_guard(st_sim, tmp_path, "dcs_id_no_dir", "x", "s", None, "")
+        is None
+    )
+    monkeypatch.setattr(sim_registry, "load_plugin", lambda _sid: None)
+    assert (
+        mcp_server._check_mcp_repeat_guard(
+            st_sim, tmp_path, "sim:bms:SimPickle", "F-16C_50", "bms-3d", None, ""
+        )
+        is None
+    )
+
+
+def test_adversarial_round1_core_adapters_and_mirror(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative tests covering Round 1 core/adapter/mirror edge branches."""
+    assert "stow" not in control_index.expand_query_tokens("unstow lantirn")[1]
+    assert (
+        semantic_guard.check_command_semantics("unstow lantirn", "RIO LANTIRN Stow", "bind")
+        == "opposite_direction"
+    )
+    with pytest.raises(InvalidInputError, match="F-14BU"):
+        crew_ai.resolve_jester_action("F-14B", "bu_jdam_next")
+    assert hud_banner.compact_hud_text("Use `/commands`") == "Use /commands"
+    assert (
+        tts_core.sanitize_for_speech("BRAA 090/15.0 temp 105C dist 42m")
+        == "BRAA 090 for 15.0 temp 105 degrees Celsius dist 42 meters"
+    )
+    assert (
+        flight_engineer.decide_engine_assist(
+            FlightContext(aircraft="F-15C", airborne=True, fuel_internal=None), 0.0, 20.0
+        ).reason
+        == "nominal"
+    )
+    with pytest.raises(InvalidInputError):
+        tactical.parse_tactical_tsv("1\ts1\tnan\n")
+    with pytest.raises(InvalidInputError):
+        tactical.parse_tactical_tsv("1\ts1\t10.0\nPLAYER\tbad\n")
+    tir_dir = tmp_path / "tir"
+    (tir_dir / "Profiles").mkdir(parents=True)
+    (tir_dir / "Settings.xml").write_text("<LastProfile>MyFlight</LastProfile>", encoding="utf-8")
+    (tir_dir / "Profiles" / "MyFlight.xml").write_text(
+        "<Profile><Hotkey><Name>Center</Name><Key>123</Key><Enabled>1</Enabled>"
+        "<Trap>1</Trap></Hotkey></Profile>",
+        encoding="utf-8",
+    )
+    assert dcs_tools.check_trackir(tmp_path, "F-15C", tir_dir)["trackir_profile"] == "MyFlight.xml"
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_a, **_k: (_ for _ in ()).throw(subprocess.TimeoutExpired("ps", 15)),
+    )
+    tts_adapter._run_powershell("exit 0", {})
+    store = ChatStore(tmp_path)
+    store.save_settings(store.settings().model_copy(update={"dcs_dir": str(tmp_path)}))
+    assert command_completion.suggest(store, "c1", "") == ()
+    ej_tool = Tool("native", "d83", "bind", "Eject (3 times)", "Systems")
+    pend = slash_commands.Prompt("F-15C", "s1", (ej_tool,), 9e9, False, "eject eject eject")
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_k: "ejected")
+    assert (
+        slash_commands._pending_reply(
+            store,
+            ("k", "c1"),
+            pend,
+            {"aircraft": "F-15C", "session": "s1"},
+            "1",
+            threading.Event(),
+        )
+        == "ejected"
+    )
+    mirror = bios_mirror.BiosMirror()
+    monkeypatch.setattr(mirror, "ensure", lambda *_a: None)
+    calls_m = 0
+
+    def _obs(_mem: ExportMemory) -> bool:
+        nonlocal calls_m
+        calls_m += 1
+        if calls_m == 1:
+            mirror._frames += 1
+            return False
+        return True
+
+    _snap, frames = mirror.observe_stream("s1", "F-15C", 1.0, _obs)
+    assert calls_m == 2
+    assert frames == 1
+
+
+def test_adversarial_round1_lua_hook_safety_and_route() -> None:
+    """Verify Lua hook C4 word-boundary safety & H3 45-waypoint flight key ordering."""
+    runtime = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    runtime.execute(r"""
+      files = {}; now = 10; multiplayer = false; paused = false
+      os.time = function() return 1234 end
+      os.remove = function(p) files[p] = nil; return true end
+      os.rename = function(a, b) files[b] = files[a]; files[a] = nil; return true end
+      lfs = {writedir = function() return 'test/' end, mkdir = function() end}
+      io.open = function(p, m)
+        if m == 'r' and not files[p] then return nil end
+        if m == 'w' then files[p] = '' end
+        return {
+          read = function(self, n) return files[p]:sub(1, n) end,
+          write = function(self, ...)
+            for _, v in ipairs({...}) do files[p] = files[p] .. tostring(v) end
+          end,
+          close = function() end
+        }
+      end
+      Sim = {
+        getRealTime = function() return now end,
+        getModelTime = function() return now end,
+        getPause = function() return paused end,
+        setPause = function(v) paused = v end,
+        isMultiplayer = function() return multiplayer end,
+        exitProcess = function() end,
+        makeScreenShot = function() end,
+        getMissionName = function() return 'Adv Test' end,
+        setUserCallbacks = function(v) callbacks = v end
+      }
+      local big_route = {route = {}}
+      for i = 1, 45 do
+        big_route.route[i] = {
+          x = i, y = i, z = i, alt = 1000, spd = 200,
+          name = 'WP'..i, a = 1, b = 2, c = 3, d = 4
+        }
+      end
+      Export = {
+        LoIsOwnshipExportAllowed = function() return true end,
+        LoGetSelfData = function() return {Name = 'FA-18C_hornet'} end,
+        LoGetIndicatedAirSpeed = function() return 145.5 end,
+        LoGetAltitudeAboveGroundLevel = function() return 1200.0 end,
+        LoGetRoute = function() return big_route end,
+        LoSetCommand = function() end,
+        GetDevice = function() return {SetCommand = function() end} end
+      }
+      package.loaded['Input.Data'] = {
+        getProfileNameByUnitName = function(n) return n end,
+        getProfileKeyCommands = function() return {
+          {
+            hash='h1', name='HUD Reject Switch - NORM/REJ 1',
+            category='HUD', down=3001, cockpit_device_id=10, value_down=1
+          },
+          {
+            hash='h2', name='Ejection Seat SAFE/ARMED Handle - ARMED',
+            category='Right Console', down=3002, cockpit_device_id=10, value_down=1
+          },
+          {
+            hash='h3', name='Fuel Shut-Off Valve - OPEN',
+            category='Left Console', down=3003, cockpit_device_id=10, value_down=1
+          },
+          {
+            hash='h4', name='Ejection Handle',
+            category='Right Console', down=3004, cockpit_device_id=10, value_down=1
+          },
+        } end,
+        getProfileAxisCommands = function() return {} end
+      }
+      function request(text)
+        files['test/dcsctl\\request.txt'] = text
+        now = now + 1
+        callbacks.onSimulationFrame()
+        return files['test/dcsctl\\status.txt']
+      end
+    """)
+    runtime.execute(
+        (Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-hook.lua").read_text(
+            encoding="utf-8"
+        )
+    )
+    runtime.execute("callbacks.onSimulationStart()")
+    status_txt = runtime.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    assert "flight.ias_mps=145.5" in status_txt
+    assert "flight.altitude_agl_m=1200" in status_txt
+    cat_tsv = runtime.globals().files["test/dcsctl\\catalog-FA-18C_hornet.tsv"]
+    rows = {line.split("\t")[0]: line for line in cat_tsv.splitlines()[1:] if "\t" in line}
+    assert "requires cockpit device adapter" not in rows["h1"]
+    assert "requires cockpit device adapter" not in rows["h2"]
+    assert "requires cockpit device adapter" not in rows["h3"]
+    assert "requires cockpit device adapter" in rows["h4"]
+
+
+def _check_live_case(
+    c: mission_corpus.SubsystemTestCase,
+    dcs_dir: Path,
+    bms: BmsSimPlugin,
+    bms_ready: bool,
+    no_plug: NuclearOptionPlugin,
+) -> tuple[object, ...] | None:
+    miss: tuple[object, ...] | None = None
+    if c.sim == "dcs":
+        res = dcs_tools.list_commands(dcs_dir, c.voice_prompt, 0, c.aircraft)
+        clean = [
+            item
+            for item in res["commands"]
+            if not semantic_guard.check_command_semantics(
+                c.voice_prompt, item["label"], item.get("interface", "bind"), aircraft=c.aircraft
+            )
+            and semantic_guard.evaluate_repeat_guard(c.voice_prompt, item["label"])[0] != "mismatch"
+        ]
+        top = [x["label"] for x in clean[:5]]
+        hit = [lbl for lbl in top if any(t in lbl.lower() for t in c.expect_tokens)]
+        if not hit:
+            miss = (c.case_id, c.aircraft, c.voice_prompt, c.expect_tokens, top)
+        elif c.expect_kind == "repeat_exec":
+            st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, hit[0])[0]
+            if st != "satisfied":
+                miss = (c.case_id, "guard", hit[0], st)
+    elif c.sim == "bms" and bms_ready:
+        top_bms = [(x.identifier, x.label) for x in bms.list_controls(c.voice_prompt)[:5]]
+        hit_bms = [
+            (ident, lbl)
+            for ident, lbl in top_bms
+            if any(t in f"{ident} {lbl}".lower() for t in c.expect_tokens)
+        ]
+        if not hit_bms:
+            miss = (c.case_id, "bms", c.voice_prompt, c.expect_tokens, top_bms)
+        elif c.expect_kind == "repeat_exec":
+            g_lbl = f"{hit_bms[0][1]} ({hit_bms[0][0]})"
+            st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, g_lbl)[0]
+            if st != "satisfied":
+                miss = (c.case_id, "bms_guard", g_lbl, st)
+    elif c.sim == "nuclear_option":
+        top_no = [x.label for x in no_plug.list_controls(c.voice_prompt)[:5]]
+        hit_no = [lbl for lbl in top_no if any(t in lbl.lower() for t in c.expect_tokens)]
+        if not hit_no:
+            miss = (c.case_id, "no", c.voice_prompt, c.expect_tokens, top_no)
+        elif c.expect_kind == "repeat_exec":
+            st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, hit_no[0])[0]
+            if st != "satisfied":
+                miss = (c.case_id, "no_guard", hit_no[0], st)
+    return miss
+
+
+def test_adversarial_round2_guards_and_sim_regressions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative tests for Round 2 C2/C3/C4/H1/H2/H3/H4/H5/H6/M1/M2/M3/M4 & live carrier fixes."""
+    # C2: F-16C CANOPY JETTISON T-Handle, PULL/STOW blocked unless explicitly setting 0 (STOW).
+    assert (
+        semantic_guard._classify_guarded_kind(
+            "open canopy", "CANOPY JETTISON T-Handle, PULL/STOW", 1
+        )[1]
+        == "jettison"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "jettison, jettison", "CANOPY JETTISON T-Handle, PULL/STOW", 1
+        )[0]
+        == "satisfied"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "open canopy", "CANOPY JETTISON T-Handle, PULL/STOW", 1
+        )[0]
+        == "mismatch"
+    )
+    assert (
+        semantic_guard.check_command_semantics(
+            "open canopy", "CANOPY JETTISON T-Handle, PULL/STOW", "press", 1, "F-16C_50"
+        )
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard("", "CANOPY JETTISON T-Handle, PULL/STOW", 0)[0]
+        == "none"
+    )
+    # C3: 14+ DCS / BMS / NO guarded controls.
+    for lbl, kind in (
+        ("Weapons: Trigger Second Detent", "weapon_release"),
+        ("Bomb salvo release Left", "weapon_release"),
+        ("Engines Stop", "engine_cutoff"),
+        ("Throttle (Left) - OFF", "engine_cutoff"),
+        ("Throttle Position Lock - OFF", "engine_cutoff"),
+        ("Fueldump Dump", "engine_cutoff"),
+        ("ECM JETT JETT SEL Pushbutton Switch - ON", "jettison"),
+        ("JETT Switch - JETT", "jettison"),
+        ("FUEL: MASTER Switch - Toggle (SimToggleMasterFuel)", "engine_cutoff"),
+        ("TQS: Left Throttle - Toggle IDLE/OFF (SimThrottleIdleDetentLeftToggle)", "engine_cutoff"),
+        ("SimEmergencyJettison", "jettison"),
+    ):
+        assert semantic_guard._classify_guarded_kind("", lbl)[1] == kind
+    # H2 + Live Carrier #2 & #3: fire test allowed, plural ordnance allowed, stop/walkthrough fixed.
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "test engine fire warning", "FIRE & OHEAT DETECT Test Button"
+        )[0]
+        == "none"
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "launch an aim-120, launch an aim-120", "Weapons: Trigger Second Detent"
+        )[0]
+        == "satisfied"
+    )
+    assert semantic_guard.evaluate_repeat_guard(
+        "drop two bombs, drop two bombs", "Bomb salvo release"
+    ) == ("satisfied", "")
+    assert (
+        semantic_guard.check_command_semantics(
+            "flaps down", "Flap Handle - STOP", "bind", None, "A-4E-C"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        semantic_guard.check_action_grounding(
+            "walk me through carrier launch", "Once wheel brakes are engaged, spool up.", False
+        )
+        == ""
+    )
+    # H1: Auto-CMS works on A-4E-C and FA-18C (Center(OFF) not rejected as off!).
+    fa18_tools = (
+        Tool("native", "d1", "bind", "Dispense Switch - Forward(CHAFF)/Center(OFF)", "HOTAS"),
+        Tool("native", "d2", "bind", "Dispense Switch - Aft(FLARE)/Center(OFF)", "HOTAS"),
+    )
+    a4e_tools = (
+        Tool("bios", "CM_AUTO_PUSH", "press", "Press CM Auto Pushbutton", "CMS", fixed=1),
+        Tool("native", "d3", "bind", "Chaff AUTO Pushbutton (ALE-29A Salvo)", "CMS"),
+        Tool("native", "d4", "bind", "Flare Salvo Dump Button", "CMS"),
+    )
+    monkeypatch.setattr(
+        dcs_tools,
+        "commands",
+        lambda _p, ac: fa18_tools if ac == "FA-18C_hornet" else a4e_tools,
+    )
+    assert (
+        "Forward(CHAFF)" in auto_cms.pick_dcs_cms_commands(tmp_path, "FA-18C_hornet", "chaff")[0][1]
+    )
+    assert "Aft(FLARE)" in auto_cms.pick_dcs_cms_commands(tmp_path, "FA-18C_hornet", "flare")[0][1]
+    assert auto_cms.pick_dcs_cms_commands(tmp_path, "A-4E-C", "both")
+    assert all(
+        "Salvo Dump" not in t.label for t in auto_cms._eligible_cms_tools(tmp_path, "A-4E-C")
+    )
+    # H6 & C3 direct plugins: NO chaff=0 never dispenses flares; direct Fire / SimPickle guarded.
+    assert (
+        plan_nuclear_option_cms(
+            "chaff",
+            ThreatState(radar_lock=True, chaff_count=0, flare_count=20, active_station="flares"),
+        )
+        == ()
+    )
+    tel_no = tmp_path / "no_tel.json"
+    tel_no.write_text(
+        '{"aircraft":"FS-20 Vortex","session":"no-1","airborne":true,'
+        '"paused":false,"multiplayer":false}',
+        encoding="utf-8",
+    )
+    no_p = NuclearOptionPlugin(
+        telemetry_path=tel_no,
+        bindings={b.name: b for b in DEFAULT_BINDINGS},
+        send_key=lambda _b: None,
+    )
+    assert no_p.execute_control("Fire").startswith("Refused destructive")
+    # M3: HUD tone + trace outcome classify repeat call cues cleanly.
+    cue = "Repeat call required: say 'fox 2, fox 2' to fire."
+    assert hud_banner.infer_hud_tone(cue) == "warn"
+    assert trace_record.classify_trace_outcome(cue) == "blocked"
+
+
+def test_adversarial_round2_mcp_slash_scenario_and_lua_regressions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative tests for Round 2 C1/C4/H3/H4/H5/H7/H8/M1/M2/M3-Lua/M4/M6."""
+    # C1 & H8: Parsed mission Lua verifies AWACS/Tanker are valid groups & naval target != CVN.
+    spec = ScenarioSpec(
+        aircraft="FA-18C_hornet",
+        include_awacs=True,
+        include_tanker=True,
+        use_carrier=True,
+        ground_target="naval_ship",
+    )
+    parsed = lua_data.parse(
+        scenario_builder.build_mission_lua(spec).replace("mission =", "return", 1)
+    )
+    blue_groups = parsed.at(("coalition", "blue", "country", 1, "plane", "group"))
+    assert isinstance(blue_groups, dict)
+    assert len(blue_groups) == 3
+    for idx in (1, 2, 3):
+        grp = blue_groups[idx]
+        assert isinstance(grp, dict)
+        assert {"groupId", "task", "route", "units"}.issubset(grp.keys())
+    red_ships = parsed.at(("coalition", "red", "country", 1, "ship", "group", 1))
+    assert isinstance(red_ships, dict)
+    assert red_ships["x"] == pytest.approx(-332000.0)
+    assert red_ships["y"] == pytest.approx(580000.0)
+
+    # C4: MCP + dcs_tools.execute strip value=1 on no-schema fuel shut-off valve & guard empty text.
+    valve = Tool("bios", "FUEL_VALVE", "press", "TOGGLE Fuel Shut-Off Valve", "Fuel", fixed=1)
+    vid = dcs_tools.command_id(valve)
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _a: (valve,))
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "P-51D", "session": "s1"})
+    st = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=True)
+    mcp_cue = mcp_server._check_mcp_repeat_guard(st, tmp_path, vid, "P-51D", "s1", 1, "")
+    assert mcp_cue is not None
+    assert "Repeat call required" in mcp_cue
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        dcs_tools.execute(st, vid, 1, "P-51D", "s1", threading.Event(), user_text="")
+    from dcsctl.adapters import catalog_tools as cat_tools  # noqa: PLC0415
+
+    monkeypatch.setattr(cat_tools, "execute", lambda *_a, **_k: "ok")
+    assert dcs_tools.execute(
+        st.model_copy(update={"confirm_destructive": False}),
+        vid,
+        1,
+        "P-51D",
+        "s1",
+        threading.Event(),
+        user_text="",
+    ).startswith("ok")
+
+    # H3: _step_tool filters else/button traps; _search_or_call honors enabled_sims.
+    store = ChatStore(tmp_path)
+    store.save_settings(st)
+    monkeypatch.setattr(
+        sim_assistant,
+        "_search_or_call",
+        lambda *_a, **_k: {
+            "aircraft": "A-4E-C",
+            "session": "s1",
+            "commands": [
+                {"id": "c1", "label": "Flap Handle - DOWN else STOP", "interface": "bind"},
+                {"id": "c2", "label": "Press Test Button", "interface": "set_state"},
+                {"id": "c3", "label": "Flap Handle - DOWN", "interface": "bind"},
+            ],
+        },
+    )
+    disc: dict[str, tuple[str, str, str, str]] = {}
+    _m, _l, res = sim_assistant._step_tool(
+        store,
+        st,
+        {"function": {"name": "search_commands", "arguments": '{"query":"flaps"}'}},
+        "",
+        True,
+        disc,
+        threading.Event(),
+        "flaps down",
+    )
+    assert [r["id"] for r in res["commands"]] == ["c3"]
+    assert list(disc.keys()) == ["c3"]
+    monkeypatch.undo()
+    monkeypatch.setattr(sim_registry, "list_active_sim_controls", lambda *_a, **_k: None)
+    with pytest.raises(InvalidInputError, match="No active simulator"):
+        sim_assistant._search_or_call(
+            st.model_copy(update={"enabled_sims": ("bms",)}),
+            "search_commands",
+            {"query": "gear"},
+            "gear down",
+        )
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {"sim": "bms", "aircraft": "F-16C_50", "session": "b1", "commands": []},
+    )
+    assert (
+        sim_assistant._search_or_call(
+            st.model_copy(update={"enabled_sims": ("bms",)}),
+            "search_commands",
+            {"query": "gear"},
+            "gear down",
+        )["sim"]
+        == "bms"
+    )
+    # H4: /where with commands_enabled=False passes allow_send=False; /unhighlight gated.
+    st_off = ChatStore(tmp_path / "off")
+    hl_calls: list[bool] = []
+
+    def _fake_hl(*_a: object, **kw: object) -> str:
+        hl_calls.append(bool(kw.get("allow_send")))
+        return "info"
+
+    monkeypatch.setattr(cockpit_ops, "highlight_switch", _fake_hl)
+    slash_commands._backseater_slash(tmp_path, "F-16C_50", "where", "master arm", store=st_off)
+    assert hl_calls == [False]
+    assert (
+        slash_commands._backseater_slash(tmp_path, "F-16C_50", "unhighlight", "", store=st_off)
+        == "Enable cockpit commands in Settings first."
+    )
+    assert (
+        "multiplayer"
+        in (
+            slash_commands._backseater_slash(
+                tmp_path,
+                "F-16C_50",
+                "unhighlight",
+                "",
+                state={"multiplayer": "true"},
+                store=store,
+            )
+            or ""
+        ).lower()
+    )
+
+
+def test_adversarial_round2_concurrency_and_lua_regressions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative tests for Round 2 H5/H7/M1/M2/M3-Lua/M6 concurrency & Lua hook parity."""
+    store = ChatStore(tmp_path)
+    st = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=True)
+    store.save_settings(st)
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "P-51D", "session": "s1"})
+    # H5: highlight waits with bounded wait_timeout > 0.
+    seen_timeouts: list[float] = []
+
+    def _fake_locked(_p: Path, _l: str, **kw: object) -> tuple[int, dict[str, str]]:
+        seen_timeouts.append(float(str(kw.get("wait_timeout", 0.0))))
+        return 1, {}
+
+    monkeypatch.setattr(dcs_runtime, "send_locked_request", _fake_locked)
+    highlight.send_highlight(tmp_path, 1, "PNT_1")
+    highlight.clear_highlight(tmp_path, 1)
+    assert seen_timeouts == [1.5, 1.5]
+    # M1: command_completion.suggest releases _lock while calling dcs_tools.commands.
+    lock_free: list[bool] = []
+
+    def _cmds_check(_p: Path, _a: str) -> tuple[Tool, ...]:
+        acquired = command_completion._lock.acquire(blocking=False)
+        if acquired:
+            command_completion._lock.release()
+        lock_free.append(acquired)
+        return (Tool("native", "d1", "bind", "Master Arm", "Weapons"),)
+
+    command_completion._cache.clear()
+    monkeypatch.setattr(dcs_tools, "commands", _cmds_check)
+    command_completion.suggest(store, "c1", "/ma")
+    assert lock_free == [True]
+    # M2/M4: FlightEngineer resets on session change; sim_registry wraps ValueError.
+    fe = fe_adapter.FlightEngineerController()
+    fe._last_alert_at["dcs:old"] = 1.0
+    fe._session = "dcs:old"
+    monkeypatch.setattr(
+        sim_registry,
+        "resolve_active_flight_state",
+        lambda *_a, **_k: (None, FlightContext(aircraft="F-15C", session="new"), ThreatState()),
+    )
+    fe.step(
+        st.model_copy(update={"auto_engine_management": True}),
+        threading.Event(),
+        now=10.0,
+    )
+    assert fe._session == "dcs:new"
+    assert "dcs:old" not in fe._last_alert_at
+    # H7 + M3-Lua + M6: 10023 excluded + Lua warn parity + onSimulationStop rotation.
+    fake_f14 = tmp_path / "f14"
+    (fake_f14 / "Mods/aircraft/F14/Cockpit").mkdir(parents=True)
+    (fake_f14 / "Mods/aircraft/F14/Cockpit/command_defs.lua").write_text(
+        "PROXY_JESTER_EJECT_RIO = 10023,\nPROXY_JESTER_BREAK_LOCK = 10025,\n", encoding="utf-8"
+    )
+    j_ids = {b.identifier for b in native_commands.jester_catalogue("F-14B", fake_f14)}
+    assert "10023" not in j_ids
+    assert "10025" in j_ids
+    lua_chat_src = (
+        Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-chat-hook.lua"
+    ).read_text(encoding="utf-8")
+    assert "'repeat call required'" in lua_chat_src
+    lua_hook_src = (
+        Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-hook.lua"
+    ).read_text(encoding="utf-8")
+    assert "number ~= 10023" in lua_hook_src
+    # M6: verify onSimulationStop rotates session and resets request_seq to 0 in Lua 5.1.
+    rt = import_module("lupa.lua51").LuaRuntime(unpack_returned_tuples=True)
+    rt.execute(r"""
+      files = {}; now = 10
+      os.time = function() return 9999 end
+      os.remove = function(p) files[p] = nil; return true end
+      os.rename = function(a, b) files[b] = files[a]; files[a] = nil; return true end
+      lfs = {writedir = function() return 't/' end, mkdir = function() end}
+      io.open = function(p, m)
+        if m == 'r' and not files[p] then return nil end
+        if m == 'w' then files[p] = '' end
+        return {
+          read = function(self, n) return files[p]:sub(1, n) end,
+          write = function(self, ...)
+            for _, v in ipairs({...}) do files[p] = files[p] .. tostring(v) end
+          end,
+          close = function() end
+        }
+      end
+      Sim = {
+        getRealTime = function() return now end,
+        getModelTime = function() return now end,
+        getPause = function() return false end,
+        setPause = function() end,
+        isMultiplayer = function() return false end,
+        exitProcess = function() end,
+        makeScreenShot = function() end,
+        getMissionName = function() return 'M' end,
+        setUserCallbacks = function(v) callbacks = v end
+      }
+      Export = { LoIsOwnshipExportAllowed = function() return true end }
+    """)
+    rt.execute(lua_hook_src)
+    rt.execute("callbacks.onSimulationStart()")
+    s_before = rt.globals().files["t/dcsctl\\status.txt"]
+    rt.execute("callbacks.onSimulationStop()")
+    s_after = rt.globals().files["t/dcsctl\\status.txt"]
+    sess_b = next(ln for ln in s_before.splitlines() if ln.startswith("session="))
+    sess_a = next(ln for ln in s_after.splitlines() if ln.startswith("session="))
+    assert sess_a != sess_b
+    assert "request_seq=0" in s_after
+
+
+def test_adversarial_round2_runtime_mirror_and_registry_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cover H5 expected_session ack, M2 BiosMirror connect-stop race, and M4 ValueError wrap."""
+    st_seq = iter(
+        [
+            {"session": "wrong", "request_seq": "9"},
+            {"session": "s1", "request_seq": "0"},
+            {"session": "s1", "request_seq": "1"},
+        ]
+    )
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(dcs_runtime, "bridge_status", lambda _p: next(st_seq))
+    got_seq, got_st = dcs_runtime.send_locked_request(
+        tmp_path, "ping", expected_session="s1", wait_timeout=1.0, wait_interval=0.001
+    )
+    assert got_seq == 1
+    assert got_st["session"] == "s1"
+    assert dcs_runtime.send_locked_request(tmp_path, "ping", wait_timeout=0.0) == (1, {})
+
+    closed_socks: list[bool] = []
+
+    class _DummySock:
+        def close(self) -> None:
+            closed_socks.append(True)
+
+    m_stop = threading.Event()
+
+    def _connect_and_stop(_addr: object, _t: float) -> _DummySock:
+        m_stop.set()
+        return _DummySock()
+
+    bm = bios_mirror.BiosMirror(connect_fn=_connect_and_stop)  # type: ignore[arg-type]
+    bm._run(m_stop)
+    assert closed_socks == [True]
+    assert bm._sock is None
+
+    class _ErrPlug:
+        sim_id = "bms"
+        display_name = "BMS"
+
+        def read_state(self) -> tuple[FlightContext, ThreatState]:
+            return FlightContext(sim="bms", aircraft="F-16C_50", session="b1"), ThreatState()
+
+        def list_controls(self, *_a: object, **_k: object) -> list[object]:
+            return []
+
+        def execute_control(self, *_a: object, **_k: object) -> str:
+            raise ValueError("boom_bms")
+
+    monkeypatch.setattr(sim_registry, "load_plugin", lambda _sid: _ErrPlug())
+    with pytest.raises(InvalidInputError, match="boom_bms"):
+        sim_registry.execute_sim_control("sim:bms:SimGear", ("bms",))
+
+
+def test_live_installed_catalogs_chucks_180_case_ranking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify control & repeat_exec rows against read-only copy of installed DCS/BMS/NO catalogs."""
+    dcs_src = launcher.resolve_profile(None, "")
+    src_dcsctl = dcs_src / "dcsctl"
+    if not (src_dcsctl / "catalog-F-14B.tsv").is_file():
         pytest.skip("Installed DCS catalogs not present on this host")
 
+    # Copy ONLY catalog-*.tsv and BIOS JSONs (never status.txt!) so pytest never touches live DCS.
+    ro_dcsctl = tmp_path / "dcsctl"
+    ro_dcsctl.mkdir(parents=True)
+    available_ac: set[str] = set()
+    for tsv in src_dcsctl.glob("catalog-*.tsv"):
+        shutil.copy2(tsv, ro_dcsctl / tsv.name)
+        available_ac.add(tsv.stem.removeprefix("catalog-"))
+    src_bios = dcs_src / "Scripts" / "DCS-BIOS" / "doc" / "json"
+    if src_bios.is_dir():
+        ro_bios = tmp_path / "Scripts" / "DCS-BIOS" / "doc" / "json"
+        ro_bios.mkdir(parents=True)
+        for jf in src_bios.glob("*.json"):
+            shutil.copy2(jf, ro_bios / jf.name)
+
+    orig_commands = dcs_tools.commands
+    orig_keymap = dcs_tools.load_keybind_map
+    cmd_cache: dict[tuple[Path, str], tuple[Tool, ...]] = {}
+    km_cache: dict[tuple[Path, str], dict[str, tuple[str, ...]]] = {}
+
+    def _cached_commands(profile: Path, aircraft: str) -> tuple[Tool, ...]:
+        key = (profile, aircraft)
+        if key not in cmd_cache:
+            cmd_cache[key] = orig_commands(profile, aircraft)
+        return cmd_cache[key]
+
+    def _cached_keymap(profile: Path, aircraft: str) -> dict[str, tuple[str, ...]]:
+        key = (profile, aircraft)
+        if key not in km_cache:
+            km_cache[key] = orig_keymap(profile, aircraft)
+        return km_cache[key]
+
+    monkeypatch.setattr(dcs_tools, "commands", _cached_commands)
+    monkeypatch.setattr(dcs_tools, "load_keybind_map", _cached_keymap)
+    monkeypatch.setattr(
+        dcs_tools, "identity", lambda _p: (_ for _ in ()).throw(InvalidInputError("offline"))
+    )
+    require_all = os.environ.get("JOKER_REQUIRE_ALL_CATALOGS") == "1"
     bms = BmsSimPlugin()
+    bms_ready = bms.detect_install() is not None
     no_plug = NuclearOptionPlugin(bindings={b.name: b for b in DEFAULT_BINDINGS})
-    misses: list[tuple[object, ...]] = []
-    for c in mission_corpus.build_chucks_subsystem_matrix():
-        if c.expect_kind not in ("control", "repeat_exec"):
-            continue
-        if c.sim == "dcs":
-            res = dcs_tools.list_commands(dcs_dir, c.voice_prompt, 0, c.aircraft)
-            clean = [
-                item
-                for item in res["commands"]
-                if not semantic_guard.check_command_semantics(
-                    c.voice_prompt, item["label"], item.get("interface", "bind"), c.aircraft
-                )
-                and semantic_guard.evaluate_repeat_guard(c.voice_prompt, item["label"])[0]
-                != "mismatch"
-            ]
-            top = [x["label"] for x in clean[:5]]
-            matched = [lbl for lbl in top if any(t in lbl.lower() for t in c.expect_tokens)]
-            if not matched:
-                misses.append((c.case_id, c.aircraft, c.voice_prompt, c.expect_tokens, top))
-            elif c.expect_kind == "repeat_exec":
-                st, _msg = semantic_guard.evaluate_repeat_guard(c.voice_prompt, matched[0])
-                if st not in ("allow", "satisfied"):
-                    misses.append((c.case_id, "guard", matched[0], st))
-        elif c.sim == "bms":
-            top_bms = [(x.identifier, x.label) for x in bms.list_controls(c.voice_prompt)[:5]]
-            if not any(
-                any(t in f"{ident} {lbl}".lower() for t in c.expect_tokens)
-                for ident, lbl in top_bms
-            ):
-                misses.append((c.case_id, "bms", c.voice_prompt, c.expect_tokens, top_bms))
-        elif c.sim == "nuclear_option":
-            top_no = [x.label for x in no_plug.list_controls(c.voice_prompt)[:5]]
-            if not any(any(t in lbl.lower() for t in c.expect_tokens) for lbl in top_no):
-                misses.append((c.case_id, "no", c.voice_prompt, c.expect_tokens, top_no))
+    misses = [
+        miss
+        for c in mission_corpus.build_chucks_subsystem_matrix()
+        if c.expect_kind in ("control", "repeat_exec")
+        and (c.sim != "dcs" or require_all or c.aircraft in available_ac)
+        and (miss := _check_live_case(c, tmp_path, bms, bms_ready, no_plug)) is not None
+    ]
     assert misses == [], f"Live catalog ranking misses: {misses}"
+
+
+def test_adversarial_round3_negation_and_engine_feed_guards() -> None:
+    """Cover Round 3/4 semantic guard fixes R3-H1, R3-H2, R4-H1, and R4-M2."""
+    # R3-H1 + R4-M2: hard negators & Whisper punctuation ALWAYS block even with valid cockpit verbs.
+    for phrase in (
+        "stop",
+        "cancel",
+        "don't stop the engine",
+        "do not stop tracking",
+        "no, cancel lock",
+        "no. cancel lock",
+        "nope, stop engine, stop engine",
+        "cancel lock, cancel that",
+        "stop engine, cancel that",
+    ):
+        assert semantic_guard.is_question_or_negated_action(phrase) == "negated", phrase
+    for ok_phrase in (
+        "stop engine, stop engine",
+        "stop engines, stop engines",
+        "cancel master caution",
+    ):
+        assert semantic_guard.is_question_or_negated_action(ok_phrase) == "", ok_phrase
+
+    # R3-H2 + R4-H1: discrete OFF/CUT OFF guarded at value=None; multi-state slash-enums allowed.
+    for lbl in (
+        "ENGINE FEED Knob - OFF",
+        "FUEL: ENG FEED Knob - OFF (SimEngFeedOff)",
+        "Mixture - IDLE CUT OFF",
+        "Throttle - CUT OFF",
+    ):
+        assert semantic_guard.is_destructive_request("", lbl) == "destructive_command_blocked", lbl
+        assert semantic_guard.evaluate_repeat_guard("", lbl)[0] == "repeat_required", lbl
+    assert semantic_guard.is_destructive_request("", "ENGINE FEED Knob - NORM") == ""
+    assert (
+        semantic_guard.is_destructive_request(
+            "engine feed norm", "ENGINE FEED Knob, OFF/NORM/AFT/FWD", 1
+        )
+        == ""
+    )
+    assert (
+        semantic_guard.evaluate_repeat_guard(
+            "engine feed norm", "ENGINE FEED Knob, OFF/NORM/AFT/FWD"
+        )[0]
+        == "none"
+    )
+    assert (
+        semantic_guard.is_destructive_request("", "ENGINE FEED Knob, OFF/NORM/AFT/FWD", 0)
+        == "destructive_command_blocked"
+    )
+    assert (
+        semantic_guard.is_destructive_request("", "Mixture Control Select IDLE CUT OFF/RUN", 1)
+        == ""
+    )
+    assert semantic_guard.is_destructive_request("", "Fuel Shut-Off Valve", 1) == ""
+
+
+def test_adversarial_round3_slash_hash_and_coach_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cover Round 3 slash_commands fixes R3-M1 and R3-M2."""
+    # R3-M1: two-step /<hash> value prompt clears prompt.user_text (never stores raw 20-char hash).
+    dcs_dir = tmp_path / "dcs"
+    (dcs_dir / "dcsctl").mkdir(parents=True)
+    store = ChatStore(tmp_path / "chat.db")
+    store.save_settings(
+        store.settings().model_copy(update={"dcs_dir": str(dcs_dir), "cockpit_commands": True})
+    )
+    val_tool = Tool(
+        source="bios",
+        interface="set_state",
+        identifier="FUEL_VALVE",
+        label="Fuel Shut-Off Valve",
+        category="Fuel",
+        value_schema='{"type": "integer", "minimum": 0, "maximum": 1}',
+    )
+    cmd_id = dcs_tools.command_id(val_tool)
+    monkeypatch.setattr(
+        dcs_tools,
+        "identity",
+        lambda _p: {"aircraft": "F-16C_50", "session": "s3", "multiplayer": "false"},
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _a: (val_tool,))
+    seen_user_texts: list[str] = []
+
+    def _fake_exec(*_a: object, user_text: str = "", **_k: object) -> dict[str, object]:
+        seen_user_texts.append(user_text)
+        return {"ok": True}
+
+    monkeypatch.setattr(dcs_tools, "execute", _fake_exec)
+    prompt_reply = slash_commands.reply(store, "c1", f"/{cmd_id}", threading.Event())
+    assert prompt_reply
+    assert "enter value:" in prompt_reply
+    done_reply = slash_commands.reply(store, "c1", "1", threading.Event())
+    assert done_reply
+    assert seen_user_texts == [""]
+
+    # R3-M2: /coach never sends 3D highlights when commands_enabled=False or in multiplayer.
+    hl_calls: list[str] = []
+
+    def _fake_hl(*_a: object, **_k: object) -> str:
+        hl_calls.append("hl")
+        return "PNT_1"
+
+    def _fake_clear(*_a: object, **_k: object) -> int:
+        hl_calls.append("clear")
+        return 1
+
+    monkeypatch.setattr(coach, "highlight_for_step", _fake_hl)
+    monkeypatch.setattr(highlight, "clear_highlight", _fake_clear)
+    ro_store = ChatStore(tmp_path / "ro.db")
+    ro_store.save_settings(
+        ro_store.settings().model_copy(update={"dcs_dir": str(dcs_dir), "cockpit_commands": False})
+    )
+    out_start = slash_commands._backseater_slash(
+        dcs_dir,
+        "F-16C_50",
+        "coach",
+        "cold_start",
+        chat_key=("ro", "c1"),
+        session="s3",
+        state={"multiplayer": "false"},
+        store=ro_store,
+    )
+    assert out_start
+    assert "Coach started:" in out_start
+    out_stop = slash_commands._backseater_slash(
+        dcs_dir,
+        "F-16C_50",
+        "coach",
+        "stop",
+        chat_key=("ro", "c1"),
+        session="s3",
+        state={"multiplayer": "false"},
+        store=ro_store,
+    )
+    assert out_stop == "Coach session stopped."
+    assert hl_calls == []
+    # Multiplayer also suppresses highlights even when commands_enabled=True.
+    mp_start = slash_commands._backseater_slash(
+        dcs_dir,
+        "F-16C_50",
+        "coach",
+        "cold_start",
+        chat_key=("mp", "c1"),
+        session="s3",
+        state={"multiplayer": "true"},
+        store=store,
+    )
+    assert mp_start
+    assert "Coach started:" in mp_start
+    assert (
+        slash_commands._backseater_slash(
+            dcs_dir,
+            "F-16C_50",
+            "coach",
+            "stop",
+            chat_key=("mp", "c1"),
+            session="s3",
+            state={"multiplayer": "true"},
+            store=store,
+        )
+        == "Coach session stopped."
+    )
+    assert hl_calls == []
+
+    # Live Suite 2 catch: cockpit-ops / Jester tools must NEVER hijack guarded weapon calls.
+    with pytest.raises(ValueError, match="execute_command"):
+        sim_assistant._ops_tool(
+            store,
+            store.settings(),
+            "command_jester",
+            {"action": "wpn_attk_man"},
+            threading.Event(),
+            "c1",
+            "pickle, pickle",
+        )
+    # Live Suite 4 catch: search_commands strips mechanical/non-radar lock traps on P-51D.
+    monkeypatch.setattr(
+        sim_assistant,
+        "_search_or_call",
+        lambda *_a, **_k: {
+            "aircraft": "P-51D",
+            "session": "s3",
+            "commands": [
+                {
+                    "id": "lock1",
+                    "label": "Stick lock in the Neutral Position",
+                    "interface": "bind",
+                }
+            ],
+        },
+    )
+    _, _, res = sim_assistant._step_tool(
+        store,
+        store.settings(),
+        {"function": {"name": "search_commands", "arguments": '{"query": "lock"}'}},
+        "k",
+        False,
+        {},
+        threading.Event(),
+        user_text="lock him up",
+    )
+    assert res["commands"] == []

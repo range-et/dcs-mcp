@@ -83,15 +83,16 @@ JESTER_ACTIONS: dict[str, tuple[str, float, str]] = {
 
 
 # slate: nodes/dcsctl/core/crew_ai/resolve_jester_action
-# intent: Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). Return JESTER_ACTIONS[key]. ZERO imports! In Unit Check, write ONLY: def test_rja(): assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track') and resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'
+# intent: Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label, rejecting F-14BU-only actions on non-BU Tomcat variants.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). cmd_id, val, lbl = JESTER_ACTIONS[key]. If (key.startswith('bu_') or 10036 <= int(cmd_id) <= 10047) and aircraft != 'F-14BU': raise InvalidInputError(f'Action {key!r} is only available on F-14BU (active: {aircraft}).'). Return (cmd_id, val, lbl). Unit Check ONLY: def test_rja(): assert resolve_jester_action('F-14BU', 'bu_jdam_next')[0] == '10039' and resolve_jester_action('F-14B', 'break-lock')[0] == '10025'
 def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:
     if aircraft not in F14:
-        raise InvalidInputError(
-            f"Jester/Iceman requires an F-14 variant (active: {aircraft or 'none'})."
-        )
-    key = "_".join(action.strip().lower().replace("-", " ").split())
+        raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).')
+    key = '_'.join(action.strip().lower().replace('-', ' ').split())
     if key not in JESTER_ACTIONS:
-        avail = ", ".join(sorted(JESTER_ACTIONS))
-        raise InvalidInputError(f"Unknown Jester/Iceman action: {action!r}. Available: {avail}.")
-    return JESTER_ACTIONS[key]
+        avail = ', '.join(sorted(JESTER_ACTIONS))
+        raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.')
+    cmd_id, val, lbl = JESTER_ACTIONS[key]
+    if (key.startswith('bu_') or 10036 <= int(cmd_id) <= 10047) and aircraft != 'F-14BU':
+        raise InvalidInputError(f'Action {key!r} is only available on F-14BU (active: {aircraft}).')
+    return (cmd_id, val, lbl)

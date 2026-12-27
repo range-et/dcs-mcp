@@ -14,8 +14,8 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,412 unit/property/Lua tests at **100.00% statement and branch
-  coverage** (10,542 statements / 3,756 branches), **504 Slate v3 nodes & 22
+- **Automated CI:** 1,422 unit/property/Lua tests at **100.00% statement and branch
+  coverage** (10,757 statements / 3,822 branches), **505 Slate v3 nodes & 22
   deterministic flows** (including `chucks_matrix_flow`), **74 Chuck's Guide
   workflows**, **180-case Chuck's Guide subsystem matrix** across all **27
   `(sim, aircraft)` profiles & 18 subsystems** (180/180 verified against live
@@ -24,43 +24,41 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
   + `{BRU-32 GBU-12}`, Litening, ATFLIR, and Su-25T Shkval/Mercury), 300-cell
   multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live), Ruff,
   dual-platform strict Mypy (`147/147`), isolated wheel smoke, 0-warning Release C#
-  plugin build, and **34/34 mutants killed** across all 4 campaigns.
-- **Live simulator evidence:** **32/33** live DCS World Chuck's Guide subsystem
-  voice trials passed in the final pass across `F-14B` LANTIRN (`10/10`:
-  `RIO LANTIRN Power`, `Laser Arm`, Jester `10035` narrow `0.66` & `10014`
-  designate `1.0`, `HUD Air-to-Ground`, `Master Arm`, `0.00 s` single-`pickle`
-  refusal, `pickle, pickle` → `Store Release`; `Unstow` & `Wing Sweep Bomb Mode`
-  also verified in Rounds 1–3), `F-16C_50` Litening/HTS (`6/6`: `RIGHT HDPT`,
+  plugin build, 5-round whole-repo adversarial audit (0 CRITICAL/HIGH/MEDIUM), and
+  **44/44 mutants killed** across all 4 campaigns.
+- **Live simulator evidence:** **33/33** live DCS World Chuck's Guide subsystem
+  voice trials passed across `F-14B` LANTIRN (`10/10`: `RIO LANTIRN Power`,
+  `Laser Arm`, Jester `10035` narrow `0.66` & `10014` designate `1.0`,
+  `Wing Sweep Bomb Mode`, native PDCP `Display mode air to ground [LShift+4]`,
+  `Master Arm`, `0.00 s` single-`pickle` refusal, `pickle, pickle` →
+  `Store Release [RAlt+Space]`), `F-16C_50` Litening/HTS (`6/6`: `RIGHT HDPT`,
   `LASER ARM`, `ICP A-G`, `WPN REL`, `LEFT HDPT`, `AP ALT HOLD`), `FA-18C_hornet`
   ATFLIR/Harpoon/ATC (`7/7`: `FLIR Switch - ON`, `LTD/R - ARM`, `Master Mode A/G`,
   `Weapon Release` on `pickle`/`bruiser`, `Probe EXTEND`, `ATC Engage/Disengage`),
   `Su-25T` Shkval/SEAD (`6/6`: `(7) A-G`, `Electro-Optical`, `Laser Ranger`,
   `Target Lock` allowed, `"lock that bandit"` refused, `magnum, magnum` →
-  `Weapon Fire`), and `A-4E-C` Shrike SEAD (`3/4`, `Bomb Release Button` passed
-  Rounds 1–3); **16/16** live DCS World Repeat-Call Guard voice
-  trials passed across `F-16C_50`, `FA-18C_hornet`, and `F-15C` (0.00 s refusal on
-  single `eject`/`fox 2`/`fox 3`/`jettison tanks`; 0.47–0.55 s local LFM bailout on
-  `eject, eject, eject`; real weapon selection + release on `fox 2, fox 2` /
-  `fox 3, fox 3` and `jettison tanks, jettison tanks` with zero Ask/Confirm modal
-  friction and zero `Fire Warning/Extinguisher` misfires); **32/32** expanded live
-  DCS tactical missions passed across all **16 tactical situations** (A/A BVR, WVR
-  Fox-2, guns BFM, Tu-95MS bomber intercept, A/G CAS armor convoy, SEAD vs live
-  Kub/Osa SAMs, anti-ship vs frigate, CVN-74 Stennis / Kuznetsov deck launch, Case I
-  & Case III night/IMC carrier approaches, KC-135/KC135MPRS tanker AAR, low-fuel
-  divert, land approach, cold start, airshow, free flight; 241 unique `.miz`
-  generated under `%LOCALAPPDATA%\dcsctl\tactical_corpus_v2`, 2,238 invalid combos
-  pruned); **300/300** multi-sim coverage grid cells passed or verified pruned under
-  Option B Hybrid (**228/228** live DCS World cells across all **23 installed DCS
-  aircraft** and 110 hot-loaded missions, **11/11** live Falcon BMS 4.38 cells over
-  `FalconSharedMemoryArea` / 486 bindings, **7/7** live Nuclear Option 0.35.4 cells
-  with 16/16 BepInEx plugins / 0 Joker errors, and **54/54** pruned cells verified
-  across **515 live voice prompts**); **6/6** live DCS carrier catapult/ski-jump
-  launches (`FA-18C_hornet`, `F-14B`, `F-14A-135-GR`, `F-14BU`, `A-4E-C` via voice
+  `Weapon Fire`), and `A-4E-C` Shrike SEAD (`4/4`: `Master Armament`,
+  `Flap Handle - DOWN`, `"lock him up"` refused, `pickle, pickle` →
+  `Bomb Release Button [LAlt+Space]`); **16/16** live DCS World Repeat-Call Guard
+  voice trials passed across `F-16C_50` (`7/7`), `FA-18C_hornet` (`5/5`), and
+  `F-15C` (`4/4`) (0.00 s refusal on single `eject`/`fox 2`/`fox 3`/`jettison tanks`;
+  local LFM bailout on `eject, eject, eject`; real weapon selection + release on
+  `fox 2, fox 2` / `fox 3, fox 3` and `jettison tanks, jettison tanks` with zero
+  Ask/Confirm modal friction and zero `Fire Warning/Extinguisher` misfires);
+  **32/32** expanded live DCS tactical missions passed across all **16 tactical
+  situations**; **300/300** fresh multi-sim coverage grid cells passed or verified
+  pruned under Option B Hybrid (**228/228** live DCS World cells across all **23
+  installed DCS aircraft** and 141 hot-loaded missions, **11/11** live Falcon BMS
+  4.38 cells over `FalconSharedMemoryArea` / 486 bindings, **7/7** live Nuclear
+  Option 0.35.4 cells with 16/16 BepInEx plugins / 0 Joker errors, and **54/54**
+  pruned cells verified) plus **7/7** Nuclear Option & **8/8** Falcon BMS live
+  voice stress trials; **6/6** live DCS carrier catapult/ski-jump launches
+  (`FA-18C_hornet`, `F-14B`, `F-14A-135-GR`, `F-14BU`, `A-4E-C` via voice
   `Pilot Salute`/`Catapult Salute` on CVN-74 Stennis; `Su-33` via Kuznetsov
-  ski-jump) plus **4/4** cold-deck moving-carrier relative telemetry trials
-  (`flight.carrier.*` at 25 kt deck speed); earlier **100/100** segregated DCS
-  micro-mission corpus verified; one unattended F-15C cold start, takeoff, and
-  two-waypoint stepped-simulation run passed
+  ski-jump with verified `gear=0.0`) plus **4/4** cold-deck moving-carrier relative
+  telemetry trials (`flight.carrier.*` at 25 kt deck speed); earlier **100/100**
+  segregated DCS micro-mission corpus verified; one unattended F-15C cold start,
+  takeoff, and two-waypoint stepped-simulation run passed
   ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
 - **Explicitly open:** Active 3D in-flight combat dispense in BMS and Nuclear Option
   (grid runs used live sim processes + real bindings with spy key capture), full DCS
@@ -190,7 +188,8 @@ imperatives and one-phrase power presets run locally on `LFM2.5-1.2B` with a sli
 while questions, compounds, tactical advice, ops requests, and non-radar safety checks
 route directly to OpenRouter Cloud (and local escalations reset turn history cleanly).
 
-In a clean single-pass 12-case head-to-head benchmark (`scripts/benchmark_lfm_vs_cloud.py`)
+In a clean single-pass 12-case head-to-head benchmark (`scripts/benchmark_lfm_vs_cloud.py`,
+since expanded to 16 cases with repeat-call safety probes)
 covering simple controls, compound chains, one-phrase power presets, non-radar safety,
 BFM advice, and destructive eject:
 
@@ -228,7 +227,7 @@ call/token/USD totals.
   in-game chat panel.
 - `plugins/nuclear-option-telemetry`: optional C# BepInEx 5 single-player telemetry
   exporter for Nuclear Option.
-- `slate/`: Slate v3 nodes (499) and deterministic flows (21) compiling all
+- `slate/`: Slate v3 nodes (505) and deterministic flows (22) compiling all
   Slate-managed modules under `src/dcsctl/`. Edit nodes and forge via Slate rather
   than hand-editing compiled outputs (see [AGENTS.md](AGENTS.md)).
 - `site/`: Monad System static GitHub Pages documentation (`scripts/build.py pages`).

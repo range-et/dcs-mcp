@@ -1,11 +1,34 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Start the separately installed local interpreter; never touches DCS.
 param(
-    [string]$ServerPath = "$env:LOCALAPPDATA\dcsctl\lfm\b12728\llama-server.exe",
-    [string]$ModelPath = "$env:LOCALAPPDATA\dcsctl\lfm\LFM2.5-1.2B-Instruct-Q4_K_M.gguf"
+    [string]$ServerPath = "",
+    [string]$ModelPath = ""
 )
 
 $ErrorActionPreference = 'Stop'
+$lfmFolder = if ($env:LFM_ROOT) { $env:LFM_ROOT } else { Join-Path $env:LOCALAPPDATA 'dcsctl\lfm' }
+if (-not $ServerPath) {
+    $candidates = @(
+        Get-ChildItem -Path $lfmFolder -Filter 'llama-server.exe' -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending
+    )
+    if ($candidates.Count -gt 0) {
+        $ServerPath = $candidates[0].FullName
+    } else {
+        $ServerPath = Join-Path $lfmFolder 'llama-server.exe'
+    }
+}
+if (-not $ModelPath) {
+    $models = @(
+        Get-ChildItem -Path $lfmFolder -Filter '*.gguf' -File -ErrorAction SilentlyContinue |
+            Sort-Object Name
+    )
+    if ($models.Count -gt 0) {
+        $ModelPath = $models[0].FullName
+    } else {
+        $ModelPath = Join-Path $lfmFolder 'LFM2.5-1.2B-Instruct-Q4_K_M.gguf'
+    }
+}
 foreach ($lfmFile in @($ServerPath, $ModelPath)) {
     if (-not (Test-Path -LiteralPath $lfmFile -PathType Leaf)) {
         throw "Missing $lfmFile. See docs/chat.md for LFM setup."
@@ -20,7 +43,6 @@ try {
 } finally {
     $lfmPortCheck.Dispose()
 }
-$lfmFolder = Join-Path $env:LOCALAPPDATA 'dcsctl\lfm'
 New-Item -ItemType Directory -Path $lfmFolder -Force | Out-Null
 $lfmArgs = @(
     '-m', ('"' + $ModelPath + '"'), '--alias', 'lfm', '--host', '127.0.0.1',

@@ -19,13 +19,13 @@ _ID_RE = re.compile(r"^[0-9-]{1,64}$")
 
 
 # slate: nodes/dcsctl/core/hud_banner/compact_hud_text
-# intent: Strip [Debug] lines and markdown formatting, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.
-# contract: Keep <16 lines. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in [`*_#], collapse whitespace with re.sub(r'\s+', ' ', ...).strip(). If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! Keep EXACT signature def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. In Unit Check, write ONLY: def test_compact(): assert compact_hud_text('**Lock** sent.\n[Debug] x') == 'Lock sent.' and compact_hud_text('abcdefghij', max_chars=7) == 'abcd...' and compact_hud_text('abc', max_chars=0) == '' and compact_hud_text('a bc', max_chars=2) == 'a'
+# intent: Strip [Debug] lines and markdown formatting including backticks, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.
+# contract: Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in `[`*_#]` via `re.sub(r'[`*_#]+', '', cleaned)`, collapse whitespace with `re.sub(r'\s+', ' ', ...).strip()`. If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. Unit Check ONLY: def test_compact(): assert compact_hud_text('Use `/commands` or **bold**\n[Debug] x') == 'Use /commands or bold'
 def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
     lines = text.splitlines()
     filtered = [line.strip() for line in lines if not line.strip().startswith('[Debug]')]
     cleaned = ' '.join(line for line in filtered if line)
-    cleaned = re.sub(r'[\*_#]', '', cleaned)
+    cleaned = re.sub(r'[`*_#]+', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()
     if max_chars < 4:
         return cleaned[: max(0, max_chars)].rstrip()
@@ -35,15 +35,15 @@ def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
 
 
 # slate: nodes/dcsctl/core/hud_banner/infer_hud_tone
-# intent: Classify a Joker reply string into a top-center HUD tone ('error', 'warn', or 'ok') using ASCII-only leading whitespace stripping and ASCII lowercasing for exact parity with Lua 5.1 inferHudTone.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Keep the EXACT signature def infer_hud_tone(reply_text: str) -> HudTone: (MUST annotate return type as HudTone, NOT str — HudTone is already defined in prelude!). Use a RAW string literal: rest = re.sub(r'^[ \t\n\v\f\r]+', '', reply_text) (MUST be raw r'^[ \t\n\v\f\r]+' with backslash escapes, NOT literal whitespace bytes!). low = ''.join(c.lower() if c.isascii() else c for c in rest). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes), return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech'). If any(term in low for term in warn_terms), return 'warn'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_tone(): assert infer_hud_tone('  \tBLOCKED: x') == 'error' and infer_hud_tone('\ufeffBlocked: x') == 'ok' and infer_hud_tone('bloc\u212aed: x') == 'ok' and infer_hud_tone('Cancelled.') == 'warn' and infer_hud_tone('Sent.') == 'ok'
+# intent: Infer semantic HUD banner tone ('ok', 'warn', or 'error') from a Joker reply string, treating repeat-call guard cues as 'warn' in parity with dcsctl-chat-hook.lua.
+# contract: Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def infer_hud_tone(reply_text: str) -> HudTone:. rest = re.sub(r'^[ \t\n\v\f\r]+', '', reply_text); low = ''.join(c.lower() if c.isascii() else c for c in rest). error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable'). If low.startswith(error_prefixes): return 'error'. warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech', 'repeat call required'). If any(term in low for term in warn_terms): return 'warn'. Return 'ok'. Unit Check ONLY: def test_iht(): assert infer_hud_tone("Repeat call required: say 'fox 2, fox 2' to fire.") == 'warn' and infer_hud_tone('Sent.') == 'ok'
 def infer_hud_tone(reply_text: str) -> HudTone:
     rest = re.sub(r'^[ \t\n\v\f\r]+', '', reply_text)
     low = ''.join(c.lower() if c.isascii() else c for c in rest)
     error_prefixes = ('unavailable:', 'blocked:', 'command not confirmed:', 'openrouter', 'language model unavailable')
     if low.startswith(error_prefixes):
         return 'error'
-    warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech')
+    warn_terms = ('cancelled', 'no matching', 'not configured', 'unavailable', 'expired', 'timed out', 'did not accept', 'no speech', 'repeat call required')
     if any(term in low for term in warn_terms):
         return 'warn'
     return 'ok'

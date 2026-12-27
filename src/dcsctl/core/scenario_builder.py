@@ -992,28 +992,65 @@ def build_situation_spec(
 
 
 # slate: nodes/dcsctl/core/scenario_builder/_lua_aux_groups
-# intent: Build optional Blue AWACS/tanker groups (boom KC-135 vs drogue KC135MPRS) and Red bandit/bomber plus ground/SAM/naval threat Lua fragments.
-# contract: Keep <30 lines, ZERO blank lines, ZERO imports. CRITICAL: Put EVERY statement on its own line — NEVER use semicolons `;` (NO Ruff E702!). Signature: def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:. extra: list[str] = []; gid, uid = 2, 2. If spec.include_awacs: append _lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0)), then gid, uid = gid + 1, uid + 1. If spec.include_tanker: t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'; tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0); append _lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, _lua_wp(1, 'Turning Point', 'Turning Point', ta, 170.0, tx, ty), _lua_unit(1, uid, 'Texaco-1-1', t_type, 'High', ta, 170.0, tx, ty, th)), then gid, uid = gid + 1, uid + 1. red_lua = ''. If spec.bandit_aircraft: bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT; b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1)); red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, sy, b_pts, b_u)} }} }}, '; gid, uid = gid + 1, uid + spec.bandit_count. If spec.ground_target: gx, gy = (px, py) if spec.ground_target == 'naval_ship' else (sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM); red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg). Return extra, red_lua. In Unit Check, write ONLY: def test_lag(): ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', situation='aar_tanker', include_tanker=True, ground_target='sam_site'), 0.0, 0.0, 0.0, 0.0, 0.0, 4500.0, False); assert any('KC135MPRS' in g for g in ex) and 'Kub 1S91 str' in red
-def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:
-    extra: list[str] = []
+# intent: Build properly wrapped Blue AWACS/tanker _lua_group fragments (boom KC-135 vs drogue KC135MPRS), Red bandit/bomber groups, and Red ground/SAM/naval threat fragments (placing Red ships at MARITIME_TARGET_POS when Blue carrier is present).
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Put EVERY statement on its own line (NO E702 semicolons!). Use math, METERS_PER_NM, METERS_PER_FOOT, DROGUE_AAR_AIRCRAFT, PROP_WARBIRDS, MARITIME_TARGET_POS, ScenarioSpec, _lua_group, _lua_unit, _lua_wp, _lua_red_threats (all in scope). CRITICAL: Overlord-AWACS and Texaco-Tanker MUST be wrapped in `_lua_group(...)` with `_lua_wp(...)` and `_lua_unit(...)` (NEVER append bare `_lua_unit`!). Signature: def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:. extra: list[str] = []; gid, uid = 2, 2. If spec.include_awacs: ax, ay = px - 35000.0, py; a_pts = _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay + 40000.0, None, 300); a_u = _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'Average', 8000.0, 180.0, ax, ay, 0.0, 0, False); extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', ax, ay, a_pts, a_u)); gid, uid = gid + 1, uid + 1. If spec.include_tanker: t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'; tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0); t_pts = _lua_wp(1, 'Turning Point', 'Turning Point', ta, 180.0, tx, ty) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', ta, 180.0, tx + math.cos(th) * 40000.0, ty + math.sin(th) * 40000.0, None, 300); t_u = _lua_unit(1, uid, 'Texaco-1-1', t_type, 'Average', ta, 180.0, tx, ty, th, 0, False); extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, t_pts, t_u)); gid, uid = gid + 1, uid + 1. red_lua = ''. If spec.bandit_aircraft: dist_m = spec.bandit_distance_nm * METERS_PER_NM; bx = sx + math.cos(hdg) * dist_m; by = sy + math.sin(hdg) * dist_m; balt = spec.bandit_altitude_ft * METERS_PER_FOOT; b_hdg = (hdg + math.pi) % (2.0 * math.pi); b_spd = 125.0 if spec.bandit_aircraft in PROP_WARBIRDS else 220.0; b_armed = armed or spec.weapons_mode == 'wvr_missile'; b_mode = spec.weapons_mode if spec.weapons_mode in ('combat', 'wvr_missile') else ('combat' if armed else 'guns_only'); b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, b_spd, bx, by) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, b_spd, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, b_spd, bx + (i - 1) * 150.0, by + (i - 1) * 150.0, b_hdg, 100, b_armed, '', b_mode) for i in range(1, spec.bandit_count + 1)); red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, by, b_pts, b_u)} }} }}, '; gid, uid = gid + 1, uid + spec.bandit_count. If spec.ground_target: (if spec.ground_target == 'naval_ship' and spec.use_carrier: gx, gy = MARITIME_TARGET_POS['x'], MARITIME_TARGET_POS['y']; elif spec.ground_target == 'naval_ship': gx, gy = px, py; else: gx, gy = sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM) (NEVER write else: if — use elif to avoid Ruff PLR5501!); red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg). Return extra, red_lua. Unit Check ONLY: def test_lag(): ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', include_awacs=True, include_tanker=True, use_carrier=True, ground_target='naval_ship'), 0.0, 0.0, 0.0, 0.0, 0.0, 4000.0, False); assert '["groupId"]' in ex[0] and 'AWACS' in ex[0] and '["groupId"]' in ex[1] and '-332000' in red
+def _lua_aux_groups(
+    spec: ScenarioSpec,
+    sx: float,
+    sy: float,
+    px: float,
+    py: float,
+    hdg: float,
+    p_alt: float,
+    armed: bool,
+) -> tuple[list[str], str]:
+    extra = []
     gid, uid = 2, 2
     if spec.include_awacs:
-        extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0)))
+        ax, ay = px - 35000.0, py
+        a_pts = _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay + 40000.0, None, 300)
+        a_u = _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'Average', 8000.0, 180.0, ax, ay, 0.0, 0, False)
+        extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', ax, ay, a_pts, a_u))
         gid, uid = gid + 1, uid + 1
     if spec.include_tanker:
         t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'
-        tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0)
-        extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, _lua_wp(1, 'Turning Point', 'Turning Point', ta, 170.0, tx, ty), _lua_unit(1, uid, 'Texaco-1-1', t_type, 'High', ta, 170.0, tx, ty, th)))
+        if spec.situation == 'aar_tanker':
+            tx = sx + math.cos(hdg) * 3.0 * METERS_PER_NM
+            ty = sy + math.sin(hdg) * 3.0 * METERS_PER_NM
+            ta = p_alt
+            th = hdg
+        else:
+            tx = px - 20000.0
+            ty = py + 15000.0
+            ta = 6000.0
+            th = 0.0
+        t_pts = _lua_wp(1, 'Turning Point', 'Turning Point', ta, 180.0, tx, ty) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', ta, 180.0, tx + math.cos(th) * 40000.0, ty + math.sin(th) * 40000.0, None, 300)
+        t_u = _lua_unit(1, uid, 'Texaco-1-1', t_type, 'Average', ta, 180.0, tx, ty, th, 0, False)
+        extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, t_pts, t_u))
         gid, uid = gid + 1, uid + 1
     red_lua = ''
     if spec.bandit_aircraft:
-        bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT
-        b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300)
-        b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1))
-        red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, sy, b_pts, b_u)} }} }}, '
+        dist_m = spec.bandit_distance_nm * METERS_PER_NM
+        bx = sx + math.cos(hdg) * dist_m
+        by = sy + math.sin(hdg) * dist_m
+        balt = spec.bandit_altitude_ft * METERS_PER_FOOT
+        b_hdg = (hdg + math.pi) % (2.0 * math.pi)
+        b_spd = 125.0 if spec.bandit_aircraft in PROP_WARBIRDS else 220.0
+        b_armed = armed or spec.weapons_mode == 'wvr_missile'
+        b_mode = spec.weapons_mode if spec.weapons_mode in ('combat', 'wvr_missile') else ('combat' if armed else 'guns_only')
+        b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, b_spd, bx, by) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, b_spd, sx, sy, None, 300)
+        b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, b_spd, bx + (i - 1) * 150.0, by + (i - 1) * 150.0, b_hdg, 100, b_armed, '', b_mode) for i in range(1, spec.bandit_count + 1))
+        red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, by, b_pts, b_u)} }} }}, '
         gid, uid = gid + 1, uid + spec.bandit_count
     if spec.ground_target:
-        gx, gy = (px, py) if spec.ground_target == 'naval_ship' else (sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM)
+        gx, gy = 0.0, 0.0
+        if spec.ground_target == 'naval_ship' and spec.use_carrier:
+            gx, gy = MARITIME_TARGET_POS['x'], MARITIME_TARGET_POS['y']
+        elif spec.ground_target == 'naval_ship':
+            gx, gy = px, py
+        else:
+            gx = sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM
+            gy = sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM
         red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg)
     return extra, red_lua
 

@@ -35,11 +35,12 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
         query = tail
     tools = dcs_tools.commands(profile, state['aircraft'])
     exact_id = [t for t in tools if dcs_tools.command_id(t) == head]
-    prompt = Prompt(state['aircraft'], state['session'], (), time.monotonic() + 120)
+    prompt = Prompt(state['aircraft'], state['session'], (), time.monotonic() + 120, False, query)
     if exact_id:
         if tail and not exact_id[0].value_schema:
             return 'This command takes no value.'
-        return _finish(store, key, prompt, exact_id[0], tail or None, stop, query)
+        prompt.user_text = ''
+        return _finish(store, key, prompt, exact_id[0], tail or None, stop, '')
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
     if head not in ("commands", "help") and query and len(selected) == 1:
         return _finish(store, key, prompt, selected[0], None, stop, query)

@@ -60,10 +60,19 @@ class SpeechBackend(Protocol):
 
 
 # slate: nodes/dcsctl/adapters/tts/_run_powershell
-# intent: Run a bounded non-interactive PowerShell TTS command with an explicit environment mapping.
-# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def _run_powershell(script: str, env: dict[str, str]) -> None:. Call subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL). In Unit Check, write ONLY: def test_rp(monkeypatch): called = []; monkeypatch.setattr(subprocess, 'run', lambda *a, **k: called.append(a[0])); _run_powershell('exit 0', {}); assert called
+# intent: Run a bounded non-interactive hidden PowerShell TTS command (CREATE_NO_WINDOW) while catching timeout and OS errors safely.
+# contract: Keep <12 lines, ZERO blank lines, ZERO imports. Signature: def _run_powershell(script: str, env: dict[str, str]) -> None:. flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)). Try: subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags). Except (subprocess.TimeoutExpired, OSError): return. Unit Check ONLY: def test_rp(monkeypatch): seen = []; monkeypatch.setattr(subprocess, 'run', lambda *a, **k: seen.append(k.get('creationflags'))); _run_powershell('exit 0', {}); assert len(seen) == 1
 def _run_powershell(script: str, env: dict[str, str]) -> None:
-    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
+            env=env, check=False, timeout=15,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return
 
 
 # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend

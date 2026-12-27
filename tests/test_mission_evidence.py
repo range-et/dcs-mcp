@@ -8,8 +8,9 @@ from typing import Any
 
 import pytest
 
-evaluate = runpy.run_path(str(Path("scripts/evaluate_waypoint_run.py")))["evaluate"]
-literal = runpy.run_path(str(Path("scripts/prepare_cold_waypoint.py")))["literal"]
+REPO = Path(__file__).resolve().parents[1]
+evaluate = runpy.run_path(str(REPO / "scripts/evaluate_waypoint_run.py"))["evaluate"]
+literal = runpy.run_path(str(REPO / "scripts/prepare_cold_waypoint.py"))["literal"]
 
 
 def sample(t: float, x: float, rpm: float, altitude: float) -> dict[str, Any]:

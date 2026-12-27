@@ -369,7 +369,7 @@ def test_read_telemetry_file_fresh_stale_missing_and_invalid(tmp_path: Path) -> 
         (
             "chaff",
             ThreatState(active_station="flares", radar_lock=True, chaff_count=0),
-            ("Countermeasures",),
+            (),
         ),
         (
             "chaff",
@@ -404,7 +404,7 @@ def test_read_telemetry_file_fresh_stale_missing_and_invalid(tmp_path: Path) -> 
         (
             "both",
             ThreatState(active_station="flares", ir_threat=False, radar_lock=True, chaff_count=0),
-            ("Countermeasures",),
+            ("Next Countermeasure", "Countermeasures"),
         ),
         (
             "both",

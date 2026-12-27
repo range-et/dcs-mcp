@@ -22,6 +22,7 @@ from dcsctl.adapters import (
     trace_store,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.core.assists import SimId
 from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.semantic_guard import evaluate_repeat_guard
@@ -188,6 +189,31 @@ def create_server(store: ChatStore) -> FastMCP:
     return server
 
 
+def _check_mcp_sim_repeat_guard(
+    settings: Any, command_id: str, value: JsonValue, user_text: str
+) -> str | None:
+    parts = command_id.split(":", 2)
+    sim_id = parts[1] if len(parts) == 3 else ""
+    if (
+        len(parts) != 3
+        or not parts[2].strip()
+        or sim_id not in settings.enabled_sims
+        or sim_id not in ("bms", "nuclear_option")
+    ):
+        return None
+    sim_lit: SimId = "bms" if sim_id == "bms" else "nuclear_option"
+    plugin = sim_registry.load_plugin(sim_lit)
+    if plugin is None:
+        return None
+    label, ident = sim_registry._resolve_control_info(plugin, parts[2])
+    status, detail = evaluate_repeat_guard(
+        user_text, sim_registry._guard_label(label, ident), value
+    )
+    if status == "mismatch":
+        raise InvalidInputError(detail)
+    return detail if status == "repeat_required" else None
+
+
 def _check_mcp_repeat_guard(  # noqa: PLR0913, PLR0917 - explicit MCP repeat-guard boundary
     settings: Any,
     profile_path: Path,
@@ -197,11 +223,11 @@ def _check_mcp_repeat_guard(  # noqa: PLR0913, PLR0917 - explicit MCP repeat-gua
     value: JsonValue,
     user_text: str,
 ) -> str | None:
-    if not (
-        settings.commands_enabled
-        and settings.dcs_dir.strip()
-        and getattr(settings, "confirm_destructive", True)
-    ):
+    if not (settings.commands_enabled and getattr(settings, "confirm_destructive", True)):
+        return None
+    if command_id.startswith("sim:"):
+        return _check_mcp_sim_repeat_guard(settings, command_id, value, user_text)
+    if not settings.dcs_dir.strip():
         return None
     matches = [
         t
@@ -210,7 +236,8 @@ def _check_mcp_repeat_guard(  # noqa: PLR0913, PLR0917 - explicit MCP repeat-gua
     ]
     if len(matches) != 1:
         return None
-    status, detail = evaluate_repeat_guard(user_text, matches[0].label, value)
+    eff_value = value if matches[0].value_schema else None
+    status, detail = evaluate_repeat_guard(user_text, matches[0].label, eff_value)
     if status == "mismatch":
         raise InvalidInputError(detail)
     if status != "repeat_required":

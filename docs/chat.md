@@ -119,7 +119,7 @@ Settings has two routes and an optional local model:
   reports that the cloud assistant is not configured and points to the slash commands.
 
 OpenRouter contacts only the fixed HTTPS chat-completions endpoint and refuses
-redirects. The default model is `openrouter/free`; choose another in Settings. Model
+redirects. The default model is `openai/gpt-4.1-mini`; choose another in Settings. Model
 availability, rate limits and provider policies are external to this app.
 
 Older settings files keep loading: `deterministic` and `needle` routing load as
@@ -140,8 +140,8 @@ disabled by default.
 
 Select catalogue routing and local interpreter `lfm`. The app contacts only
 `http://127.0.0.1:8001/v1/chat/completions`, requests model alias `lfm`, bypasses
-HTTP proxies, refuses redirects, and sends no API key. The socket timeout is five
-seconds; this is not an end-to-end latency guarantee. Context stays in the user
+HTTP proxies, refuses redirects, and sends no API key. The socket timeout is twelve
+seconds (45 seconds for cloud fallback); this is not an end-to-end latency guarantee. Context stays in the user
 message and system instructions are static. Retrieved tool lists may change between
 requests, so prefix-cache reuse is not guaranteed.
 
@@ -194,13 +194,15 @@ is guessed for afterburner off. FC3, P-51 and F-14 resolve full/idle throttle th
 their installed global axis; unsupported increment/decrement mappings are refused.
 
 Low-confidence requests use the cloud interpreter or clarification, not a relaxed
-automatic-execution threshold. Clarifications are chat-local and expire after two
-minutes. `navigation lights` can answer a light-group question; `yes` confirms one
-named action, `no` cancels it. Confirmation is consumed once and rechecks the aircraft
-session, pause state and current execution permissions. A paused confirmation asks
-you to unpause before saying yes again. Restarting discards pending confirmations.
-For example, `afterburner` can offer “Set both throttles to maximum (full afterburner)?”
-and `yes` proceeds through the normal throttle executor.
+automatic-execution threshold. Safety-critical controls use the **Repeat-Call Safety
+Guard** (`Guard: Repeat`, toggleable to `Guard: Eager` in the sidebar and Settings):
+single utterances like `eject`, `fox 2`, `pickle`, `jettison`, or `fuel master off`
+are refused immediately with zero cockpit mutation and cue the pilot to repeat the
+call (`eject, eject, eject` for bailout; `fox 2, fox 2`, `fox 3, fox 3`, `pickle,
+pickle`, `magnum, magnum`, `jettison, jettison`, or `fuel master off, fuel master
+off` for 2× guarded controls). Slash command disambiguation prompts are chat-local,
+expire after two minutes, and recheck the aircraft session, pause state, and
+current execution permissions.
 
 Catalogue exposure does not establish model accuracy or live availability. Controls
 marked unavailable remain unavailable; read-only outputs are not actions. Some native

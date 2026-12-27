@@ -93,13 +93,13 @@ def test_awacs_brevity_aspect_and_calls() -> None:
     assert tactical.compute_aspect(0.0, 0.0, 0.2, 0.2, 200.0, 0.0)["aspect"] == "HOT"
     assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, -200.0, 0.0)["aspect"] == "HOT"
     assert (
-        tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, -140.0, 140.0)["aspect"] == "FLANKING LEFT"
+        tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, -140.0, 140.0)["aspect"] == "FLANKING RIGHT"
     )
     assert (
-        tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, -140.0, -140.0)["aspect"] == "FLANKING RIGHT"
+        tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, -140.0, -140.0)["aspect"] == "FLANKING LEFT"
     )
-    assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 200.0)["aspect"] == "BEAMING LEFT"
-    assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, -200.0)["aspect"] == "BEAMING RIGHT"
+    assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, 200.0)["aspect"] == "BEAMING RIGHT"
+    assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, 0.0, -200.0)["aspect"] == "BEAMING LEFT"
     assert tactical.compute_aspect(0.0, 0.0, 1000.0, 0.0, 200.0, 0.0)["aspect"] == "DRAGGING"
 
     hostile = tactical.TacticalContact(
@@ -835,7 +835,13 @@ def test_resolve_view_command_never_exposes_vr_property(name: str) -> None:
     action=st.sampled_from([*sorted(crew_ai.JESTER_ACTIONS), "eject_rio", "unknown_cmd"]),
 )
 def test_resolve_jester_action_safety_property(aircraft: str, action: str) -> None:
-    if aircraft in F14 and action in crew_ai.JESTER_ACTIONS:
+    bu_only = action.startswith("bu_")
+    allowed = (
+        aircraft in F14
+        and action in crew_ai.JESTER_ACTIONS
+        and (not bu_only or aircraft == "F-14BU")
+    )
+    if allowed:
         cid, val, label = crew_ai.resolve_jester_action(aircraft, action)
         assert cid != "10023"
         assert -1.0 <= val <= 1.0

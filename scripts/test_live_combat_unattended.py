@@ -132,25 +132,26 @@ def main() -> int:  # noqa: PLR0915
     dev_home = default_home("dev")
     store = ChatStore(dev_home)
     prev_settings = store.settings()
-    store.save_settings(
-        prev_settings.model_copy(
-            update={
-                "dcs_dir": str(dcs_profile),
-                "cockpit_commands": True,
-                "auto_countermeasures": False,
-                "cloud_model": "openai/gpt-4.1-mini",
-                "local_interpreter": "none",
-                "voice_tts_enabled": False,
-                "voice_tts_voice": "af_heart",
-                "voice_tts_radio_filter": True,
-            }
-        )
-    )
-    chat_id = store.new_chat("Unattended F-16C Combat E2E")
     stop = threading.Event()
     missions = mission_tools.MissionTools(store, stop)
+    chat_id = ""
 
     try:
+        store.save_settings(
+            prev_settings.model_copy(
+                update={
+                    "dcs_dir": str(dcs_profile),
+                    "cockpit_commands": True,
+                    "auto_countermeasures": False,
+                    "cloud_model": "openai/gpt-4.1-mini",
+                    "local_interpreter": "none",
+                    "voice_tts_enabled": False,
+                    "voice_tts_voice": "af_heart",
+                    "voice_tts_radio_filter": True,
+                }
+            )
+        )
+        chat_id = store.new_chat("Unattended F-16C Combat E2E")
         started = missions.start(args.mission)
         report["steps"]["mission_start"] = {
             "aircraft": started.get("aircraft"),
@@ -221,9 +222,16 @@ def main() -> int:  # noqa: PLR0915
             "[wake_miss]",
             "unavailable",
             "command not confirmed",
+            "no cockpit command was sent",
+            "repeat call required",
             "invalid tool request",
             "no answer returned",
             "observation limit reached",
+            "openrouter rejected",
+            "openrouter returned http",
+            "language model unavailable",
+            "internal error",
+            "timed out",
         )
         voice_ok = (
             all(
@@ -247,6 +255,8 @@ def main() -> int:  # noqa: PLR0915
         except Exception as exc:
             report["close_error"] = str(exc)
         finally:
+            if chat_id:
+                store.delete(chat_id)
             store.save_settings(prev_settings)
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline and dcs_runtime.running_dcs():

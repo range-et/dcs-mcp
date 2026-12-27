@@ -161,18 +161,44 @@ def list_active_sim_controls(
     }
 
 
-def _resolve_control_label(plugin: SimPlugin, ctrl_id: str) -> str:
+def _resolve_control_info(plugin: SimPlugin, ctrl_id: str) -> tuple[str, str]:
     needle = ctrl_id.lower()
-    for entry in plugin.list_controls("", limit=10000):
+    for entry in plugin.list_controls("", limit=10000, allow_destructive=True):
         cid = entry.control_id.lower()
+        ident_l = entry.identifier.lower()
         if (
             cid == needle
             or cid.endswith(f":{needle}")
-            or entry.identifier.lower() == needle
+            or ident_l in (needle, f"action_{needle}")
             or entry.label.lower() == needle
         ):
-            return entry.label
-    return ctrl_id
+            return entry.label, entry.identifier
+    return ctrl_id, ""
+
+
+def _resolve_control_label(plugin: SimPlugin, ctrl_id: str) -> str:
+    return _resolve_control_info(plugin, ctrl_id)[0]
+
+
+def _guard_label(label: str, ident: str) -> str:
+    if ident and not ident.lower().startswith("action_") and ident.lower() not in label.lower():
+        return f"{label} ({ident})"
+    return label
+
+
+def _enforce_sim_guard(user_text: str, g_label: str, allow_destructive: bool) -> bool:
+    g_status, g_detail = evaluate_repeat_guard(user_text, g_label)
+    if user_text.strip():
+        err = check_command_semantics(user_text, g_label, "keybind", None)
+        if err == "repeat_call_required":
+            if not allow_destructive:
+                raise InvalidInputError(g_detail)
+        elif err:
+            raise InvalidInputError(err)
+        return allow_destructive or g_status == "satisfied"
+    if g_status == "repeat_required" and not allow_destructive:
+        raise InvalidInputError(g_detail)
+    return allow_destructive
 
 
 def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safety boundary
@@ -203,19 +229,12 @@ def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safet
     live_sess = ctx.session or f"{plugin.sim_id}-live"
     if (aircraft and live_ac != aircraft) or (session and live_sess != session):
         raise InvalidInputError("Aircraft/session changed. Start the command again.")
-    label = _resolve_control_label(plugin, ctrl_id)
-    effective_allow = allow_destructive
-    if user_text.strip():
-        err = check_command_semantics(user_text, label, "keybind", None)
-        g_status, g_detail = evaluate_repeat_guard(user_text, label)
-        if err == "repeat_call_required":
-            if not allow_destructive:
-                raise InvalidInputError(g_detail)
-        elif err:
-            raise InvalidInputError(err)
-        if g_status == "satisfied":
-            effective_allow = True
-    out = plugin.execute_control(ctrl_id, allow_destructive=effective_allow)
+    label, ident = _resolve_control_info(plugin, ctrl_id)
+    effective_allow = _enforce_sim_guard(user_text, _guard_label(label, ident), allow_destructive)
+    try:
+        out = plugin.execute_control(ctrl_id, allow_destructive=effective_allow)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from exc
     if out.startswith(("Refused destructive", "Unknown ")):
         raise InvalidInputError(out)
     return out

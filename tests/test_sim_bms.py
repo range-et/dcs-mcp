@@ -72,13 +72,6 @@ SimPOV -1 -1 -3 0 0x0 0
 MalformedLineWithoutEnoughTokens
 """
 
-_REAL_BMS_DIR = BmsSimPlugin().detect_install()
-_REAL_BMS_FULL_KEY = (
-    _REAL_BMS_DIR / "User" / "Config" / "BMS - Full.key"
-    if _REAL_BMS_DIR is not None
-    else Path("__missing_bms__/User/Config/BMS - Full.key")
-)
-
 
 def _make_bms_dir(tmp_path: Path, files: dict[str, str]) -> Path:
     root = tmp_path / "Falcon BMS 4.38"
@@ -342,8 +335,8 @@ def test_parse_keyfile_text_and_load_keybindings(tmp_path: Path) -> None:
         },
     )
     merged = load_keybindings(bms_root)
-    assert merged["SimCMSUp"].combo_label == "Shift+Home"
-    assert merged["SimSlapSwitch"].combo_label == "Ctrl+D"
+    assert merged["SimCMSUp"].combo_label == "Alt+Home"
+    assert merged["SimSlapSwitch"].combo_label == "S"
     assert merged["AFBrakesToggle"].combo_label == "B"
 
     # Missing keyfiles cleanly yield empty dict
@@ -379,13 +372,15 @@ def test_parse_keyfile_text_and_load_keybindings(tmp_path: Path) -> None:
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(Path, "read_bytes", _fail_pop)
-        assert load_keybindings(pop_root)["SimSlapSwitch"].combo_label == "Ctrl+D"
+        assert load_keybindings(pop_root)["SimSlapSwitch"].combo_label == "S"
 
 
 def test_real_bms_full_keyfile_if_present() -> None:
-    if not _REAL_BMS_FULL_KEY.is_file():
+    bms_dir = BmsSimPlugin().detect_install()
+    keyfile = bms_dir / "User" / "Config" / "BMS - Full.key" if bms_dir is not None else None
+    if keyfile is None or not keyfile.is_file():
         pytest.skip("Falcon BMS 4.38 keyfile not installed on this host")
-    parsed = parse_keyfile_text(_REAL_BMS_FULL_KEY.read_text(encoding="utf-8", errors="replace"))
+    parsed = parse_keyfile_text(keyfile.read_text(encoding="utf-8", errors="replace"))
     assert len(parsed) >= 400
     assert parsed["SimCMSUp"].combo_label == "Alt+Home"
     assert parsed["SimSlapSwitch"].combo_label == "S"

@@ -160,11 +160,15 @@ class FlightEngineerController:
     """Modular background Flight Engineer loop (active for DCS/BMS; skipped for Nuclear Option)."""
 
     def __init__(self, profile: EngineAssistProfile | None = None) -> None:
+        self._lock = threading.Lock()
         self._profile = profile or EngineAssistProfile()
         self._last_alert_at: dict[str, float] = {}
+        self._session = ""
 
     def reset(self) -> None:
-        self._last_alert_at.clear()
+        with self._lock:
+            self._last_alert_at.clear()
+            self._session = ""
 
     def step(
         self,
@@ -185,7 +189,11 @@ class FlightEngineerController:
             return None
         ctx = active[1]
         key = f"{ctx.sim}:{ctx.session}"
-        last = self._last_alert_at.get(key, -1e9)
+        with self._lock:
+            if key != self._session:
+                self._last_alert_at.clear()
+                self._session = key
+            last = self._last_alert_at.get(key, -1e9)
         decision = decide_engine_assist(
             ctx,
             last_alert_at=last,
@@ -198,8 +206,10 @@ class FlightEngineerController:
         if decision.action == "radiators_open" and ctx.sim == "dcs":
             try:
                 out = execute_power_mode(settings, "radiators_open", stop)
-            except (DcsctlError, OSError, ValueError, InterruptedError):
+            except InterruptedError:
                 return None
+            except (DcsctlError, OSError, ValueError):
+                out = ""
             if "Applied:" not in out:
                 callout = decision.callout.replace("opening radiators", "open radiators manually")
                 decision = EngineAssistDecision(
@@ -207,5 +217,6 @@ class FlightEngineerController:
                     callout=callout,
                     reason=decision.reason,
                 )
-        self._last_alert_at[key] = ts
+        with self._lock:
+            self._last_alert_at[key] = ts
         return decision

@@ -17,10 +17,12 @@ def rank_commands(tools: list[Any], query: str) -> list[Any]:
     want_off = bool(q_raw & {'off', 'safe', 'disable', 'disengage'}) and not (q_raw & {'on', 'arm', 'enable', 'engage'})
     want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
     want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'})
+    want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'})
     want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
     want_hts = bool(primary & {'hts', 'harm', 'sead'})
     on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend')
     off_sfx = ('- off', '- safe', '- close', '- retract')
+    rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent')
     scored: list[tuple[float, int]] = []
     for i, t in enumerate(tools):
         s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i])
@@ -31,10 +33,10 @@ def rank_commands(tools: list[Any], query: str) -> list[Any]:
         iface = getattr(t, 'interface', '')
         s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
         s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
-        s *= 0.75 if ' else ' in lbl_l else 1.0
+        s *= 0.35 if ' else ' in lbl_l else 1.0
         s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
         s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
-        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else 1.0
+        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0))
         s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
         s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
         s *= 0.85 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off'))) else 1.0

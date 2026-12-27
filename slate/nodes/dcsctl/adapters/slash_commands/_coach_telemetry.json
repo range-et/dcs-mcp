@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "_coach_telemetry",
+  "intent": "Read live flight observation snapshot merged with fresh session-matching DCS-BIOS values referenced by a workflow step's telemetry checks.",
+  "contract": "Keep <=16 lines, ZERO blank lines, ZERO inline imports (re, Path, Any, dcs_tools, flight_observation, DcsctlError, WorkflowStep are in scope). Signature: def _coach_telemetry(profile: Path, session: str, step: WorkflowStep) -> dict[str, Any]:. telemetry: dict[str, Any] = dict(flight_observation.snapshot(profile).get('fields', {})). Extract bios_keys = [m.group(1) for chk in step.telemetry_checks if (m := re.match(r'^([A-Z][A-Z0-9_]+)', chk.strip()))]. If bios_keys: try raw = dcs_tools.observe(profile, bios_keys); if raw.get('session') in (None, '', session): for k, v in (raw.get('observed') or raw.get('fields') or {}).items(): if isinstance(v, dict) and not v.get('unavailable') and v.get('state', 'fresh') == 'fresh' and v.get('value') is not None: telemetry[k] = v['value']; except (DcsctlError, OSError, ValueError): pass. Return telemetry. Unit Check ONLY: def test_ct(tmp_path): (tmp_path / 'dcsctl').mkdir(); (tmp_path / 'dcsctl' / 'status.txt').write_text('phase=simulation\\naircraft=F-16C_50\\nsession=s1\\nflight.sample_model_time_s=1.0\\n', encoding='utf-8'); assert _coach_telemetry(tmp_path, 's1', WorkflowStep(phase='p', instruction='i'))['sample_model_time_s'] == 1.0",
+  "check": [
+    "def test__coach_telemetry(tmp_path):",
+    "    (tmp_path / 'dcsctl').mkdir()",
+    "    (tmp_path / 'dcsctl' / 'status.txt').write_text('phase=simulation\\naircraft=F-16C_50\\nsession=s1\\nflight.sample_model_time_s=1.0\\n', encoding='utf-8')",
+    "    assert _coach_telemetry(tmp_path, 's1', WorkflowStep(phase='p', instruction='i'))['sample_model_time_s'] == 1.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/slash_commands/_coach_telemetry",
+    "state": "passed",
+    "timestamp": 1798374875733,
+    "sourceHash": "sha256:ee60184672f4e786d7cc0c42e6694a2ab457098233b75120fd2ec9330d1da3af",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "imports": [
+    "import re",
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import dcs_tools, flight_observation"
+  ],
+  "uses": [
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/core/workflows/WorkflowStep"
+  ],
+  "codeFile": "_coach_telemetry.py",
+  "codeHash": "sha256:ee60184672f4e786d7cc0c42e6694a2ab457098233b75120fd2ec9330d1da3af"
+}

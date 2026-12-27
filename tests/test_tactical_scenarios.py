@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""DCS & multi-sim tactical scenario unit tests across all 16 DCS situations and 36 archetypes."""
+"""DCS & multi-sim tactical scenario unit tests across all 17 DCS situations and 37 archetypes."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from dcsctl.core.scenario_builder import ALL_SITUATIONS, ScenarioSpec
         ("F-16C_50", "guns_dogfight", ("F-16C_50", '["gun"] = 100')),
         ("F-14B", "bomber_intercept", ("F-14B", "Tu-95MS", "AIM_54C_Mk47")),
         ("A-10A", "ag_cas_strike", ("A-10A", "T-72B", "BMP-2", "Ural-375")),
+        ("F-14B", "tgp_lgb_strike", ("F-14B", "{F14-LANTIRN-TP}", "{BRU-32 GBU-12}")),
         ("F-16C_50", "sead_strike", ("F-16C_50", "B06DD79A", "Kub 1S91 str", "Osa 9A33 ln")),
         ("Su-25T", "sead_strike", ("Su-25T", "B5CA9846", "Kub 2P25 ln")),
         ("FA-18C_hornet", "anti_ship_strike", ("FA-18C_hornet", "AGM_84D", "ALBATROS", "MOLNIYA")),
@@ -43,7 +44,7 @@ from dcsctl.core.scenario_builder import ALL_SITUATIONS, ScenarioSpec
         ("P-51D", "free_flight", ("P-51D", "Turning Point")),
     ],
 )
-def test_all_16_dcs_tactical_situations_compile_valid_miz_and_lua(
+def test_all_17_dcs_tactical_situations_compile_valid_miz_and_lua(
     tmp_path: Path,
     aircraft: str,
     situation: str,
@@ -70,7 +71,7 @@ def test_all_16_dcs_tactical_situations_compile_valid_miz_and_lua(
     assert all(p.spoken_text.startswith("Hey Joker,") for p in probes)
 
 
-def test_all_16_situations_capability_pruning_and_prompt_branches(
+def test_all_17_situations_capability_pruning_and_prompt_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Verify every invalid aircraft x situation combination is rejected by BOTH
@@ -345,7 +346,10 @@ def test_multisim_37_tactical_scenarios_and_router_sanity() -> None:
                 supports_power=scen.sim in ("dcs", "bms"),
             )
             dec = routing_gate.decide_route(cmd, True, True, ctx)
-            assert dec.target in ("local", "cloud")
+            assert dec.reason
+            if not ctx.candidates:
+                assert dec.target in ("local", "cloud")
+                assert dec.local_mode == "power" or dec.target == "cloud"
 
     # Verify build_mission_lua rejects invalid bandit aircraft (neither SUPPORTED nor RED_BOMBERS)
     with pytest.raises(InvalidInputError, match="Unsupported bandit aircraft"):

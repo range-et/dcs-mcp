@@ -177,7 +177,7 @@ def test_tactical_fetch_adapter_errors_and_freshness(
     with pytest.raises(DcsctlError, match="not written"):
         tactical_adapter.fetch_tactical_snapshot(tmp_path)
     out = tmp_path / "dcsctl" / "tactical.tsv"
-    out.parent.mkdir(parents=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(tsv.replace("sess-1", "old-sess"), encoding="utf-8")
     with pytest.raises(DcsctlError, match="Stale tactical"):
         tactical_adapter.fetch_tactical_snapshot(tmp_path)
@@ -443,7 +443,7 @@ def test_reply_backseater_dispatch_and_hornet_default_lua_paths(
     from dcsctl.core.chat import ChatSettings  # noqa: PLC0415
 
     store = ChatStore(tmp_path)
-    store.save_settings(ChatSettings(dcs_dir=str(tmp_path)))
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True))
     cid = store.new_chat()
     monkeypatch.setattr(
         dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "s1"}

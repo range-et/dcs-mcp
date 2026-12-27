@@ -37,17 +37,19 @@ def load_aircraft_clickable(install_dir: Path, aircraft: str, saved_games_dir: P
 
 
 # slate: nodes/dcsctl/adapters/highlight/send_highlight
-# intent: Send a validated 3D cockpit switch highlight command through the dcsctl bridge hook.
-# contract: Deterministic typed unit for send_highlight.
+# intent: Send a validated 3D cockpit switch highlight serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.
+# contract: Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:. wire_arg = validate_highlight_target(highlight_id, element_name); seq, _after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_sh(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {})); assert send_highlight(tmp_path, 1, 'PNT_1') == 7
 def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:
     wire_arg = validate_highlight_target(highlight_id, element_name)
-    return runtime.send_request(profile, f"highlight {wire_arg}")
+    seq, _after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5)
+    return seq
 
 
 # slate: nodes/dcsctl/adapters/highlight/clear_highlight
-# intent: Clear an active 3D cockpit switch highlight by ID through the dcsctl bridge hook.
-# contract: Deterministic typed unit for clear_highlight.
+# intent: Clear an active 3D cockpit switch highlight by ID serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.
+# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {})); assert clear_highlight(tmp_path, 1) == 8
 def clear_highlight(profile: Path, highlight_id: int) -> int:
     if not 1 <= highlight_id <= 99:
-        raise InvalidInputError("Highlight ID must be between 1 and 99.")
-    return runtime.send_request(profile, f"unhighlight {highlight_id}")
+        raise InvalidInputError('Highlight ID must be between 1 and 99.')
+    seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5)
+    return seq

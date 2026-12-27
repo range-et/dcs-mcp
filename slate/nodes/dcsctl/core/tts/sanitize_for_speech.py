@@ -2,6 +2,9 @@ def sanitize_for_speech(text: str) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]
     joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines))
     cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then ')
+    cleaned = re.sub(r'\bBRAA\s+(\d{3})/(\d+(?:\.\d+)?)', r'BRAA \1 for \2', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\btemp\s+(\d+(?:\.\d+)?)C\b', r'temp \1 degrees Celsius', cleaned)
+    cleaned = re.sub(r'\bdist\s+(\d+(?:\.\d+)?)m\b', lambda m: f"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}", cleaned)
     def _unit(m: re.Match[str]) -> str:
         num = m.group(1)
         key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()

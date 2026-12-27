@@ -234,6 +234,8 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "recent_traces",
             "ask_joker",
         }
+        # Refresh mtime right before simulator_status to avoid a cold-start 3s TTL race.
+        (folder / "status.txt").write_text("protocol=1\naircraft=F-15C\nsession=one\n")
         response = await session.call_tool("simulator_status")
         assert not response.isError
         blocked = await session.call_tool(

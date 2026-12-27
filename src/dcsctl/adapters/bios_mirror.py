@@ -22,6 +22,15 @@ from dcsctl.core.dcsbios import ACFT_NAME, ExportMemory, StreamDecoder
 ConnectFn = Callable[[tuple[str, int], float], socket.socket]
 
 
+def _clone_memory(memory: ExportMemory) -> ExportMemory:
+    snap = ExportMemory()
+    snap._data[:] = memory._data
+    snap._seen[:] = memory._seen
+    snap._updated[:] = memory._updated
+    snap.last_frame_at = memory.last_frame_at
+    return snap
+
+
 class BiosMirror:
     """Thread-safe, session-scoped background mirror of the DCS-BIOS TCP stream."""
 
@@ -89,19 +98,24 @@ class BiosMirror:
         observe: Callable[[ExportMemory], bool],
         stop: threading.Event | None = None,
     ) -> tuple[ExportMemory, int]:
-        """Evaluate ``observe`` against the live mirror on every frame until True or timeout."""
+        """Evaluate ``observe`` against cloned mirror snapshots until True or timeout."""
         self.ensure(session, aircraft)
         deadline = time.monotonic() + seconds
         while True:
             if stop is not None and stop.is_set():
                 with self._lock:
-                    return self._memory, self._frames
+                    return _clone_memory(self._memory), self._frames
             with self._lock:
-                if observe(self._memory):
-                    return self._memory, self._frames
+                snap = _clone_memory(self._memory)
+                frames = self._frames
+            if observe(snap):
+                return snap, frames
+            with self._lock:
+                if self._frames != frames:
+                    continue
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    return self._memory, self._frames
+                    return _clone_memory(self._memory), self._frames
                 self._cond.wait(timeout=min(0.25, remaining))
 
     def _apply_frames(self, frames: list[bytes]) -> None:
@@ -141,7 +155,15 @@ class BiosMirror:
                 stop.wait(self._retry_delay)
                 continue
             with self._lock:
-                self._sock = sock
+                if stop.is_set():
+                    aborted = True
+                else:
+                    aborted = False
+                    self._sock = sock
+            if aborted:
+                with contextlib.suppress(OSError):
+                    sock.close()
+                return
             try:
                 self._drain_socket(sock, stop)
             finally:

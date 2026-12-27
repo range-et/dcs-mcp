@@ -39,6 +39,7 @@ from dcsctl.adapters import (  # noqa: TID251
     dcs_paths,
     dcs_runtime,
     dcs_tools,
+    launcher,
     mission_tools,
     native_commands,
     tts,
@@ -89,7 +90,7 @@ LAUNCH_VOICE_CALLS: dict[str, tuple[tuple[str, float], ...]] = {
     "A-4E-C": (
         ("Hey Joker, flaps down", 2.0),
         ("Hey Joker, combat power", 4.5),
-        ("Hey Joker, salute the shooter", 0.5),
+        ("Hey Joker, salute the shooter", 0.0),
     ),
     "Su-33": (
         ("Hey Joker, flaps down", 1.0),
@@ -245,14 +246,24 @@ def main() -> None:  # noqa: PLR0912, PLR0915
     jets = tuple(a.strip() for a in args.aircraft.split(",") if a.strip())
     if not jets:
         raise SystemExit("No aircraft selected; pass non-empty --aircraft values.")
+    unknown_jets = [ac for ac in jets if ac not in LAUNCH_VOICE_CALLS]
+    if unknown_jets:
+        raise SystemExit(
+            f"Unsupported carrier aircraft: {unknown_jets}. "
+            f"Choose from: {', '.join(ALL_CARRIER_JETS)}"
+        )
     key = _load_key()
     if not key:
         raise SystemExit("OPENROUTER_API_KEY missing.")
 
     prod_store = ChatStore(default_home("prod"))
-    dcs_profile = Path(prod_store.settings().dcs_dir)
-    if not dcs_profile.is_dir():
-        raise SystemExit(f"DCS profile dir not found: {dcs_profile}")
+    dcs_profile = launcher.resolve_profile(None, prod_store.settings().dcs_dir)
+    if not (dcs_profile / "Scripts").is_dir():
+        raise SystemExit(f"DCS profile Scripts dir not found: {dcs_profile}")
+    for kind in ("bridge", "chat"):
+        state = launcher.hook_state(dcs_profile, kind)
+        if state != "current":
+            raise SystemExit(f"DCS {kind} hook is {state}; install current hooks first.")
     # Isolate all live trial settings/chats in the `dev` profile so `prod` is never mutated.
     store = ChatStore(default_home("dev"))
     prev_settings = store.settings()
@@ -430,17 +441,28 @@ def main() -> None:  # noqa: PLR0912, PLR0915
                     "timed out",
                     "internal error",
                 )
-                voice_ok = all(
-                    bool(s["wake"])
-                    and bool(s["reply"].strip())
-                    and not any(m in s["reply"].casefold() for m in bad_markers)
-                    and (
-                        not s["fired"]
-                        if "walk me through" in s["spoken"].casefold()
-                        else bool(s["fired"])
+
+                def _cold_step_ok(
+                    step: dict[str, Any], markers: tuple[str, ...] = bad_markers
+                ) -> bool:
+                    sp = str(step["spoken"]).casefold()
+                    rep = str(step["reply"]).casefold()
+                    if not (step["wake"] and rep.strip()) or any(m in rep for m in markers):
+                        return False
+                    if "walk me through" in sp:
+                        return not step["fired"]
+                    if not step["fired"]:
+                        return False
+                    checks = (
+                        ("unfold wings", ("wing",)),
+                        ("hook up", ("catapult", "launch bar", "hook")),
+                        ("navigation lights", ("light",)),
                     )
-                    for s in steps
-                )
+                    return all(
+                        any(tok in rep for tok in toks) for key_p, toks in checks if key_p in sp
+                    )
+
+                voice_ok = all(_cold_step_ok(s) for s in steps)
                 ok = (
                     telem["aircraft"] == ac
                     and bool(carrier["name"])
@@ -494,6 +516,9 @@ def main() -> None:  # noqa: PLR0912, PLR0915
             gear_step: dict[str, Any] | None = None
             shot_name = ""
             try:
+                needs_stick = ac == "A-4E-C"
+                stick_pulled = False
+                stick_neutralized = False
                 for phrase, wait_s in LAUNCH_VOICE_CALLS[ac]:
                     voice_log.append(_speak_and_send(chat_id, phrase, pause_for_stt=True))
                     if wait_s > 0:
@@ -501,19 +526,20 @@ def main() -> None:  # noqa: PLR0912, PLR0915
 
                 # Observe live acceleration & liftoff off the carrier deck.
                 # FA-18C, F-14B/A/BU, and Su-33 launch and climb 100% hands-off stick;
-                # A-4E-C (1950s hydraulic jet with neutral spawn trim) gets a gentle simulated
-                # human-pilot back-stick pull (+0.22) at bow clearance (ias >= 65 m/s).
+                # A-4E-C (1950s hydraulic jet with neutral spawn trim; Scooter.dll holds
+                # pitch flat on the shuttle until bow release near ~80 m/s) gets gentle
+                # simulated human-pilot back-stick (+0.25) once off the shuttle and
+                # neutralizes as soon as a safe positive climb is established.
                 peak_ias = pre_telem["ias_mps"] or 0.0
                 peak_agl = pre_telem["agl_m"] or 0.0
                 peak_vsi = pre_telem["vsi_mps"] or 0.0
                 airborne_confirmed = False
-                needs_stick = ac == "A-4E-C"
-                stick_pulled = False
-                stick_neutralized = False
                 cur = pre_telem
+                poll_s = 0.2 if needs_stick else 0.35
+                last_stick_at = 0.0
                 deadline = time.monotonic() + args.watch_seconds
                 while time.monotonic() < deadline:
-                    time.sleep(0.35)
+                    time.sleep(poll_s)
                     cur_st = dcs_runtime.bridge_status(dcs_profile)
                     cur = _extract_telemetry(cur_st)
                     ias = cur["ias_mps"] or 0.0
@@ -522,27 +548,51 @@ def main() -> None:  # noqa: PLR0912, PLR0915
                     peak_ias = max(peak_ias, ias)
                     peak_agl = max(peak_agl, agl)
                     peak_vsi = max(peak_vsi, vsi)
-                    liftoff_samples.append(
-                        {
-                            "t": cur["model_time"],
-                            "ias_mps": ias,
-                            "agl_m": agl,
-                            "vsi_mps": vsi,
-                            "gear": cur["gear"],
-                            "carrier_dist_m": cur["carrier"]["distance_m"],
-                        }
-                    )
-                    if needs_stick and not stick_pulled and ias >= 65.0:
-                        dcs_runtime.send_request(dcs_profile, "axis axis_a2001cdnil_0.220000")
+                    sample_t = cur["model_time"]
+                    if not liftoff_samples or liftoff_samples[-1]["t"] != sample_t:
+                        pitch_rad = _f(cur_st, "flight.self.Pitch")
+                        liftoff_samples.append(
+                            {
+                                "t": sample_t,
+                                "ias_mps": round(ias, 2),
+                                "agl_m": round(agl, 2),
+                                "vsi_mps": round(vsi, 2),
+                                "pitch_deg": (
+                                    round(pitch_rad * 57.2958, 1) if pitch_rad is not None else None
+                                ),
+                                "gear": cur["gear"],
+                                "flaps": cur["flaps"],
+                                "carrier_dist_m": cur["carrier"]["distance_m"],
+                                "last": cur["last"],
+                            }
+                        )
+                    off_shuttle = ias >= 78.0 or (ias >= 65.0 and vsi < -0.15)
+                    if (
+                        needs_stick
+                        and not stick_neutralized
+                        and off_shuttle
+                        and (
+                            not stick_pulled
+                            or (vsi < 2.0 and time.monotonic() - last_stick_at >= 0.4)
+                        )
+                    ):
+                        dcs_runtime.send_locked_request(
+                            dcs_profile, "axis axis_a2001cdnil_0.250000", wait_timeout=0.5
+                        )
                         stick_pulled = True
-                    if stick_pulled and not stick_neutralized and (vsi >= 8.0 or agl >= 34.0):
-                        dcs_runtime.send_request(dcs_profile, "axis axis_a2001cdnil_0.000000")
+                        last_stick_at = time.monotonic()
+                    if stick_pulled and not stick_neutralized and (vsi >= 6.0 or agl >= 32.0):
+                        dcs_runtime.send_locked_request(
+                            dcs_profile, "axis axis_a2001cdnil_0.000000", wait_timeout=1.0
+                        )
                         stick_neutralized = True
                     if ias >= 55.0 and agl >= 28.0 and (vsi >= 1.0 or agl >= 40.0):
                         airborne_confirmed = True
                         break
                 if stick_pulled and not stick_neutralized:
-                    dcs_runtime.send_request(dcs_profile, "axis axis_a2001cdnil_0.000000")
+                    dcs_runtime.send_locked_request(
+                        dcs_profile, "axis axis_a2001cdnil_0.000000", wait_timeout=1.0
+                    )
 
                 print(
                     f"  [Launch Watch] airborne={airborne_confirmed} stick={stick_pulled} "
@@ -605,6 +655,7 @@ def main() -> None:  # noqa: PLR0912, PLR0915
                 "gear_up_step": gear_step,
                 "screenshot": shot_name,
                 "sample_count": len(liftoff_samples),
+                "samples_head": liftoff_samples[:20],
                 "samples_tail": liftoff_samples[-6:],
             }
             print(

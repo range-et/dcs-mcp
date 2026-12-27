@@ -4,6 +4,7 @@ from typing import Literal
 import re
 from dcsctl.core.aircraft_modules import AFTERBURNING, capabilities_for_aircraft
 from dcsctl.core.assists import FlightContext
+from dcsctl.core.tactical import normalize_fuel_kg
 from dcsctl.core.models import StrictModel
 
 
@@ -197,15 +198,9 @@ def plan_power_mode(aircraft: str, mode: str) -> PowerPlan:
 
 
 # slate: nodes/dcsctl/core/flight_engineer/decide_engine_assist
-# intent: Deterministically evaluate Joker's modular Flight Engineer assist (skips Nuclear Option, guards warbird coolant/oil temps, high-AoA slow energy states, and bingo fuel).
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements! Signature: def decide_engine_assist(context: FlightContext, last_alert_at: float, now: float, enabled: bool = True, profile: EngineAssistProfile | None = None) -> EngineAssistDecision:. prof = profile if profile is not None else EngineAssistProfile(). If not enabled or context.sim == 'nuclear_option' or context.paused or context.multiplayer or not context.airborne or (now - last_alert_at < prof.cooldown_s): return EngineAssistDecision(action='none', reason='inactive'). caps = capabilities_for_aircraft(context.aircraft). hot_coolant = context.coolant_temp_c is not None and context.coolant_temp_c >= prof.coolant_warn_c. hot_oil = context.oil_temp_c is not None and context.oil_temp_c >= prof.oil_warn_c. If caps.is_warbird and (hot_coolant or hot_oil): act: EngineActionKind = 'radiators_open' if prof.auto_radiators else 'advisory'; verb = 'opening radiators' if prof.auto_radiators else 'open radiators manually'; msg = f'Coolant hot — {verb}, ease manifold pressure!' if hot_coolant else f'Oil hot — {verb}, reduce power!'; return EngineAssistDecision(action=act, callout=msg, reason='thermal_overheat'). If context.aoa_deg is not None and context.ias_kt is not None and context.aoa_deg >= prof.high_aoa_deg and context.ias_kt < prof.slow_ias_kt: return EngineAssistDecision(action='advisory', callout='High AoA, slow — unload and build corner speed!', reason='low_energy'). fuel = context.fuel_internal. bingo = fuel is not None and ((0.0 <= fuel <= prof.bingo_fuel) if context.sim == 'bms' else ((fuel > 5.0 and fuel <= prof.bingo_fuel) or (0.0 < fuel <= 0.12))). If bingo: return EngineAssistDecision(action='advisory', callout='Bingo fuel — check nearest divert!', reason='bingo_fuel'). Return EngineAssistDecision(action='none', reason='nominal'). In Unit Check, write ONLY: def test_dea(): d = decide_engine_assist(FlightContext(aircraft='P-51D', airborne=True, coolant_temp_c=118.0), 0.0, 20.0); assert d.action == 'radiators_open' and decide_engine_assist(FlightContext(sim='nuclear_option', airborne=True, coolant_temp_c=130.0), 0.0, 20.0).action == 'none'
-def decide_engine_assist(
-    context: FlightContext,
-    last_alert_at: float,
-    now: float,
-    enabled: bool = True,
-    profile: EngineAssistProfile | None = None,
-) -> EngineAssistDecision:
+# intent: Deterministically evaluate Joker's modular Flight Engineer assist (skips Nuclear Option, guards warbird coolant/oil temps, high-AoA slow energy states, and aircraft-aware bingo fuel including 0.0 kg dry tanks).
+# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements! Use capabilities_for_aircraft, normalize_fuel_kg, FlightContext, EngineAssistProfile, EngineAssistDecision, EngineActionKind (all in scope). Signature: def decide_engine_assist(context: FlightContext, last_alert_at: float, now: float, enabled: bool = True, profile: EngineAssistProfile | None = None) -> EngineAssistDecision:. prof = profile if profile is not None else EngineAssistProfile(). If not enabled or context.sim == 'nuclear_option' or context.paused or context.multiplayer or not context.airborne or (now - last_alert_at < prof.cooldown_s): return EngineAssistDecision(action='none', reason='inactive'). caps = capabilities_for_aircraft(context.aircraft). hot_coolant = context.coolant_temp_c is not None and context.coolant_temp_c >= prof.coolant_warn_c. hot_oil = context.oil_temp_c is not None and context.oil_temp_c >= prof.oil_warn_c. If caps.is_warbird and (hot_coolant or hot_oil): act: EngineActionKind = 'radiators_open' if prof.auto_radiators else 'advisory'; verb = 'opening radiators' if prof.auto_radiators else 'open radiators manually'; msg = f'Coolant hot — {verb}, ease manifold pressure!' if hot_coolant else f'Oil hot — {verb}, reduce power!'; return EngineAssistDecision(action=act, callout=msg, reason='thermal_overheat'). If context.aoa_deg is not None and context.ias_kt is not None and context.aoa_deg >= prof.high_aoa_deg and context.ias_kt < prof.slow_ias_kt: return EngineAssistDecision(action='advisory', callout='High AoA, slow — unload and build corner speed!', reason='low_energy'). fuel = context.fuel_internal. If fuel is not None: kg = fuel if context.sim == 'bms' else normalize_fuel_kg(fuel, context.aircraft); bingo = (0.0 <= kg <= prof.bingo_fuel) if kg is not None else ((5.0 < fuel <= prof.bingo_fuel) or (0.0 <= fuel <= 0.12)); (if bingo: return EngineAssistDecision(action='advisory', callout='Bingo fuel — check nearest divert!', reason='bingo_fuel')). Return EngineAssistDecision(action='none', reason='nominal').
+def decide_engine_assist(context: FlightContext, last_alert_at: float, now: float, enabled: bool = True, profile: EngineAssistProfile | None = None) -> EngineAssistDecision:
     prof = profile if profile is not None else EngineAssistProfile()
     if not enabled or context.sim == 'nuclear_option' or context.paused or context.multiplayer or not context.airborne or (now - last_alert_at < prof.cooldown_s):
         return EngineAssistDecision(action='none', reason='inactive')
@@ -220,7 +215,9 @@ def decide_engine_assist(
     if context.aoa_deg is not None and context.ias_kt is not None and context.aoa_deg >= prof.high_aoa_deg and context.ias_kt < prof.slow_ias_kt:
         return EngineAssistDecision(action='advisory', callout='High AoA, slow — unload and build corner speed!', reason='low_energy')
     fuel = context.fuel_internal
-    bingo = fuel is not None and ((0.0 <= fuel <= prof.bingo_fuel) if context.sim == 'bms' else ((fuel > 5.0 and fuel <= prof.bingo_fuel) or (0.0 < fuel <= 0.12)))
-    if bingo:
-        return EngineAssistDecision(action='advisory', callout='Bingo fuel — check nearest divert!', reason='bingo_fuel')
+    if fuel is not None:
+        kg = fuel if context.sim == 'bms' else normalize_fuel_kg(fuel, context.aircraft)
+        bingo = (0.0 <= kg <= prof.bingo_fuel) if kg is not None else ((5.0 < fuel <= prof.bingo_fuel) or (0.0 <= fuel <= 0.12))
+        if bingo:
+            return EngineAssistDecision(action='advisory', callout='Bingo fuel — check nearest divert!', reason='bingo_fuel')
     return EngineAssistDecision(action='none', reason='nominal')

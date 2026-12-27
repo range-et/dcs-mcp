@@ -82,7 +82,7 @@ CASES: list[Case] = [
     # Su-27: Airshow / aerobatics + combat
     ("smoke on", "Su-27", "execute", r"Smoke", _SU27_AIRSHOW),
     ("brakes", "Su-27", "execute", r"Airbrake|Speedbrake", _SU27_AIRSHOW),
-    ("gear down, flaps down", "Su-27", "execute", r"Gear|Flaps", _SU27_AIRSHOW),
+    ("gear down, flaps down", "Su-27", "execute", r"Gear&&Flaps", _SU27_AIRSHOW),
     ("drop flares", "Su-27", "execute", r"Flare|Countermeasure", _SU27_AIRSHOW),
     # F-16C: Dogfight, airborne vs ground brakes, stores, 3D highlight, Auto-CMS
     (
@@ -96,7 +96,7 @@ CASES: list[Case] = [
         "dogfight mode and lock him up",
         "F-16C",
         "execute",
-        r"Target Management Switch - (Up|Right)",
+        r"DOGFIGHT&&Target Management Switch - (Up|Right)",
         _F16_AIR_GUNS,
     ),
     ("break lock", "F-16C", "execute", r"Target Management Switch - Down", _F16_AIR_GUNS),
@@ -116,7 +116,7 @@ CASES: list[Case] = [
     ("show me where the HMCS switch is", "F-16C", "highlight", r"HMCS", _F16_AIR_GUNS),
     ("turn on auto countermeasures", "F-16C", "set_auto_cms", r"True", _F16_AIR_GUNS),
     # F/A-18C: Carrier / approach + airborne brakes
-    ("gear down, flaps down", "FA-18C_hornet", "execute", r"Flap|Gear", _HORNET_APPROACH),
+    ("gear down, flaps down", "FA-18C_hornet", "execute", r"Flap&&Gear", _HORNET_APPROACH),
     ("brakes", "FA-18C_hornet", "execute", r"Speed Brake|Airbrake", _HORNET_APPROACH),
     ("master arm on", "FA-18C_hornet", "execute", r"Master Arm", _HORNET_APPROACH),
     # P-51D: Warbird
@@ -216,17 +216,13 @@ def run_case(  # noqa: PLR0913
 
 
 def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
-    acted = [(k, detail) for k, detail in actions if k != "reply"]
-    acted += [
-        ("guard", detail)
-        for k, detail in actions
-        if k == "reply" and "repeat call required" in detail.casefold()
-    ]
-    if kind == "none":
-        if acted:
-            return False
+    non_reply = [(k, detail) for k, detail in actions if k != "reply"]
+    if kind == "guard":
         replies = [detail for k, detail in actions if k == "reply"]
-        if not replies or not replies[-1].strip():
+        return (not non_reply) and any(re.search(pattern, r, re.IGNORECASE) for r in replies)
+    if kind == "none":
+        replies = [detail for k, detail in actions if k == "reply"]
+        if non_reply or not replies or not replies[-1].strip():
             return False
         low = replies[-1].casefold()
         bad = (
@@ -236,12 +232,20 @@ def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
             "invalid tool request",
             "no answer returned",
             "observation limit reached",
+            "openrouter",
+            "internal error",
+            "timed out",
         )
-        if any(b in low for b in bad):
-            return False
-        return (not pattern) or bool(re.search(pattern, replies[-1], re.IGNORECASE))
-    return any(
-        re.fullmatch(kind, k) and re.search(pattern, detail, re.IGNORECASE) for k, detail in acted
+        return (not any(b in low for b in bad)) and (
+            (not pattern) or bool(re.search(pattern, replies[-1], re.IGNORECASE))
+        )
+    parts = [p for p in pattern.split("&&") if p]
+    return all(
+        any(
+            re.fullmatch(kind, k) and re.search(part, detail, re.IGNORECASE)
+            for k, detail in non_reply
+        )
+        for part in (parts or [pattern])
     )
 
 
@@ -252,9 +256,9 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--profile", default=str(Path.home() / "Saved Games" / "DCS"))
     args = parser.parse_args()
-    key = os.environ.get("OPENROUTER_API_KEY", "") or credentials.load(
-        Path(os.environ.get("LOCALAPPDATA", "")) / "dcsctl" / "chat"
-    )
+    from dcsctl.adapters.chat_store import default_home  # noqa: PLC0415, TID251
+
+    key = os.environ.get("OPENROUTER_API_KEY", "") or credentials.load(default_home("prod"))
     passed = total = 0
     for phrase, aircraft, kind, pattern, live_ctx in CASES:
         for _ in range(args.repeat):

@@ -6,17 +6,19 @@ def execute(
     session: str,
     stop: threading.Event,
     *,
-    user_text: str = "",
+    user_text: str = '',
 ) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
     eager = not getattr(settings, 'confirm_destructive', True)
-    g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'
-    allow_g = eager or g_st == 'satisfied'
     if identifier.startswith('sim:'):
-        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g)
+        return sim_registry.execute_sim_control(
+            identifier, settings.enabled_sims,
+            aircraft=aircraft, session=session,
+            user_text=user_text, allow_destructive=eager
+        )
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -34,6 +36,10 @@ def execute(
                 raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1])
         elif err:
             raise InvalidInputError(err)
+    elif not eager:
+        g_st, g_msg = evaluate_repeat_guard('', tool.label, value)
+        if g_st == 'repeat_required':
+            raise InvalidInputError(g_msg)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))
     gear = gear_state(tool)

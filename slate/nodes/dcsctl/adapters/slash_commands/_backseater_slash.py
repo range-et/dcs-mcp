@@ -4,11 +4,11 @@ def _backseater_slash(
     head: str,
     tail: str,
     *,
-    chat_key: tuple[str, str] = ("", ""),
-    session: str = "",
+    chat_key: tuple[str, str] = ('', ''),
+    session: str = '',
     state: dict[str, Any] | None = None,
     store: ChatStore | None = None,
-    chat: str = "",
+    chat: str = '',
     stop: threading.Event | None = None,
 ) -> str | None:
     if head == 'status' and state is not None:
@@ -21,13 +21,19 @@ def _backseater_slash(
         res = _ops_slash(store, profile, chat, head, tail, stop)
         if res is not None:
             return res
+    allow_hl = True if store is None else bool(store.settings().commands_enabled)
+    mp = state is not None and state.get('multiplayer') == 'true'
     if head == 'coach':
-        return _coach_slash(profile, chat_key, aircraft, session, tail)
+        return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp))
     if head in ('where', 'highlight'):
         if not tail:
             return 'Usage: /where <switch name> (e.g. /where battery switch)'
-        return cockpit_ops.highlight_switch(profile, tail, aircraft)
+        return cockpit_ops.highlight_switch(profile, tail, aircraft, allow_send=allow_hl)
     if head == 'unhighlight':
+        if not allow_hl:
+            return 'Enable cockpit commands in Settings first.'
+        if mp:
+            return '3D cockpit highlight is unavailable in multiplayer.'
         highlight.clear_highlight(profile, 1)
         return 'Cleared 3D cockpit highlight.'
     if head in ('picture', 'divert'):

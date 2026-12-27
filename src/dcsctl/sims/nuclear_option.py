@@ -17,7 +17,7 @@ from dcsctl.adapters import dcs_paths
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry, format_combo, search_entries
 from dcsctl.core.models import StrictModel
-from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_destructive_request
 from dcsctl.sims import (
     SIM_INSTALL_SPECS,
     _win32_input,
@@ -313,11 +313,14 @@ def load_bindings(
     """Load Nuclear Option bindings from Rewired registry XML, falling back to verified defaults."""
     bindings: dict[str, NuclearOptionBinding] = {b.name: b for b in DEFAULT_BINDINGS}
     sources = _read_registry_keyboard_xmls() if xml_sources is None else xml_sources
+    enabled_in_any: dict[str, NuclearOptionBinding] = {}
+    disabled_all: set[str] = set()
     for xml_text in sources:
-        parsed = parse_rewired_xml(xml_text)
-        for disabled_name in _disabled_rewired_actions(xml_text) - set(parsed):
-            bindings.pop(disabled_name, None)
-        bindings.update(parsed)
+        enabled_in_any.update(parse_rewired_xml(xml_text))
+        disabled_all.update(_disabled_rewired_actions(xml_text))
+    for disabled_name in disabled_all - set(enabled_in_any):
+        bindings.pop(disabled_name, None)
+    bindings.update(enabled_in_any)
     return bindings
 
 
@@ -447,16 +450,18 @@ def plan_nuclear_option_cms(action: CmsActionKind, threat: ThreatState) -> tuple
     if action == "none":
         return ()
     station = _normalize_cm_station(threat.active_station)
+    if action == "chaff" and threat.chaff_count == 0 and station != "jammer":
+        return ()
     needs_cycle = False
     if station:
         if action == "flare":
             needs_cycle = station != "flares"
         elif action == "chaff":
-            needs_cycle = station not in {"jammer", "chaff"} and threat.chaff_count != 0
-        elif threat.ir_threat and station == "jammer":
+            needs_cycle = station not in {"jammer", "chaff"}
+        elif (threat.ir_threat and station == "jammer") or (
+            threat.radar_lock and not threat.ir_threat and station == "flares"
+        ):
             needs_cycle = True
-        elif threat.radar_lock and not threat.ir_threat and station == "flares":
-            needs_cycle = threat.chaff_count != 0
     if needs_cycle:
         return ("Next Countermeasure", "Countermeasures")
     return ("Countermeasures",)
@@ -582,7 +587,9 @@ class NuclearOptionPlugin:
                 return f"Refused destructive control request: {name!r}."
             return f"Unknown Nuclear Option control: {name!r}."
         if not allow_destructive and (
-            binding.destructive or is_destructive_request(name, binding.name)
+            binding.destructive
+            or is_destructive_request(name, binding.name)
+            or evaluate_repeat_guard("", binding.name)[0] != "none"
         ):
             return f"Refused destructive control '{binding.name}' ({binding.combo()})."
         self._send_key(binding)

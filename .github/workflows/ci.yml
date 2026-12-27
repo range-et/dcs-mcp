@@ -32,11 +32,13 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: ${{ matrix.python }}
+          enable-cache: true
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest --cov --cov-report=term-missing
+      - run: uv run python scripts/build.py pages --check
       - run: uv build
       - name: Install built wheel into an isolated environment
         shell: bash
@@ -44,12 +46,18 @@ jobs:
           uv venv .smoke
           if [ "$RUNNER_OS" = "Windows" ]; then
             python=.smoke/Scripts/python.exe
+            joker2=.smoke/Scripts/joker2.exe
+            joker2_mcp=.smoke/Scripts/joker2-mcp.exe
           else
             python=.smoke/bin/python
+            joker2=.smoke/bin/joker2
+            joker2_mcp=.smoke/bin/joker2-mcp
           fi
           uv pip install --python "$python" dist/*.whl
           "$python" -m dcsctl capabilities --json
-          "$python" -c "from importlib.resources import files; assert 'protocol 1' in files('dcsctl').joinpath('lua', 'dcsctl-hook.lua').read_text()"
+          "$joker2" --help >/dev/null
+          "$joker2_mcp" --help >/dev/null
+          "$python" -c "from importlib.resources import files; root = files('dcsctl'); assert 'protocol 1' in root.joinpath('lua', 'dcsctl-hook.lua').read_text(); assert root.joinpath('lua', 'dcsctl-chat-hook.lua').is_file(); assert root.joinpath('assets').is_dir()"
 
   slate:
     # Compiled modules under src/dcsctl/ must match their Slate nodes, and the nodes
@@ -98,7 +106,7 @@ jobs:
           /repo/src/dcsctl/lua --std lua51 --globals Sim DCS Export lfs net --max-line-length 120
 
   mutation:
-    timeout-minutes: 15
+    timeout-minutes: 30
     # mutmut 3 needs fork(), so the mutation campaign runs on Linux only.
     runs-on: ubuntu-latest
     steps:
@@ -108,8 +116,9 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: "3.12"
+          enable-cache: true
       - run: uv sync --locked
-      - run: uv run python scripts/check_natural_mutations.py --campaign greptile --output greptile-mutations.json
+      - run: uv run python scripts/build.py mutations --campaign all
       - run: uv run mutmut run --max-children 4
       - name: Fail on any mutant that was not killed
         # `mutmut results` lists only non-killed mutants (survived, timeout, not checked, ...).

@@ -42,7 +42,8 @@ LOCAL_SYSTEM_COMMAND = (
     "(LG=Landing Gear, DN=Down, UP=Up, SPD BRK=Speedbrake/Boards, TMS=Target Lock, DGFT=Dogfight). "
     "Execute the pilot's requested control directly without second-guessing flight state: "
     "call execute_command with the exact matching command_id and value (null for bind/action/fixed_step, "
-    "or an integer in the shown range for set_state: max for ON/enable, 0 for OFF/disable). "
+    "or an integer in the shown range only when the switch encoding is unambiguous; "
+    "prefer directional bind controls over ambiguous set_state switches). "
     "Call escalate ONLY if no listed control matches the requested control or direction."
 )
 LOCAL_SYSTEM_POWER = (
@@ -140,32 +141,29 @@ def decide_route(
 
 
 # slate: nodes/dcsctl/core/routing_gate/build_local_prompt
-# intent: Build an ultra-compact local LLM system prompt containing only the top 5 candidates or normalized power preset for fast, accurate 2-tool routing.
-# contract: Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = list(context.candidates) if (want_axis or not non_axis) else non_axis; parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(flight_state='Flight state: AIRBORNE, 5.1G', candidates=('- g: LG Handle - DN [workflow]', '- t: Throttle [workflow axis]')); out = build_local_prompt(d, c, 'gear down'); assert 'LG Handle - DN' in out and 'Throttle' not in out and '5.1G' not in out
-def build_local_prompt(
-    decision: RouteDecision,
-    context: RouteContext,
-    user_text: str = "",
-) -> str:
-    if decision.local_mode == "power":
+# intent: Build an ultra-compact local LLM system prompt containing only direct matching candidates (falling back to workflow candidates only when direct candidates are empty) or normalized power preset for fast, accurate 2-tool routing.
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]')); out = build_local_prompt(d, c, 'unfold wings'); assert 'Folding Wings' in out and 'Flaps Landing Position' not in out
+def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:
+    if decision.local_mode == 'power':
         parts = [LOCAL_SYSTEM_POWER]
         if context.aircraft:
-            parts.append(f"Aircraft: {context.aircraft}")
-        parts.append(f"Normalized mode: {decision.power_mode}")
-        return "\n".join(parts)
-    if decision.local_mode == "command":
+            parts.append(f'Aircraft: {context.aircraft}')
+        parts.append(f'Normalized mode: {decision.power_mode}')
+        return '\n'.join(parts)
+    if decision.local_mode == 'command':
         parts = [LOCAL_SYSTEM_COMMAND]
         if context.aircraft:
-            parts.append(f"Aircraft: {context.aircraft}")
+            parts.append(f'Aircraft: {context.aircraft}')
         if context.flight_state:
-            parts.append(context.flight_state.split(",", 1)[0])
-        parts.append("Installed controls:")
+            parts.append(context.flight_state.split(',', 1)[0])
+        parts.append('Installed controls:')
         want_axis = bool(_AXIS_REQUEST_RE.search(user_text))
-        non_axis = [c for c in context.candidates if "[workflow axis" not in c]
-        pool = list(context.candidates) if (want_axis or not non_axis) else non_axis
+        direct = [c for c in context.candidates if '[workflow' not in c]
+        non_axis = [c for c in context.candidates if '[workflow axis' not in c]
+        pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis)
         parts.extend(pool[:LOCAL_MAX_CANDIDATES])
-        return "\n".join(parts)
-    return ""
+        return '\n'.join(parts)
+    return ''
 
 
 # slate: nodes/dcsctl/core/routing_gate/filter_tools_for_route

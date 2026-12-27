@@ -6,9 +6,9 @@ def _step_tool(
     local: bool,
     discovered: dict[str, tuple[str, str, str, str]],
     stop: threading.Event,
-    user_text: str = "",
+    user_text: str = '',
     observed_live: bool = False,
-    chat: str = "assistant",
+    chat: str = 'assistant',
     acted: bool = False,
 ) -> tuple[str | None, bool, dict[str, Any]]:
     try:
@@ -34,6 +34,17 @@ def _step_tool(
             ex_msg, ex_res = _exec_command(store, settings, arguments, discovered, stop, user_text, chat, local)
             return ex_msg, local, ex_res
         result = _search_or_call(settings, name, arguments, user_text)
+        if name == 'search_commands' and isinstance(result.get('commands'), list):
+            ac_r = str(result.get('aircraft', ''))
+            filtered = [
+                r for r in result['commands']
+                if not (
+                    (r.get('interface') == 'bind' and ' else ' in str(r.get('label', '')).lower())
+                    or (r.get('interface') == 'set_state' and any(b in str(r.get('label', '')).lower() for b in ('button', 'pushbutton')))
+                    or (bool(user_text.strip()) and bool(is_mechanical_lock_mismatch(user_text, str(r.get('label', '')), ac_r)))
+                )
+            ]
+            result = {**result, 'commands': filtered}
         for row in result.get('commands', result.get('controls', [])):
             row_id = row.get('id') or row.get('control_id')
             if isinstance(row_id, str) and not row.get('unavailable') and result.get('session') not in (None, '', 'offline'):

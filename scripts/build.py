@@ -149,8 +149,6 @@ def _windows_node_dirs() -> list[Path]:
     dirs: list[Path] = []
     if nvm_symlink := os.environ.get("NVM_SYMLINK"):
         dirs.append(Path(nvm_symlink))
-    if local_app_data := os.environ.get("LOCALAPPDATA"):
-        dirs.append(Path(local_app_data) / "Author Software" / "nvm" / ".nodejs")
     dirs.append(Path(r"C:\nvm4w\nodejs"))
     if program_files := os.environ.get("PROGRAMFILES"):
         dirs.append(Path(program_files) / "nodejs")
@@ -325,18 +323,21 @@ def cmd_wheel(_opts: BuildOptions) -> None:
         raise BuildError("`uv build` produced no wheel in dist/.")
     try:
         _run([uv_bin, "venv", str(smoke_dir)])
-        smoke_py = (
-            smoke_dir / "Scripts" / "python.exe"
-            if sys.platform == "win32"
-            else smoke_dir / "bin" / "python"
-        )
+        smoke_bin = smoke_dir / ("Scripts" if sys.platform == "win32" else "bin")
+        smoke_py = smoke_bin / ("python.exe" if sys.platform == "win32" else "python")
+        smoke_joker2 = smoke_bin / ("joker2.exe" if sys.platform == "win32" else "joker2")
+        smoke_mcp = smoke_bin / ("joker2-mcp.exe" if sys.platform == "win32" else "joker2-mcp")
         _run([uv_bin, "pip", "install", "--python", str(smoke_py), str(wheels[-1])])
         _run([str(smoke_py), "-m", "dcsctl", "capabilities", "--json"])
-        lua_check = (
-            "from importlib.resources import files; "
-            "assert 'protocol 1' in files('dcsctl').joinpath('lua', 'dcsctl-hook.lua').read_text()"
+        _run([str(smoke_joker2), "--help"])
+        _run([str(smoke_mcp), "--help"])
+        pkg_check = (
+            "from importlib.resources import files; root = files('dcsctl'); "
+            "assert 'protocol 1' in root.joinpath('lua', 'dcsctl-hook.lua').read_text(); "
+            "assert root.joinpath('lua', 'dcsctl-chat-hook.lua').is_file(); "
+            "assert root.joinpath('assets').is_dir()"
         )
-        _run([str(smoke_py), "-c", lua_check])
+        _run([str(smoke_py), "-c", pkg_check])
     finally:
         if smoke_dir.exists():
             shutil.rmtree(smoke_dir)
@@ -616,8 +617,32 @@ def cmd_check(opts: BuildOptions) -> None:
     cmd_pages(checked)
 
 
+def _docker_daemon_ready() -> bool:
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return False
+    try:
+        probe = subprocess.run(  # noqa: S603 - fixed docker daemon health probe
+            [docker_bin, "info"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return probe.returncode == 0
+
+
 def cmd_all(opts: BuildOptions) -> None:
     cmd_check(opts)
+    if shutil.which("luacheck") or _docker_daemon_ready():
+        cmd_lua_lint(opts)
+    else:
+        print(
+            "\n==> lua-lint (skipped: luacheck not installed and Docker daemon unavailable)",
+            flush=True,
+        )
     cmd_wheel(opts)
     cmd_mutations(opts)
     cmd_plugin(opts)

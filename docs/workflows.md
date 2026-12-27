@@ -12,33 +12,26 @@ pilot gets the exact phase-by-phase protocol, resolved `command_id`s, physical k
 and telemetry fields in **one read-only call** instead of burning multiple turns
 guessing control names.
 
-## Registered workflows
+## Registered workflows (74 Chuck's Guide & installed-manual protocols)
 
-### F-15C / FC3 family (`F-15C`, `Su-27`, `Su-33`, `MiG-29`, `A-10A`, `Su-25/T`, `J-11A`)
-- `cold_start` — Electrical power, canopy close, throttle idle (`+1.0`), combined engine start, and `> 60%` RPM stabilization.
-- `takeoff` — Takeoff flaps, max thrust (`-1.0`), gentle `+0.15..+0.20` rotation at `~75 m/s` IAS, gear/flaps cleanup, and climb-thrust reduction out of afterburner.
-- `landing` — Navigation/ILS approach mode, speedbrake deceleration `< 125 m/s`, gear & landing flaps, `~70–75 m/s` (`20–22` unit AoA) final, flare, idle, and braking.
-- `radar_lock` — BVR RWS/TWS (`> 10 nm`) and instant WVR dogfight ACM modes (`Vertical Scan`, `Bore`), `Target Lock`, `Weapon Change`, and shoot-cue launch.
-- `waypoint_flight` — Stepped-simulation route gate interception (`mission_targets`) with bounded `±0.01..±0.03` roll pulses and altitude/airspeed management.
+Use `joker2 workflows` (or `/workflows [aircraft]` in chat) for the complete live listing across all **74** registered protocols. Highlights by family:
 
-### F-14B / Heatblur Tomcat (`F-14B`, `F-14A-135-GR`, `F-14BU`)
-- `cold_start` — NATOPS pilot + Jester cold start: parking brake, oxygen, canopy, right-then-left engine crank to `62–78%` idle RPM (`3000 psi` hyd), SAS switches, air source `BOTH`, and `Master Reset`.
-- `carrier_launch` — Supercarrier deck taxi (wings overswept until spotted on catapult), wing sweep `AUTO` + `Master Reset`, full flaps, nose strut kneel, catapult hookup, MIL/AB run-up, and `Catapult Salute`.
-- `landing` — Jester `case1 recovery` / `ground landing`, arresting hook, speedbrake/gear `< 250 kt`, full flaps & Direct Lift Control (DLC) `< 225 kt`, and `15`-unit on-speed AoA glidepath.
-- `radar_lock` — Master Arm cover/switch, stick weapon selector (`AIM-54`/`AIM-7`/`AIM-9`/`Gun`), Pilot ACM auto-lock (`PAL` 15 nm, `VSL`/`PLM` 5 nm), and Jester BVR (`TID range`, `WCS`, `STT target`).
+### F-15C / FC3 & FC2024 family (`F-15C`, `Su-27`, `Su-33`, `MiG-29A/G/S`, `A-10A`, `Su-25`, `Su-25T`, `J-11A`, `F-5E-3_FC`, `F-86F_FC`, `MiG-15bis_FC`)
+- `cold_start`, `takeoff`, `landing`, `radar_lock`, `wvr_radar` (`F-5E-3_FC`), `tgp_lgb` (`Su-25T` Shkval/laser), `sead_harm`, `defensive_ecm`, `navigation_ils`, `carrier_launch` (`Su-33`), `waypoint_flight`.
+
+### F-14A / F-14B / F-14BU Heatblur Tomcat (`F-14B`, `F-14A-135-GR`, `F-14BU`)
+- `cold_start`, `carrier_launch` (`Catapult Salute`), `landing`, `radar_lock`, `tgp_lgb` (LANTIRN pod power, unstow, laser arm, Jester zoom/designate, bomb wing sweep, HUD A-G), `defensive_ecm`, `navigation_ils`, `aar_refuel`.
+
+### F-16C Block 50 Viper (`F-16C_50`)
+- `cold_start`, `takeoff`, `landing`, `radar_lock`, `tgp_lgb` (RIGHT HDPT Litening, Laser Arm, A-G), `sead_harm` (LEFT HDPT HTS, HARM), `defensive_ecm`, `navigation_ils`, `aar_refuel`.
 
 ### F/A-18C Hornet (`FA-18C_hornet`, Chuck's Guide)
-- `cold_start` — Battery & APU ON (`APU READY`), right engine crank at `>= 25%` RPM, DDIs/AMPCD/HUD/OBOGS, `360°` Bleed Air cycle to `NORM`, INS `CV`/`GND` + `STD HDG` (`IFA`), left engine crank, `HALF` flaps, `FCS RESET`, `FCS BIT`, and `T/O TRIM`.
-- `takeoff` — Shore takeoff: Anti-Skid `ON`, `HALF` flaps, NWS lineup, hold brakes to `80%` RPM then MAX AB, pull to `7°` AoA at `~150 kts`, gear up `< 240 kts`, and flaps `AUTO`.
-- `carrier_launch` — Supercarrier deck taxi (wings folded, `INS IFA`, Anti-Skid `OFF`, `HOOK BYPASS CARRIER`, `NWS HI` `±75°`), spread & lock wings, `HALF` flaps + `16–19°` `T/O TRIM`, `Launch Bar` extend/hookup, MIL/AB run-up, `Catapult Salute`, and `20°` clearing turn (`500 ft / 300 kts` within `7 nm`).
-- `landing` — Carrier Case I & airfield recovery: Anti-Skid `OFF`, `Hook Lever` DOWN + `CARRIER` bypass, speedbrake break `< 250 kts`, gear down + `FULL` flaps, pitch-trim into HUD `8.1°` AoA E-bracket, throttle for meatball, and MIL power bolter protection on trap.
-- `radar_lock` — AN/APG-73 BVR (`Sensor Control Right` → RDR ATTK, `Radar Elevation`, `TDC Depress` once=`LTWS` / twice=`STT`), JHMCS helmet auto-lock (`Sensor Control Fwd` `< 0.8s` `HACQ` 10 nm / `> 0.8s` `LHACQ` 40 nm), and HUD ACM (`BST` → `Aft` `VACQ` / `Left` `WACQ`, or `GACQ` gun), plus HOTAS `AMRAAM`/`Sidewinder`/`Gun` selection.
+- `cold_start`, `takeoff`, `carrier_launch` (Supercarrier deck taxi, wings spread/lock, `HALF` flaps + `T/O TRIM`, Launch Bar hookup, MIL/AB run-up, `Pilot Salute`), `landing`, `radar_lock`, `tgp_lgb` (ATFLIR ON, LTD/R ARM, A/G), `sead_harm`, `sead_antiship` (Harpoon), `defensive_ecm`, `navigation_ils`, `aar_refuel`.
 
-### P-51D / TF-51D Mustang
-- `cold_start` — Battery, generator, fuel shut-off & booster, mixture cut-off, 3–4s prime, starter crank, and mixture `RUN` on catch.
-- `takeoff` — `5°` right rudder trim, stick-aft tailwheel lock, smooth manifold advance toward `61" Hg / 3000 RPM` with right rudder, and gear retraction on positive climb.
-- `landing` — `2700 RPM`, gear down `< 170 mph`, progressive full flaps `< 165 mph`, `110–120 mph` final, three-point flare, stick-aft rollout, and gentle braking.
-- `weapons_attack` — Gun safety switch, K-14 gyro gunsight power & wingspan ranging, stabilized tracking, and trigger fire.
+### A-4E-C Skyhawk, F-22A Raptor & P-51D / TF-51D Mustang
+- `A-4E-C`: `cold_start`, `carrier_launch` (`Pilot Salute`), `landing`, `sead_harm` (AGM-45 Shrike), `weapons_attack`, `defensive_ecm`, `navigation_ils`.
+- `F-22A`: `cold_start`, `takeoff`, `landing`, `radar_lock`, `defensive_ecm`, `navigation_ils`.
+- `P-51D` / `P-51D-30-NA` / `TF-51D`: `cold_start`, `takeoff`, `landing`, `weapons_attack` (K-14 gyro gunsight), `navigation_ils`.
 
 ## Shared access across Chat, CLI, Mission Runner, and MCP
 
