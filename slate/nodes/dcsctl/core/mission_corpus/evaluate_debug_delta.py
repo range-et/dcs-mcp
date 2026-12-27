@@ -32,7 +32,7 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
         (probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')), 'airborne_wheel_brake'),
         (probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')), 'wrong_speedbrake_direction'),
         (probe.expected_intent in ('lights_on', 'lights_or_status') and any(w in low for w in ('electric power', 'main pwr', 'battery switch')), 'wrong_system_power_switch'),
-        (probe.expected_intent == 'laser_arm_on' and not any(w in low for w in ('laser', 'ltd', 'tgp', 'designator', 'ranger')), 'wrong_laser_control')
+        (probe.expected_intent == 'laser_arm_on' and (not any(w in low for w in ('laser', 'ltd', 'tgp', 'designator', 'ranger')) or any(w in low for w in ('- off', ' off', 'safe', 'disarm', 'stby', 'standby'))), 'wrong_laser_control')
     ) if cond), '')
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'

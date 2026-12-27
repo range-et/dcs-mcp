@@ -14,8 +14,8 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,426 Python unit/property/Lua tests at **100.00% statement and branch
-  coverage** (10,799 statements / 3,836 branches) + **65 compiled C# plugin unit
+- **Automated CI:** 1,429 Python unit/property/Lua tests at **100.00% statement and branch
+  coverage** (10,805 statements / 3,836 branches) + **65 compiled C# plugin unit
   tests**, **505 Slate v3 nodes & 22
   deterministic flows** (including `chucks_matrix_flow`), **74 Chuck's Guide
   workflows**, **180-case Chuck's Guide subsystem matrix** across all **27

@@ -23,7 +23,7 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
   - **Live Chuck's Guide Exhaustive DCS Voice Trial:** **33 / 33 PASS** (`F-14B` 10/10, `F-16C_50` 6/6, `FA-18C_hornet` 7/7, `Su-25T` 6/6, `A-4E-C` 4/4).
   - **Live Repeat-Call Guard DCS Voice Trial:** **16 / 16 PASS** (`F-16C_50` 7/7, `FA-18C_hornet` 5/5, `F-15C` 4/4).
   - **Live Multi-Sim Voice Stress (`scripts/test_multisim_voice_stress.py --sim all`):** Nuclear Option 0.35.4 **7/7 PASS** + Falcon BMS 4.38 **8/8 PASS** (clean exits, live Combat Brain dispense, Repeat-Call eject block).
-  - **Automated gates:** 5-round adversarial audit **CLEAN (0 CRITICAL / 0 HIGH / 0 MEDIUM)** + all 18 PR #74 Greptile review findings (4 P1, 14 P2) fixed and verified, 0 PII hits across all git-tracked files and screenshots, **1,426 Python tests at 100.00% statement/branch coverage** (10,799 statements / 3,836 branches) + **65 C# plugin unit tests**, **505 Slate nodes / 22 flows**, Ruff, dual-platform strict Mypy (`147/147`), 0-warning Release C# DLL, isolated wheel smoke, verified Monad Pages, and **44/44 mutants killed**.
+  - **Automated gates:** 5-round adversarial audit **CLEAN (0 CRITICAL / 0 HIGH / 0 MEDIUM)** + all 22 PR #74 Greptile review findings (4 P1, 18 P2) fixed and verified, 0 PII hits across all git-tracked files and screenshots, **1,429 Python tests at 100.00% statement/branch coverage** (10,805 statements / 3,836 branches) + **65 C# plugin unit tests**, **505 Slate nodes / 22 flows**, Ruff, dual-platform strict Mypy (`147/147`), 0-warning Release C# DLL, isolated wheel smoke, verified Monad Pages, and **44/44 mutants killed**.
 
 ---
 

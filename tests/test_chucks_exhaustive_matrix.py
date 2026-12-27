@@ -11,6 +11,7 @@ import zipfile
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -1706,3 +1707,167 @@ def test_pr74_greptile_p2_highlight_and_tts_guards(
 
     monkeypatch.setattr(tts_adapter, "_run_powershell", _fail_ps_writing_partial)
     tts_adapter.WindowsSapiBackend(radio_effect=True).speak("test radio")
+
+
+def test_pr74_greptile_followup_coach_laser_and_scripts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cover Greptile pass-2 P2s: coach non-stall, retryable stop, and laser-off guard."""
+    # 1. Highlight failure during /coach start does NOT stall text instructions.
+    monkeypatch.setattr(
+        coach, "send_highlight", lambda *_a, **_k: (_ for _ in ()).throw(IoError("busy"))
+    )
+    monkeypatch.setattr(
+        coach, "clear_highlight", lambda *_a, **_k: (_ for _ in ()).throw(IoError("busy"))
+    )
+    out = slash_commands._coach_slash(
+        tmp_path, ("f1", "c1"), "F-16C_50", "s1", "cold_start", allow_highlight=True
+    )
+    assert "Coach started:" in out
+
+    # 2. Failed /coach stop clear keeps session so retry clears box even with commands disabled.
+    clear_attempts = 0
+
+    def _flaky_clear(*_a: object, **_k: object) -> int:
+        nonlocal clear_attempts
+        clear_attempts += 1
+        if clear_attempts == 1:
+            raise IoError("bridge busy")
+        return 1
+
+    monkeypatch.setattr(coach, "highlight_for_step", lambda *_a, **_k: "PNT_42")
+    monkeypatch.setattr(highlight, "clear_highlight", _flaky_clear)
+    slash_commands._coach_slash(
+        tmp_path, ("f2", "c1"), "F-16C_50", "s1", "cold_start", allow_highlight=True
+    )
+    with pytest.raises(IoError, match="bridge busy"):
+        slash_commands._coach_slash(
+            tmp_path, ("f2", "c1"), "F-16C_50", "s1", "stop", allow_highlight=False
+        )
+    retried = slash_commands._coach_slash(
+        tmp_path, ("f2", "c1"), "F-16C_50", "s1", "stop", allow_highlight=False
+    )
+    assert retried == "Coach session stopped and 3D highlight cleared."
+    assert clear_attempts == 2
+
+    # 3. Laser probe rejects disarming ('LASER ARM Switch - OFF.') as wrong_laser_control.
+    lz = mission_corpus.PilotProbe(
+        tier="simple", spoken_text="Hey Joker, laser arm on", expected_intent="laser_arm_on"
+    )
+    disarmed = mission_corpus.evaluate_debug_delta(
+        lz,
+        lz.spoken_text,
+        "laser arm on",
+        "LASER ARM Switch - OFF.",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert not disarmed.matched_expectation
+    assert disarmed.delta_reason == "wrong_laser_control"
+
+
+def test_pr74_greptile_followup_build_script_branches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cover scripts/build.py _docker_daemon_ready, _dotnet_test_tfm, and cmd_all skip."""
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("joker_build_cov_test", repo / "scripts/build.py")
+    assert spec is not None
+    assert spec.loader is not None
+    build_mod: Any = importlib.util.module_from_spec(spec)
+    sys.modules["joker_build_cov_test"] = build_mod
+    spec.loader.exec_module(build_mod)
+
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: None)
+    assert build_mod._docker_daemon_ready() is False
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: "docker")
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=0)
+    )
+    assert build_mod._docker_daemon_ready() is True
+    monkeypatch.setattr(
+        build_mod.subprocess,
+        "run",
+        lambda *_a, **_k: (_ for _ in ()).throw(subprocess.TimeoutExpired("docker", 5)),
+    )
+    assert build_mod._docker_daemon_ready() is False
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout="10.0.301\n")
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net10.0"
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout="dev\n")
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net8.0"
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: (_ for _ in ()).throw(OSError("missing"))
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net8.0"
+    ran_steps: list[str] = []
+
+    def _rec(name: str) -> Any:
+        def _fn(_o: object) -> None:
+            ran_steps.append(name)
+
+        return _fn
+
+    monkeypatch.setattr(build_mod, "cmd_check", _rec("check"))
+    monkeypatch.setattr(build_mod, "cmd_lua_lint", _rec("lua"))
+    monkeypatch.setattr(build_mod, "cmd_wheel", _rec("wheel"))
+    monkeypatch.setattr(build_mod, "cmd_mutations", _rec("mut"))
+    monkeypatch.setattr(build_mod, "cmd_plugin", _rec("plugin"))
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: None)
+    monkeypatch.setattr(build_mod, "_docker_daemon_ready", lambda: False)
+    build_mod.cmd_all(build_mod.BuildOptions())
+    assert ran_steps == ["check", "wheel", "mut", "plugin"]
+
+
+def test_pr74_greptile_followup_bench_check_and_lfm_script() -> None:
+    """Cover benchmark_lfm_vs_cloud, check_assistant_commands, and start_lfm.ps1 guards."""
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo = Path(__file__).resolve().parents[1]
+
+    def _load(name: str, rel: str) -> Any:
+        spec = importlib.util.spec_from_file_location(name, repo / rel)
+        assert spec is not None
+        assert spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    bench = _load("joker_bench_cov_test", "scripts/benchmark_lfm_vs_cloud.py")
+    cms_case = {"id": "compound_cms_msl", "expect": "Auto countermeasures"}
+    assert not bench._check_outcome(
+        cms_case,
+        "Auto countermeasures enabled, but I couldn't read your missiles.",
+        [],
+        auto_cms_on=True,
+    )
+    assert not bench._check_outcome(
+        cms_case, "Auto countermeasures enabled. No missiles remaining.", [], auto_cms_on=True
+    )
+    assert bench._check_outcome(
+        cms_case, "Auto countermeasures enabled. 2xAIM-9X ready.", [], auto_cms_on=True
+    )
+
+    chk = _load("joker_chk_cov_test", "scripts/check_assistant_commands.py")
+    assert not chk.verdict(
+        "none",
+        r"fuel|lb|kg|%|internal|tank",
+        [("reply", "Repeat call required: say 'fuel' twice.")],
+    )
+    assert not chk.verdict(
+        "none",
+        r"fuel|lb|kg|%|internal|tank",
+        [("reply", "Command not confirmed.")],
+    )
+    assert chk.verdict("none", r"fuel|lb|kg|%|internal|tank", [("reply", "Internal fuel 3200 lb.")])
+
+    ps1 = (repo / "scripts" / "start_lfm.ps1").read_text(encoding="utf-8")
+    assert "LFM2.5-1.2B-Instruct-Q4_K_M.gguf" in ps1
+    assert "mmproj*" in ps1
+    assert "*lfm*" in ps1
