@@ -539,6 +539,12 @@ def test_pass2_hybrid_live_telemetry_and_optional_sim_search(
         ).supports_power
         is False
     )
+    sig_no = extract_route_signals("Live aircraft: FS-20 Vortex [nuclear_option] (session no-1).")
+    assert sig_no.is_dcs is False
+    assert sig_no.supports_power is False
+    sig_bms = extract_route_signals("Live aircraft: F-16C_50 [bms] (session bms-live).")
+    assert sig_bms.is_dcs is False
+    assert sig_bms.supports_power is True
     assert (
         agent._context_observed_live("Engine: fuel 4800 lb, RPM 85%, AoA 4 deg.", "check my fuel")
         is True

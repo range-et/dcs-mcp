@@ -431,6 +431,9 @@ def test_auto_cms_controller_lifecycle(tmp_path: Path, monkeypatch: pytest.Monke
     adv_err = ctrl.step(settings_dcs, stop, now=25.0, wall_now=100.0)
     assert adv_err is not None
     assert adv_err.reason == "advisory"
+    assert "Countermeasures out!" not in adv_err.callout
+    assert "Flares out!" not in adv_err.callout
+    assert "Chaff out!" not in adv_err.callout
 
 
 def test_auto_cms_optional_sim_winchester_and_advisory_branches(
@@ -792,12 +795,41 @@ async def test_mcp_new_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         await server.call_tool("spawn_aircraft", {"aircraft": "F-4E"})
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True))
     monkeypatch.setattr(tactical, "spawn_aircraft", lambda *_a: "Spawned F-4E")
-    monkeypatch.setattr(cockpit_ops, "highlight_switch", lambda *_a, **_k: "Boxed HMCS")
+    seen_hl: dict[str, Any] = {}
+    seen_sc: dict[str, Any] = {}
+
+    def _fake_hl(_p: Path, q: str, **kw: Any) -> str:
+        seen_hl["query"] = q
+        seen_hl.update(kw)
+        return "Boxed HMCS"
+
+    def _fake_sc(_p: Path, ac: str, **kw: Any) -> dict[str, Any]:
+        seen_sc["aircraft"] = ac
+        seen_sc.update(kw)
+        return {"aircraft": ac, "path": "test.miz"}
+
+    monkeypatch.setattr(cockpit_ops, "highlight_switch", _fake_hl)
+    monkeypatch.setattr(cockpit_ops, "build_scenario", _fake_sc)
     monkeypatch.setattr(cockpit_ops, "live_flight_context", lambda *_a: "Flight state: AIRBORNE.")
     monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _e: None)
     monkeypatch.setattr(chat_backend, "respond", lambda *_a: "Copy.")
     assert await server.call_tool("spawn_aircraft", {"aircraft": "F-4E"})
     assert await server.call_tool("highlight_switch", {"query": "HMCS"})
+    assert seen_hl["enabled_sims"] == store.settings().enabled_sims
+    assert await server.call_tool(
+        "build_scenario",
+        {
+            "aircraft": "FA-18C_hornet",
+            "weather": "overcast",
+            "situation": "carrier_launch",
+            "use_carrier": True,
+            "seed": 7,
+        },
+    )
+    assert seen_sc["weather"] == "overcast"
+    assert seen_sc["situation"] == "carrier_launch"
+    assert seen_sc["use_carrier"] is True
+    assert seen_sc["seed"] == 7
     assert await server.call_tool("flight_context", {})
     assert await server.call_tool("recent_traces", {"limit": 5})
     assert await server.call_tool("ask_joker", {"text": "status"})

@@ -11,7 +11,7 @@ def _ops_tool(
         return None, None
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and user_text.strip() and is_question_or_negated_action(user_text):
+    if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'confirm_pending_action') and user_text.strip() and is_question_or_negated_action(user_text):
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
     more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
     if name in ('set_auto_cms', 'set_engine_assist'):
@@ -42,10 +42,9 @@ def _ops_tool(
         out = fn(settings, val, stop)
         return (None, {'executed': out}) if more else (out, {})
     if name == 'confirm_pending_action':
-        low = user_text.strip().lower()
-        has_yes = low.rstrip('.! ').strip() in _SHORT_YES or bool(re.search(r'^/confirm\b|\bconfirm(?:ed)?\b', low))
-        has_no = low.endswith('?') or bool(re.search(r'\b(?:no|not|dont|cancel|abort|stop|wait|never)\b|don\'t', low))
-        if not has_yes or has_no:
+        clean = user_text.strip().lower().rstrip('.! ').strip()
+        has_yes = clean in _SHORT_YES or bool(re.fullmatch(r'/confirm|(?:yes[\s,]+)?(?:i\s+)?confirm(?:ed)?(?:\s+(?:it|that|this|eject(?:ion)?|jettison|cutoff|shutoff|action|command))?', clean))
+        if not has_yes:
             raise ValueError('Pilot must explicitly confirm before executing a pending destructive command.')
         return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}
     ac = arguments.get('aircraft')

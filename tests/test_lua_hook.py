@@ -1026,8 +1026,32 @@ def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
           Position = { x = carrier_x + 25.0, y = 20.4, z = 500.0 - 8.0 },
         }
       end
+      Export.LoGetPlayerPlaneId = function() return 100 end
       Export.LoGetWorldObjects = function()
         return {
+          [100] = {
+            Name = 'FA-18C_hornet', UnitName = 'CVN-74 Hornet-1', CoalitionID = 2,
+            Type = { level1 = 1, level2 = 1, level3 = 1 },
+            Position = { x = carrier_x + 25.0, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [101] = {
+            Name = 'FA-18C_hornet', UnitName = 'Stennis CAP 1', CoalitionID = 2,
+            Type = { level1 = 1, level2 = 1, level3 = 1 },
+            Position = { x = carrier_x + 24.0, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [102] = {
+            Name = 'USS_Arleigh_Burke_IIa', UnitName = 'CVN Escort 1', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 14 },
+            Position = { x = carrier_x + 24.0, y = 0.0, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [103] = {
+            Name = 'FA-18C_hornet', UnitName = 'CVN-74 Fake', CoalitionID = 2,
+            Position = { x = carrier_x + 24.5, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
           [1] = {
             Name = 'KUZNECOW', UnitName = 'Red Carrier', CoalitionID = 1,
             Type = { level1 = 3, level2 = 12, level3 = 12 },
@@ -1072,6 +1096,10 @@ def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
     assert "Red Carrier" not in st1
     assert "Escort Destroyer" not in st1
     assert "Unknown Side Carrier" not in st1
+    assert "CVN-74 Hornet-1" not in st1
+    assert "Stennis CAP 1" not in st1
+    assert "CVN Escort 1" not in st1
+    assert "CVN-74 Fake" not in st1
 
     # Advance 1 second with carrier moving +12.85 m/s North -> finite-diff speed exported.
     lua.execute("carrier_x = carrier_x + 12.85; now = now + 1.0; callbacks.onSimulationFrame()")

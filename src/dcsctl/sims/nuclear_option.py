@@ -253,34 +253,33 @@ def parse_rewired_xml(xml_text: str) -> dict[str, NuclearOptionBinding]:
 
 
 def _read_registry_keyboard_xmls() -> tuple[str, ...]:  # pragma: no cover
-    if sys.platform != "win32":
-        return ()
-    import winreg  # noqa: PLC0415
-
     xmls: list[str] = []
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REWIRED_REG_PATH) as key:
-            index = 0
-            while True:
-                try:
-                    name, value, _ = winreg.EnumValue(key, index)
-                except OSError:
-                    break
-                index += 1
-                if "dataType=ControllerMap|" not in name:
-                    continue
-                if "controllerMapType=KeyboardMap" not in name:
-                    continue
-                if isinstance(value, bytes):
-                    text = value.decode("utf-8", errors="ignore").rstrip("\x00")
-                elif isinstance(value, str):
-                    text = value
-                else:
-                    continue
-                if text:
-                    xmls.append(text)
-    except OSError:
-        return ()
+    if sys.platform == "win32":
+        import winreg  # noqa: PLC0415
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REWIRED_REG_PATH) as key:
+                index = 0
+                while True:
+                    try:
+                        name, value, _ = winreg.EnumValue(key, index)
+                    except OSError:
+                        break
+                    index += 1
+                    if "dataType=ControllerMap|" not in name:
+                        continue
+                    if "controllerMapType=KeyboardMap" not in name:
+                        continue
+                    if isinstance(value, bytes):
+                        text = value.decode("utf-8", errors="ignore").rstrip("\x00")
+                    elif isinstance(value, str):
+                        text = value
+                    else:
+                        continue
+                    if text:
+                        xmls.append(text)
+        except OSError:
+            return ()
     return tuple(xmls)
 
 
@@ -365,8 +364,8 @@ def parse_telemetry_json(payload: dict[str, Any]) -> tuple[FlightContext, Threat
         aircraft=_as_str(payload.get("aircraft")),
         session=_as_str(payload.get("session")),
         airborne=airborne,
-        paused=_as_opt_bool(payload.get("paused")) is True,
-        multiplayer=_as_opt_bool(payload.get("multiplayer")) is True,
+        paused=_as_opt_bool(payload.get("paused")) is not False,
+        multiplayer=_as_opt_bool(payload.get("multiplayer")) is not False,
         ias_kt=ias_kt,
         altitude_agl_ft=altitude_agl_ft,
         heading_deg=heading_deg,

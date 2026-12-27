@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "extract_route_signals",
   "intent": "Extract live aircraft header, flight-state summary, non-radar sensor flag (across all 9 non-A/A-radar DCS aircraft), DCS and power-support flags, and executable candidate lines from the assembled system context.",
-  "contract": "Keep <25 lines, ZERO blank lines, ZERO imports, ZERO semicolons (NO E702!), one statement per line. Format EVERY if-return across 2 lines (NO E701!). Use SUPPORTED, capabilities_for_aircraft, RouteContext, re (all in scope). Signature: def extract_route_signals(system: str) -> RouteContext:. Initialize aircraft = '', flight_state = '', direct: list[str] = [], wf_cands: list[str] = [] on 4 separate lines. Loop for ln in system.splitlines(): s = ln.strip(); if s.startswith('Live aircraft: ') and not aircraft: aircraft = s.removeprefix('Live aircraft: ').split('. ', 1)[0]; elif s.startswith('Flight state:') and not flight_state: flight_state = s; elif s.startswith('- ') and not s.startswith('- [BLOCKED]'): (wf_cands if '[workflow' in s else direct).append(s). ac_id = aircraft.split(' (', 1)[0].strip(). no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or bool(re.search(r'no\\s+a/a\\b[^\\n]*radar|\\bno\\s+radar\\b', system, re.I)). is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', 'Falcon BMS', 'Nuclear Option')). supports_power = not any(m in system for m in ('- sim:nuclear_option:', 'Nuclear Option')). Return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands)). CRITICAL: Use tuple literal (*direct, *wf_cands), NEVER tuple([...]) (no C409)! Unit Check ONLY: def test_ers(): ctx = extract_route_signals('Live aircraft: A-4E-C (session s1). Note.\\nFlight state: AIRBORNE\\n- d1: Gear Down [Gear]'); assert ctx.no_aa_radar and ctx.is_dcs and ctx.supports_power",
+  "contract": "Keep <25 lines, ZERO blank lines, ZERO imports, ZERO semicolons (NO E702!), one statement per line. Format EVERY if-return across 2 lines (NO E701!). Use SUPPORTED, capabilities_for_aircraft, RouteContext, re (all in scope). Signature: def extract_route_signals(system: str) -> RouteContext:. Initialize aircraft = '', flight_state = '', direct: list[str] = [], wf_cands: list[str] = [] on 4 separate lines. Loop for ln in system.splitlines(): s = ln.strip(); if s.startswith('Live aircraft: ') and not aircraft: aircraft = s.removeprefix('Live aircraft: ').split('. ', 1)[0]; elif s.startswith('Flight state:') and not flight_state: flight_state = s; elif s.startswith('- ') and not s.startswith('- [BLOCKED]'): (wf_cands if '[workflow' in s else direct).append(s). ac_id = aircraft.split(' [', 1)[0].split(' (', 1)[0].strip(). no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or bool(re.search(r'no\\s+a/a\\b[^\\n]*radar|\\bno\\s+radar\\b', system, re.I)). is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', '[bms]', '[nuclear_option]', 'Falcon BMS', 'Nuclear Option')). supports_power = not any(m in system for m in ('- sim:nuclear_option:', '[nuclear_option]', 'Nuclear Option')). Return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands)). CRITICAL: Use tuple literal (*direct, *wf_cands), NEVER tuple([...]) (no C409)! Unit Check ONLY: def test_ers(): ctx = extract_route_signals('Live aircraft: A-4E-C (session s1). Note.\\nFlight state: AIRBORNE\\n- d1: Gear Down [Gear]'); assert ctx.no_aa_radar and ctx.is_dcs and ctx.supports_power",
   "check": [
     "def test_extract_route_signals():",
     "    ctx = extract_route_signals('Live aircraft: P-51D (session s1). Note.\\nFlight state: AIRBORNE\\nSensors: No A/A fire-control radar\\n- w1: A [workflow]\\n- d1: Gear Down [Gear]')",
@@ -12,13 +12,15 @@
     "    bms = extract_route_signals('Live aircraft: F-16C_50 (session bms-1).\\n- sim:bms:AFGearToggle: Gear')",
     "    assert not bms.is_dcs and bms.supports_power",
     "    no = extract_route_signals('Live aircraft: FS-20 Vortex (session no-1).\\n- sim:nuclear_option:gear: Gear')",
-    "    assert not no.is_dcs and not no.supports_power"
+    "    assert not no.is_dcs and not no.supports_power",
+    "    no_empty = extract_route_signals('Live aircraft: FS-20 Vortex [nuclear_option] (session no-1).')",
+    "    assert not no_empty.is_dcs and not no_empty.supports_power"
   ],
   "verification": {
     "nodeId": "dcsctl/core/routing_gate/extract_route_signals",
     "state": "passed",
-    "timestamp": 1798319317226,
-    "sourceHash": "sha256:a932d5536362761b43f30aac78db84eae1474e75c0ef1b182275f722ad6957dc",
+    "timestamp": 1798342179114,
+    "sourceHash": "sha256:7e68ca811f2a01d340cc1eeb0d920b14f11ceb686000dc29975ca51b30b0ea35",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -37,5 +39,5 @@
     "dcsctl/core/routing_gate/RouteContext"
   ],
   "codeFile": "extract_route_signals.py",
-  "codeHash": "sha256:a932d5536362761b43f30aac78db84eae1474e75c0ef1b182275f722ad6957dc"
+  "codeHash": "sha256:7e68ca811f2a01d340cc1eeb0d920b14f11ceb686000dc29975ca51b30b0ea35"
 }

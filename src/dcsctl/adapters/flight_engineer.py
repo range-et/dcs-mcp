@@ -158,8 +158,14 @@ class FlightEngineerController:
             return None
         if decision.action == "radiators_open" and ctx.sim == "dcs":
             try:
-                execute_power_mode(settings, "radiators_open", stop)
+                out = execute_power_mode(settings, "radiators_open", stop)
             except (DcsctlError, OSError, ValueError, InterruptedError):
                 return None
+            if "Applied:" not in out:
+                decision = EngineAssistDecision(
+                    action="advisory",
+                    callout="Coolant hot — open radiators manually and ease manifold pressure!",
+                    reason=decision.reason,
+                )
         self._last_alert_at[key] = ts
         return decision

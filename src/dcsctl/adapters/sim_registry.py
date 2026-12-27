@@ -18,7 +18,7 @@ from dcsctl.core.assists import (
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.semantic_guard import check_command_semantics
+from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request
 from dcsctl.sims import (
     SIM_INSTALL_SPECS,
     SimPlugin,
@@ -206,7 +206,12 @@ def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safet
     if user_text.strip():
         label = _resolve_control_label(plugin, ctrl_id)
         err = check_command_semantics(user_text, label, "keybind", None)
-        if err and not (allow_destructive and err == "destructive_command_blocked"):
+        eager_ok = (
+            allow_destructive
+            and err == "destructive_command_blocked"
+            and bool(is_destructive_request(user_text))
+        )
+        if err and not eager_ok:
             raise InvalidInputError(err)
     out = plugin.execute_control(ctrl_id, allow_destructive=allow_destructive)
     if out.startswith(("Refused destructive", "Unknown ")):

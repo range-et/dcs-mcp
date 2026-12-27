@@ -8,7 +8,7 @@ import ctypes
 import sys
 import time
 from collections.abc import Callable, Sequence
-from pathlib import Path
+from pathlib import PureWindowsPath
 from typing import Any
 
 from dcsctl.core.errors import IoError
@@ -77,8 +77,16 @@ class _Input(ctypes.Structure):
     _fields_ = (("type", _U32), ("union", _InputUnion))
 
 
+def _is_windows() -> bool:
+    platform: str = sys.platform
+    return platform == "win32"
+
+
 def _win_dll(name: str, specs: tuple[tuple[str, tuple[Any, ...], Any], ...]) -> Any:
-    dll = ctypes.WinDLL(name, use_last_error=True)
+    win_dll = getattr(ctypes, "WinDLL", None)
+    if win_dll is None:
+        raise OSError("Win32 WinDLL is only supported on Windows.")
+    dll = win_dll(name, use_last_error=True)
     for fn_name, argtypes, restype in specs:
         fn = getattr(dll, fn_name)
         fn.argtypes = argtypes
@@ -90,7 +98,7 @@ def _require_focused_user32(
     image_name: str,
     is_foreground: Callable[[str], bool] | None,
 ) -> Any:
-    if sys.platform != "win32":
+    if not _is_windows():
         raise OSError("Win32 SendInput is only supported on Windows.")
     fg_check = is_foreground_process if is_foreground is None else is_foreground
     if not fg_check(image_name):
@@ -110,12 +118,13 @@ def _send_one_key(user32: Any, vk: int, scan: int, flags: int) -> None:
         union=_InputUnion(ki=_KeybdInput(w_vk=vk, w_scan=scan, dw_flags=flags)),
     )
     if user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(_Input)) != 1:
-        raise OSError(f"Win32 SendInput failed (err={ctypes.get_last_error()})")
+        get_err: Any = getattr(ctypes, "get_last_error", int)
+        raise OSError(f"Win32 SendInput failed (err={get_err()})")
 
 
 def is_process_running(image_name: str) -> bool:
     """Return True if a Windows process matching ``image_name`` is currently running."""
-    if sys.platform != "win32":
+    if not _is_windows():
         return False
     pe_ptr = ctypes.POINTER(_ProcessEntry32W)
     k32 = _win_dll(
@@ -145,7 +154,7 @@ def is_process_running(image_name: str) -> bool:
 
 def is_foreground_process(image_name: str) -> bool:
     """Return True iff the current Win32 foreground window belongs to ``image_name``."""
-    if sys.platform != "win32":
+    if not _is_windows():
         return False
     u32_ptr = ctypes.POINTER(_U32)
     u32 = _win_dll(
@@ -177,7 +186,7 @@ def is_foreground_process(image_name: str) -> bool:
         size = _U32(len(buf))
         if not k32.QueryFullProcessImageNameW(proc, 0, buf, ctypes.byref(size)):
             return False
-        return Path(buf.value).name.lower() == image_name.lower()
+        return PureWindowsPath(buf.value).name.lower() == image_name.lower()
     finally:
         k32.CloseHandle(proc)
 

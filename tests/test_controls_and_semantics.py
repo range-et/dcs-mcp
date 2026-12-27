@@ -127,9 +127,16 @@ def test_semantic_guard_and_throttle_percent() -> None:
     assert is_question_or_negated_action("don't lower the gear") == "negated"
     assert is_question_or_negated_action("nav lights on") == ""
 
-    # Rejects questions, negations, and conflicting modes (#52).
+    # Rejects questions, negations (including before destructive), and conflicting modes (#52).
     assert check_command_semantics("how do I lower flaps?", "Flaps Down", "bind")
     assert check_command_semantics("do not retract gear", "Landing Gear Up", "bind")
+    assert (
+        check_command_semantics("don't eject", "Eject (3 times)", "bind") == "question_or_negated"
+    )
+    assert (
+        check_command_semantics("how do I eject?", "Eject (3 times)", "bind")
+        == "question_or_negated"
+    )
     assert check_command_semantics("flaps copmbat", "Flaps Up", "bind")
     assert check_command_semantics("gear up", "Landing Gear Down", "bind")
 
@@ -156,6 +163,7 @@ def test_offline_inventory_keybinds_dump_and_execute(
     (dcs_dir / "dcsctl/catalog-F-15C.tsv").write_text(
         "1\ts1\tF-15C\n"
         "d175\tNavigation lights\tSystems\t\tRCtrl+L\n"
+        "d83\tEject (3 times)\tEmergency\t\tLCtrl+E\n"
         "axis_2004\tThrottle Both\tAxis Commands\t\t\n",
         encoding="utf-8",
     )
@@ -253,3 +261,55 @@ def test_offline_inventory_keybinds_dump_and_execute(
     )
     assert "Dispatched" in res_thr
     assert sent_actions[-1].value == pytest.approx(-0.4)
+
+
+def test_eager_mode_blocks_negated_and_hallucinated_destructive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dcs_dir = tmp_path / "SavedGamesDCS"
+    (dcs_dir / "dcsctl").mkdir(parents=True)
+    (dcs_dir / "dcsctl/catalog-F-15C.tsv").write_text(
+        "1\ts1\tF-15C\nd83\tEject (3 times)\tEmergency\t\tLCtrl+E\n",
+        encoding="utf-8",
+    )
+    (dcs_dir / "dcsctl/status.txt").write_text(
+        "protocol=1\naircraft=F-15C\nsession=live1\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(catalog_tools, "execute", lambda *_a, **_kw: "Dispatched")
+    monkeypatch.setattr(
+        native_commands,
+        "catalogue",
+        lambda *_a: catalog_tools.cached_bindings(dcs_dir, "F-15C"),
+    )
+    ej_tool = dcs_tools.commands(dcs_dir, "F-15C")[0]
+    eager = ChatSettings(dcs_dir=str(dcs_dir), cockpit_commands=True, confirm_destructive=False)
+    with pytest.raises(InvalidInputError, match="question_or_negated"):
+        dcs_tools.execute(
+            eager,
+            dcs_tools.command_id(ej_tool),
+            None,
+            "F-15C",
+            "live1",
+            threading.Event(),
+            user_text="don't eject",
+        )
+    with pytest.raises(InvalidInputError, match="destructive_command_blocked"):
+        dcs_tools.execute(
+            eager,
+            dcs_tools.command_id(ej_tool),
+            None,
+            "F-15C",
+            "live1",
+            threading.Event(),
+            user_text="turn on nav lights",
+        )
+    res_ej = dcs_tools.execute(
+        eager,
+        dcs_tools.command_id(ej_tool),
+        None,
+        "F-15C",
+        "live1",
+        threading.Event(),
+        user_text="eject",
+    )
+    assert "Dispatched" in res_ej

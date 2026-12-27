@@ -433,10 +433,24 @@ def test_flight_engineer_controller_loop(tmp_path: Path, monkeypatch: pytest.Mon
         flight_engineer, "execute_power_mode", MagicMock(side_effect=DcsctlError("err"))
     )
     assert ctrl.step(settings, stop, now=50.0) is None
-    monkeypatch.setattr(flight_engineer, "execute_power_mode", lambda *_a: "radiators open")
+    monkeypatch.setattr(
+        flight_engineer,
+        "execute_power_mode",
+        lambda *_a: "Radiators open. Applied: Radiator Control.",
+    )
     dcs_dec = ctrl.step(settings, stop, now=50.0)
     assert dcs_dec is not None
     assert dcs_dec.action == "radiators_open"
+    ctrl.reset()
+    monkeypatch.setattr(
+        flight_engineer,
+        "execute_power_mode",
+        lambda *_a: "Radiators open. (No matching writable controls in live catalogue.)",
+    )
+    adv_dec = ctrl.step(settings, stop, now=50.0)
+    assert adv_dec is not None
+    assert adv_dec.action == "advisory"
+    assert "open radiators manually" in adv_dec.callout
 
 
 def test_flight_engineer_slash_assistant_and_mcp_wiring(
@@ -455,6 +469,9 @@ def test_flight_engineer_slash_assistant_and_mcp_wiring(
     assert "disabled" in (slash_commands.reply(store, cid, "/assist engine off", stop) or "")
     assert "Usage: /power" in (slash_commands.reply(store, cid, "/power", stop) or "")
     assert slash_commands.reply(store, cid, "/power combat", stop) == "radiators open"
+    store.save_settings(settings.model_copy(update={"dcs_dir": ""}))
+    assert slash_commands.reply(store, cid, "/power combat", stop) == "radiators open"
+    store.save_settings(settings)
 
     # Compound ops toggles preserve earlier settings updates instead of clobbering.
     s0 = store.settings()

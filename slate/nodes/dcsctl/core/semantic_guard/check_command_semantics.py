@@ -5,18 +5,14 @@ def check_command_semantics(
     control_value: Any = None,
     aircraft: str = "",
 ) -> str:
-    dest = is_destructive_request(user_text, control_label, control_value)
-    if dest:
-        return dest
-    dest = is_mechanical_lock_mismatch(user_text, control_label, aircraft)
-    if dest:
-        return dest
     if is_question_or_negated_action(user_text):
         return 'question_or_negated'
+    dest = is_mechanical_lock_mismatch(user_text, control_label, aircraft) or is_destructive_request(user_text, control_label, control_value)
+    if dest:
+        return dest
     text = user_text.lower().strip()
     label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]
-    up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
-    down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
+    up_re, down_re = r'\b(?:up|raise|raised|retract|retracted)\b', r'\b(?:down|lower|lowered|extend|extended)\b'
     drop_down = bool(re.search(r'\bdrop(?:ped)?\b', text)) and bool(re.search(r'\b(?:gear|hook|tailhook|flaps?|boards?|brakes?|ramp|ladder)\b', text))
     has_up, has_down = bool(re.search(up_re, text)), bool(re.search(down_re, text)) or drop_down
     if has_up and has_down:

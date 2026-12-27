@@ -11,8 +11,8 @@ def extract_route_signals(system: str) -> RouteContext:
             flight_state = s
         elif s.startswith('- ') and not s.startswith('- [BLOCKED]'):
             (wf_cands if '[workflow' in s else direct).append(s)
-    ac_id = aircraft.split(' (', 1)[0].strip()
+    ac_id = aircraft.split(' [', 1)[0].split(' (', 1)[0].strip()
     no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or bool(re.search(r'no\s+a/a\b[^\n]*radar|\bno\s+radar\b', system, re.I))
-    is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', 'Falcon BMS', 'Nuclear Option'))
-    supports_power = not any(m in system for m in ('- sim:nuclear_option:', 'Nuclear Option'))
+    is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', '[bms]', '[nuclear_option]', 'Falcon BMS', 'Nuclear Option'))
+    supports_power = not any(m in system for m in ('- sim:nuclear_option:', '[nuclear_option]', 'Nuclear Option'))
     return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands))

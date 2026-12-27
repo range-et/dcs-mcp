@@ -550,6 +550,7 @@ def test_multisim_assistant_routing_and_ops_more_steps(
     tel_path = tmp_path / "telemetry.json"
     tel_path.write_text(
         '{"aircraft": "FS-20 Vortex", "session": "no-1", "airborne": true, '
+        '"paused": false, "multiplayer": false, '
         '"ias_kt": 420.0, "altitude_agl_ft": 3500.0, "flare_count": 24, "chaff_count": 12}',
         encoding="utf-8",
     )
@@ -648,7 +649,8 @@ def test_multisim_fail_closed_multiplayer_and_staleness(
 
     # Staleness, human-label destructive guard, unknown/refused conversion, and non-prefixed ID
     tel_path.write_text(
-        '{"aircraft": "FS-20 Vortex", "session": "no-1", "airborne": true}',
+        '{"aircraft": "FS-20 Vortex", "session": "no-1", "airborne": true, '
+        '"paused": false, "multiplayer": false}',
         encoding="utf-8",
     )
     assert "Gear" in plug.execute_control("nuclear_option:11")
@@ -691,6 +693,48 @@ def test_multisim_fail_closed_multiplayer_and_staleness(
     assert sim_registry.list_active_sim_controls(("dcs", "nuclear_option"), "gear") is None
 
 
+def test_multisim_eager_mode_blocks_negated_and_hallucinated_eject(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import sim_registry  # noqa: PLC0415
+    from dcsctl.sims.nuclear_option import DEFAULT_BINDINGS, NuclearOptionPlugin  # noqa: PLC0415
+
+    tel_path = tmp_path / "telemetry.json"
+    tel_path.write_text(
+        '{"aircraft": "FS-20 Vortex", "session": "no-1", "airborne": true, '
+        '"paused": false, "multiplayer": false}',
+        encoding="utf-8",
+    )
+    plug = NuclearOptionPlugin(
+        telemetry_path=tel_path,
+        bindings={b.name: b for b in DEFAULT_BINDINGS},
+        send_key=lambda _b: None,
+    )
+    monkeypatch.setattr(
+        sim_registry, "load_plugin", lambda sid: plug if sid == "nuclear_option" else None
+    )
+    with pytest.raises(InvalidInputError, match="question_or_negated"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:eject",
+            ("nuclear_option",),
+            user_text="don't eject",
+            allow_destructive=True,
+        )
+    with pytest.raises(InvalidInputError, match="destructive_command_blocked"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:eject",
+            ("nuclear_option",),
+            user_text="turn on nav lights",
+            allow_destructive=True,
+        )
+    assert "Eject" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:eject",
+        ("nuclear_option",),
+        user_text="eject",
+        allow_destructive=True,
+    )
+
+
 def test_step_tool_multisim_search_fallback_and_ops_more_steps(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -698,7 +742,10 @@ def test_step_tool_multisim_search_fallback_and_ops_more_steps(
     from dcsctl.sims.nuclear_option import DEFAULT_BINDINGS, NuclearOptionPlugin  # noqa: PLC0415
 
     tel_path = tmp_path / "telemetry.json"
-    tel_path.write_text('{"aircraft": "FS-20 Vortex", "session": "no-1"}', encoding="utf-8")
+    tel_path.write_text(
+        '{"aircraft": "FS-20 Vortex", "session": "no-1", "paused": false, "multiplayer": false}',
+        encoding="utf-8",
+    )
     plug = NuclearOptionPlugin(
         telemetry_path=tel_path,
         bindings={b.name: b for b in DEFAULT_BINDINGS},
@@ -717,6 +764,13 @@ def test_step_tool_multisim_search_fallback_and_ops_more_steps(
     )
     sys_ej, _ = sim_assistant._request_context(store.settings(), "eject now", {})
     assert "[BLOCKED] Eject:" in sys_ej
+    assert "Live aircraft: FS-20 Vortex [nuclear_option] (session no-1)." in sys_ej
+    from dcsctl.core.routing_gate import extract_route_signals  # noqa: PLC0415
+
+    sys_empty, _ = sim_assistant._request_context(store.settings(), "zzzzzz_no_match", {})
+    sig_empty = extract_route_signals(sys_empty)
+    assert sig_empty.is_dcs is False
+    assert sig_empty.supports_power is False
 
     disc: dict[str, tuple[str, str, str, str]] = {}
     search_item = {"function": {"name": "search_commands", "arguments": '{"query": "lock"}'}}

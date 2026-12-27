@@ -1,4 +1,13 @@
-def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = '') -> str:
+def execute(
+    settings: ChatSettings,
+    identifier: str,
+    value: Any,
+    aircraft: str,
+    session: str,
+    stop: threading.Event,
+    *,
+    user_text: str = "",
+) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
@@ -18,7 +27,7 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value)
-        if err and not (eager and err == 'destructive_command_blocked'):
+        if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))):
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))

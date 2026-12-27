@@ -535,9 +535,10 @@ end
 local function is_carrier_obj(obj)
   if type(obj) ~= 'table' then return false end
   local t = obj.Type
-  if type(t) == 'table' and t.level1 == 3 and t.level2 == 12
-      and (t.level3 == 12 or t.level3 == 13) then return true end
-  local nm = (tostring(obj.Name or '') .. ' ' .. tostring(obj.UnitName or '')):lower()
+  if type(t) == 'table' then
+    return t.level1 == 3 and t.level2 == 12 and (t.level3 == 12 or t.level3 == 13)
+  end
+  local nm = tostring(obj.Name or ''):lower()
   for _, pat in ipairs({'stennis', 'cvn', 'kuznecow', 'cv_1143', 'forrestal', 'tarawa', 'invincible', 'hermes'}) do
     if nm:find(pat, 1, true) then return true end
   end
@@ -555,9 +556,15 @@ local function nearest_carrier()
       or not finite(self.Position.z) then return nil end
   local ok_wo, objs = pcall(Export.LoGetWorldObjects)
   if not ok_wo or type(objs) ~= 'table' then return nil end
+  local player_id = nil
+  if type(Export.LoGetPlayerPlaneId) == 'function' then
+    local ok_pid, pid = pcall(Export.LoGetPlayerPlaneId)
+    if ok_pid then player_id = pid end
+  end
   local best, best_id, best_d2 = nil, nil, 3704 * 3704
   for id, obj in pairs(objs) do
-    if is_carrier_obj(obj) and type(obj.Position) == 'table'
+    if (player_id == nil or id ~= player_id) and is_carrier_obj(obj)
+        and type(obj.Position) == 'table'
         and finite(obj.Position.x) and finite(obj.Position.z) then
       local same_side = false
       if self.CoalitionID ~= nil and obj.CoalitionID ~= nil then
@@ -601,7 +608,8 @@ local function nearest_carrier()
       carrier_track = {session=state.session, id=best_id, x=best.Position.x, z=best.Position.z, t=mt, speed=nil}
     end
   end
-  local label = (type(best.UnitName) == 'string' and best.UnitName ~= '') and best.UnitName or tostring(best.Name or 'Carrier')
+  local label = (type(best.UnitName) == 'string' and best.UnitName ~= '')
+    and best.UnitName or tostring(best.Name or 'Carrier')
   local out = {
     name = clean(label):sub(1, 64),
     type = clean(tostring(best.Name or '')):sub(1, 64),
@@ -651,7 +659,8 @@ local function write_flight(f)
   end
   local okc, carrier = pcall(nearest_carrier)
   if okc and type(carrier) == 'table' then
-    for _, ck in ipairs({'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}) do
+    local ckeys = {'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}
+    for _, ck in ipairs(ckeys) do
       if carrier[ck] ~= nil then
         f:write('flight.carrier.', ck, '=', clean(tostring(carrier[ck])):sub(1, 64), '\n')
         count = count + 1
@@ -691,7 +700,8 @@ local function write_flight(f)
       end
       table.sort(items)
       f:write('flight.payload.missiles=', missiles, '\n'); count = count + 1
-      f:write('flight.payload.stores=', (#items > 0 and table.concat(items, ', ') or 'none'):sub(1, 150), '\n'); count = count + 1
+      local stores_str = (#items > 0 and table.concat(items, ', ') or 'none'):sub(1, 150)
+      f:write('flight.payload.stores=', stores_str, '\n'); count = count + 1
     end
   end
   if type(Export.LoGetTWSInfo) == 'function' then
@@ -927,11 +937,18 @@ local function poll()
             local id = e.id
             if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
               local ev = _G._dcsctl_events
-              local ok1, init = pcall(function() return e.initiator and e.initiator.getName and e.initiator:getName() or "" end)
+              local ok1, init = pcall(function()
+                return e.initiator and e.initiator.getName and e.initiator:getName() or ""
+              end)
               local ok2, tgt = pcall(function() return e.target and e.target.getName and e.target:getName() or "" end)
-              local ok3, wpn = pcall(function() return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or "" end)
+              local ok3, wpn = pcall(function()
+                return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
+              end)
               local function sc(v) return tostring(v or ""):gsub("[\t\r\n]+", " ") end
-              ev[#ev+1] = string.format("%d\t%.1f\t%s\t%s\t%s", id, e.time or 0, sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or ""))
+              ev[#ev+1] = string.format(
+                "%d\t%.1f\t%s\t%s\t%s", id, e.time or 0,
+                sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or "")
+              )
               if #ev > 50 then table.remove(ev, 1) end
             end
           end})

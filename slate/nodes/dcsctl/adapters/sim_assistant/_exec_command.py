@@ -20,6 +20,8 @@ def _exec_command(
             raise ValueError('Settings changed during interpretation. Repeat the request.')
         if not settings.commands_enabled:
             return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}
+        if not is_destructive_request(user_text):
+            raise ValueError(reason)
         if getattr(settings, 'confirm_destructive', True):
             discovered.pop(cid, None)
             return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), {}

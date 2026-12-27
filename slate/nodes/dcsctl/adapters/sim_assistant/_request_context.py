@@ -1,6 +1,10 @@
-def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, str, str, str]]) -> tuple[str, list[dict[str, Any]]]:
-    tools = schemas()
+def _request_context(
+    settings: Any,
+    text: str,
+    discovered: dict[str, tuple[str, str, str, str]],
+) -> tuple[str, list[dict[str, Any]]]:
     found, live_ctx, air_brk, profile = _resolve_live_context(settings, text)
+    tools = schemas()
     if found is None:
         return SYSTEM, tools
     ac, sess = str(found.get('aircraft', '')), str(found.get('session', ''))
@@ -45,8 +49,8 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
                 added += 1
             if added:
                 wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"
-    note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'
-    head = f'\nLive aircraft: {ac} (session {sess}). {note}{live_note}{wf_note}'
+    note, sim_tag = ('F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'), (f" [{found['sim']}]" if found.get('sim') else '')
+    head = f'\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{live_note}{wf_note}'
     if not lines:
         return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools
     return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\n' + '\n'.join(lines), tools

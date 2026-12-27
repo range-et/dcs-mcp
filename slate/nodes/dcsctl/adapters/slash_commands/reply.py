@@ -1,4 +1,9 @@
-def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str | None:
+def reply(
+    store: ChatStore,
+    chat: str,
+    text: str,
+    stop: threading.Event,
+) -> str | None:
     key = (str(store.path.resolve()), chat)
     text = text.strip()
     with _lock:
@@ -15,7 +20,7 @@ def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str 
         return 'Cancelled.'
     settings = store.settings()
     profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.')
-    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist') or low.startswith(('/feedback ', '/assist '))) else None
+    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power', '/confirm') or low.startswith(('/feedback ', '/assist ', '/power ', '/confirm '))) else None
     if offline is not None:
         with _lock:
             _pending.pop(key, None)

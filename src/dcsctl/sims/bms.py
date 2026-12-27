@@ -796,38 +796,37 @@ def format_send_input_events(binding: BmsKeyBinding) -> list[tuple[int, bool, bo
 
 def read_shared_memory_win32(name: str, size: int) -> bytes | None:  # pragma: no cover
     """Read `size` bytes from an open Win32 named shared memory mapping, or None if absent."""
-    if sys.platform != "win32":
-        return None
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.OpenFileMappingW.argtypes = (ctypes.c_uint32, ctypes.c_int32, ctypes.c_wchar_p)
-    kernel32.OpenFileMappingW.restype = ctypes.c_void_p
-    kernel32.MapViewOfFile.argtypes = (
-        ctypes.c_void_p,
-        ctypes.c_uint32,
-        ctypes.c_uint32,
-        ctypes.c_uint32,
-        ctypes.c_size_t,
-    )
-    kernel32.MapViewOfFile.restype = ctypes.c_void_p
-    kernel32.UnmapViewOfFile.argtypes = (ctypes.c_void_p,)
-    kernel32.UnmapViewOfFile.restype = ctypes.c_int32
-    kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
-    kernel32.CloseHandle.restype = ctypes.c_int32
+    data: bytes | None = None
+    if sys.platform == "win32":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenFileMappingW.argtypes = (ctypes.c_uint32, ctypes.c_int32, ctypes.c_wchar_p)
+        kernel32.OpenFileMappingW.restype = ctypes.c_void_p
+        kernel32.MapViewOfFile.argtypes = (
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_size_t,
+        )
+        kernel32.MapViewOfFile.restype = ctypes.c_void_p
+        kernel32.UnmapViewOfFile.argtypes = (ctypes.c_void_p,)
+        kernel32.UnmapViewOfFile.restype = ctypes.c_int32
+        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
+        kernel32.CloseHandle.restype = ctypes.c_int32
 
-    file_map_read = 0x0004
-    handle = kernel32.OpenFileMappingW(file_map_read, 0, name)
-    if not handle:
-        return None
-    try:
-        view = kernel32.MapViewOfFile(handle, file_map_read, 0, 0, size)
-        if not view:
-            return None
-        try:
-            return ctypes.string_at(view, size)
-        finally:
-            kernel32.UnmapViewOfFile(view)
-    finally:
-        kernel32.CloseHandle(handle)
+        file_map_read = 0x0004
+        handle = kernel32.OpenFileMappingW(file_map_read, 0, name)
+        if handle:
+            try:
+                view = kernel32.MapViewOfFile(handle, file_map_read, 0, 0, size)
+                if view:
+                    try:
+                        data = ctypes.string_at(view, size)
+                    finally:
+                        kernel32.UnmapViewOfFile(view)
+            finally:
+                kernel32.CloseHandle(handle)
+    return data
 
 
 def _dispatch_key_events(

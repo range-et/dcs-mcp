@@ -45,35 +45,34 @@ def apply_dark_titlebar(
     text_hex: str,
 ) -> None:
     """Apply dark Windows 10/11 DWM title bar, border, and caption colors when available."""
-    if sys.platform != "win32":
-        return
-    try:
-        caption = _hex_to_colorref(bg_hex)
-        border = _hex_to_colorref(border_hex)
-        text = _hex_to_colorref(text_hex)
-        window.update_idletasks()
-        raw_id = window.winfo_id()
-        if not isinstance(raw_id, int) or raw_id <= 0:
-            return
-        user32 = ctypes.windll.user32
-        user32.GetParent.argtypes = [ctypes.c_void_p]
-        user32.GetParent.restype = ctypes.c_void_p
-        hwnd = int(user32.GetParent(raw_id) or raw_id)
-        dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-        dwm.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
-        dwm.restype = ctypes.c_long
-        for attr, val in (
-            (_DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
-            (_DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, 1),
-            (_DWMWA_CAPTION_COLOR, caption),
-            (_DWMWA_BORDER_COLOR, border),
-            (_DWMWA_TEXT_COLOR, text),
-        ):
-            cval = ctypes.c_int(val)
-            with contextlib.suppress(OSError):
-                dwm(hwnd, attr, ctypes.byref(cval), ctypes.sizeof(cval))
-    except (AttributeError, OSError, TypeError, ValueError, tk.TclError):
-        pass
+    if sys.platform == "win32":
+        try:
+            caption = _hex_to_colorref(bg_hex)
+            border = _hex_to_colorref(border_hex)
+            text = _hex_to_colorref(text_hex)
+            window.update_idletasks()
+            raw_id = window.winfo_id()
+            if not isinstance(raw_id, int) or raw_id <= 0:
+                return
+            user32 = ctypes.windll.user32
+            user32.GetParent.argtypes = [ctypes.c_void_p]
+            user32.GetParent.restype = ctypes.c_void_p
+            hwnd = int(user32.GetParent(raw_id) or raw_id)
+            dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
+            dwm.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+            dwm.restype = ctypes.c_long
+            for attr, val in (
+                (_DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
+                (_DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, 1),
+                (_DWMWA_CAPTION_COLOR, caption),
+                (_DWMWA_BORDER_COLOR, border),
+                (_DWMWA_TEXT_COLOR, text),
+            ):
+                cval = ctypes.c_int(val)
+                with contextlib.suppress(OSError):
+                    dwm(hwnd, attr, ctypes.byref(cval), ctypes.sizeof(cval))
+        except (AttributeError, OSError, TypeError, ValueError, tk.TclError):
+            pass
 
 
 def set_window_icon(root: tk.Tk) -> tk.PhotoImage:

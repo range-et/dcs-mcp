@@ -226,6 +226,8 @@ def test_parse_telemetry_json_handles_seeker_variants_and_dirty_values() -> None
         }
     )
     assert ctx_opt.airborne is True
+    assert ctx_opt.paused is True
+    assert ctx_opt.multiplayer is True
     assert ctx_opt.aircraft == ""
     assert ctx_opt.ias_kt is None
     assert ctx_opt.gun_rounds is None
@@ -478,6 +480,8 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
                 "aircraft": "FS-20 Vortex",
                 "session": "sp-1",
                 "airborne": True,
+                "paused": False,
+                "multiplayer": False,
                 "altitude_agl_ft": 2500.0,
                 "incoming_seekers": ["IR"],
                 "active_cm": "jammer",
@@ -551,6 +555,8 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
         {
             "aircraft": "FS-20 Vortex",
             "airborne": True,
+            "paused": False,
+            "multiplayer": False,
             "altitude_agl_ft": 4000.0,
             "incoming_seekers": ["ARH"],
             "active_cm": "flares",
@@ -580,6 +586,7 @@ def test_send_binding_win32_rejects_unfocused_window(monkeypatch: pytest.MonkeyP
         offline_plugin.execute_control("gear")
     with pytest.raises(DcsctlError, match="unavailable"):
         offline_plugin.dispense_cms("flare", ThreatState())
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(no_mod, "_is_foreground_process", lambda _name: False)
     with pytest.raises(DcsctlError, match="not focused"):
         no_mod._send_binding_win32(
@@ -607,6 +614,11 @@ def test_send_vk_chord_and_nuclear_option_win32_wrappers(
         _win32_input.send_vk_chord("NuclearOption.exe", [(0x58, False)])
 
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", None, raising=False)
+    monkeypatch.setattr(_win32_input, "is_foreground_process", lambda _name: True)
+    with pytest.raises(OSError, match="WinDLL is only supported on Windows"):
+        _win32_input.send_vk_chord("NuclearOption.exe", [(0x58, False)])
+
     monkeypatch.setattr(_win32_input, "is_foreground_process", lambda _name: False)
     with pytest.raises(IoError, match="not focused"):
         _win32_input.send_vk_chord("NuclearOption.exe", [(0x58, False)])

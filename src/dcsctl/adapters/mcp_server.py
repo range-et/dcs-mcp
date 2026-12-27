@@ -249,6 +249,10 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         include_awacs: bool = True,
         include_tanker: bool = False,
         filename: str = "",
+        weather: str = "clear",
+        situation: str = "",
+        use_carrier: bool = False,
+        seed: int | None = None,
     ) -> dict[str, Any]:
         """Generate a launchable Caucasus .miz scenario for an installed DCS aircraft under Saved Games/DCS/Missions/Joker."""
         dcs_dir = store.settings().dcs_dir.strip()
@@ -267,6 +271,10 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
             include_awacs=include_awacs,
             include_tanker=include_tanker,
             filename=filename,
+            weather=weather,
+            situation=situation,
+            use_carrier=use_carrier,
+            seed=seed,
         )
 
     @server.tool()
@@ -280,7 +288,9 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
     @server.tool()
     def highlight_switch(query: str) -> str:
         """Highlight/box a clickable 3D cockpit switch or report its physical keybind."""
-        return cockpit_ops.highlight_switch(profile(), query)
+        return cockpit_ops.highlight_switch(
+            profile(), query, enabled_sims=store.settings().enabled_sims
+        )
 
     @server.tool()
     def flight_context() -> dict[str, Any]:

@@ -37,46 +37,47 @@ _DEFAULT_SIM_INSTALL_SPECS = SIM_INSTALL_SPECS
 
 
 def _os_sim_candidates(sim_id: SimId) -> list[Path]:  # pragma: no cover - live OS registry/Steam
-    if sys.platform != "win32":
-        return []
-    import winreg  # noqa: PLC0415
-
     found: list[Path] = []
-    if sim_id == "bms":
-        for sub in (
-            r"SOFTWARE\WOW6432Node\Benchmark Sims\Falcon BMS 4.38",
-            r"SOFTWARE\Benchmark Sims\Falcon BMS 4.38",
-            r"SOFTWARE\WOW6432Node\Benchmark Sims\Falcon BMS 4.37",
-        ):
-            try:
-                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, sub) as key:
-                    base = str(winreg.QueryValueEx(key, "baseDir")[0]).strip()
-                    if base:
-                        found.append(Path(base))
-            except OSError:
-                continue
-    elif sim_id == "nuclear_option":
-        vdf_candidates: list[Path] = [
-            Path(r"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf"),
-            Path(r"C:\Program Files\Steam\steamapps\libraryfolders.vdf"),
-        ]
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
-                steam_root = str(winreg.QueryValueEx(key, "SteamPath")[0]).strip()
-                if steam_root:
-                    vdf_candidates.insert(0, Path(steam_root) / "steamapps" / "libraryfolders.vdf")
-        except OSError:
-            pass
-        for vdf in vdf_candidates:
-            if vdf.is_file():
+    if sys.platform == "win32":
+        import winreg  # noqa: PLC0415
+
+        if sim_id == "bms":
+            for sub in (
+                r"SOFTWARE\WOW6432Node\Benchmark Sims\Falcon BMS 4.38",
+                r"SOFTWARE\Benchmark Sims\Falcon BMS 4.38",
+                r"SOFTWARE\WOW6432Node\Benchmark Sims\Falcon BMS 4.37",
+            ):
                 try:
-                    libs = parse_steam_library_paths(
-                        vdf.read_text(encoding="utf-8", errors="replace")
-                    )
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, sub) as key:
+                        base = str(winreg.QueryValueEx(key, "baseDir")[0]).strip()
+                        if base:
+                            found.append(Path(base))
                 except OSError:
                     continue
-                for lib in libs:
-                    found.append(lib / "steamapps" / "common" / "Nuclear Option")
+        elif sim_id == "nuclear_option":
+            vdf_candidates: list[Path] = [
+                Path(r"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf"),
+                Path(r"C:\Program Files\Steam\steamapps\libraryfolders.vdf"),
+            ]
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+                    steam_root = str(winreg.QueryValueEx(key, "SteamPath")[0]).strip()
+                    if steam_root:
+                        vdf_candidates.insert(
+                            0, Path(steam_root) / "steamapps" / "libraryfolders.vdf"
+                        )
+            except OSError:
+                pass
+            for vdf in vdf_candidates:
+                if vdf.is_file():
+                    try:
+                        libs = parse_steam_library_paths(
+                            vdf.read_text(encoding="utf-8", errors="replace")
+                        )
+                    except OSError:
+                        continue
+                    for lib in libs:
+                        found.append(lib / "steamapps" / "common" / "Nuclear Option")
     return found
 
 

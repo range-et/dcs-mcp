@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_exec_command",
   "intent": "Validate, semantically guard, stage destructive confirmation when confirm_destructive is True (or execute eagerly when False), and execute one discovered cockpit command without consuming discovered IDs before validation or local escalation.",
-  "contract": "JPL-60 <= 36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, arguments['value'], aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'destructive_command_blocked': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', {}. discovered.pop(cid, None). If more: return None, {'executed': out}. Return out, {}. In Unit Check, write ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')",
+  "contract": "JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, arguments['value'], aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'destructive_command_blocked': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if not is_destructive_request(user_text): raise ValueError(reason); if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return cockpit_ops.stage_destructive(chat, cid, aircraft, session, label, arguments['value']), {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', {}. discovered.pop(cid, None). If more: return None, {'executed': out}. Return out, {}. In Unit Check, write ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')",
   "check": [
     "def test__exec_command():",
     "    import pytest",
@@ -17,8 +17,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_exec_command",
     "state": "passed",
-    "timestamp": 1798321785477,
-    "sourceHash": "sha256:b7ea906eae7a92b8349722233fb67e84207e2ae50562e464e4fd2a4cb6f7315d",
+    "timestamp": 1798342180902,
+    "sourceHash": "sha256:83814ff1ffbc9145932db7ecc0a87460deebce6c480845ef14751eb06f693156",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -34,12 +34,12 @@
     "from dcsctl.adapters import dcs_tools, cockpit_ops",
     "from dcsctl.adapters.chat_store import ChatStore",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.semantic_guard import check_command_semantics"
+    "from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude",
     "dcsctl/adapters/sim_assistant/_settings_stale"
   ],
   "codeFile": "_exec_command.py",
-  "codeHash": "sha256:b7ea906eae7a92b8349722233fb67e84207e2ae50562e464e4fd2a4cb6f7315d"
+  "codeHash": "sha256:83814ff1ffbc9145932db7ecc0a87460deebce6c480845ef14751eb06f693156"
 }

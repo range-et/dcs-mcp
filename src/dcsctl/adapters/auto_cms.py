@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from pathlib import Path
@@ -218,14 +219,17 @@ class AutoCmsController:
                     self.last_bingo_alert_at = done_ts
                 if dispatched:
                     return decision
+                callout = re.sub(
+                    r"\s*\b(?:Countermeasures|Flares|Chaff)\s+out!", "", decision.callout
+                ).strip()
                 return (
                     AssistDecision(
                         action="none",
-                        callout=decision.callout,
+                        callout=callout,
                         reason="advisory",
                         bingo_alert=decision.bingo_alert,
                     )
-                    if decision.callout
+                    if callout
                     else None
                 )
             return self._record_non_dispense(decision, ts, is_launch)
