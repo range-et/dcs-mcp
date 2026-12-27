@@ -21,6 +21,8 @@ SIM_REGISTRY = "src/dcsctl/adapters/sim_registry.py"
 DCS_TOOLS = "src/dcsctl/adapters/dcs_tools.py"
 NUCLEAR_OPTION = "src/dcsctl/sims/nuclear_option.py"
 TRACE_RECORD = "src/dcsctl/core/trace_record.py"
+VERSION_CHECK_CORE = "src/dcsctl/core/version_check.py"
+VERSION_CHECK_ADAPTER = "src/dcsctl/adapters/version_check.py"
 CATALOGUE = "src/dcsctl/adapters/catalog_tools.py"
 MUTATIONS = [
     (
@@ -298,6 +300,40 @@ GREPTILE_MUTATIONS = [
         "typing.text.color = strata['strata-warning']",
         "typing.text.color = strata['strata-text-primary']",
     ),
+    (
+        "version-check-https-bypass",
+        VERSION_CHECK_CORE,
+        "\n    if not parsed.hostname or port == 0 "
+        "or (parsed.scheme != 'https' and not is_local_http):",
+        "\n    if not parsed.hostname or port == 0:",
+    ),
+    (
+        "version-check-credentials-redact",
+        VERSION_CHECK_CORE,
+        "\n        raise ValueError('Refusing manifest URL with embedded credentials.')",
+        "\n        raise ValueError(f'Refusing manifest URL: {cleaned!r}')",
+    ),
+    (
+        "version-check-prerelease-strip",
+        VERSION_CHECK_CORE,
+        "\n    if not pa:\n        return 1",
+        "\n    if not pa:\n        return 0",
+    ),
+    (
+        "version-check-breaking-flag",
+        VERSION_CHECK_CORE,
+        "\n        breaking = ' [breaking update]' "
+        "if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''",
+        "\n        breaking = ''",
+    ),
+    (
+        "version-check-env-skip-manual",
+        VERSION_CHECK_ADAPTER,
+        "\n    env_skip = honor_env_skip and "
+        "os.environ.get(SKIP_UPDATE_CHECK_ENV, '').strip().lower() in ('1', 'true', 'yes')",
+        "\n    env_skip = "
+        "os.environ.get(SKIP_UPDATE_CHECK_ENV, '').strip().lower() in ('1', 'true', 'yes')",
+    ),
 ]
 
 
@@ -344,6 +380,7 @@ def main() -> int:
             "tests/test_chat_ui.py",
             "tests/test_chat_hook.py",
             "tests/test_design_tokens.py",
+            "tests/test_version_check.py",
         ]
     for name, path, old, _new in mutations:
         if sources[path].count(old) != 1:

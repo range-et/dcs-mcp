@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Pure SemVer 2.0.0 parsing, manifest validation, and update-status evaluation constants for Joker 2.",
+  "contract": "Deterministic typed prelude for dcsctl/core/version_check.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:8c14f87a38102dc350bd9b6a91ccfb5df459f1d2ae242692e23b8766f66731c3"
+}

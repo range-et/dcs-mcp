@@ -14,19 +14,19 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,429 Python unit/property/Lua tests at **100.00% statement and branch
-  coverage** (10,805 statements / 3,836 branches) + **65 compiled C# plugin unit
-  tests**, **505 Slate v3 nodes & 22
-  deterministic flows** (including `chucks_matrix_flow`), **74 Chuck's Guide
+- **Automated CI:** 1,442 Python unit/property/Lua tests at **100.00% statement and branch
+  coverage** (11,057 statements / 3,912 branches) + **65 compiled C# plugin unit
+  tests**, **519 Slate v3 nodes & 23
+  deterministic flows** (including `chucks_matrix_flow` and `version_check_flow`), **74 Chuck's Guide
   workflows**, **180-case Chuck's Guide subsystem matrix** across all **27
   `(sim, aircraft)` profiles & 18 subsystems** (180/180 verified against live
   installed DCS/BMS/Nuclear Option catalogs), **17 DCS tactical situations / 37
   multi-sim archetypes** (including `tgp_lgb_strike` with F-14B `{F14-LANTIRN-TP}`
   + `{BRU-32 GBU-12}`, Litening, ATFLIR, and Su-25T Shkval/Mercury), 300-cell
   multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live), Ruff,
-  dual-platform strict Mypy (`147/147`), isolated wheel smoke, 0-warning Release C#
-  plugin build, 5-round whole-repo adversarial audit (0 CRITICAL/HIGH/MEDIUM), and
-  **44/44 mutants killed** across all 4 campaigns.
+  dual-platform strict Mypy (`150/150`), isolated wheel smoke, 0-warning Release C#
+  plugin build, whole-repo adversarial audits (0 CRITICAL/HIGH/MEDIUM), and
+  **49/49 mutants killed** across all 4 campaigns.
 - **Live simulator evidence:** **33/33** live DCS World Chuck's Guide subsystem
   voice trials passed across `F-14B` LANTIRN (`10/10`: `RIO LANTIRN Power`,
   `Laser Arm`, Jester `10035` narrow `0.66` & `10014` designate `1.0`,
@@ -144,10 +144,13 @@ both.
    uv run joker2 up
    ```
 
-   It checks your Saved Games DCS profile, DCS-BIOS, language model readiness, and
-   cockpit permissions; installs or updates the Joker bridge and in-game chat panel
-   hooks; starts local LFM if selected; and opens the unified Monad Dark companion
-   window. Pass `--dcs-dir PATH`, `--profile prod|dev`, or `--check`.
+   It checks your Saved Games DCS profile, DCS-BIOS, language model readiness,
+   cockpit permissions, and (in `prod`) checks for newer Joker 2 releases against
+   `https://range-et.github.io/joker_2/version.json`; installs or updates the Joker
+   bridge and in-game chat panel hooks; starts local LFM if selected; and opens the
+   unified Monad Dark companion window. Pass `--dcs-dir PATH`, `--profile prod|dev`,
+   `--check`, or `--skip-update-check` (or run `uv run joker2 version-check [--json] [--strict]`
+   directly).
 
 4. In Settings, tick **Enable cockpit commands (single-player)** to allow Joker to
    operate cockpit controls, optionally enable **Auto countermeasures**,
@@ -228,7 +231,7 @@ call/token/USD totals.
   in-game chat panel.
 - `plugins/nuclear-option-telemetry`: optional C# BepInEx 5 single-player telemetry
   exporter for Nuclear Option.
-- `slate/`: Slate v3 nodes (505) and deterministic flows (22) compiling all
+- `slate/`: Slate v3 nodes (519) and deterministic flows (23) compiling all
   Slate-managed modules under `src/dcsctl/`. Edit nodes and forge via Slate rather
   than hand-editing compiled outputs (see [AGENTS.md](AGENTS.md)).
 - `site/`: Monad System static GitHub Pages documentation (`scripts/build.py pages`).
@@ -243,6 +246,9 @@ uv run python scripts/build.py
 
 # Full release gate (adds wheel smoke, all 4 mutation campaigns, C# plugin build; also `make all`):
 uv run python scripts/build.py all
+
+# Check Joker 2 and Monad System versions against GitHub Pages manifests:
+uv run python scripts/build.py version-check
 
 # Preview GitHub Pages locally:
 uv run python scripts/build.py pages-serve --port 8000

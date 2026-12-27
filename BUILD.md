@@ -32,8 +32,9 @@ where GNU Make is installed:
 | `mutations` | `uv run python scripts/build.py mutations --campaign <name>` | Runs focused guard mutations (`greptile`, `natural`, `catalogue-dialogue`, `mission`, or `all`). |
 | `lua-lint` | `uv run python scripts/build.py lua-lint` | Lints `src/dcsctl/lua` with local `luacheck` or the pinned `ghcr.io/lunarmodules/luacheck` Docker image. |
 | `plugin` | `uv run python scripts/build.py plugin [--game-dir PATH] [--strict-plugin] [--install]` | Compiles `plugins/nuclear-option-telemetry/JokerTelemetryPlugin.csproj` in Release mode (`-warnaserror`) and optionally installs the DLL into `<GameDir>\BepInEx\plugins\`. |
-| `pages` | `uv run python scripts/build.py pages [--check]` | Assembles `build/site/` from `site/`, pinned Monad assets, evidence plots, and `.nojekyll`. `--check` validates Monad byte parity, relative HTML links/anchors, and strict Monad CSS rules. |
+| `pages` | `uv run python scripts/build.py pages [--check]` | Assembles `build/site/` from `site/`, pinned Monad assets, evidence plots, `version.json`, and `.nojekyll`. `--check` validates Monad byte parity, 3-way `version.json` / `assets/version.json` / `pyproject.toml` parity, relative HTML links/anchors, and strict Monad CSS rules. |
 | `pages-serve` | `uv run python scripts/build.py pages-serve [--port 8000]` | Runs `pages --check` and serves `build/site/` locally at `http://127.0.0.1:<port>/`. |
+| `version-check` | `uv run python scripts/build.py version-check [--check]` | Checks both Joker 2 (`joker2 version-check`) and Monad System (`design-tokens/src/version_check.py`) against their published GitHub Pages manifests (`--check` enables `--strict` mode). |
 | `clean` | `uv run python scripts/build.py clean` | Removes `build/`, `dist/`, `.smoke/`, coverage artifacts, and C# `bin/`/`obj/` outputs. |
 
 ## Nuclear Option BepInEx Plugin

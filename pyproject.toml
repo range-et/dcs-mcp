@@ -83,6 +83,7 @@ exclude = [
   "src/dcsctl/adapters/tactical.py",
   "src/dcsctl/adapters/trace_store.py",
   "src/dcsctl/adapters/tts.py",
+  "src/dcsctl/adapters/version_check.py",
   "src/dcsctl/adapters/voice.py",
   "src/dcsctl/core/__init__.py",
   "src/dcsctl/core/aircraft_modules.py",
@@ -115,6 +116,7 @@ exclude = [
   "src/dcsctl/core/trace_record.py",
   "src/dcsctl/core/trackir.py",
   "src/dcsctl/core/tts.py",
+  "src/dcsctl/core/version_check.py",
   "src/dcsctl/core/voice.py",
   "src/dcsctl/core/workflows.py",
 ]
@@ -150,10 +152,12 @@ ban-relative-imports = "all"
 "src/dcsctl/adapters/slash_commands.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/trace_store.py" = ["TID251", "I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/tts.py" = ["TID251", "I001", "E501", "S603", "S607"]
+"src/dcsctl/adapters/version_check.py" = ["TID251", "I001", "E501", "PLR0913", "S310"]
 "src/dcsctl/core/assists.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
 "src/dcsctl/core/mission_corpus.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR1714", "S311"]
 "src/dcsctl/core/scenario_builder.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S311"]
 "src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]
+"src/dcsctl/core/version_check.py" = ["I001", "E501", "PLR0911"]
 "src/dcsctl/sims/**" = ["TID251"]
 "src/dcsctl/cli.py" = ["TID251"]
 "src/dcsctl/__main__.py" = ["TID251"]

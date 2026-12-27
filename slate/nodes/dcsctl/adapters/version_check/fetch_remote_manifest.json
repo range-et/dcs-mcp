@@ -1,0 +1,48 @@
+{
+  "slate": 3,
+  "name": "fetch_remote_manifest",
+  "intent": "Fetch and validate the remote Joker 2 version.json manifest with HTTPS/localhost enforcement, no redirects, clamped timeout, and a 64 KiB body cap.",
+  "contract": "Keep <= 46 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Use NoRedirect (already imported; never redefine). Signature: def fetch_remote_manifest(manifest_url: str = JOKER_MASTER_VERSION_URL, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> VersionManifest:. safe_url = validate_manifest_url(manifest_url). raw_t = float(timeout). If not math.isfinite(raw_t): raise ValueError('Invalid timeout.'). clamped = max(MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, raw_t)). req = urllib.request.Request(safe_url, headers={'Accept': 'application/json', 'User-Agent': 'joker2-version-check/1'}, method='GET'). is_http = urllib.parse.urlparse(safe_url).scheme == 'http'. handlers: list[urllib.request.BaseHandler] = [NoRedirect(), urllib.request.ProxyHandler({})] if is_http else [NoRedirect()]. opener = urllib.request.build_opener(*handlers). deadline = time.monotonic() + clamped. Try: with opener.open(req, timeout=clamped) as resp: cl = resp.headers.get('Content-Length'); cl_clean = cl.strip() if cl is not None else ''; if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); read_fn = getattr(resp, 'read1', resp.read); chunks: list[bytes] = []; total = 0; while True: rem = deadline - time.monotonic(); if rem <= 0: raise TimeoutError('Manifest download timed out.'); sock = getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None); if sock is not None and sock.fileno() != -1: sock.settimeout(max(0.05, rem)); chunk = read_fn(4096); if not chunk: break; total += len(chunk); if total > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); chunks.append(chunk); raw_text = b''.join(chunks).decode('utf-8-sig'). Except urllib.error.HTTPError as exc: code = exc.code; exc.close(); raise RuntimeError(f'HTTP {code}') from exc. Except http.client.HTTPException as exc: raise RuntimeError(f'HTTP error: {exc}') from exc. Return parse_version_manifest(raw_text). CRITICAL: in Unit Check write ONLY these 2 lines (NEVER inspect __annotations__): def test_frm(): assert callable(fetch_remote_manifest)",
+  "context": [
+    "dcsctl/core/version_check/VersionManifest",
+    "dcsctl/core/version_check/validate_manifest_url",
+    "dcsctl/core/version_check/parse_version_manifest",
+    "dcsctl/adapters/credentials/NoRedirect"
+  ],
+  "check": [
+    "def test_fetch_remote_manifest():",
+    "    assert callable(fetch_remote_manifest)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/version_check/fetch_remote_manifest",
+    "state": "passed",
+    "timestamp": 1798402709693,
+    "sourceHash": "sha256:d7b90c349be8e527b6cb70d630ce7c6b8382b8678791d489657c0fc7536bc356",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import http.client",
+    "import math",
+    "import time",
+    "import urllib.error",
+    "import urllib.parse",
+    "import urllib.request",
+    "from dcsctl.core.version_check import DEFAULT_TIMEOUT_SECONDS, JOKER_MASTER_VERSION_URL, MAX_MANIFEST_BYTES, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS"
+  ],
+  "uses": [
+    "dcsctl/core/version_check/VersionManifest",
+    "dcsctl/core/version_check/validate_manifest_url",
+    "dcsctl/core/version_check/parse_version_manifest",
+    "dcsctl/adapters/credentials/NoRedirect"
+  ],
+  "codeFile": "fetch_remote_manifest.py",
+  "codeHash": "sha256:d7b90c349be8e527b6cb70d630ce7c6b8382b8678791d489657c0fc7536bc356"
+}

@@ -1,0 +1,30 @@
+{
+  "slate": 3,
+  "name": "validate_manifest_url",
+  "intent": "Allow only clean printable-ASCII HTTPS manifest URLs (never echoing credentials in errors) or localhost/127.0.0.1/::1 HTTP URLs for local tests.",
+  "contract": "Keep <= 18 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). NEVER include raw URL in error when '@' is present (prevents credential leakage to logs/stderr). Signature: def validate_manifest_url(url: str) -> str:. cleaned = url.strip(). If '@' in cleaned: raise ValueError('Refusing manifest URL with embedded credentials.'). If not cleaned or any(ord(c) <= 0x20 or ord(c) >= 0x7F for c in cleaned): raise ValueError('Refusing invalid or non-HTTPS manifest URL.'). Try: parsed = urllib.parse.urlparse(cleaned); port = parsed.port. Except ValueError as exc: raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}') from exc. is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost', '::1'). If not parsed.hostname or port == 0 or (parsed.scheme != 'https' and not is_local_http): raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}'). Return cleaned. CRITICAL: in Unit Check write ONLY this 2-line test (NEVER unbracketed IPv6): def test_vmu(): assert validate_manifest_url('https://range-et.github.io/joker_2/version.json').startswith('https://') and validate_manifest_url('http://[::1]:8080/v.json').startswith('http://')",
+  "check": [
+    "def test_validate_manifest_url():",
+    "    assert validate_manifest_url('https://range-et.github.io/joker_2/version.json').startswith('https://') and validate_manifest_url('http://[::1]:8080/v.json').startswith('http://')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/version_check/validate_manifest_url",
+    "state": "passed",
+    "timestamp": 1798402695102,
+    "sourceHash": "sha256:e8a5a72cb29e9585a2f44aeb5796048e132075684e0cdf45a3bbd7b3d98c8dd3",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "import urllib.parse"
+  ],
+  "codeFile": "validate_manifest_url.py",
+  "codeHash": "sha256:e8a5a72cb29e9585a2f44aeb5796048e132075684e0cdf45a3bbd7b3d98c8dd3"
+}
