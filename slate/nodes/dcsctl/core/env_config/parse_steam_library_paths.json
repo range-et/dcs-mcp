@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "parse_steam_library_paths",
+  "intent": "Extract deduplicated Steam library root Paths from Steam libraryfolders.vdf text.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-continue across 2 lines (NO E701!). Signature: def parse_steam_library_paths(vdf_text: str) -> tuple[Path, ...]:. paths: list[Path] = []; seen: set[str] = set(). For m in re.finditer(r'\"path\"\\s+\"([^\"]+)\"', vdf_text): raw = m.group(1).replace('\\\\\\\\', '\\\\').strip(); key = raw.lower(); (if not raw or key in seen: continue); seen.add(key); paths.append(Path(raw)). Return tuple(paths). In Unit Check, write ONLY: def test_pslp(): got = parse_steam_library_paths('\"path\" \"C:\\\\\\\\Steam\"\\n\"path\" \"C:\\\\\\\\Steam\"'); assert got == (Path('C:\\\\Steam'),)",
+  "check": [
+    "def test_pslp():",
+    "    got = parse_steam_library_paths('\"path\" \"C:\\\\\\\\Steam\"\\n\"path\" \"C:\\\\\\\\Steam\"')",
+    "    assert got == (Path('C:\\\\Steam'),)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/env_config/parse_steam_library_paths",
+    "state": "passed",
+    "timestamp": 1798308981785,
+    "sourceHash": "sha256:cdebcdf59ad5aece92798c6d7ab53ad8c95e669baa8b365dded958acab5d1c68",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import re",
+    "from pathlib import Path"
+  ],
+  "uses": [
+    "dcsctl/core/env_config/_prelude"
+  ],
+  "codeFile": "parse_steam_library_paths.py",
+  "codeHash": "sha256:cdebcdf59ad5aece92798c6d7ab53ad8c95e669baa8b365dded958acab5d1c68"
+}

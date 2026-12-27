@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/core/voice/UtteranceSegmenter",
+  "intent": "Start idle with a fresh gate, an empty pre-roll ring and an empty phrase buffer.",
+  "contract": "Keep <5 lines. self.state = GateState(). self.preroll: deque[bytes] = deque(maxlen=PREROLL_FRAMES). self.buffer = bytearray(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test___init__():",
+    "    from dcsctl.core.voice import PREROLL_FRAMES",
+    "    seg = UtteranceSegmenter()",
+    "    assert seg.state.floor == 60.0 and not seg.state.active",
+    "    assert len(seg.preroll) == 0 and seg.preroll.maxlen == PREROLL_FRAMES == 10",
+    "    assert seg.buffer == bytearray()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/UtteranceSegmenter/__init__",
+    "state": "passed",
+    "timestamp": 1798259785784,
+    "sourceHash": "sha256:27296647af5d1eb698720c7002be2a21d2f2a5e4cda89e6bceb8ef8dc537098f",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from collections import deque"
+  ],
+  "uses": [
+    "dcsctl/core/voice/GateState"
+  ],
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:27296647af5d1eb698720c7002be2a21d2f2a5e4cda89e6bceb8ef8dc537098f"
+}

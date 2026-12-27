@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "_launch_cms_decision",
+  "intent": "Choose chaff/flare/both dispense action and Virtual RIO callout for an active missile launch or IR threat under CombatBrainProfile.",
+  "contract": "Keep <22 lines, ZERO blank lines, MAX 4 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def _launch_cms_decision(threat: ThreatState, head: str, prof: CombatBrainProfile) -> AssistDecision:. chaff = threat.chaff_count; flare = threat.flare_count. If not prof.auto_dispense: return AssistDecision(action='none', callout=head, reason='advisory'). If threat.ir_threat and not threat.radar_lock: (if flare == 0: return AssistDecision(action='none', callout=head, reason='winchester', bingo_alert='Winchester flares!'); return AssistDecision(action='flare', callout=f'{head} Flares out!', reason='ir_threat', bingo_alert='Low flares!' if flare is not None and flare <= prof.bingo_floor else '')). If chaff == 0 and flare == 0: return AssistDecision(action='none', callout=head, reason='winchester', bingo_alert='Winchester countermeasures!'). CRITICAL: explicitly annotate `action: CmsActionKind = 'flare' if chaff == 0 else ('chaff' if flare == 0 else 'both')` so mypy passes! low = (chaff is not None and chaff <= prof.bingo_floor) or (flare is not None and flare <= prof.bingo_floor). Return AssistDecision(action=action, callout=f'{head} Countermeasures out!', reason='missile_launch', bingo_alert='Low countermeasures!' if low else ''). ZERO imports! In Unit Check, write ONLY: def test_lcd(): assert _launch_cms_decision(ThreatState(missile_launch=True, chaff_count=10, flare_count=10), 'Missile launch!', CombatBrainProfile()).action == 'both'",
+  "check": [
+    "def test_lcd():",
+    "    assert _launch_cms_decision(ThreatState(missile_launch=True, chaff_count=10, flare_count=10), 'Missile launch!', CombatBrainProfile()).action == 'both'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/_launch_cms_decision",
+    "state": "passed",
+    "timestamp": 1798276675716,
+    "sourceHash": "sha256:d1f884c56145b1dda5975bcba584d25148dc3ee715be13318ce63eb5d2f8f7c8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/assists/_prelude",
+    "dcsctl/core/assists/ThreatState",
+    "dcsctl/core/assists/AssistDecision",
+    "dcsctl/core/assists/CombatBrainProfile"
+  ],
+  "codeFile": "_launch_cms_decision.py",
+  "codeHash": "sha256:d1f884c56145b1dda5975bcba584d25148dc3ee715be13318ce63eb5d2f8f7c8"
+}

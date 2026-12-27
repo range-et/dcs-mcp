@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Portable stdlib .env configuration and Steam libraryfolders.vdf path parsers.",
+  "contract": "Deterministic typed prelude for env_config.",
+  "locked": false,
+  "order": 0,
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:492db13c7e8e2423496e827d20002bf0a5e288b4e9ab8e44d4fdfb618503f360"
+}

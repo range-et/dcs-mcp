@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Aircraft role sets, situation catalogs, and constants for unconstrained micro-mission corpus generation, sanity pruning, and prompt derivation.",
+  "contract": "Deterministic typed prelude for dcsctl/core/mission_corpus.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "import random",
+    "from typing import Literal",
+    "from dcsctl.core.aircraft_modules import F14, F16, FA18, FC3, P51, SUPPORTED",
+    "from dcsctl.core.scenario_builder import BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WeatherPreset"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:bb4f5f851db0211caab9037dc89732f133b18eb2efeea06337f71afc1d3a4712"
+}

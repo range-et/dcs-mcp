@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "advise_evasion",
+  "intent": "Generate concise Jester-style Virtual RIO tactical evasion or Doppler notch callouts with low-altitude terrain awareness across any aircraft and simulator.",
+  "contract": "Keep <24 lines, ZERO blank lines, MAX 5 return statements, MAX 8 if-branches. Format EVERY if-return across 2 lines (NO E701!). Signature: def advise_evasion(context: FlightContext, threat: ThreatState, min_dive_agl_ft: float = 1500.0) -> str:. If not (threat.missile_launch or threat.ir_threat or threat.radar_lock): return ''. rel = _relative_bearing_deg(threat.bearing_deg, threat.bearing_frame, context.heading_deg). clk = ((round(rel / 30.0) % 12) or 12) if rel is not None else 0. If threat.missile_launch or threat.ir_threat: (if rel is None: return 'defend!'; if abs(rel) < 20.0: low_alt = context.altitude_agl_ft is not None and context.altitude_agl_ft < min_dive_agl_ft; return \"12 o'clock — break right, watch altitude!\" if low_alt else \"12 o'clock — break right and dive!\"; return \"6 o'clock — break hard left!\" if abs(rel) > 150.0 else f\"{clk} o'clock — break {'right' if rel > 0.0 else 'left'}!\"). If rel is None: return 'check six and notch!'. side = 'left' if (0.0 <= rel < 75.0) or (rel < -105.0) else 'right'. Return f\"{clk} o'clock — hold the notch!\" if 75.0 <= abs(rel) <= 105.0 else f\"{clk} o'clock — turn {side} to notch!\". ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_ae(): assert 'watch altitude' in advise_evasion(FlightContext(altitude_agl_ft=400.0), ThreatState(missile_launch=True, bearing_deg=5.0)) and 'turn left to notch' in advise_evasion(FlightContext(heading_deg=0.0), ThreatState(radar_lock=True, bearing_deg=30.0))",
+  "check": [
+    "def test_advise_evasion():",
+    "    assert 'break right' in advise_evasion(FlightContext(heading_deg=0.0, altitude_agl_ft=5000.0), ThreatState(missile_launch=True, bearing_deg=60.0))",
+    "    assert 'watch altitude' in advise_evasion(FlightContext(altitude_agl_ft=300.0), ThreatState(missile_launch=True, bearing_deg=5.0))",
+    "    assert 'and dive' in advise_evasion(FlightContext(altitude_agl_ft=5000.0), ThreatState(missile_launch=True, bearing_deg=5.0))",
+    "    assert 'turn left to notch' in advise_evasion(FlightContext(heading_deg=0.0), ThreatState(radar_lock=True, bearing_deg=30.0))"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/advise_evasion",
+    "state": "passed",
+    "timestamp": 1798278446768,
+    "sourceHash": "sha256:75a5733cb6d4bf1599ef39d822295e5bc5a8e1fffc215bcd5cd2187c55405464",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState",
+    "dcsctl/core/assists/_relative_bearing_deg"
+  ],
+  "codeFile": "advise_evasion.py",
+  "codeHash": "sha256:75a5733cb6d4bf1599ef39d822295e5bc5a8e1fffc215bcd5cd2187c55405464"
+}

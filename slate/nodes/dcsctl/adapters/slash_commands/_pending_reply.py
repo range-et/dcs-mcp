@@ -1,4 +1,4 @@
-def _pending_reply(  # noqa: PLR0913, PLR0917
+def _pending_reply(
     store: ChatStore,
     key: tuple[str, str],
     pending: Prompt,

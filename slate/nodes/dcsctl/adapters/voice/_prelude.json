@@ -6,8 +6,8 @@
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
-    "from dcsctl.core.voice import CHANNELS, MAX_RECORD_BYTES, MIN_RECORD_BYTES, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES, SILENCE_RMS_THRESHOLD, VoiceModel, VoiceState"
+    "from dcsctl.core.voice import CAPTURE_QUEUE_FRAMES, CHANNELS, FRAME_SAMPLES, MAX_RECORD_BYTES, MIN_RECORD_BYTES, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES, SILENCE_RMS_THRESHOLD, VoiceModel, VoiceState"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:334f6c623047f786341523833486238e678b02cab5462c01e5362a44316f1a07"
+  "codeHash": "sha256:2ab2d4438bce73e318521ddef3ceee1931eaa718f69292f3a67edbbaddfa6029"
 }

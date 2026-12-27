@@ -1,0 +1,12 @@
+{
+  "slate": 3,
+  "name": "ContinuousCapture",
+  "kind": "class",
+  "intent": "Always-on microphone stream that queues 30 ms PCM frames for the wake-word listener.",
+  "contract": "Deterministic typed adapter class ContinuousCapture.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "codeFile": "ContinuousCapture.py",
+  "codeHash": "sha256:42cd5883aac06157803e06fe662064f1bce5259ff27a222776cdc171409bb3bf"
+}

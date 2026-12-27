@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "stop",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Stop and close the stream if open, then discard queued frames.",
+  "contract": "Keep <10 lines. stream = self._stream. self._stream = None. If stream is not None: try: stream.stop() finally: stream.close(). With self._lock: self._frames.clear(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_stop():",
+    "    from unittest.mock import Mock, patch",
+    "    with patch('threading.Lock'):",
+    "        cc = ContinuousCapture()",
+    "        mock_stream = Mock()",
+    "        cc._stream = mock_stream",
+    "        cc._frames = []",
+    "        cc._lock = Mock()",
+    "        cc._lock.__enter__ = Mock(return_value=None)",
+    "        cc._lock.__exit__ = Mock(return_value=None)",
+    "        cc.stop()",
+    "        assert cc._stream is None",
+    "        mock_stream.stop.assert_called_once()",
+    "        mock_stream.close.assert_called_once()",
+    "        cc._lock.__enter__.assert_called_once()",
+    "        cc._lock.__exit__.assert_called_once()",
+    "        assert cc._frames == []"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/stop",
+    "state": "passed",
+    "timestamp": 1798259832373,
+    "sourceHash": "sha256:361a3284fbf3d1fb4af27991ee16b8320e1a41d7b1076bb217005951fc2fcaad",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "codeFile": "stop.py",
+  "codeHash": "sha256:361a3284fbf3d1fb4af27991ee16b8320e1a41d7b1076bb217005951fc2fcaad"
+}

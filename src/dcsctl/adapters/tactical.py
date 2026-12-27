@@ -2,7 +2,8 @@
 
 from pathlib import Path
 from dcsctl.adapters import dcs_runtime as runtime
-from dcsctl.core.errors import DcsctlError
+import re
+from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.tactical import TacticalSnapshot, parse_tactical_tsv
 
 
@@ -13,6 +14,18 @@ from dcsctl.core.tactical import TacticalSnapshot, parse_tactical_tsv
 """Adapter requesting and reading tactical.tsv from the dcsctl bridge hook."""
 
 MAX_TACTICAL_BYTES = 262_144
+
+# Spoken names -> DCS unit types the hook may spawn. Only these types are sent to DCS.
+SPAWN_TYPES = {
+    "f4e": "F-4E-45MC", "f4": "F-4E-45MC", "phantom": "F-4E-45MC", "f4e45mc": "F-4E-45MC",
+    "mig29": "MiG-29A", "mig29a": "MiG-29A", "fulcrum": "MiG-29A",
+    "su27": "Su-27", "flanker": "Su-27", "mig21": "MiG-21Bis", "mig21bis": "MiG-21Bis",
+    "fishbed": "MiG-21Bis", "f16": "F-16C_50", "f16c": "F-16C_50", "f16c50": "F-16C_50",
+    "viper": "F-16C_50", "f15": "F-15C", "f15c": "F-15C", "eagle": "F-15C",
+    "f18": "FA-18C_hornet", "fa18": "FA-18C_hornet", "fa18c": "FA-18C_hornet",
+    "fa18chornet": "FA-18C_hornet", "hornet": "FA-18C_hornet",
+    "f14": "F-14B", "f14b": "F-14B", "tomcat": "F-14B",
+}
 
 
 # slate: nodes/dcsctl/adapters/tactical/fetch_tactical_snapshot
@@ -40,3 +53,34 @@ def fetch_tactical_snapshot(profile: Path) -> TacticalSnapshot:
     if expected_session and snap.session != expected_session:
         raise DcsctlError("Stale tactical snapshot from a previous DCS session.")
     return snap
+
+
+# slate: nodes/dcsctl/adapters/tactical/spawn_aircraft
+# intent: Spawn one AI aircraft ahead of the player in the running single-player mission through the dcsctl hook, so the pilot can practise locking or intercepting it.
+# contract: Keep <26 lines. Use module-level SPAWN_TYPES (a dict[str, str] already defined in the prelude; NEVER define or redefine it). key = re.sub('[^a-z0-9]', '', aircraft.lower()). type_name = SPAWN_TYPES.get(key, ''). If not type_name: raise InvalidInputError(f'Cannot spawn {aircraft!r}. Choose one of: ' + ', '.join(sorted(set(SPAWN_TYPES.values()))) + '.'). If side not in ('hostile', 'friendly'): raise InvalidInputError('Spawn side must be hostile or friendly.'). If not 0.5 <= distance_nm <= 20: raise InvalidInputError('Spawn distance must be 0.5 to 20 nm.'). meters = round(distance_nm * 1852). before = runtime.bridge_status(profile). seq = runtime.send_request(profile, f'spawn {type_name},{side},{meters}', expected_session=before.get('session', '') or None). ready = runtime.wait_for(lambda: int(runtime.bridge_status(profile).get('request_seq', '0') or '0') >= seq, timeout=3.0, interval=0.1). If not ready: raise DcsctlError('Timed out waiting for DCS to spawn the aircraft.'). last = runtime.bridge_status(profile).get('last', ''). If not last.startswith('spawned '): raise DcsctlError(f"DCS refused the spawn: {last or 'no reply'}."). Return f'Spawned a {side} {type_name} {distance_nm:g} nm ahead as {last[8:]}.'. Format EVERY if-raise across 2 lines (NO E701!). ZERO import statements in Implementation!
+def spawn_aircraft(profile: Path, aircraft: str, side: str = "hostile", distance_nm: float = 5.0) -> str:
+    key = re.sub('[^a-z0-9]', '', aircraft.lower())
+    type_name = SPAWN_TYPES.get(key, '')
+    if not type_name:
+        raise InvalidInputError(
+            f'Cannot spawn {aircraft!r}. Choose one of: ' +
+            ', '.join(sorted(set(SPAWN_TYPES.values()))) + '.'
+        )
+    if side not in ('hostile', 'friendly'):
+        raise InvalidInputError('Spawn side must be hostile or friendly.')
+    if not 0.5 <= distance_nm <= 20:
+        raise InvalidInputError('Spawn distance must be 0.5 to 20 nm.')
+    meters = round(distance_nm * 1852)
+    before = runtime.bridge_status(profile)
+    seq = runtime.send_request(profile, f'spawn {type_name},{side},{meters}',
+                               expected_session=before.get('session', '') or None)
+    ready = runtime.wait_for(
+        lambda: int(runtime.bridge_status(profile).get('request_seq', '0') or '0') >= seq,
+        timeout=3.0, interval=0.1
+    )
+    if not ready:
+        raise DcsctlError('Timed out waiting for DCS to spawn the aircraft.')
+    last = runtime.bridge_status(profile).get('last', '')
+    if not last.startswith('spawned '):
+        raise DcsctlError(f"DCS refused the spawn: {last or 'no reply'}.")
+    return f'Spawned a {side} {type_name} {distance_nm:g} nm ahead as {last[8:]}.'

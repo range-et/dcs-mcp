@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "_build_turn_messages",
+  "intent": "Assemble the bounded system + recent conversation history + current user message list for an assistant completion turn.",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports. Signature: def _build_turn_messages(store: ChatStore, chat: str, system: str, text: str) -> list[dict[str, Any]]:. messages: list[dict[str, Any]] = [{'role': 'system', 'content': system}]. history = [{'role': r['role'], 'content': r['text'][:3000]} for r in store.messages(chat)[-12:]]. messages.extend(history). If not history or history[-1] != {'role': 'user', 'content': text[:3000]}: messages.append({'role': 'user', 'content': text[:3000]}). Return messages. In Unit Check, write ONLY: def test_btm(tmp_path): s = ChatStore(tmp_path); cid = s.new_chat(); m = _build_turn_messages(s, cid, 'SYS', 'hi'); assert m[0]['content'] == 'SYS' and m[-1]['content'] == 'hi'",
+  "check": [
+    "def test__build_turn_messages(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    cid = s.new_chat()",
+    "    m = _build_turn_messages(s, cid, 'SYS', 'hi')",
+    "    assert m[0]['content'] == 'SYS' and m[-1]['content'] == 'hi'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_build_turn_messages",
+    "state": "passed",
+    "timestamp": 1798278847794,
+    "sourceHash": "sha256:95aefd5c3ca442aeb462a3211bd39f86df85de3150f87add158df74071b6fe59",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Any",
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "codeFile": "_build_turn_messages.py",
+  "codeHash": "sha256:95aefd5c3ca442aeb462a3211bd39f86df85de3150f87add158df74071b6fe59"
+}

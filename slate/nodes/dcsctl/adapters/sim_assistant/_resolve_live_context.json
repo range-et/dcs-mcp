@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_resolve_live_context",
+  "intent": "Resolve the active simulator inventory (DCS first, then optional Nuclear Option or Falcon BMS via sim_registry), live flight context string, and airborne speedbrake disambiguation flag.",
+  "contract": "STRICT JPL-60 <= 30 lines, ZERO blank lines, ZERO imports. Signature: def _resolve_live_context(settings: Any, text: str) -> tuple[dict[str, Any] | None, str, bool, Path]:. found: dict[str, Any] | None = None; live_ctx = ''; low_q = text.lower(); dcs_dir = str(settings.dcs_dir).strip(); enabled: Any = getattr(settings, 'enabled_sims', ('dcs',)); air_brk = False; profile = Path(dcs_dir) if dcs_dir else Path('.'). brk_words = any(w in low_q for w in ('brake', 'breaks', 'board', 'boards', 'slow me down')) and not any(w in low_q for w in ('wheel', 'park', 'lock')). If dcs_dir and 'dcs' in enabled: (try: live_ctx = cockpit_ops.live_flight_context(profile); except (DcsctlError, OSError, ValueError): live_ctx = ''); air_brk = live_ctx.startswith('Flight state: AIRBORNE') and brk_words; query = 'speed brake' if air_brk else text; (try: found = dcs_tools.list_commands(profile, query); except (DcsctlError, OSError, ValueError, KeyError): found = None). Else: query = text. If found is None or str(found.get('session', '')) in ('', 'offline'): eager = not getattr(settings, 'confirm_destructive', True); opt = sim_registry.list_active_sim_controls(enabled, query, CONTEXT_CANDIDATES, allow_destructive=eager); (if opt is not None: found = opt; live_ctx = str(opt.get('live_ctx', '')); air_brk = live_ctx.startswith('Flight state: AIRBORNE') and brk_words). Return found, live_ctx, air_brk, profile. Format EVERY if-return across 2 lines (NO E701!). In Unit Check, write ONLY: def test_rlc(): assert _resolve_live_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x')[0] is None",
+  "check": [
+    "def test__resolve_live_context():",
+    "    found, ctx, ab, _ = _resolve_live_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x')",
+    "    assert found is None and ctx == '' and ab is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_resolve_live_context",
+    "state": "passed",
+    "timestamp": 1798319863139,
+    "sourceHash": "sha256:d3b63b0380c11737005c1d2d3eb2864e5bf11e92e6da3ccc6da4c54651442bf2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import cockpit_ops, dcs_tools, sim_registry",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "uses": [
+    "dcsctl/adapters/sim_assistant/_prelude"
+  ],
+  "codeFile": "_resolve_live_context.py",
+  "codeHash": "sha256:d3b63b0380c11737005c1d2d3eb2864e5bf11e92e6da3ccc6da4c54651442bf2"
+}

@@ -1,5 +1,5 @@
-def _local_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    definitions = [tool['function'] for tool in schemas()]
+def _local_payload(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    definitions = [tool['function'] for tool in (tools if tools is not None else schemas())]
     schema = {
         'oneOf': [
             {
@@ -10,10 +10,12 @@ def _local_payload(messages: list[dict[str, Any]]) -> dict[str, Any]:
                 },
                 'required': ['name', 'arguments'],
                 'additionalProperties': False
-            } for t in definitions
+            }
+            for t in definitions
         ]
     }
-    sys_prompt = SYSTEM + '\nChoose exactly one tool as JSON with name and arguments. Tool definitions: ' + json.dumps(definitions)
+    base = messages[0]['content'] if messages and messages[0].get('role') == 'system' else SYSTEM
+    sys_prompt = base + '\nChoose exactly one tool as JSON with name and arguments. Tool definitions: ' + json.dumps(definitions)
     transcript: list[dict[str, Any]] = [{'role': 'system', 'content': sys_prompt}]
     for msg in messages[1:]:
         if msg['role'] == 'tool':

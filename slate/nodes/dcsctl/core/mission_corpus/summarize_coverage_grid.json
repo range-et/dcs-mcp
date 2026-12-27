@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "summarize_coverage_grid",
+  "intent": "Aggregate total, applicable, pruned, canonical-live, per-sim, and per-capability counts from a multi-sim coverage grid.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Signature: def summarize_coverage_grid(cells: tuple[GridCell, ...]) -> dict[str, Any]:. by_sim: dict[str, int] = {}; by_cap: dict[str, int] = {}; pruned_reasons: dict[str, int] = {}. For c in cells: (if c.applicable: by_sim[c.sim] = by_sim.get(c.sim, 0) + 1; by_cap[c.capability] = by_cap.get(c.capability, 0) + 1); (else: pruned_reasons[c.prune_reason] = pruned_reasons.get(c.prune_reason, 0) + 1). Return {'total': len(cells), 'applicable': sum(1 for c in cells if c.applicable), 'pruned': sum(1 for c in cells if not c.applicable), 'canonical_live': sum(1 for c in cells if c.canonical_live), 'by_sim': by_sim, 'by_capability': by_cap, 'pruned_reasons': pruned_reasons}. In Unit Check, write ONLY: def test_scg(): s = summarize_coverage_grid(build_coverage_grid()); assert s['total'] == 300 and s['applicable'] == 246 and s['pruned'] == 54 and s['canonical_live'] == 196",
+  "check": [
+    "def test_scg():",
+    "    s = summarize_coverage_grid(build_coverage_grid())",
+    "    assert s['total'] == 300 and s['applicable'] == 246 and s['pruned'] == 54 and s['canonical_live'] == 196"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/summarize_coverage_grid",
+    "state": "passed",
+    "timestamp": 1798310159208,
+    "sourceHash": "sha256:e8484ec509426e91423ade0c88e3f288b7b806a024ca90a9c2681e71539b3e70",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/mission_corpus/GridCell",
+    "dcsctl/core/mission_corpus/build_coverage_grid"
+  ],
+  "codeFile": "summarize_coverage_grid.py",
+  "codeHash": "sha256:e8484ec509426e91423ade0c88e3f288b7b806a024ca90a9c2681e71539b3e70"
+}

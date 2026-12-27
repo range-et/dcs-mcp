@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "AssistDecision",
+  "kind": "class",
+  "intent": "Deterministic output of a bounded co-pilot Auto-CMS evaluation with radio brevity callout and bingo alert.",
+  "contract": "Immutable StrictModel for AssistDecision.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "AssistDecision.py",
+  "codeHash": "sha256:6fec8936501cc6a81ac4b8268e446f9c5a68e09c7e5b1db2f3324ac280bf50b4"
+}

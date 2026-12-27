@@ -1,0 +1,48 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Transcribe one phrase; return what was heard and the command for Joker (None when not addressed to Joker).",
+  "contract": "Keep <9 lines, MAX 3 return statements. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). command = match_wake_word(heard). If command is not None: return heard, command. If follow_up and heard: return heard, heard. Return heard, None. CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules), in the body or any test. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_transcribe():",
+    "    class Words:",
+    "        def __init__(self, text):",
+    "            self.text = text",
+    "        def transcribe(self, pcm16, model):",
+    "            return self.text",
+    "    class Idle:",
+    "        def start(self): pass",
+    "        def stop(self): pass",
+    "        def drain(self): return []",
+    "    def run(text, follow_up):",
+    "        return WakeListener(Idle(), Words(text)).transcribe(b'', 'base.en', follow_up)",
+    "    assert run('  what is my fuel ', False) == ('what is my fuel', None)",
+    "    assert run('what is my fuel', True) == ('what is my fuel', 'what is my fuel')",
+    "    assert run('[BLANK_AUDIO]', True) == ('', None)",
+    "    assert run('Joker.', False) == ('Joker.', '')",
+    "    assert run('Joker, gear down.', True) == ('Joker, gear down.', 'gear down.')",
+    "    assert run('Joker', True) == ('Joker', '')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/transcribe",
+    "state": "passed",
+    "timestamp": 1798261206390,
+    "sourceHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/voice/clean_transcript",
+    "dcsctl/core/voice/match_wake_word"
+  ],
+  "codeFile": "transcribe.py",
+  "codeHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3"
+}

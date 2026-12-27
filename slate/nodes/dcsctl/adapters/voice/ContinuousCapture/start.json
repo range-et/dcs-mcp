@@ -1,0 +1,61 @@
+{
+  "slate": 3,
+  "name": "start",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Lazy-import sounddevice and open a 16 kHz mono int16 stream delivering 30 ms blocks.",
+  "contract": "Keep <14 lines. Try: sounddevice = importlib.import_module('sounddevice'). Except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc. With self._lock: self._frames.clear(). stream = sounddevice.RawInputStream(samplerate=SAMPLE_RATE_HZ, channels=CHANNELS, dtype='int16', blocksize=FRAME_SAMPLES, callback=self._on_audio). stream.start(). self._stream = stream. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: the with self._lock block holds ONLY self._frames.clear(); create and start the stream after leaving it (the audio callback takes the same lock). importlib is already imported at module level: never write import importlib (or any import) inside the body.",
+  "check": [
+    "def test_start_stop_drain(monkeypatch):",
+    "    import sys",
+    "    import types",
+    "    class Stream:",
+    "        def __init__(self, **kwargs):",
+    "            self.kwargs = kwargs",
+    "            self.events = []",
+    "        def start(self):",
+    "            self.events.append('start')",
+    "        def stop(self):",
+    "            self.events.append('stop')",
+    "        def close(self):",
+    "            self.events.append('close')",
+    "    made = []",
+    "    def raw(**kwargs):",
+    "        made.append(Stream(**kwargs))",
+    "        return made[-1]",
+    "    monkeypatch.setitem(sys.modules, 'sounddevice', types.SimpleNamespace(RawInputStream=raw))",
+    "    cap = ContinuousCapture()",
+    "    cap.start()",
+    "    assert made[0].kwargs['blocksize'] == 480 and made[0].kwargs['samplerate'] == 16000 and made[0].events == ['start']",
+    "    cap._on_audio(b'ab', 1, None, None)",
+    "    cap._on_audio(b'cd', 1, None, None)",
+    "    assert cap.drain() == [b'ab', b'cd'] and cap.drain() == []",
+    "    cap._on_audio(b'ef', 1, None, None)",
+    "    cap.stop()",
+    "    assert made[0].events == ['start', 'stop', 'close'] and cap.drain() == []",
+    "    cap.stop()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/start",
+    "state": "passed",
+    "timestamp": 1798260357900,
+    "sourceHash": "sha256:84b5c70ccb974c854e2202f9c2e85dafa6f79c0ec3f9bfcbd2dd608e58bcd904",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import importlib",
+    "from dcsctl.core.voice import CHANNELS, FRAME_SAMPLES, SAMPLE_RATE_HZ"
+  ],
+  "uses": [
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "codeFile": "start.py",
+  "codeHash": "sha256:84b5c70ccb974c854e2202f9c2e85dafa6f79c0ec3f9bfcbd2dd608e58bcd904"
+}

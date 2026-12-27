@@ -176,5 +176,14 @@ cold-on-runway start, takeoff and two-waypoint flight has passed through OpenRou
 and Joker in stepped simulation; see the [dated evidence](mission-acceptance-2026-11-25.md).
 Repeatability, real-time flight, taxi, landing and combat acceptance remain unproven.
 See [routing design](routing-spec.md),
-[current roadmap](ROADMAP.md), and [chat usage](chat.md) for implementation details
+[current roadmap](ROADMAP.md), [multi-sim architecture](multi-sim-architecture.md), and [chat usage](chat.md) for implementation details
 and dated limitations.
+
+## Multi-sim & training-wheel expansion (2026-12-26)
+
+Owner direction, 2026-12-26: keep DCS World as the primary core adapter while growing Joker's
+architecture modularly to support **Falcon BMS 4.38** and **Nuclear Option** as optional,
+lazy-loaded simulator plugins (`enabled_sims` in Settings), plus optional deterministic
+"training wheel" co-pilot assists (starting with **Auto Countermeasures**) and optional local
+neural female TTS (`[tts-kokoro]`). No user is required to install or enable optional simulators
+or neural TTS weights. See [multi-sim architecture](multi-sim-architecture.md).

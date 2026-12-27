@@ -82,8 +82,14 @@ def test_tool_failures_limits_and_cancellation(
     stop = threading.Event()
     assert "not configured" in agent.reply(store, chat, "fuel", "", stop)
     monkeypatch.setattr(agent, "_complete", lambda *_a: invocation("unknown", {}))
-    assert "limit" in agent.reply(store, chat, "fuel", "test", stop)
-    monkeypatch.setattr(agent, "_complete", lambda *_a: invocation("unknown", []))
+    assert "invalid tool request" in agent.reply(store, chat, "fuel", "test", stop).lower()
+    monkeypatch.setattr(
+        agent,
+        "_complete",
+        lambda _m, _k, _msgs, _loc, tools: invocation(
+            tools[0]["function"]["name"], [] if tools[0]["function"]["name"] == "answer" else {}
+        ),
+    )
     assert "limit" in agent.reply(store, chat, "fuel", "test", stop)
     stop.set()
     with pytest.raises(InterruptedError):
@@ -219,6 +225,14 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "command_jester",
             "awacs_call",
             "build_scenario",
+            "spawn_aircraft",
+            "highlight_switch",
+            "set_auto_cms",
+            "set_engine_assist",
+            "set_power_mode",
+            "flight_context",
+            "recent_traces",
+            "ask_joker",
             "confirm_pending_action",
         }
         response = await session.call_tool("simulator_status")
@@ -342,10 +356,18 @@ def test_local_model_escalates_to_configured_cloud(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str, key: str
 ) -> None:
     store = ChatStore(tmp_path)
-    store.save_settings(ChatSettings(local_interpreter="lfm"))
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path), local_interpreter="lfm"))
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {"aircraft": "F-16C_50", "session": "s1", "commands": []},
+    )
+    monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
     calls: list[bool] = []
 
-    def complete(_model: str, _key: str, _messages: Any, local: bool) -> dict[str, Any]:
+    def complete(
+        _model: str, _key: str, _messages: Any, local: bool, _tools: Any = None
+    ) -> dict[str, Any]:
         calls.append(local)
         if local:
             if failure == "network":
@@ -354,13 +376,13 @@ def test_local_model_escalates_to_configured_cloud(
         return {"content": "Cloud answered."}
 
     monkeypatch.setattr(agent, "_complete", complete)
-    result = agent.reply(store, store.new_chat(), "help", key, threading.Event())
+    result = agent.reply(store, store.new_chat(), "combat power", key, threading.Event())
     if key:
         assert result == "Cloud answered."
         assert calls == [True, False]
     else:
         assert "Settings" in result or "saved key" in result
-        assert calls == [True]
+        assert calls == ([True, True] if failure == "escalate" else [True])
 
 
 def test_cloud_escalation_requests_clarification(
@@ -458,11 +480,13 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
     monkeypatch.setattr(
         agent,
         "_complete",
-        lambda _m, _k, _msgs, local=False: (
+        lambda _m, _k, _msgs, local=False, _tools=None: (
             (_ for _ in ()).throw(http_err) if local else {"content": "Recovered on cloud."}
         ),
     )
-    assert agent.reply(store, chat, "help", "key", threading.Event()) == "Recovered on cloud."
+    assert agent.reply(store, chat, "combat power", "key", threading.Event()) == (
+        "Recovered on cloud."
+    )
     store.save_settings(ChatSettings(local_interpreter="none"))
 
     # Parallel read-only tool calls succeed; parallel execute_command is refused.

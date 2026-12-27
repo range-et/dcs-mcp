@@ -516,6 +516,19 @@ def test_safe_family_categories_unlock_table_category(lua: Any) -> None:
     )
 
 
+def test_clickable_aircraft_explicit_gear_allowed_while_toggle_and_fc3_gated(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "Landing Gear Control Handle - DOWN", 1.0)
+    lua.execute("binding.cockpit_device_id = nil; binding.down = 431; binding.up = nil")
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    tsv = lua.globals().files["test/dcsctl\\catalog-FA-18C_hornet.tsv"]
+    assert "use gear up or gear down" not in tsv
+    lua.execute("binding.down = 68")
+    assert "ready" in lua.globals().request("1 1234-10000-0 2 11 catalog FA-18C_hornet\n")
+    assert (
+        "use gear up or gear down" in lua.globals().files["test/dcsctl\\catalog-FA-18C_hornet.tsv"]
+    )
+
+
 @pytest.mark.parametrize(
     "dangerous",
     [
@@ -772,3 +785,328 @@ def test_radio_queue_abandoned_on_session_change_pause_or_stop(lua: Any, interru
     lua.execute(interrupt)
     run_frames(lua)
     assert sent_commands(lua) == [179]
+
+
+def test_tactical_survives_dead_static_airbase_and_rejects_lua_error_output(lua: Any) -> None:
+    lua.execute("""
+      net = {
+        dostring_in = function(env, code)
+          if env ~= 'mission' then return '' end
+          local chunk = assert(loadstring(code))
+          setfenv(chunk, {
+            tostring = tostring,
+            type = type,
+            pcall = pcall,
+            ipairs = ipairs,
+            string = string,
+            table = table,
+            _G = {},
+            world = {
+              getAirbases = function()
+                return {
+                  { getCoalition = function() error("Static doesn't exist") end },
+                  {
+                    isExist = function() return false end,
+                    getCoalition = function() return 2 end,
+                    getName = function() return 'DeadFARP' end,
+                  },
+                  {
+                    isExist = function() return true end,
+                    getCoalition = function() return 2 end,
+                    getName = function() return 'Vaziani' end,
+                    getPoint = function() return { x = 100.0, y = 450.0, z = 200.0 } end,
+                  },
+                }
+              end,
+              getPlayer = function() return { getCoalition = function() return 2 end } end,
+            },
+            coalition = { getGroups = function() return {} end },
+          })
+          return chunk()
+        end
+      }
+      callbacks.onSimulationStart()
+    """)
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 10 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "AIRBASE\tVaziani\t2\t100.0\t450.0\t200.0" in tsv
+    assert "DeadFARP" not in tsv
+    assert "Static doesn't exist" not in tsv
+
+    # Raw Lua error string returned by dostring_in must be rejected, never saved as tactical ready.
+    lua.execute("""
+      net.dostring_in = function(_env, _code)
+        return "[string \\"x\\"]:40: Static doesn't exist"
+      end
+    """)
+    assert "rejected: tactical failed" in lua.globals().request("1 1234-10000-0 2 11 tactical\n")
+
+
+def test_flight_exports_snares_payload_and_rwr_threat_cues(lua: Any) -> None:
+    lua.execute("""
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoGetSnares = function() return { chaff = 60, flare = 30 } end
+      Export.LoGetPayloadInfo = function()
+        return {
+          Cannon = { shells = 510 },
+          Stations = {
+            [1] = {
+              count = 2, CLSID = 'AIM-9X',
+              weapon = { level1 = 4, level2 = 4, level3 = 7, level4 = 1 },
+            },
+            [2] = {
+              count = 0, CLSID = 'EMPTY',
+              weapon = { level1 = 4, level2 = 4, level3 = 7, level4 = 2 },
+            },
+          },
+        }
+      end
+      Export.LoGetNameByType = function(_l1, _l2, _l3, _l4) return 'AIM-9X' end
+      Export.LoGetTWSInfo = function()
+        return {
+          Emitters = {
+            { SignalType = 'scan', Azimuth = 0.5, Priority = 10 },
+            { SignalType = 'missile_radio_guided', Azimuth = 1.5707963, Priority = 180 },
+          },
+        }
+      end
+      callbacks.onSimulationStart()
+    """)
+    status = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.snares.chaff=60" in status
+    assert "flight.snares.flare=30" in status
+    assert "flight.payload.gun_rounds=510" in status
+    assert "flight.payload.missiles=2" in status
+    assert "flight.payload.stores=2xAIM-9X" in status
+    assert "flight.threat.emitters=2" in status
+    assert "flight.threat.radar_lock=true" in status
+    assert "flight.threat.missile_launch=true" in status
+    assert "flight.threat.bearing_deg=90.0" in status
+    assert "flight.threat.bearing_frame=relative" in status
+
+
+def test_spawn_falls_through_from_mission_env_to_server_and_uses_client_players(
+    lua: Any,
+) -> None:
+    lua.execute("""
+      local calls = {}
+      net = {
+        dostring_in = function(env, code)
+          calls[#calls + 1] = env
+          local chunk = assert(loadstring(code))
+          if env == "mission" then
+            setfenv(chunk, {
+              math=math, string=string, tostring=tostring, pairs=pairs, ipairs=ipairs,
+              pcall=pcall, type=type, _G={},
+            })
+            return chunk()
+          end
+          local added = nil
+          local player = {
+            isExist = function() return true end,
+            getPosition = function() return { p={x=0,y=3000,z=0}, x={x=1,y=0,z=0} } end,
+            getVelocity = function() return { x=200, y=0, z=0 } end,
+            getCoalition = function() return 2 end,
+          }
+          setfenv(chunk, {
+            math=math, string=string, tostring=tostring, pairs=pairs, ipairs=ipairs,
+            pcall=pcall, type=type, _G={},
+            world = { getPlayer = function() return nil end },
+            land = { getHeight = function() return 100 end },
+            country = { id = { RUSSIA = 0, USA = 2 } },
+            Group = {
+              Category = { AIRPLANE = 0 },
+              getByName = function(n)
+                return added == n and {
+                  getSize = function() return 1 end,
+                  getController = function() return nil end,
+                } or nil
+              end,
+            },
+            coalition = {
+              getPlayers = function(s) return s == 2 and { player } or {} end,
+              getCountryCoalition = function(id) return id == 0 and 1 or 2 end,
+              addGroup = function(_cid, _cat, spec) added = spec.name end,
+            },
+          })
+          return chunk()
+        end,
+      }
+      _G.spawn_calls = calls
+      callbacks.onSimulationStart()
+    """)
+    status = lua.globals().request("1 1234-10000-0 1 10 spawn F-4E,hostile,3704\n")
+    assert lua.globals().spawn_calls[1] == "mission"
+    assert lua.globals().spawn_calls[2] == "server"
+    assert "last=spawned Joker-F-4E-1" in status
+
+
+def test_staged_load_mission_allowlist_and_guards(lua: Any) -> None:
+    lua.execute("""
+      loaded = {}
+      staged = { ['test/dcsctl\\\\stage\\\\active.miz'] = 'file' }
+      lfs.attributes = function(p, attr) return attr == 'mode' and staged[p] or nil end
+      net = {
+        dostring_in = function(env, code)
+          table.insert(loaded, env .. ':' .. code)
+          return ''
+        end,
+        load_mission = function(p) table.insert(loaded, 'net:' .. p) end,
+      }
+      callbacks.onSimulationStart()
+    """)
+    st = lua.globals().request("1 1234-10000-0 1 10 load active\n")
+    assert "load active accepted" in st
+    assert "a_load_mission(" in lua.globals().loaded[1]
+    assert "active.miz" in lua.globals().loaded[1]
+    assert "rejected: load unavailable" in lua.globals().request(
+        "1 1234-10000-0 2 11 load missing\n"
+    )
+    assert "rejected" in lua.globals().request("1 1234-10000-0 3 12 load ../escape\n")
+    lua.globals().multiplayer = True
+    assert "rejected: load unavailable" in lua.globals().request(
+        "1 1234-10000-0 4 13 load active\n"
+    )
+    assert len(lua.globals().loaded) == 1
+    # When net.dostring_in returns (err, false), hook falls back to net.load_mission
+    lua.globals().multiplayer = False
+    lua.execute("""
+      net.dostring_in = function() return 'no mission env', false end
+    """)
+    assert "load active accepted" in lua.globals().request("1 1234-10000-0 5 14 load active\n")
+    assert lua.globals().loaded[2].startswith("net:")
+
+
+def test_flight_exports_mach_accel_and_eject_pulses_three_times(lua: Any) -> None:
+    native_ready(lua)
+    lua.execute("""
+      Export.LoGetMachNumber = function() return 0.87 end
+      Export.LoGetAccelerationUnits = function() return { x = 0.2, y = 4.5, z = -0.1 } end
+      package.loaded['Input.Data'].getProfileKeyCommands = function() return {
+        {hash='d83', name='Eject (3 times)', category='Systems', down=83}
+      } end
+      callbacks.onSimulationStart()
+    """)
+    status = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.mach=0.87" in status
+    assert "flight.accel.y=4.5" in status
+
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog F-15C\n")
+    reply = lua.globals().request("1 1234-10000-0 2 11 bind d83\n")
+    assert "sent (3x eject)" in reply
+    assert len(lua.globals().commands) == 1
+    assert lua.globals().commands[1] == 83
+    lua.execute("now = now + 0.15; callbacks.onSimulationFrame()")
+    lua.execute("now = now + 0.15; callbacks.onSimulationFrame()")
+    got = [lua.globals().commands[i] for i in range(1, len(lua.globals().commands) + 1)]
+    assert got == [83, 83, 83]
+    # Extra frame does not send a fourth pulse.
+    lua.execute("now = now + 0.5; callbacks.onSimulationFrame()")
+    assert len(lua.globals().commands) == 3
+
+    # Session switch mid-eject clears remaining pulses.
+    lua.globals().request("1 1234-10000-0 3 13 bind d83\n")
+    assert len(lua.globals().commands) == 4
+    lua.globals().callbacks.onMissionLoadBegin()
+    lua.execute("now = now + 0.5; callbacks.onSimulationFrame()")
+    assert len(lua.globals().commands) == 4
+
+
+def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      obj_allowed = true
+      carrier_x = 1000.0
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return obj_allowed end
+      Export.LoGetSelfData = function()
+        return {
+          Name = 'FA-18C_hornet',
+          CoalitionID = 2,
+          Position = { x = carrier_x + 25.0, y = 20.4, z = 500.0 - 8.0 },
+        }
+      end
+      Export.LoGetPlayerPlaneId = function() return 100 end
+      Export.LoGetWorldObjects = function()
+        return {
+          [100] = {
+            Name = 'FA-18C_hornet', UnitName = 'CVN-74 Hornet-1', CoalitionID = 2,
+            Type = { level1 = 1, level2 = 1, level3 = 1 },
+            Position = { x = carrier_x + 25.0, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [101] = {
+            Name = 'FA-18C_hornet', UnitName = 'Stennis CAP 1', CoalitionID = 2,
+            Type = { level1 = 1, level2 = 1, level3 = 1 },
+            Position = { x = carrier_x + 24.0, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [102] = {
+            Name = 'USS_Arleigh_Burke_IIa', UnitName = 'CVN Escort 1', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 14 },
+            Position = { x = carrier_x + 24.0, y = 0.0, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [103] = {
+            Name = 'FA-18C_hornet', UnitName = 'CVN-74 Fake', CoalitionID = 2,
+            Position = { x = carrier_x + 24.5, y = 20.4, z = 500.0 - 8.0 },
+            Heading = 0.0,
+          },
+          [1] = {
+            Name = 'KUZNECOW', UnitName = 'Red Carrier', CoalitionID = 1,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 5.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [2] = {
+            Name = 'USS_Arleigh_Burke_IIa', UnitName = 'Escort Destroyer', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 14 },
+            Position = { x = carrier_x + 2.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [3] = {
+            Name = 'Stennis', UnitName = 'Unknown Side Carrier',
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 1.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [4] = {
+            Name = 'Stennis', UnitName = 'CVN-74 Stennis', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [5] = {
+            Name = 'Stennis', UnitName = 'Far Carrier', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 5000.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+        }
+      end
+      callbacks.onSimulationStart()
+    """)
+    st1 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.name=CVN-74 Stennis" in st1
+    assert "flight.carrier.type=Stennis" in st1
+    assert "flight.carrier.rel_fwd_m=25" in st1
+    assert "flight.carrier.rel_right_m=-8" in st1
+    assert "flight.carrier.rel_alt_m=20.4" in st1
+    assert "flight.carrier.heading_deg=0" in st1
+    assert "Red Carrier" not in st1
+    assert "Escort Destroyer" not in st1
+    assert "Unknown Side Carrier" not in st1
+    assert "CVN-74 Hornet-1" not in st1
+    assert "Stennis CAP 1" not in st1
+    assert "CVN Escort 1" not in st1
+    assert "CVN-74 Fake" not in st1
+
+    # Advance 1 second with carrier moving +12.85 m/s North -> finite-diff speed exported.
+    lua.execute("carrier_x = carrier_x + 12.85; now = now + 1.0; callbacks.onSimulationFrame()")
+    st2 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.speed_mps=12.85" in st2
+
+    # When LoIsObjectExportAllowed returns false, carrier telemetry is omitted cleanly.
+    lua.execute("obj_allowed = false; now = now + 1.0; callbacks.onSimulationFrame()")
+    st3 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.name=" not in st3

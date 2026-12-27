@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "EngineAssistProfile",
+  "kind": "class",
+  "intent": "Reusable simulator- and aircraft-agnostic thresholds for Joker's modular Flight Engineer background assist.",
+  "contract": "Immutable StrictModel for EngineAssistProfile.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "EngineAssistProfile.py",
+  "codeHash": "sha256:276233eea46ed6f934cb400525faa8d29bb95dac64f9f5977d569c51256a56cf"
+}

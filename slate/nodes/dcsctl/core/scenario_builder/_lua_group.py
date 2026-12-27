@@ -1,4 +1,4 @@
-def _lua_group(  # noqa: PLR0913, PLR0917
+def _lua_group(
     idx: int,
     gid: int,
     name: str,

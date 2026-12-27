@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Hold the capture, transcriber and segmenter; start not listening.",
+  "contract": "Keep <6 lines. self.capture = capture or ContinuousCapture(). self.transcriber: SpeechTranscriber = transcriber or FasterWhisperTranscriber(). self.segmenter = UtteranceSegmenter(). self.running = False. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test___init__():",
+    "    wl = WakeListener()",
+    "    assert isinstance(wl.capture, ContinuousCapture)",
+    "    assert isinstance(wl.transcriber, FasterWhisperTranscriber)",
+    "    assert isinstance(wl.segmenter, UtteranceSegmenter)",
+    "    assert wl.running is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/__init__",
+    "state": "passed",
+    "timestamp": 1798259893838,
+    "sourceHash": "sha256:348874e0912f0a4718153594794745cabc884ee308d98b6e89e721964ae7e248",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "uses": [
+    "dcsctl/adapters/voice/ContinuousCapture",
+    "dcsctl/adapters/voice/SpeechTranscriber",
+    "dcsctl/adapters/voice/FasterWhisperTranscriber",
+    "dcsctl/core/voice/UtteranceSegmenter"
+  ],
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:348874e0912f0a4718153594794745cabc884ee308d98b6e89e721964ae7e248"
+}

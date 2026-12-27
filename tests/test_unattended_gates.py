@@ -501,7 +501,7 @@ def test_remaining_adapter_branch_coverage(tmp_path: Path, monkeypatch: pytest.M
     assert (
         dcs_tools.get_workflow(empty_prof, "carrier_launch", "f18")["aircraft"] == "FA-18C_hornet"
     )
-    assert dcs_tools.list_workflows(empty_prof)["total"] == 28
+    assert dcs_tools.list_workflows(empty_prof)["total"] == 56
 
     # list_commands synonym fallback branch + load_keybind_map install/diff/corrupt error branches:
     monkeypatch.setattr(dcs_runtime, "find_install", lambda: MagicMock(path=str(fake_install)))
@@ -536,9 +536,9 @@ def test_remaining_adapter_branch_coverage(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_final_edge_branches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert (
-        sim_assistant.NoRedirect().redirect_request(None, None, 302, "M", {}, "https://x") is None
-    )
+    from dcsctl.adapters.credentials import NoRedirect  # noqa: PLC0415
+
+    assert NoRedirect().redirect_request(None, None, 302, "M", {}, "https://x") is None
     assert "0 pilot feedback" in trace_record.format_debrief(
         [
             {

@@ -1,34 +1,32 @@
 {
   "slate": 3,
   "name": "build_mission_lua",
-  "intent": "Generate a standalone valid DCS Caucasus mission Lua table for an installed aircraft (optionally verified against installed_aircraft) with optional bandit, AWACS, and tanker flights.",
-  "contract": "STRICT JPL-60 LIMIT: MUST be <= 50 lines total with ZERO blank lines and single-line def signature! Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_lua(spec: ScenarioSpec, installed_aircraft: frozenset[str] | None = None) -> str:. Keep every helper call compact on 1-2 lines (never expand kwargs onto 10 vertical lines!). Exact prelude helper signatures (pass strings for points_lua and units_lua, NOT lists!): _lua_wp(idx, wp_type, action, alt, speed, x, y, airdrome_id=None, eta=0) -> str; _lua_unit(idx, uid, name, unit_type, skill, alt, speed, x, y, heading) -> str; _lua_group(idx, gid, name, task, x, y, points_lua, units_lua) -> str; _lua_mission_envelope(start_t, px, py, blue_groups_lua, red_plane_lua) -> str. If spec.aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {spec.aircraft!r}. Must be an installed DCS module.'). If installed_aircraft is not None and spec.aircraft not in installed_aircraft: raise InvalidInputError(f'Aircraft {spec.aircraft!r} is not installed in DCS Mods/aircraft.'). If spec.bandit_aircraft and spec.bandit_aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported bandit aircraft: {spec.bandit_aircraft!r}.'). af = CAUCASUS_AIRFIELDS[spec.airfield]; aid, px, py = int(af['airdrome_id']), float(af['x']), float(af['y']); heading, start_t = float(af['heading']), TIME_PRESETS_S[spec.time_of_day]. wp_type, wp_action, fixed_alt, p_spd = START_MODE_WP[spec.start_mode]; p_alt = float(af['alt']) if fixed_alt is None else fixed_alt; wp_aid = None if spec.start_mode == 'airborne' else aid. Build blue_groups starting with group 1 (Joker-Player, task CAP, 1 waypoint via _lua_wp(1, wp_type, wp_action, p_alt, p_spd, px, py, wp_aid), 1 unit via _lua_unit(1, 1, 'Joker-1-1', spec.aircraft, 'Player', p_alt, p_spd, px, py, heading)). gid, uid = 2, 2. If spec.include_awacs: append group gid Overlord-AWACS (task AWACS, E-3A at px-35000, py, alt 8000, spd 180) and increment gid, uid. If spec.include_tanker: append group gid Texaco-Tanker (task Refueling, KC-135 at px-20000, py+15000, alt 6000, spd 170) and increment gid, uid. red_plane = ''. If spec.bandit_aircraft: bx, balt = px + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT; b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, py) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, px, py, None, 300); b_units = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, py + (i - 1) * 150.0, 3.1416) for i in range(1, spec.bandit_count + 1)); red_plane = f'[\"plane\"] = {{ [\"group\"] = {{ {_lua_group(1, gid, \"Bandit-1\", \"CAP\", bx, py, b_pts, b_units)} }} }},'. Return _lua_mission_envelope(start_t, px, py, ', '.join(blue_groups), red_plane). ZERO imports! In Unit Check, write ONLY: def test_bml(): lua = build_mission_lua(ScenarioSpec(aircraft='F-16C_50', bandit_aircraft='MiG-29A')); assert 'F-16C_50' in lua and 'MiG-29A' in lua and 'Overlord-AWACS' in lua",
-  "cases": [
-    {
-      "code": "lua = build_mission_lua(ScenarioSpec(aircraft='F-16C_50', bandit_aircraft='MiG-29A')); assert 'F-16C_50' in lua and 'MiG-29A' in lua and 'Overlord-AWACS' in lua"
-    }
-  ],
+  "intent": "Generate a standalone valid DCS Caucasus mission Lua table supporting weather presets, stock carriers, land/carrier approaches, authentic BVR combat pylons, guns-only/unarmed modes, and optional bandit/AWACS/tanker flights.",
+  "contract": "JPL-60 <= 52 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_lua(spec: ScenarioSpec, installed_aircraft: frozenset[str] | None = None) -> str:. Validate (ALWAYS pass exact messages to InvalidInputError!): if spec.aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {spec.aircraft!r}.'); if installed_aircraft is not None and spec.aircraft not in installed_aircraft: raise InvalidInputError(f'Aircraft {spec.aircraft!r} is not installed in DCS Mods/aircraft.'); if spec.bandit_aircraft and spec.bandit_aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported bandit aircraft: {spec.bandit_aircraft!r}.'); if spec.use_carrier and spec.aircraft not in CARRIER_CAPABLE: raise InvalidInputError(f'Aircraft {spec.aircraft!r} is not carrier-capable.'). af = CAUCASUS_AIRFIELDS[spec.airfield]; aid = int(af['airdrome_id']); start_t = TIME_PRESETS_S[spec.time_of_day]; wp_type, wp_action, fixed_alt, p_spd = START_MODE_WP[spec.start_mode]. blue_ship = ''; link_uid: int | None = None. If spec.use_carrier: cx, cy, chdg = CARRIER_POS['x'], CARRIER_POS['y'], CARRIER_POS['heading']; blue_ship = _lua_carrier_group(CARRIER_CAPABLE[spec.aircraft], 100, 100, cx, cy, chdg, CARRIER_POS['speed']); px, py, hdg, balt0, wp_aid, link_uid = cx, cy, chdg, 0.0, None, 100. Else: px, py, hdg, balt0, wp_aid = float(af['x']), float(af['y']), float(af['heading']), float(af['alt']), (None if spec.start_mode in ('airborne', 'approach') else aid). p_alt = balt0 if fixed_alt is None else (balt0 + fixed_alt if spec.start_mode == 'approach' else fixed_alt); p_spd = 85.0 if (spec.start_mode == 'approach' and spec.aircraft in PROP_WARBIRDS) else p_spd. sx, sy = px, py. If spec.start_mode == 'approach': d = (5.0 if spec.use_carrier else 6.0) * METERS_PER_NM; sx, sy = px - math.cos(hdg) * d, py - math.sin(hdg) * d; p_pts = _lua_wp(1, 'Turning Point', 'Turning Point', p_alt, p_spd, sx, sy) + ', ' + _lua_wp(2, 'Land', 'Landing', balt0, 75.0, px, py, None if spec.use_carrier else aid, 180, link_uid). Else: p_pts = _lua_wp(1, wp_type, wp_action, p_alt, p_spd, sx, sy, wp_aid, 0, link_uid). gun_pct = 0 if spec.weapons_mode == 'unarmed' else 100; armed = spec.weapons_mode == 'combat'; p_park = '1' if (spec.use_carrier and spec.start_mode in ('cold', 'hot', 'runway')) else (f\"{af['parking']}:{af['parking_id']}\" if (not spec.use_carrier and spec.start_mode in ('cold', 'hot')) else ''). blue_groups = [_lua_group(1, 1, 'Joker-Player', 'CAP', sx, sy, p_pts, _lua_unit(1, 1, 'Joker-1-1', spec.aircraft, 'Player', p_alt, p_spd, sx, sy, hdg, gun_pct, armed, p_park))]; gid, uid = 2, 2. If spec.include_awacs: blue_groups.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0))); gid, uid = gid + 1, uid + 1. If spec.include_tanker: blue_groups.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', px - 20000.0, py + 15000.0, _lua_wp(1, 'Turning Point', 'Turning Point', 6000.0, 170.0, px - 20000.0, py + 15000.0), _lua_unit(1, uid, 'Texaco-1-1', 'KC-135', 'High', 6000.0, 170.0, px - 20000.0, py + 15000.0, 0.0))); gid, uid = gid + 1, uid + 1. red_plane = ''. If spec.bandit_aircraft: bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT; b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1)); red_plane = f'[\"plane\"] = {{ [\"group\"] = {{ {_lua_group(1, gid, \"Bandit-1\", \"CAP\", bx, sy, b_pts, b_u)} }} }},'. Return _lua_mission_envelope(start_t, px, py, ', '.join(blue_groups), red_plane, _lua_weather(spec.weather, spec.wind_dir_deg), blue_ship). In Unit Check, write ONLY: def test_bml(): lua = build_mission_lua(ScenarioSpec(aircraft='F-16C_50', weapons_mode='combat', bandit_aircraft='MiG-29A')); assert '40EF17B7' in lua",
   "check": [
     "def test_build_mission_lua():",
-    "    lua = build_mission_lua(ScenarioSpec(aircraft='F-16C_50', bandit_aircraft='MiG-29A'))",
-    "    assert 'F-16C_50' in lua and 'MiG-29A' in lua and 'Overlord-AWACS' in lua",
+    "    lua = build_mission_lua(ScenarioSpec(aircraft='F-16C_50', weapons_mode='combat', bandit_aircraft='MiG-29A'))",
+    "    assert 'F-16C_50' in lua and 'MiG-29A' in lua and '40EF17B7' in lua",
+    "    clua = build_mission_lua(ScenarioSpec(aircraft='FA-18C_hornet', use_carrier=True, start_mode='approach', weather='storm'))",
+    "    assert 'Stennis' in clua and 'RainyPreset3' in clua and 'linkUnit' in clua",
+    "    pytest.raises(InvalidInputError, build_mission_lua, ScenarioSpec(aircraft='F-16C_50', use_carrier=True))",
     "    pytest.raises(InvalidInputError, build_mission_lua, ScenarioSpec(aircraft='F-16C_50'), frozenset({'F-15C'}))"
   ],
   "verification": {
     "nodeId": "dcsctl/core/scenario_builder/build_mission_lua",
-    "state": "stale",
-    "timestamp": 1798193359188,
-    "sourceHash": "sha256:b5cbe97c71c59f1e2001baa3d41a9c351e9c80652e1b48da0e0f28458526379e",
+    "state": "passed",
+    "timestamp": 1798291783666,
+    "sourceHash": "sha256:1b02508577bd1ce1c2a68c93fbef551ac17da1e0d157e5ec3795ebbe7ea22bf6",
     "pydanticValid": true,
-    "testsPassed": 2,
-    "testsTotal": 2,
+    "testsPassed": 1,
+    "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
     ]
   },
   "describedBy": "human",
   "locked": false,
-  "order": 6,
+  "order": 7,
   "uses": [
     "dcsctl/core/scenario_builder/_prelude",
     "dcsctl/core/errors/InvalidInputError",
@@ -36,8 +34,10 @@
     "dcsctl/core/scenario_builder/_lua_group",
     "dcsctl/core/scenario_builder/_lua_wp",
     "dcsctl/core/scenario_builder/_lua_unit",
+    "dcsctl/core/scenario_builder/_lua_weather",
+    "dcsctl/core/scenario_builder/_lua_carrier_group",
     "dcsctl/core/scenario_builder/_lua_mission_envelope"
   ],
   "codeFile": "build_mission_lua.py",
-  "codeHash": "sha256:107ac230fa69dbe4e3193f611ec2f4595a2a19096569b384ae45f8502e54db9c"
+  "codeHash": "sha256:1b02508577bd1ce1c2a68c93fbef551ac17da1e0d157e5ec3795ebbe7ea22bf6"
 }

@@ -2,15 +2,31 @@
   "slate": 3,
   "name": "parse_diff_lua_removals",
   "intent": "Extract user-removed default bindings per normalized command name from a parsed DCS .diff.lua dictionary.",
-  "contract": "Deterministic typed unit for parse_diff_lua_removals.",
+  "contract": "Keep 2 lines, ZERO imports. Signature: def parse_diff_lua_removals(diff_data: dict[str, Any], device_name: str = 'Keyboard') -> dict[str, tuple[str, ...]]:. Return parse_diff_lua_bindings(diff_data, device_name, field='removed'). Unit Check ONLY: def test_pdlr(): assert parse_diff_lua_removals({'keyDiffs': {'1': {'name': 'Gear', 'removed': [{'key': 'G'}]}}}) == {'gear': ('G',)}",
+  "check": [
+    "def test_parse_diff_lua_removals():",
+    "    assert parse_diff_lua_removals({'keyDiffs': {'1': {'name': 'Gear', 'removed': [{'key': 'G'}]}}}) == {'gear': ('G',)}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/control_index/parse_diff_lua_removals",
+    "state": "passed",
+    "timestamp": 1798313822152,
+    "sourceHash": "sha256:030d6eaa60573e310735288de6b5f3ad4be7a93003a22e117530cbd6f4c14fb4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
-  "order": 8,
+  "order": 9,
   "imports": [
     "from typing import Any"
   ],
   "uses": [
-    "dcsctl/core/control_index/format_combo"
+    "dcsctl/core/control_index/parse_diff_lua_bindings"
   ],
   "codeFile": "parse_diff_lua_removals.py",
-  "codeHash": "sha256:862d2957cb9678a5b73c488afdafc486c4c0c246fc7f4cde49d4cdb231d6eef5"
+  "codeHash": "sha256:030d6eaa60573e310735288de6b5f3ad4be7a93003a22e117530cbd6f4c14fb4"
 }

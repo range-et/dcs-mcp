@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en" data-strata="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Joker 2 — Multi-sim cockpit CLI, virtual RIO, and MCP companion</title>
+  <meta name="description" content="Joker 2 is an open-source cockpit CLI, voice virtual RIO, and MCP server for DCS World, Falcon BMS 4.38, and Nuclear Option, compiled from Slate v3 nodes.">
+  <link rel="icon" type="image/png" href="assets/joker2-icon.png">
+  <link rel="stylesheet" href="assets/monad/monad.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="monad-header">
+    <button type="button" class="threshold-toggle" data-mn-threshold-toggle aria-label="Toggle navigation" aria-expanded="false">
+      <span class="threshold-toggle__bar"></span>
+      <span class="threshold-toggle__bar"></span>
+      <span class="threshold-toggle__bar"></span>
+    </button>
+
+    <a href="index.html" class="monad-header__brand">
+      <img src="assets/joker2-icon.png" alt="" width="20" height="20" class="monad-header__icon">
+      <span class="monad-header__name">Joker 2</span>
+    </a>
+
+    <nav class="threshold-nav" data-mn-threshold-nav aria-label="Primary navigation">
+      <a href="#simulators">Simulators</a>
+      <a href="#rio">Virtual RIO</a>
+      <a href="#voice">Voice &amp; 3D</a>
+      <a href="#architecture">Slate v3</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="build-log.html">Build log</a>
+    </nav>
+
+    <div class="monad-header__actions">
+      <button type="button" class="strata-toggle" data-mn-theme-toggle aria-label="Toggle light or dark theme">◑</button>
+      <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <!-- Cover / Hero -->
+    <section class="cover">
+      <div class="cover__meta">
+        <span><strong>Joker 2</strong> · <code>dcsctl</code></span>
+        <span class="cover__meta-mono">Pre-alpha · GPL-3.0-or-later · Windows / Python 3.12+</span>
+      </div>
+
+      <h1 class="cover__title">Joker 2</h1>
+      <p class="cover__sub">A multi-sim cockpit CLI, voice virtual RIO, and MCP service.</p>
+
+      <div class="cover__foot">
+        <p class="cover__lead">
+          Humans and AI agents share one command discovery, live telemetry, and checked execution
+          surface across the desktop window, native DCS chat panel, terminal, and stdio MCP.
+          DCS World is the primary core; Falcon BMS 4.38 and Nuclear Option load lazily as
+          optional simulator plugins.
+        </p>
+        <div class="cover__actions">
+          <a href="#quickstart" class="atomos-btn atomos-btn--primary atomos-btn--lg">Quickstart</a>
+          <a href="build-log.html" class="atomos-btn atomos-btn--secondary atomos-btn--lg">Build log</a>
+          <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--lg" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+      </div>
+
+      <figure class="hero-figure">
+        <img
+          src="assets/screenshots/f16-bandit-spawned.webp"
+          width="1600"
+          height="670"
+          alt="Live DCS World F-16C cockpit over the Caucasus with a spawned hostile F-4E-45MC visible ahead in the canopy"
+        >
+        <figcaption>
+          <span>Live DCS World F-16C Caucasus Free Flight after <code>spawn_aircraft("F-4E")</code> placed passive hostile <code>Joker-F-4E-45MC-1</code> 2 nm ahead at 444 kt IAS, 7,409 ft AGL.</span>
+          <span class="hero-figure__tag">DCS 2.9 · 2026-12-26</span>
+        </figcaption>
+      </figure>
+
+      <div class="specs" aria-label="System specifications">
+        <div class="specs__item">
+          <div class="specs__label">Simulator adapters</div>
+          <div class="specs__value">3 sims</div>
+          <div class="specs__note">DCS World core · BMS 4.38 · Nuclear Option</div>
+        </div>
+        <div class="specs__item">
+          <div class="specs__label">Slate v3 architecture</div>
+          <div class="specs__value">499 nodes · 21 flows</div>
+          <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
+        </div>
+        <div class="specs__item">
+          <div class="specs__label">Live coverage &amp; carrier</div>
+          <div class="specs__value">300/300 · 6/6 CV</div>
+          <div class="specs__note">228 DCS · 11 BMS · 7 NO · 6/6 live cat/ski-jump launches</div>
+        </div>
+        <div class="specs__item">
+          <div class="specs__label">Static &amp; unit gates</div>
+          <div class="specs__value">100% branch cov</div>
+          <div class="specs__note">1,383 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. Multi-Sim Modularity -->
+    <section class="sec" id="simulators">
+      <header>
+        <span class="sec__num">01</span>
+        <h2 class="sec__title">Multi-sim modularity</h2>
+        <p class="sec__intro">DCS World stays primary. Optional simulator plugins are never imported until enabled in Settings.</p>
+      </header>
+      <div class="sec__body stack">
+        <p>
+          Pure flight-context models, threat states, and countermeasure logic live in
+          <code>src/dcsctl/core/assists.py</code> with zero simulator dependencies. Each flight
+          simulator implements the minimal <code>dcsctl.sims.SimPlugin</code> protocol
+          (<code>detect_install</code>, <code>is_running</code>, <code>read_state</code>,
+          <code>list_controls</code>, <code>execute_control</code>, <code>dispense_cms</code>)
+          and is loaded lazily from <code>ChatSettings.enabled_sims</code> (default <code>("dcs",)</code>).
+        </p>
+
+        <div class="atomos-table-wrap">
+          <table class="atomos-table data-table">
+            <thead>
+              <tr>
+                <th scope="col">Simulator</th>
+                <th scope="col">Telemetry &amp; threats</th>
+                <th scope="col">Controls &amp; dispatch</th>
+                <th scope="col">Auto-CMS strategy</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="nowrap"><strong>DCS World</strong><br><span class="atomos-tag atomos-tag--info">Default core</span></td>
+                <td><code>dcsctl-hook.lua</code> (<code>status.txt</code>, <code>tactical.tsv</code>, payload, snares, TWS) + DCS-BIOS TCP mirror.</td>
+                <td>Installed <code>catalog-*.tsv</code>, DCS-BIOS JSON, and clickable <code>a_cockpit_highlight</code> 3D fallback.</td>
+                <td>Deterministic <code>AutoCmsController</code> over <code>dcs_tools.execute</code> with cooldown and bingo alerts.</td>
+              </tr>
+              <tr>
+                <td class="nowrap"><strong>Falcon BMS 4.38</strong><br><span class="atomos-tag atomos-tag--neutral">Optional plugin</span></td>
+                <td>Read-only Win32 shared memory (<code>FalconSharedMemoryArea</code>, <code>Area2</code>, Intellivibe) at 60 Hz with 5-line DED and RWR launch flags.</td>
+                <td>Live <code>.key</code> parser (<code>Full</code> → <code>Flightdeck</code> → <code>Auto</code>) + Win32 hardware scancode <code>SendInput</code>.</td>
+                <td><code>decide_auto_cms</code> → <code>SimCMSUp</code>, <code>SimSlapSwitch</code>, <code>SimDropChaff</code>, or <code>SimDropFlare</code>.</td>
+              </tr>
+              <tr>
+                <td class="nowrap"><strong>Nuclear Option</strong><br><span class="atomos-tag atomos-tag--neutral">Optional plugin</span></td>
+                <td>Optional read-only single-player BepInEx 5 plugin (<code>JokerTelemetryPlugin.cs</code>) exporting 5 Hz atomic JSON (<code>Aircraft</code>, <code>MissileWarning</code>, stations).</td>
+                <td>Live Rewired XML binding parser from registry + default map + Win32 <code>SendInput</code> (Eject gated by confirmation mode).</td>
+                <td><code>plan_nuclear_option_cms</code> matches seeker (<code>IR</code> vs <code>ARH</code>/<code>SARH</code>), cycles station if needed, then dispenses.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="atomos-notice atomos-notice--info">
+          <span class="atomos-notice__icon">i</span>
+          <div class="atomos-notice__body">
+            <div class="atomos-notice__title">Strict non-invasive boundary</div>
+            <div class="atomos-notice__msg">
+              Zero on-disk binary patching of <code>DCS.exe</code>, <code>Falcon BMS.exe</code>,
+              <code>NuclearOption.exe</code>, or game DLLs. All cockpit automation and Auto-CMS
+              remain strictly single-player, airborne (AGL &ge; 50 ft), unpaused, opt-in, and cooldown-bounded.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Shared Combat Brain & Female Virtual RIO -->
+    <section class="sec" id="rio">
+      <header>
+        <span class="sec__num">02</span>
+        <h2 class="sec__title">Shared combat brain &amp; virtual RIO</h2>
+        <p class="sec__intro">One checked command, telemetry, and briefing engine shared across chat, voice, CLI, and MCP.</p>
+      </header>
+      <div class="sec__body entries">
+        <div class="entry">
+          <div class="entry__n">2.1</div>
+          <h3 class="entry__title">Slash commands &amp; natural language</h3>
+          <div class="entry__code">/commands · /gear · /awacs picture · /coach</div>
+          <p class="entry__text">
+            Explicit slash commands run immediately with tab-style option prompts. Natural language
+            is translated against the live aircraft's ranked command catalogue and active workflow tags,
+            never through an unbounded hand-written phrase dictionary.
+          </p>
+        </div>
+
+        <div class="entry">
+          <div class="entry__n">2.2</div>
+          <h3 class="entry__title">Grounded tactical awareness</h3>
+          <div class="entry__code">live_flight_context · tactical.tsv · stores</div>
+          <p class="entry__text">
+            Every request sees fresh aircraft state: airborne/ground, IAS, AGL, heading, gear,
+            speedbrake, gun rounds, missiles by station, chaff/flare counts, nearby contacts, and
+            divert airbases — distinguishing observed facts from unverified acknowledgements.
+          </p>
+        </div>
+
+        <div class="entry">
+          <div class="entry__n">2.3</div>
+          <h3 class="entry__title">Structural safety &amp; Ask / Eager toggle</h3>
+          <div class="entry__code">command_safety_flow · Confirm: Ask / Eager</div>
+          <p class="entry__text">
+            Questions and negations never actuate controls or power modes. Non-radar aircraft
+            refuse combat target-lock against mechanical friction locks or gun triggers. Destructive
+            actions (including 3×-pulse DCS voice eject) default to <code>Confirm: Ask</code> (2-step
+            <code>/confirm</code> on DCS, blocked on BMS/Nuclear Option) and can be toggled to
+            <code>Confirm: Eager</code> in Joker 2's sidebar.
+          </p>
+        </div>
+
+        <div class="entry">
+          <div class="entry__n">2.4</div>
+          <h3 class="entry__title">Auto-CMS, Flight Engineer &amp; power presets</h3>
+          <div class="entry__code">dcs_combat_brain_flow · flight_engineer_flow · /power</div>
+          <p class="entry__text">
+            Opt-in Auto Countermeasures reacts sub-millisecond with independent launch/lock cooldowns
+            and Jester-style break/notch callouts across all aircraft. One-phrase power modes
+            (<code>combat power</code>, <code>climb power</code>, <code>cruise</code>,
+            <code>max continuous</code>, <code>radiators auto</code>) and the modular Flight Engineer
+            assist manage cooling, energy, and bingo callouts on DCS and BMS (skipped for Nuclear Option).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Voice, Kokoro Neural TTS & 3D Cockpit Highlight -->
+    <section class="sec" id="voice">
+      <header>
+        <span class="sec__num">03</span>
+        <h2 class="sec__title">Voice, Kokoro neural TTS &amp; 3D highlight</h2>
+        <p class="sec__intro">Optional offline wake-word STT, female neural RIO voice, and in-cockpit switch callouts.</p>
+      </header>
+      <div class="sec__body stack">
+        <div class="entries entries--3">
+          <div class="entry">
+            <div class="entry__n">3.1</div>
+            <h3 class="entry__title">Offline Faster-Whisper STT</h3>
+            <div class="entry__code">uv sync --extra voice</div>
+            <p class="entry__text">
+              Runs locally on CPU with either push-to-talk (<code>F8</code>) or hands-free
+              <code>"Joker"</code> wake-word detection plus a 6-second follow-up window.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">3.2</div>
+            <h3 class="entry__title">Kokoro-82M female TTS</h3>
+            <div class="entry__code">uv sync --extra tts-kokoro</div>
+            <p class="entry__text">
+              Optional local ONNX neural speech (<code>af_heart</code>) expands aviation units
+              (<code>nm</code> → nautical miles, <code>kt</code> → knots, <code>ft</code> → feet)
+              for concise RIO readbacks and falls back cleanly to Windows SAPI.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">3.3</div>
+            <h3 class="entry__title">3D cockpit switch highlight</h3>
+            <div class="entry__code">a_cockpit_highlight · /unhighlight</div>
+            <p class="entry__text">
+              Ask where a switch lives and Joker boxes the exact clickable DCS cockpit connector
+              in 3D rather than silently flipping an unrequested control.
+            </p>
+          </div>
+        </div>
+
+        <figure class="hero-figure">
+          <img
+            src="assets/screenshots/joker2-desktop.webp"
+            width="762"
+            height="572"
+            loading="lazy"
+            alt="Joker 2 unified Monad Dark desktop companion window with dark Win32 titlebar, Confirm: Ask toggle, wake-word listening status, and Kokoro TTS enabled"
+          >
+          <figcaption>
+            <span>Unified Monad Dark desktop companion (<code>chat_ui.py</code> + Win32 dark DWM titlebar/borders) showing the sidebar <code>Confirm: Ask</code> toggle, wake-word intake, and Kokoro-82M neural TTS.</span>
+            <span class="hero-figure__tag">Monad Dark · Tk + DWM</span>
+          </figcaption>
+        </figure>
+
+        <div class="atomos-table-wrap">
+          <table class="atomos-table data-table">
+            <thead>
+              <tr>
+                <th scope="col">Spoken phrase (Kokoro → Whisper)</th>
+                <th scope="col">Observed Joker reply in live DCS F-16C</th>
+                <th scope="col" class="mono">Latency</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>"Joker, do I have any missiles?"</td>
+                <td>You have 4 missiles loaded: 2 AIM-120C and 2 AIM-9X.</td>
+                <td class="mono nowrap">11.20 s</td>
+              </tr>
+              <tr>
+                <td>"Joker, dogfight mode and lock him up."</td>
+                <td><code>DOGFIGHT/Missile Override Switch - DOGFIGHT</code> sent → <code>Target Management Switch - Up</code> sent and released.</td>
+                <td class="mono nowrap">11.12 s</td>
+              </tr>
+              <tr>
+                <td>"Joker, show me where the HMCS switch is."</td>
+                <td>Boxed <code>HMCS SYMBOLOGY INT Knob (PTR-HMDP-LVR-SMBINT-392)</code> in your 3D cockpit.</td>
+                <td class="mono nowrap">8.09 s</td>
+              </tr>
+              <tr>
+                <td>"Joker, turn on auto countermeasures."</td>
+                <td>Auto countermeasures enabled (mapped to F-16C <code>CHAFF/FLARE Dispense Button</code>).</td>
+                <td class="mono nowrap">7.61 s</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Slate v3 Node & Flow Architecture -->
+    <section class="sec" id="architecture">
+      <header>
+        <span class="sec__num">04</span>
+        <h2 class="sec__title">Slate v3 node &amp; flow architecture</h2>
+        <p class="sec__intro">Every non-library Python module is compiled deterministically from bounded JPL-60 atoms and typed flows.</p>
+      </header>
+      <div class="sec__body stack">
+        <p>
+          Joker 2 enforces a strict architectural split enforced by Ruff and Slate's 4-pillar CI gate.
+          Frontier architects author typed stubs, contracts, and blind checks under <code>slate/nodes/</code>;
+          Tier-2 forging (<code>qwen/qwen3-coder-next</code> with <code>typesafe/jev-1.14</code> tie review)
+          implements bounded &le;60-line function bodies, and <code>compile-slate.js</code> emits
+          <code>src/dcsctl/</code> deterministically.
+        </p>
+
+        <div class="entries">
+          <div class="entry">
+            <div class="entry__n">4.1</div>
+            <h3 class="entry__title">Pure core boundary</h3>
+            <div class="entry__code">src/dcsctl/core/</div>
+            <p class="entry__text">
+              Deterministic logic and strict Pydantic models. Ruff's banned-API rules forbid
+              <code>ctypes</code>, <code>winreg</code>, <code>subprocess</code>, and adapter imports.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">4.2</div>
+            <h3 class="entry__title">21 Deterministic Slate v3 flows</h3>
+            <div class="entry__code">slate/flows/dcsctl/**/*.json</div>
+            <p class="entry__text">
+              21 compiled flows (including 9 wired directly into production:
+              <code>route_turn_flow</code>, <code>dcs_flight_context_flow</code>,
+              <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>,
+              <code>grid_matrix_flow</code>, <code>answer_grounding_flow</code>,
+              <code>random_scenario_flow</code>, <code>preflight_report_flow</code>, and
+              <code>wake_command_flow</code> inside <code>voice_debug_delta_flow</code>, alongside
+              <code>dcs_combat_brain_flow</code>, <code>evasion_callout_flow</code>,
+              <code>flight_engineer_flow</code>, <code>clickable_highlight_flow</code>,
+              <code>mission_corpus_flow</code>, <code>random_situation_flow</code>,
+              <code>command_safety_flow</code>, <code>action_grounding_flow</code>,
+              <code>evaluate_checks_flow</code>, <code>workflow_family_flow</code>, and
+              <code>main</code>) compile directly with zero LLM glue code.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">4.3</div>
+            <h3 class="entry__title">Adapters, Lua &amp; optional sims</h3>
+            <div class="entry__code">adapters/ · lua/ · sims/ · plugins/</div>
+            <p class="entry__text">
+              Windows lifecycle, DCS-BIOS mirror, supplementary Lua hooks, Tk desktop UI, MCP server,
+              lazy BMS / Nuclear Option plugins, and the C# BepInEx telemetry exporter.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">4.4</div>
+            <h3 class="entry__title">Prod &amp; dev profile isolation</h3>
+            <div class="entry__code">--profile prod | dev</div>
+            <p class="entry__text">
+              <code>prod</code> keeps stable user chat state in <code>%LOCALAPPDATA%\dcsctl\chat</code>;
+              <code>dev</code> isolates automated E2E trials, traces, and settings under
+              <code>%LOCALAPPDATA%\dcsctl\dev</code>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Verification Evidence & Honest Open Limits -->
+    <section class="sec" id="evidence">
+      <header>
+        <span class="sec__num">05</span>
+        <h2 class="sec__title">Verification evidence &amp; open limits</h2>
+        <p class="sec__intro">Unit coverage proves code invariants, never flight autonomy. Every claim is tagged by its exact evidence tier.</p>
+      </header>
+      <div class="sec__body stack--lg">
+
+        <div class="evidence-grid">
+          <div class="shot-card">
+            <div class="shot-card__head">
+              <span class="shot-card__title">Live DCS F-16C unattended voice &amp; dogfight E2E</span>
+              <span class="atomos-tag atomos-tag--success">Live DCS · 2026-12-26</span>
+            </div>
+            <figure>
+              <img
+                src="assets/screenshots/f16-voice-dogfight.webp"
+                width="1600"
+                height="670"
+                loading="lazy"
+                alt="Live DCS World F-16C cockpit switched into DGFT Dogfight master mode with EEGS funnel, 510 gun rounds, and 2 AIM-9X on the right MFD"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Captured after unattended voice phrases routed through Kokoro-82M PCM → Faster-Whisper →
+              wake word → <code>openai/gpt-4.1-mini</code> → live DCS bridge. HUD shows <code>DGFT</code>
+              Dogfight master mode, SMS confirms <code>510 GUN</code> and <code>2 A-9X</code>,
+              3D highlight boxed <code>PTR-HMDP-LVR-SMBINT-392</code>, Auto-CMS enabled, and DCS exited cleanly.
+            </div>
+          </div>
+
+          <div class="shot-card">
+            <div class="shot-card__head">
+              <span class="shot-card__title">Live F/A-18C Hornet CVN-74 Stennis catapult shot (hands-off climb)</span>
+              <span class="atomos-tag atomos-tag--success">Live DCS · 2026-12-27</span>
+            </div>
+            <figure>
+              <img
+                src="assets/screenshots/carrier-fa18c-launch.webp"
+                width="1600"
+                height="670"
+                loading="lazy"
+                alt="Live DCS World F/A-18C Hornet cockpit climbing out hands-off from CVN-74 Stennis Catapult 1 at 146 kt and 3,840 fpm climb after voice Pilot Salute"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Captured immediately after voice <code>"combat power"</code> (<code>Throttle Both</code> axis
+              <code>-1.0</code>) and <code>"salute the shooter"</code> (<code>Pilot Salute</code>) on CVN-74
+              Stennis: HUD confirms 146 kt IAS, 140 ft AGL, +3,840 fpm climb (+18.0 m/s peak VSI, 91.8 m/s peak IAS)
+              with FCS pitch-up completely hands-off.
+            </div>
+          </div>
+
+          <div class="shot-card">
+            <div class="shot-card__head">
+              <span class="shot-card__title">Live F-14BU Tomcat CVN-74 Stennis voice catapult launch (6/6 carrier jets)</span>
+              <span class="atomos-tag atomos-tag--success">Live DCS · 2026-12-27</span>
+            </div>
+            <figure>
+              <img
+                src="assets/screenshots/carrier-f14bu-launch.webp"
+                width="1600"
+                height="670"
+                loading="lazy"
+                alt="Live DCS World F-14BU Tomcat airborne right off CVN-74 Stennis Catapult 1 at 172 kt climbing out after voice-commanded combat power and Catapult Salute"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Live Option B Hybrid voice launch on CVN-74 Stennis (<code>"combat power"</code> →
+              <code>"salute the shooter"</code> → <code>Catapult Salute</code> → <code>"gear up"</code>):
+              F-14BU climbing out at 172 kt (88.3 m/s), +13.7 m/s (+2,697 fpm), gear retracting (0.891).
+              All <strong>6/6</strong> installed carrier jets (<code>FA-18C_hornet</code> 178 kt / +3,543 fpm,
+              <code>F-14B</code>, <code>F-14A-135-GR</code>, <code>F-14BU</code>, <code>A-4E-C</code>, and
+              <code>Su-33</code> Kuznetsov ski-jump) launched live with ship-frame <code>flight.carrier.*</code> telemetry.
+            </div>
+          </div>
+
+          <div class="shot-card">
+            <div class="shot-card__head">
+              <span class="shot-card__title">F-15C cold-on-runway stepped-simulation waypoint pass (waypoints-08)</span>
+              <span class="atomos-tag atomos-tag--info">Stepped sim · 2026-11-25</span>
+            </div>
+            <figure>
+              <img
+                src="assets/evidence/waypoints-08.png"
+                width="1980"
+                height="1170"
+                loading="lazy"
+                alt="Independent telemetry trajectory plot for F-15C waypoints-08 showing cold start, takeoff from Ramat David, and crossing both predeclared altitude and radius waypoint gates"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Unattended OpenRouter trial (<code>baidu/ernie-5.5-flash-preview:free</code>, physical
+              controller disconnected, no hardcoded action sequence). 543 observations over 252.2 s sim time;
+              Gate 1 crossed at 949.50 m / 1,602.83 m MSL, Gate 2 at 991.43 m / 1,884.65 m MSL;
+              independent evaluator reported <code>passed: true</code> and DCS shut down cleanly.
+            </div>
+          </div>
+        </div>
+
+        <div class="atomos-table-wrap">
+          <table class="atomos-table data-table">
+            <thead>
+              <tr>
+                <th scope="col">Capability / Gate</th>
+                <th scope="col">Evidence tier</th>
+                <th scope="col">Observed status &amp; limits</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Python core, adapters, Lua &amp; Slate CI</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
+                <td>1,383 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Live DCS carrier catapult/ski-jump launches &amp; deck telemetry</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>6/6</strong> carrier-capable jets launched live via Kokoro-82M → Whisper → Option B Hybrid (<code>FA-18C_hornet</code> 91.8 m/s, <code>F-14B</code> 87.8 m/s, <code>F-14A-135-GR</code> 84.0 m/s, <code>F-14BU</code> 88.3 m/s, <code>A-4E-C</code> 91.9 m/s with simulated pilot bow stick pull, and <code>Su-33</code> 61.6 m/s off Kuznetsov ski-jump) plus <strong>4/4</strong> cold-deck trials verifying fail-closed ship-frame <code>flight.carrier.*</code> telemetry (25.0 kt deck velocity). Autonomous moving-deck parking-to-shuttle taxi remains open under #64.</td>
+              </tr>
+              <tr>
+                <td>300/300 live multi-sim coverage grid (Option B Hybrid)</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live Multi-Sim E2E</span></td>
+                <td><strong>300/300</strong> cells passed or verified pruned across <strong>515 live voice prompts</strong> (Kokoro-82M → Faster-Whisper → Option B Hybrid): <strong>228/228</strong> live DCS World cells across all <strong>23 installed aircraft</strong> (110 hot-loaded missions strictly outside <code>Saved Games\DCS\Missions</code>; 9/9 non-radar safe refusals; 23/23 Ask-mode eject blocks), <strong>11/11</strong> live Falcon BMS 4.38 cells, <strong>7/7</strong> live Nuclear Option 0.35.4 cells (16/16 BepInEx mods, 0 Joker errors), and <strong>54/54</strong> pruned verified. Dev grid OpenRouter spend: <strong>$0.46</strong>.</td>
+              </tr>
+              <tr>
+                <td>Option B Hybrid Router vs Local &amp; Cloud benchmark</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Real-model benchmark</span></td>
+                <td>Clean 12-case head-to-head: <strong>Option B Hybrid</strong> (<code>route_turn_flow</code> → 2-tool local <code>LFM2.5-1.2B</code> / clean Cloud escalation) jumped from 4/12 to <strong>12/12 (100%)</strong> in <strong>1.13 s</strong> for <strong>$0.0032</strong> (6/12 local in 0.09–0.25 s; <strong>37.6% faster, 40% fewer cloud calls, 46.8% cheaper</strong> than Cloud-only <code>12/12</code> in 1.81 s / $0.0060). Local-only jumped 4/12 → <strong>9/12 (75%)</strong> in 0.20 s ($0.00). Cumulative OpenRouter spend: <strong>~$1.76</strong>.</td>
+              </tr>
+              <tr>
+                <td>DCS 100-mission corpus, power modes &amp; 3× voice eject</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live DCS E2E</span></td>
+                <td><strong>100/100</strong> segregated micro-missions passed across all 23 installed DCS aircraft and 8 categories (52 unrealistic combos pruned), plus live P-51D WEP / K-14 lock guard / BFM advice and F-16C cruise power, Flight Engineer, and Ask-vs-Eager 3×-pulse voice eject (<code>LoSetCommand(83)</code>).</td>
+              </tr>
+              <tr>
+                <td>F-15C cold start, takeoff &amp; 2 waypoint gates</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Stepped sim</span></td>
+                <td>Passed once (<code>waypoints-08</code>, 2026-11-25) with simulation paused between LLM decisions; repeatability and real-time flight remain open.</td>
+              </tr>
+              <tr>
+                <td>Falcon BMS 4.38 &amp; Nuclear Option 0.35.4 plugins</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live launch + voice grid</span></td>
+                <td>Live Nuclear Option 0.35.4 loaded 16/16 BepInEx plugins cleanly (including 0-warning <code>JokerTelemetryPlugin.dll</code>) and passed 7/7 live grid cells + Combat Brain CMS; live Falcon BMS 4.38 opened <code>FalconSharedMemoryArea</code> (486 keybinds, safe 2D-UI/MP guards) and passed 11/11 live grid cells + Combat Brain <code>SimSlapSwitch</code>. Active 3D in-flight combat dispense remains open.</td>
+              </tr>
+              <tr>
+                <td>Taxi, landing (#64), combat kill (#65), local-only 1.17B (#52)</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--neutral">Open acceptance</span></td>
+                <td>Explicitly unverified in live DCS. Option B hybrid routing passed both the 12/12 benchmark and all 300/300 live multi-sim grid cells (#55 evidence recorded); local-only 1.17B complex-turn parity (#52), broader takeoff/landing (#64), and drone shoot-down (#65) remain open.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Quickstart & Build -->
+    <section class="sec" id="quickstart">
+      <header>
+        <span class="sec__num">06</span>
+        <h2 class="sec__title">Quickstart &amp; build</h2>
+        <p class="sec__intro">Install with <code>uv</code>, launch with <code>joker2 up</code>, or verify the whole repository from one CLI.</p>
+      </header>
+      <div class="sec__body stack--lg">
+        <div class="code-pair">
+          <div class="code-block">
+            <div class="code-block__label">6.1 Run Joker 2 (Windows)</div>
+            <pre><code>uv sync
+# Optional offline voice &amp; female neural TTS:
+uv sync --extra voice --extra tts-kokoro
+
+# Optional portable paths (see .env.example):
+copy .env.example .env
+
+# Check profile, install hooks, launch companion:
+uv run joker2 up</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-block__label">6.2 Cross-platform build &amp; verification</div>
+            <pre><code># Default gate (tokens, slate, lint, mypy, pytest, pages):
+uv run python scripts/build.py
+# Or via Make:
+make check
+make pages-serve PORT=8000
+make plugin-install</code></pre>
+          </div>
+        </div>
+
+        <div class="code-block">
+          <div class="code-block__label">6.3 MCP client configuration (<code>dcs-mcp</code>)</div>
+          <pre><code>{
+  "mcpServers": {
+    "joker": {
+      "command": "uv",
+      "args": [
+        "run", "--directory", "C:/path/to/dcs-mcp",
+        "dcs-mcp", "--dcs-dir", "C:/Users/you/Saved Games/DCS"
+      ]
+    }
+  }
+}</code></pre>
+        </div>
+
+        <p>
+          Full target documentation, Windows NVM auto-discovery, optional Nuclear Option plugin build
+          flags, and CI parity checks are documented in
+          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a>.
+        </p>
+      </div>
+    </section>
+
+    <!-- 7. Build Log & Attribution -->
+    <section class="sec" id="attribution">
+      <header>
+        <span class="sec__num">07</span>
+        <h2 class="sec__title">Build log &amp; attribution</h2>
+        <p class="sec__intro">Chronological engineering milestones, upstream systems, and clear legal boundaries.</p>
+      </header>
+      <div class="sec__body stack">
+        <p>
+          Every milestone, field feedback batch, live simulator trial, and verification gate is recorded
+          reverse-chronologically in the <a href="build-log.html">Joker 2 build log</a> and mirrored in
+          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a>.
+        </p>
+
+        <div class="entries">
+          <div class="entry">
+            <div class="entry__n">7.1</div>
+            <h3 class="entry__title">License</h3>
+            <div class="entry__code">GPL-3.0-or-later</div>
+            <p class="entry__text">
+              Original code in <code>dcs-mcp</code> is licensed under the GNU General Public License v3
+              or later. Covers only this repository's code; grants no rights to any flight simulator.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">7.2</div>
+            <h3 class="entry__title">Monad System</h3>
+            <div class="entry__code">design-tokens/ · MIT License</div>
+            <p class="entry__text">
+              Visual tokens, light/dark Strata themes, and web runtime come verbatim from the pinned
+              <a href="https://github.com/range-et/monad_system" target="_blank" rel="noopener">Monad System</a>
+              (<a href="assets/monad/monad-LICENSE.txt">MIT notice</a>).
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">7.3</div>
+            <h3 class="entry__title">Slate v3</h3>
+            <div class="entry__code">slate-tool/ · range-et/slate</div>
+            <p class="entry__text">
+              Atomic node storage, micro-packet forging, deterministic flow compilation, and 4-pillar
+              CI verification powered by <a href="https://github.com/range-et/slate" target="_blank" rel="noopener">Slate</a>.
+            </p>
+          </div>
+          <div class="entry">
+            <div class="entry__n">7.4</div>
+            <h3 class="entry__title">DCS-BIOS &amp; boundaries</h3>
+            <div class="entry__code">DCS-Skunkworks/dcs-bios</div>
+            <p class="entry__text">
+              Primary DCS telemetry and cockpit command backend. Independent open-source project;
+              not affiliated with Eagle Dynamics, Benchmark Sims, or Shockfront Studios.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="colophon">
+      <div>
+        <strong>Joker 2 (<code>dcsctl</code>)</strong>
+        Multi-sim cockpit CLI, voice virtual RIO, and MCP service.
+      </div>
+      <div>
+        <strong>Pages</strong>
+        <ul class="colophon__links">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="build-log.html">Build log</a></li>
+          <li><a href="assets/monad/monad-LICENSE.txt">Monad MIT license</a></li>
+        </ul>
+      </div>
+      <div>
+        <strong>Repository</strong>
+        <ul class="colophon__links">
+          <li><a href="https://github.com/range-et/dcs-mcp" target="_blank" rel="noopener">github.com/range-et/dcs-mcp ↗</a></li>
+          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
+          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/docs/product-scope.md" target="_blank" rel="noopener">Product scope ↗</a></li>
+        </ul>
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="assets/monad/monad.js"></script>
+</body>
+</html>

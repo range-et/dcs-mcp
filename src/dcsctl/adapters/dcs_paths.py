@@ -4,11 +4,19 @@
 Nothing here opens, parses, or writes DCS files; it lists directory names only.
 """
 
+import os
 import sys
 from pathlib import Path
 
 from dcsctl.core.errors import NotFoundError, UnsupportedPlatformError
 from dcsctl.core.models import DcsUserDir
+
+
+def local_data_dir(*parts: str) -> Path:
+    """Resolve a path under ``%LOCALAPPDATA%/dcsctl`` (falling back to ``~/AppData/Local``)."""
+    raw = os.environ.get("LOCALAPPDATA")
+    base = Path(raw) if raw else Path.home() / "AppData" / "Local"
+    return base.joinpath("dcsctl", *parts)
 
 
 def saved_games_dir() -> Path:

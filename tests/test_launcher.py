@@ -386,10 +386,13 @@ def test_profile_and_folder_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(launcher, "saved_games_dir", unknown)
     assert launcher.resolve_profile(None, "") == Path.home() / "Saved Games" / "DCS"
 
+    monkeypatch.delenv("LFM_ROOT", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert launcher.default_lfm_root() == tmp_path / "dcsctl" / "lfm"
     monkeypatch.setenv("LOCALAPPDATA", "")
     assert launcher.default_lfm_root() == Path.home() / "AppData" / "Local" / "dcsctl" / "lfm"
+    monkeypatch.setenv("LFM_ROOT", str(tmp_path / "custom_lfm"))
+    assert launcher.default_lfm_root() == tmp_path / "custom_lfm"
 
 
 def test_dcs_running_treats_unknown_as_running(monkeypatch: pytest.MonkeyPatch) -> None:

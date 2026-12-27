@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "_format_engine_sensors",
+  "intent": "Format live engine telemetry (RPM, fuel, coolant/oil temps) and non-radar sensor capability notes for prompt context.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _format_engine_sensors(context: FlightContext) -> list[str]:. out: list[str] = []; eng: list[str] = []. If context.rpm_pct is not None: eng.append(f'RPM {context.rpm_pct:.0f}'). If context.fuel_internal is not None: unit = 'lb' if context.sim == 'bms' else 'kg'; eng.append(f'fuel {context.fuel_internal * 100:.0f}%' if context.fuel_internal <= 1.5 else f'fuel {context.fuel_internal:.0f} {unit}'). If context.coolant_temp_c is not None: eng.append(f'temp {context.coolant_temp_c:.0f}C'). If context.oil_temp_c is not None: eng.append(f'oil {context.oil_temp_c:.0f}C'). If eng: out.append('Engine: ' + ', '.join(eng) + '.'). If context.aircraft: caps = capabilities_for_aircraft(context.aircraft); (if caps.sensor_note: out.append(f'Sensors: {caps.sensor_note}.')). Return out. In Unit Check, write ONLY: def test_fes(): got = _format_engine_sensors(FlightContext(aircraft='P-51D', rpm_pct=2700, fuel_internal=0.85, coolant_temp_c=105)); assert any('RPM 2700' in s and 'fuel 85%' in s for s in got) and any('K-14' in s for s in got)",
+  "check": [
+    "def test__format_engine_sensors():",
+    "    got = _format_engine_sensors(FlightContext(aircraft='P-51D', rpm_pct=2700, fuel_internal=0.85, coolant_temp_c=105))",
+    "    assert any('RPM 2700' in s and 'fuel 85%' in s for s in got) and any('K-14' in s for s in got)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/_format_engine_sensors",
+    "state": "passed",
+    "timestamp": 1798312451878,
+    "sourceHash": "sha256:ee6ff54047c32e4c43fb2d1c75869782bc6160eb4275dbe9d17f8f268bc02144",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import capabilities_for_aircraft"
+  ],
+  "uses": [
+    "dcsctl/core/assists/FlightContext"
+  ],
+  "codeFile": "_format_engine_sensors.py",
+  "codeHash": "sha256:ee6ff54047c32e4c43fb2d1c75869782bc6160eb4275dbe9d17f8f268bc02144"
+}

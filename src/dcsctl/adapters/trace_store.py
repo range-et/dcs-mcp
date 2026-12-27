@@ -2,7 +2,10 @@
 
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.trace_record import format_debrief, redact_secrets, classify_trace_outcome
+from typing import Any
 import time
+import math
+import sqlite3
 import uuid
 
 
@@ -14,31 +17,46 @@ import uuid
 
 
 # slate: nodes/dcsctl/adapters/trace_store/_ensure_schema
-# intent: Ensure bounded traces and feedback tables exist in ChatStore SQLite DB (#60).
-# contract: Keep <18 lines. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL);'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()
+# intent: Ensure bounded traces, feedback, and llm_usage tables exist in ChatStore SQLite DB (#60).
+# contract: Keep <18 lines. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL);'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()
 def _ensure_schema(store: ChatStore) -> None:
     with store.connect() as db:
         db.executescript(
             'CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); '
-            'CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL);'
+            'CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); '
+            'CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL);'
         )
 
 
 # slate: nodes/dcsctl/adapters/trace_store/debrief_report
-# intent: Query request traces and linked pilot feedback for a chat and format a debrief report (#60).
-# contract: Keep <25 lines. Call _ensure_schema(store). With store.connect() as db: tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]; fb_rows = [dict(r) for r in db.execute('SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance FROM feedback f LEFT JOIN traces t ON t.id = f.request_id WHERE f.chat=? ORDER BY f.seq', (chat,)).fetchall()]. Return format_debrief(tr_rows, fb_rows). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_dr(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert 'No recorded' in debrief_report(s, c)
+# intent: Query request traces, linked pilot feedback, and LLM spend summary for a chat and format a debrief report (#60).
+# contract: Keep <25 lines. Call _ensure_schema(store). With store.connect() as db: tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]; fb_rows = [dict(r) for r in db.execute('SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance FROM feedback f LEFT JOIN traces t ON t.id = f.request_id WHERE f.chat=? ORDER BY f.seq', (chat,)).fetchall()]. base = format_debrief(tr_rows, fb_rows); u = usage_summary(store). Return f"{base}\n{u['summary']}" if u['total_calls'] > 0 else base. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_dr(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert 'No recorded' in debrief_report(s, c)
 def debrief_report(store: ChatStore, chat: str) -> str:
     _ensure_schema(store)
     with store.connect() as db:
-        tr_rows = [dict(r) for r in db.execute(
-            'SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)
-        ).fetchall()]
+        tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]
         fb_rows = [dict(r) for r in db.execute(
             'SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance '
             'FROM feedback f LEFT JOIN traces t ON t.id = f.request_id '
             'WHERE f.chat=? ORDER BY f.seq', (chat,)
         ).fetchall()]
-    return format_debrief(tr_rows, fb_rows)
+    base = format_debrief(tr_rows, fb_rows)
+    u = usage_summary(store)
+    return f"{base}\n{u['summary']}" if u['total_calls'] > 0 else base
+
+
+# slate: nodes/dcsctl/adapters/trace_store/recent_traces
+# intent: Return the latest N request-linked traces in chronological order from ChatStore for live MCP inspection and debriefing.
+# contract: Keep <14 lines, ZERO blank lines. Signature: def recent_traces(store: ChatStore, limit: int = 20) -> list[dict[str, Any]]:. Call _ensure_schema(store). lim = max(1, min(limit, 100)). With store.connect() as db: rows = db.execute('SELECT id, chat, aircraft, session, route, utterance, reply, outcome, created FROM traces ORDER BY created DESC LIMIT ?', (lim,)).fetchall(). Return [dict(r) for r in reversed(rows)]. ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_rt(tmp_path): s = ChatStore(tmp_path); assert recent_traces(s) == []
+def recent_traces(store: ChatStore, limit: int = 20) -> list[dict[str, Any]]:
+    _ensure_schema(store)
+    lim = max(1, min(limit, 100))
+    with store.connect() as db:
+        rows = db.execute(
+            'SELECT id, chat, aircraft, session, route, utterance, reply, outcome, created FROM traces ORDER BY created DESC LIMIT ?',
+            (lim,)
+        ).fetchall()
+    return [dict(r) for r in reversed(rows)]
 
 
 # slate: nodes/dcsctl/adapters/trace_store/record_feedback
@@ -79,6 +97,39 @@ def record_feedback(store: ChatStore, chat: str, raw_args: str) -> str:
     return f"Recorded [{verdict}] feedback for {target_id} ({row['aircraft']}: '{str(row['utterance'])[:40]}')."
 
 
+# slate: nodes/dcsctl/adapters/trace_store/record_llm_usage
+# intent: Record one bounded LLM completion call (provider lfm|openrouter, model, prompt/completion tokens, and USD cost) into ChatStore.
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. max_tok = 1_000_000_000. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 10**25, 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', {'prompt_tokens': 10}); assert s.path.is_file()
+def record_llm_usage(
+    store: ChatStore,
+    provider: str,
+    model: str,
+    usage: dict[str, Any] | None = None,
+) -> None:
+    max_tok = 1_000_000_000
+    u = usage if isinstance(usage, dict) else {}
+    raw_pt = u.get('prompt_tokens')
+    pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
+    raw_ct = u.get('completion_tokens')
+    ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
+    raw_cost = u.get('cost')
+    if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)):
+        cost = max(0.0, float(raw_cost))
+    elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'):
+        cost = 0.0
+    else:
+        cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0
+    try:
+        _ensure_schema(store)
+        with store.connect() as db:
+            db.execute(
+                'INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)',
+                (provider[:32], model[:120], pt, ct, cost, time.time())
+            )
+    except (OSError, sqlite3.Error, OverflowError, ValueError):
+        return
+
+
 # slate: nodes/dcsctl/adapters/trace_store/record_trace
 # intent: Persist a bounded, secret-redacted request trace row in ChatStore and return its request_id (#60).
 # contract: Keep <28 lines. Call _ensure_schema(store). req_id = 'r-' + uuid.uuid4().hex[:8]. safe_u = redact_secrets(utterance)[:1000]; safe_r = redact_secrets(reply_text)[:2000]; outcome = classify_trace_outcome(reply_text). With store.connect() as db: db.execute('INSERT INTO traces VALUES(?,?,?,?,?,?,?,?,?)', (req_id, chat, aircraft, session, route, safe_u, safe_r, outcome, time.time())); db.execute('DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY created DESC LIMIT 500)'). Return req_id. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_rt(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); rid = record_trace(s, c, 'F-15C', 's1', 'slash', 'key sk-or-v1-secret123456', 'ok'); assert rid.startswith('r-')
@@ -97,3 +148,36 @@ def record_trace(store: ChatStore, chat: str, aircraft: str, session: str, route
             'DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY created DESC LIMIT 500)'
         )
     return req_id
+
+
+# slate: nodes/dcsctl/adapters/trace_store/usage_summary
+# intent: Aggregate local LFM vs OpenRouter call counts, token totals, and USD spend from ChatStore into a dictionary and concise display summary.
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: row = db.execute("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd FROM llm_usage").fetchone(). n = int(row['n']); lfm = int(row['lfm']); cloud = int(row['cloud']); pt = int(row['pt']); ct = int(row['ct']); usd = round(float(row['usd']), 6). summary = 'LLM spend: $0.0000 (0 calls)' if n == 0 else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'. Return {'total_calls': n, 'lfm_calls': lfm, 'cloud_calls': cloud, 'prompt_tokens': pt, 'completion_tokens': ct, 'cost_usd': usd, 'summary': summary}. In Unit Check, write ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0
+def usage_summary(store: ChatStore) -> dict[str, Any]:
+    _ensure_schema(store)
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, "
+            "COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, "
+            "TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd "
+            "FROM llm_usage"
+        ).fetchone()
+    n = int(row['n'])
+    lfm = int(row['lfm'])
+    cloud = int(row['cloud'])
+    pt = int(row['pt'])
+    ct = int(row['ct'])
+    usd = round(float(row['usd']), 6)
+    summary = (
+        'LLM spend: $0.0000 (0 calls)' if n == 0
+        else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'
+    )
+    return {
+        'total_calls': n,
+        'lfm_calls': lfm,
+        'cloud_calls': cloud,
+        'prompt_tokens': pt,
+        'completion_tokens': ct,
+        'cost_usd': usd,
+        'summary': summary
+    }

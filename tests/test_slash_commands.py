@@ -168,7 +168,19 @@ def test_no_profile_cancelled_and_read_commands(
     assert "Configure" in str(run(store, "/gear"))
 
 
-@pytest.mark.parametrize("failure", ["disabled", "changed", "missing", "cancel", "value", "gear"])
+def test_execute_ignores_a_value_on_a_plain_button(
+    setup: tuple[ChatStore, list[Tool], MagicMock],
+) -> None:
+    # Models often attach "on" or 1 to a button press; the button takes no value.
+    store, tools, executor = setup
+    dcs_tools.execute(
+        store.settings(), dcs_tools.command_id(tools[3]), "on", "F-15C", "one", threading.Event()
+    )
+    executor.assert_called_once()
+    assert executor.call_args.args[2] == tools[3].proposal({})
+
+
+@pytest.mark.parametrize("failure", ["disabled", "changed", "missing", "cancel", "gear"])
 def test_execute_revalidates_permissions_session_and_identity(
     setup: tuple[ChatStore, list[Tool], MagicMock], failure: str
 ) -> None:
@@ -185,10 +197,11 @@ def test_execute_revalidates_permissions_session_and_identity(
         tools.remove(tool)
     if failure == "cancel":
         stop.set()
-    if failure == "value":
-        value = 1
-    if failure == "gear":
-        tool, value = tools[0], 1
+    if failure == "gear":  # Legacy settings: commands allowed, landing gear not.
+        tool = tools[0]
+        settings = settings.model_copy(
+            update={"cockpit_commands": None, "allow_commands": True, "allow_gear": False}
+        )
     with pytest.raises((InvalidInputError, InterruptedError)):
         dcs_tools.execute(settings, dcs_tools.command_id(tool), value, "F-15C", session, stop)
     executor.assert_not_called()
@@ -255,6 +268,7 @@ def test_chat_catalogue_route_never_uses_legacy_phrase_parser(
     store.save_settings(store.settings().model_copy(update={"debug_execution": True}))
     assert "[Debug]" in chat_backend.respond(store, chat, "/cancel", threading.Event())
     store.save_settings(store.settings().model_copy(update={"debug_execution": False}))
+    (Path(store.settings().dcs_dir) / "dcsctl/status.txt").touch()
     with pytest.raises(InvalidInputError, match="between"):
         chat_backend.respond(store, chat, "/read", threading.Event())
 

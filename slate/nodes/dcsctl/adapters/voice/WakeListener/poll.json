@@ -1,0 +1,53 @@
+{
+  "slate": 3,
+  "name": "poll",
+  "classOwner": "dcsctl/adapters/voice/WakeListener",
+  "intent": "Feed every queued frame to the segmenter and return the phrases that finished.",
+  "contract": "Keep <10 lines. If not self.running: return []. utterances: list[bytes] = []. For frame in self.capture.drain(): utterance = self.segmenter.feed(frame); if utterance is not None: utterances.append(utterance). Return utterances. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: in the body AND in any test, write no import lines at all; WakeListener, ContinuousCapture and UtteranceSegmenter are already in scope (there is no slate.audio module).",
+  "check": [
+    "def test_poll():",
+    "    import struct",
+    "    quiet = b'\\x00\\x00' * 480",
+    "    loud = struct.pack('<480h', *([3000, -3000] * 240))",
+    "    class Queue:",
+    "        def __init__(self, frames):",
+    "            self.frames = frames",
+    "        def start(self):",
+    "            pass",
+    "        def stop(self):",
+    "            pass",
+    "        def drain(self):",
+    "            out, self.frames = self.frames, []",
+    "            return out",
+    "    class Words:",
+    "        def transcribe(self, pcm16, model):",
+    "            return ''",
+    "    wl = WakeListener(Queue([quiet] * 2 + [loud] * 10 + [quiet] * 20), Words())",
+    "    assert wl.poll() == []",
+    "    wl.start()",
+    "    phrases = wl.poll()",
+    "    assert len(phrases) == 1 and len(phrases[0]) == 32 * 960",
+    "    assert wl.poll() == []"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/WakeListener/poll",
+    "state": "passed",
+    "timestamp": 1798260048766,
+    "sourceHash": "sha256:ee74a7125e002b7d3764243afbc76c8f6ce84ca4fe52d35e7935e5022e4ecfb0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/adapters/voice/ContinuousCapture/drain",
+    "dcsctl/core/voice/UtteranceSegmenter/feed"
+  ],
+  "codeFile": "poll.py",
+  "codeHash": "sha256:ee74a7125e002b7d3764243afbc76c8f6ce84ca4fe52d35e7935e5022e4ecfb0"
+}

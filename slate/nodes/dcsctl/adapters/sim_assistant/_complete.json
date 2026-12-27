@@ -1,34 +1,34 @@
 {
   "slate": 3,
   "name": "_complete",
-  "intent": "Send bounded tool-calling completion request to local LFM (127.0.0.1:8001) or OpenRouter (2500 max_tokens, parallel read tools).",
-  "contract": "Keep <55 lines. If local: payload = _local_payload(messages); else: payload = {'model': model, 'messages': messages, 'tools': schemas(), 'parallel_tool_calls': True, 'max_tokens': 2500, 'tool_choice': 'auto'}. url = 'http://127.0.0.1:8001/v1/chat/completions' if local else 'https://openrouter.ai/api/v1/chat/completions'. headers = {'Content-Type': 'application/json'} if local else {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers: list[urllib.request.BaseHandler] = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073). If len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). message = json.loads(raw)['choices'][0]['message']; if not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, use monkeypatch.setattr(urllib.request, 'build_opener', ...) with a tiny dummy context-manager class returning b'{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}' and assert _complete('m', 'k', []) == {'content': 'ok'}.",
+  "intent": "Send bounded single-action-per-turn tool-calling completion request to local LFM (127.0.0.1:8001) or OpenRouter (2500 max_tokens, parallel_tool_calls=False to prevent accidental parallel mutating calls).",
+  "contract": "Keep <34 lines. _LAST_USAGE is already in module scope from _prelude — NEVER import it! offered = tools if tools is not None else schemas(). If local: payload = _local_payload(messages, offered); url = 'http://127.0.0.1:8001/v1/chat/completions'; headers = {'Content-Type': 'application/json'}. Else: payload = {'model': model, 'messages': messages, 'tools': offered, 'parallel_tool_calls': False, 'max_tokens': 2500, 'tool_choice': 'auto'}; url = 'https://openrouter.ai/api/v1/chat/completions'; headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'}. request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method='POST'). handlers = [NoRedirect(), urllib.request.ProxyHandler({})] if local else [NoRedirect()]. With urllib.request.build_opener(*handlers).open(request, timeout=12 if local else 45) as response: raw = response.read(131073); if len(raw) > 131072: raise ValueError('Provider response exceeded the size limit.'). body = json.loads(raw); if not isinstance(body, dict): raise ValueError('Invalid provider payload.'); _LAST_USAGE.value = body.get('usage') if isinstance(body.get('usage'), dict) else None; message = body['choices'][0]['message']. If not isinstance(message, dict): raise ValueError('Invalid provider message.'). If local: selection = json.loads(message['content']); if not isinstance(selection, dict) or set(selection) != {'name', 'arguments'}: raise ValueError('Invalid local tool selection.'); return {'role': 'assistant', 'tool_calls': [{'id': 'local_' + str(len(messages)), 'type': 'function', 'function': {'name': selection['name'], 'arguments': json.dumps(selection['arguments'])}}]}. Return message. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
   "context": [
-    "dcsctl/adapters/sim_assistant/NoRedirect",
     "dcsctl/adapters/sim_assistant/schemas",
     "dcsctl/adapters/sim_assistant/_local_payload"
   ],
   "check": [
     "def test__complete(monkeypatch):",
+    "    sent = []",
     "    class DummyResponse:",
     "        def __enter__(self): return self",
     "        def __exit__(self, *args): pass",
     "        def read(self, _): return b'{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}'",
-    "",
     "    class DummyOpener:",
-    "        def open(self, req, timeout=None): return DummyResponse()",
-    "",
-    "    def dummy_build_opener(*handlers):",
-    "        return DummyOpener()",
-    "",
-    "    monkeypatch.setattr(urllib.request, 'build_opener', dummy_build_opener)",
-    "    assert _complete('m', 'k', []) == {'content': 'ok'}"
+    "        def open(self, req, timeout=None):",
+    "            sent.append(json.loads(req.data))",
+    "            return DummyResponse()",
+    "    monkeypatch.setattr(urllib.request, 'build_opener', lambda *handlers: DummyOpener())",
+    "    assert _complete('m', 'k', []) == {'content': 'ok'}",
+    "    assert len(sent[-1]['tools']) == len(schemas())",
+    "    one = [schemas()[0]]",
+    "    assert _complete('m', 'k', [], False, one) == {'content': 'ok'} and sent[-1]['tools'] == one"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_complete",
     "state": "passed",
-    "timestamp": 1796632669889,
-    "sourceHash": "sha256:f968a25b57b5bf22dca06534dce46443dc9220b95cc889e8ba81fef26d9ac124",
+    "timestamp": 1798344587505,
+    "sourceHash": "sha256:f734358bb37ccb702ea7fe7e55ea9dd180c8dc3006c4aa2b70f346abd89f219b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,9 +40,14 @@
   "locked": false,
   "imports": [
     "import json",
+    "import threading",
     "import urllib.request",
-    "from typing import Any"
+    "from typing import Any",
+    "from dcsctl.adapters.credentials import NoRedirect"
+  ],
+  "uses": [
+    "dcsctl/adapters/sim_assistant/_prelude"
   ],
   "codeFile": "_complete.py",
-  "codeHash": "sha256:02826933f313518c6c3781e8f76d11b09bb7583b875f355c8691a46a411296a7"
+  "codeHash": "sha256:f734358bb37ccb702ea7fe7e55ea9dd180c8dc3006c4aa2b70f346abd89f219b"
 }

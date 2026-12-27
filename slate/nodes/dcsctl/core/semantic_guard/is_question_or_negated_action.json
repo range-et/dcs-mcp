@@ -1,18 +1,24 @@
 {
   "slate": 3,
   "name": "is_question_or_negated_action",
-  "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution.",
-  "contract": "Keep <25 lines. text = user_text.strip().lower(). Return 'question' if text.endswith('?') or text.startswith(('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are my ', 'is my ', 'do i have ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me')). Return 'negated' if any(p in text for p in ('do not ', \"don't \", 'dont ', 'never ', 'cancel ')). Else return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_iq(): assert is_question_or_negated_action('are my flaps up') == 'question' and is_question_or_negated_action('do not lower gear') == 'negated'",
+  "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution, including spoken Whisper questions without '?' and standalone negations/aborts.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\\u2019', \"'\"). If not text: return ''. question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If text.endswith('?') or any(text.startswith(p) for p in question_prefixes): return 'question'. bare = text.rstrip('.! '). If bare in ('no', 'nope', 'stop', 'wait', 'hold') or text.startswith(('no ', 'no,', 'nope ', 'stop ', 'stop,')) or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|cancel|abort|negative|belay|disregard|hold\\s+off)\\b\", text)): return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('is the gear down') == 'question' and is_question_or_negated_action('check my fuel') == 'question' and is_question_or_negated_action('no') == 'negated' and is_question_or_negated_action(\"don't\") == 'negated' and is_question_or_negated_action('gear down') == ''",
   "check": [
     "def test_is_question_or_negated_action():",
     "    assert is_question_or_negated_action('are my flaps up') == 'question'",
-    "    assert is_question_or_negated_action('do not lower gear') == 'negated'"
+    "    assert is_question_or_negated_action('is the gear down') == 'question'",
+    "    assert is_question_or_negated_action('check my gun rounds') == 'question'",
+    "    assert is_question_or_negated_action('do not lower gear') == 'negated'",
+    "    assert is_question_or_negated_action(\"don't\") == 'negated'",
+    "    assert is_question_or_negated_action('no') == 'negated'",
+    "    assert is_question_or_negated_action('abort') == 'negated'",
+    "    assert is_question_or_negated_action('gear down') == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_question_or_negated_action",
     "state": "passed",
-    "timestamp": 1796750004510,
-    "sourceHash": "sha256:66db1be339ad19e6d5a5d4abbd6810ecee8639ccb3d46e526be99fbc87f482b0",
+    "timestamp": 1798317599336,
+    "sourceHash": "sha256:097a2d04e38952984ab1db0c317a2f8b430973629ff92f1cb5f83fa9fb8bac91",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -22,6 +28,9 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "is_question_or_negated_action.py",
-  "codeHash": "sha256:66db1be339ad19e6d5a5d4abbd6810ecee8639ccb3d46e526be99fbc87f482b0"
+  "codeHash": "sha256:097a2d04e38952984ab1db0c317a2f8b430973629ff92f1cb5f83fa9fb8bac91"
 }

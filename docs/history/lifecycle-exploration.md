@@ -1,7 +1,7 @@
 # DCS lifecycle exploration (2026-11-13)
 
 Feasibility slice, not a supported feature. Observed on DCS World 2.9.30.28738
-standalone (`F:\DCS World`, `bin-mt\DCS.exe`), Windows 11, with a saved DCS login and
+standalone (`<DCS_INSTALL>`, `bin-mt\DCS.exe`), Windows 11, with a saved DCS login and
 the user's existing DCS-Skunkworks DCS-BIOS install.
 
 ## What worked end to end

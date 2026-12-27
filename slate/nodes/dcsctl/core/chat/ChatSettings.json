@@ -9,11 +9,12 @@
   "imports": [
     "from typing import Literal",
     "from pydantic import Field",
-    "from dcsctl.core.voice import VoiceModel"
+    "from dcsctl.core.assists import SimId",
+    "from dcsctl.core.voice import VoiceMode, VoiceModel"
   ],
   "uses": [
     "dcsctl/core/models/StrictModel"
   ],
   "codeFile": "ChatSettings.py",
-  "codeHash": "sha256:d6b4c708c29daad820740a9ad47be590f4bf69e34a57045bc9f95833dc037bbd"
+  "codeHash": "sha256:38a1592dfc135c6665e5adb95893013040dc35a445c5014508b99bc445ff81d1"
 }

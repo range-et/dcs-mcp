@@ -31,10 +31,14 @@ dcs-mcp = "dcsctl.adapters.mcp_server:main"
 
 [project.optional-dependencies]
 voice = ["faster-whisper>=1.1,<2", "sounddevice>=0.5,<1"]
+tts-kokoro = ["kokoro-onnx>=0.7,<0.8", "sounddevice>=0.5,<1"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["site", "plugins/**/bin", "plugins/**/obj"]
 
 [dependency-groups]
 dev = [
@@ -81,6 +85,7 @@ exclude = [
   "src/dcsctl/adapters/voice.py",
   "src/dcsctl/core/__init__.py",
   "src/dcsctl/core/aircraft_modules.py",
+  "src/dcsctl/core/assists.py",
   "src/dcsctl/core/bios_catalog.py",
   "src/dcsctl/core/capabilities.py",
   "src/dcsctl/core/chat.py",
@@ -89,16 +94,20 @@ exclude = [
   "src/dcsctl/core/control_index.py",
   "src/dcsctl/core/crew_ai.py",
   "src/dcsctl/core/dcsbios.py",
+  "src/dcsctl/core/env_config.py",
   "src/dcsctl/core/errors.py",
+  "src/dcsctl/core/flight_engineer.py",
   "src/dcsctl/core/hud_banner.py",
   "src/dcsctl/core/input_export.py",
   "src/dcsctl/core/lifecycle.py",
   "src/dcsctl/core/lua_data.py",
   "src/dcsctl/core/mission.py",
   "src/dcsctl/core/mission_context.py",
+  "src/dcsctl/core/mission_corpus.py",
   "src/dcsctl/core/models.py",
   "src/dcsctl/core/natural_commands.py",
   "src/dcsctl/core/radio_views.py",
+  "src/dcsctl/core/routing_gate.py",
   "src/dcsctl/core/scenario_builder.py",
   "src/dcsctl/core/semantic_guard.py",
   "src/dcsctl/core/tactical.py",
@@ -131,15 +140,20 @@ ban-relative-imports = "all"
 "src/dcsctl/adapters/**" = ["TID251", "I001", "E501"]
 "src/dcsctl/adapters/catalog_tools.py" = ["TID251", "I001", "E501", "SIM105"]
 "src/dcsctl/adapters/chat_backend.py" = ["TID251", "I001", "E501", "PLR0913"]
+"src/dcsctl/adapters/cockpit_ops.py" = ["TID251", "I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/command_completion.py" = ["TID251", "I001", "E501", "RUF005"]
 "src/dcsctl/adapters/dcs_tools.py" = ["TID251", "I001", "E501", "PLR0912", "PLR0913", "PLR0917", "RUF059"]
 "src/dcsctl/adapters/launcher.py" = ["TID251", "I001", "E501", "PLR0913", "S603"]
 "src/dcsctl/adapters/mission_tools.py" = ["TID251", "I001", "E501", "PLR0911"]
 "src/dcsctl/adapters/sim_assistant.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S310", "SIM102"]
-"src/dcsctl/adapters/slash_commands.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912"]
+"src/dcsctl/adapters/slash_commands.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/trace_store.py" = ["TID251", "I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/tts.py" = ["TID251", "I001", "E501", "S603", "S607"]
+"src/dcsctl/core/assists.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
+"src/dcsctl/core/mission_corpus.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR1714", "S311"]
+"src/dcsctl/core/scenario_builder.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S311"]
 "src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]
+"src/dcsctl/sims/**" = ["TID251"]
 "src/dcsctl/cli.py" = ["TID251"]
 "src/dcsctl/__main__.py" = ["TID251"]
 "tests/**" = ["S101", "TID251", "PLR0913"]

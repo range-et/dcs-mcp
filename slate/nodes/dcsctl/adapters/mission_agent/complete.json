@@ -12,7 +12,7 @@
     "from dcsctl.adapters import mission_tools"
   ],
   "uses": [
-    "dcsctl/adapters/chat_backend/NoRedirect",
+    "dcsctl/adapters/credentials/NoRedirect",
     "dcsctl/core/mission/AgentLimits",
     "dcsctl/core/mission_context/provider_messages"
   ],

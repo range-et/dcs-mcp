@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "drain",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Take every queued frame, oldest first.",
+  "contract": "Keep <6 lines. With self._lock: frames = list(self._frames); self._frames.clear(). Return frames. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_drain():",
+    "    capture = ContinuousCapture()",
+    "    # Simulate queued frames",
+    "    capture._frames.extend([b'frame1', b'frame2'])",
+    "    frames = capture.drain()",
+    "    assert frames == [b'frame1', b'frame2']",
+    "    assert capture.drain() == []"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/drain",
+    "state": "passed",
+    "timestamp": 1798259831145,
+    "sourceHash": "sha256:9402738bca934bc4b176e576dd0e8b98629b4109958de131f6744dcae9fbd8e9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "codeFile": "drain.py",
+  "codeHash": "sha256:9402738bca934bc4b176e576dd0e8b98629b4109958de131f6744dcae9fbd8e9"
+}

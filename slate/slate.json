@@ -10,6 +10,7 @@
     "src/dcsctl/__main__.py",
     "src/dcsctl/adapters/actions.py",
     "src/dcsctl/adapters/app_icon.py",
+    "src/dcsctl/adapters/auto_cms.py",
     "src/dcsctl/adapters/bindings.py",
     "src/dcsctl/adapters/bios.py",
     "src/dcsctl/adapters/bios_mirror.py",
@@ -20,10 +21,12 @@
     "src/dcsctl/adapters/controllers.py",
     "src/dcsctl/adapters/dcs_paths.py",
     "src/dcsctl/adapters/dcs_runtime.py",
+    "src/dcsctl/adapters/flight_engineer.py",
     "src/dcsctl/adapters/hook_install.py",
     "src/dcsctl/adapters/mcp_server.py",
     "src/dcsctl/adapters/mission_cli.py",
     "src/dcsctl/adapters/native_commands.py",
+    "src/dcsctl/adapters/sim_registry.py",
     "src/dcsctl/adapters/transactions.py",
     "src/dcsctl/adapters/tx16s_hid.py",
     "src/dcsctl/adapters/ui_tokens.py",
@@ -32,7 +35,11 @@
     "src/dcsctl/core/binding_edit.py",
     "src/dcsctl/core/change_plan.py",
     "src/dcsctl/core/tx16s.py",
-    "src/dcsctl/output.py"
+    "src/dcsctl/output.py",
+    "src/dcsctl/sims/__init__.py",
+    "src/dcsctl/sims/_win32_input.py",
+    "src/dcsctl/sims/bms.py",
+    "src/dcsctl/sims/nuclear_option.py"
   ],
   "pythonPath": ".venv/Scripts/python.exe",
   "ci": {

@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "parse_dcs_flight_context",
+  "intent": "Parse raw DCS bridge status.txt key/value fields into normalized (FlightContext, ThreatState) by delegating to single-output flight and threat parsers.",
+  "contract": "Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def parse_dcs_flight_context(status: dict[str, str], cockpit_notes: tuple[str, ...] = ()) -> tuple[FlightContext, ThreatState]:. Return parse_dcs_flight_state(status, cockpit_notes), parse_dcs_threat_state(status). In Unit Check, write ONLY: def test_pdfc(): c, t = parse_dcs_flight_context({'aircraft': 'F-16C_50', 'flight.threat.radar_lock': 'true'}); assert c.aircraft == 'F-16C_50' and t.radar_lock",
+  "check": [
+    "def test_parse_dcs_flight_context():",
+    "    ctx, thr = parse_dcs_flight_context({'aircraft': 'F-16C_50', 'session': 's1', 'flight.ias_mps': '150', 'flight.altitude_agl_m': '1000', 'flight.mechanical.gear.value': '0', 'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '90.0'})",
+    "    assert ctx.airborne is True and thr.missile_launch is True and thr.bearing_deg == 90.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/parse_dcs_flight_context",
+    "state": "passed",
+    "timestamp": 1798278647534,
+    "sourceHash": "sha256:da39f0962f12a49e6140ad4af7a13ef3ceebd270e22f694ac985cc0a2c93184c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "uses": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState",
+    "dcsctl/core/assists/parse_dcs_flight_state",
+    "dcsctl/core/assists/parse_dcs_threat_state"
+  ],
+  "codeFile": "parse_dcs_flight_context.py",
+  "codeHash": "sha256:da39f0962f12a49e6140ad4af7a13ef3ceebd270e22f694ac985cc0a2c93184c"
+}

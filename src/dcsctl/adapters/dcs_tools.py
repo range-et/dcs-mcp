@@ -5,7 +5,7 @@ from pathlib import Path
 from dcsctl.adapters.dcs_runtime import bridge_status, status_mtime_ns
 import hashlib
 import json
-from dcsctl.adapters import catalog_tools, bios, dcs_runtime, flight_observation, tactical
+from dcsctl.adapters import catalog_tools, bios, sim_registry, dcs_runtime, flight_observation, tactical
 from typing import Literal, Any
 import re
 import os
@@ -14,13 +14,16 @@ from dcsctl.core.trackir import TrackIRHotkey, find_trackir_conflicts, parse_tra
 import threading
 from dcsctl.adapters.actions import set_gear
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.semantic_guard import check_command_semantics, throttle_percent_to_axis
+from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request, throttle_percent_to_axis
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
-from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals
-from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, normalize_fuel_kg
+from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals, expand_query_tokens
+import math
+from dcsctl import tactical_divert_flow
+from dcsctl.core.tactical import format_gci_picture
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.control_index import ControlEntry, search_entries, expand_query_tokens
+from dcsctl.core.scenario_builder import generate_random_situation, ScenarioSpec
+from dcsctl.core.control_index import ControlEntry, search_entries
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/_prelude
@@ -126,6 +129,13 @@ def observe(profile: Path, identifiers: list[str]) -> dict[str, Any]:
         profile, state["aircraft"], identifiers, seconds=2, transport="tcp", wait_for_fields=True
     )
     return {**snapshot, "simulator_status": state}
+
+
+# slate: flows/dcsctl/adapters/dcs_tools/random_scenario_flow
+def random_scenario_flow(aircraft: str, seed: int, situation: str) -> ScenarioSpec:
+    v_norm = normalize_aircraft(aircraft=aircraft)
+    v_gen = generate_random_situation(aircraft=v_norm, seed=seed, situation=situation)
+    return v_gen
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/_default_lua_paths
@@ -333,12 +343,24 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
 # intent: Validate permissions, live session, semantic intent, and throttle percentage conversion, execute the control, and include keybind feedback.
-# contract: Keep <52 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface); (if err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}); if not tool.value_schema and value is not None: raise InvalidInputError('This command takes no value.'). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
-def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = "") -> str:
+# contract: Keep <54 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))): raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+def execute(
+    settings: ChatSettings,
+    identifier: str,
+    value: Any,
+    aircraft: str,
+    session: str,
+    stop: threading.Event,
+    *,
+    user_text: str = "",
+) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
+    eager = not getattr(settings, 'confirm_destructive', True)
+    if identifier.startswith('sim:'):
+        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager)
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -347,9 +369,11 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
     if len(matches) != 1:
         raise InvalidInputError('Command changed or is no longer installed. Browse again.')
     tool = matches[0]
+    if not tool.value_schema:
+        value = None
     if user_text.strip():
-        err = check_command_semantics(user_text, tool.label, tool.interface, value)
-        if err:
+        err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft)
+        if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))):
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))
@@ -358,10 +382,8 @@ def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, 
         if value is not None or not settings.gear_enabled:
             raise InvalidInputError('Gear arguments or execution permission are invalid.')
         result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft)
-        return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."
+        return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}"
     action = tool.proposal({'value': value} if tool.value_schema else {})
-    if not tool.value_schema and value is not None:
-        raise InvalidInputError('This command takes no value.')
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
     binds = load_keybind_map(profile, aircraft).get(key)
@@ -406,9 +428,9 @@ def get_workflow(profile: Path, workflow: str, aircraft: str = "") -> dict[str, 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_commands
 # intent: List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.
-# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): p, exp = expand_query_tokens(query); selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
+# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
 def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
-    if not 0 <= offset <= 20000:
+    if not (0 <= offset <= 20000):
         raise InvalidInputError('Invalid catalogue offset.')
 
     if aircraft.strip():
@@ -424,21 +446,27 @@ def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str
     selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]
 
     if not selected and query.strip():
-        p, exp = expand_query_tokens(query)
-        selected = [t for t in all_tools if any(w.startswith(tok) for tok in exp for w in words(t.label + ' ' + t.category))]
+        selected = rank_commands(list(all_tools), query)
 
-    items = [
-        describe(t, keymap.get(' '.join(t.label.lower().split())) or
-                 keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ())
-        for t in selected
-    ]
+    items = []
+    for t in selected:
+        tokens = ' '.join(t.label.lower().split())
+        alt_tokens = tokens.removeprefix('toggle ').removeprefix('cycle ')
+        bindings = keymap.get(tokens) or keymap.get(alt_tokens) or ()
+        items.append(describe(t, bindings))
 
-    return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}
+    return {
+        'aircraft': ac,
+        'session': sess,
+        'total': len(selected),
+        'offset': offset,
+        'commands': items[offset : offset + 30]
+    }
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_workflows
 # intent: List manual-grounded workflow protocols for the live, cached, or specified aircraft.
-# contract: Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 5
+# contract: Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 8
 def list_workflows(profile: Path, aircraft: str = "") -> dict[str, Any]:
     ac, sess, live = '', 'offline', False
     try:
@@ -562,6 +590,39 @@ def normalize_aircraft(aircraft: str) -> str:
     return mapping.get(cleaned.lower(), cleaned)
 
 
+# slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
+# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, and fixed_step.
+# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary. scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] for tok in tokens if hits[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low): s *= 0.2; if not want_emg and 'emergency' in lbl_l: s *= 0.4; if ' else ' in lbl_l: s *= 0.75; if getattr(t, 'interface', '') == 'fixed_step': s *= 0.85; scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. CRITICAL: ties keep catalogue order; one-letter fragments such as s in what's never match.
+def rank_commands(tools: list[Any], query: str) -> list[Any]:
+    primary, expanded = expand_query_tokens(query)
+    tokens = {t for t in expanded if len(t) >= 2}
+    if not tokens:
+        return list(tools)
+    texts = [words(t.label + ' ' + t.category) for t in tools]
+    hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}
+    n = len(tools)
+    weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}
+    want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
+    want_emg = 'emergency' in primary
+    scored: list[tuple[float, int]] = []
+    for i, t in enumerate(tools):
+        s = sum(weight[tok] for tok in tokens if hits[tok][i])
+        if s <= 0:
+            continue
+        lbl_l = t.label.lower()
+        low = lbl_l + ' ' + t.category.lower()
+        if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low):
+            s *= 0.2
+        if not want_emg and 'emergency' in lbl_l:
+            s *= 0.4
+        if ' else ' in lbl_l:
+            s *= 0.75
+        if getattr(t, 'interface', '') == 'fixed_step':
+            s *= 0.85
+        scored.append((s, i))
+    return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]
+
+
 # slate: nodes/dcsctl/adapters/dcs_tools/resolve_aircraft
 # intent: Resolve target aircraft and session live when in cockpit, or offline when specified or cached in status.txt/catalog-*.tsv.
 # contract: Keep <35 lines. target = normalize_aircraft(aircraft). Try: state = identity(profile); (if state.get('aircraft') and (not target or state['aircraft'] == target): return {'aircraft': state['aircraft'], 'session': state['session'], 'live': True}); except (DcsctlError, OSError): pass. If target: return {'aircraft': target, 'session': 'offline', 'live': False}. Try: last = bridge_status(profile).get('aircraft', '').strip(); (if last: return {'aircraft': last, 'session': 'offline', 'live': False}); except (DcsctlError, OSError): pass. cached = sorted((profile / 'dcsctl').glob('catalog-*.tsv')) if (profile / 'dcsctl').is_dir() else []; if cached: return {'aircraft': cached[0].stem.removeprefix('catalog-'), 'session': 'offline', 'live': False}. Raise InvalidInputError('Specify an aircraft (e.g. F-14B, F-15C, P-51D) or enter a cockpit first.'). CRITICAL: Write ZERO import statements anywhere in Implementation or Unit Check! In Unit Check, write def test_resolve_aircraft(tmp_path): assert resolve_aircraft(tmp_path, 'f-14') == {'aircraft': 'F-14B', 'session': 'offline', 'live': False}
@@ -610,7 +671,7 @@ def search_bindings(profile: Path, query: str = "", aircraft: str = "", only_bou
 
 # slate: nodes/dcsctl/adapters/dcs_tools/tactical_brief
 # intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using aircraft-aware normalized fuel units.
-# contract: Keep <28 lines. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft). info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."; return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. Standard multi-line PEP-8, ZERO imports!
+# contract: Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY (ZERO imports, NEVER touch sys.modules): def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
 def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
@@ -623,8 +684,7 @@ def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}
     aircraft = str(obs.get('self.Name', '') or '')
-    fuel_kg = normalize_fuel_kg(obs.get('engine.fuel_internal'), aircraft)
-    info = nearest_friendly_divert(snap.airbases, own_x, own_z, own_hdg, fuel_kg=fuel_kg)
+    info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft)
     if info is None:
         return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}
     summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg."

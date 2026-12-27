@@ -1,10 +1,33 @@
 {
   "slate": 3,
   "name": "sanitize_for_speech",
-  "intent": "Strip [Debug] lines, markdown formatting, and excess length for concise cockpit TTS.",
-  "contract": "Deterministic typed unit for sanitize_for_speech.",
+  "intent": "Strip [Debug] lines and markdown formatting, separate underscored aircraft IDs cleanly, expand numeric aviation units (nm, kt, ft, fpm, ft/s, ft/min, deg/s, lb/hr, inHg, degrees/C/F/M/T), and cap spoken length.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE (already in scope from _prelude). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\\w)_(?=\\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then '). Define inner helper def _unit(m: re.Match[str]) -> str: num = m.group(1); key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower(); sing, plur = _UNIT_FORMS[key]; tail = ' ' if m.group(6) else ''; return f'{num} {sing if num in (\"1\", \"1.0\") else plur}{tail}'. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS]. Format EVERY if-return across 2 lines (NO E701!). Unit Check ONLY: def test_sfs(): assert sanitize_for_speech('045°M 15°AoA 67 inHg 100 ft/s F-16C_50') == '045 degrees magnetic 15 degrees AoA 67 inches of mercury 100 feet per second F-16C 50'",
+  "check": [
+    "def test_sanitize_for_speech():",
+    "    assert sanitize_for_speech('Spawned F-4E 5 nm ahead at 400 kt, 15,000 ft, 045°.') == 'Spawned F-4E 5 nautical miles ahead at 400 knots, 15,000 feet, 045 degrees.'",
+    "    assert sanitize_for_speech('1 nm') == '1 nautical mile'",
+    "    assert sanitize_for_speech('Heading 045°M, 15°AoA, 212°F, 100°Celsius') == 'Heading 045 degrees magnetic, 15 degrees AoA, 212 degrees Fahrenheit, 100 degrees Celsius'",
+    "    assert sanitize_for_speech('100 ft/s, 500 ft/min, 10 deg/s, 1200 lb/hr, 67 inHg') == '100 feet per second, 500 feet per minute, 10 degrees per second, 1200 pounds per hour, 67 inches of mercury'",
+    "    assert sanitize_for_speech('Jettison on F-16C_50.') == 'Jettison on F-16C 50.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tts/sanitize_for_speech",
+    "state": "passed",
+    "timestamp": 1798317682661,
+    "sourceHash": "sha256:0465421cf6448df773a9b020fa222eb4b21a602944f23050977861e82bf1aa29",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 1,
+  "uses": [
+    "dcsctl/core/tts/_prelude"
+  ],
   "codeFile": "sanitize_for_speech.py",
-  "codeHash": "sha256:52633b95759d04ce0a4ef272c4382bc6c087192d873160eb96fb1dd27c91305d"
+  "codeHash": "sha256:0465421cf6448df773a9b020fa222eb4b21a602944f23050977861e82bf1aa29"
 }

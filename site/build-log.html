@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" data-strata="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Build Log — Joker 2</title>
+  <meta name="description" content="Reverse-chronological engineering build log for Joker 2 (dcsctl): milestones, multi-sim architecture, live DCS evidence, and verification results.">
+  <link rel="icon" type="image/png" href="assets/joker2-icon.png">
+  <link rel="stylesheet" href="assets/monad/monad.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="monad-header">
+    <button type="button" class="threshold-toggle" data-mn-threshold-toggle aria-label="Toggle navigation" aria-expanded="false">
+      <span class="threshold-toggle__bar"></span>
+      <span class="threshold-toggle__bar"></span>
+      <span class="threshold-toggle__bar"></span>
+    </button>
+
+    <a href="index.html" class="monad-header__brand">
+      <img src="assets/joker2-icon.png" alt="" width="20" height="20" class="monad-header__icon">
+      <span class="monad-header__name">Joker 2</span>
+    </a>
+
+    <nav class="threshold-nav" data-mn-threshold-nav aria-label="Primary navigation">
+      <a href="index.html#simulators">Simulators</a>
+      <a href="index.html#rio">Virtual RIO</a>
+      <a href="index.html#voice">Voice &amp; 3D</a>
+      <a href="index.html#architecture">Slate v3</a>
+      <a href="index.html#evidence">Evidence</a>
+      <a href="index.html#quickstart">Quickstart</a>
+      <a href="build-log.html" class="active">Build log</a>
+    </nav>
+
+    <div class="monad-header__actions">
+      <button type="button" class="strata-toggle" data-mn-theme-toggle aria-label="Toggle light or dark theme">◑</button>
+      <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <section class="cover">
+      <div class="cover__meta">
+        <span><strong>Joker 2</strong> · Engineering Log</span>
+        <span class="cover__meta-mono">Reverse-chronological · Synced with BUILDLOG.md</span>
+      </div>
+      <h1 class="cover__title">Build log</h1>
+      <p class="cover__sub">Factual record of shipped slices, live simulator trials, and open verification limits.</p>
+      <div class="cover__foot">
+        <p class="cover__lead">
+          Each entry separates automated unit/CI gates from real-model trials and live flight-simulator
+          evidence. Unit pass counts and coverage are never presented as flight acceptance.
+        </p>
+        <div class="cover__actions">
+          <a href="index.html" class="atomos-btn atomos-btn--secondary">← Overview</a>
+          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" class="atomos-btn atomos-btn--ghost" target="_blank" rel="noopener">Raw BUILDLOG.md ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Log entries">
+
+      <article class="log-entry" id="log-2026-12-27-carrier">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">6 / 6 Live Carrier</span>
+          <span class="log-entry__ref">499 nodes · 1,383 tests · Stennis &amp; Kuznetsov</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Live carrier catapult launch &amp; salute (6/6 jets) + ship-frame deck telemetry</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Carrier launch workflows, token ranking &amp; camera guards (Slate v3 Qwen-forged + <code>flight_engineer.py</code>):</strong> Fixed exact carrier control names across <code>FA-18C_hornet</code> (<code>Pilot Salute</code>, <code>Launch Bar Control Switch - EXTEND</code>, <code>Wing Fold Control Handle - SPREAD</code>), <code>A-4E-C</code> (<code>Flap Handle - DOWN</code>, <code>Catapult Hook-Up</code>, <code>Pilot Salute</code>), <code>F-14B</code> (<code>Flaps Down</code>, <code>Gears Up</code>), and <code>Su-33</code> (<code>Wheel Brake Start</code>, <code>Flaps Landing Position</code>, <code>Special Afterburner Mode</code>). Split <code>{'salute', 'shooter'}</code> in <code>expand_query_tokens</code> (adding Whisper <code>'launchpad'</code> homophone), added holistic camera/view demotion &amp; guard (exempting real gun/trigger/sight switches like F-16C <code>CAMERA/GUN Trigger</code> and P-51D <code>Gun safety switch GUN CAMERA SIGHT</code>), weighted primary query tokens 2.5× while demoting circuit breakers/emergency/two-way <code>else</code>/<code>fixed_step</code> controls in <code>rank_commands</code>, put direct search hits ahead of bulk workflows in <code>_request_context</code>, and matched float/int step interfaces in <code>flight_engineer._match_step_tool</code> so F/A-18C <code>"combat power"</code> drives <code>Throttle Both</code> axis <code>-1.0</code>.</li>
+            <li><strong>Fail-closed moving-carrier body-frame telemetry (<code>dcsctl-hook.lua</code>, <code>core/assists.py:_format_carrier_deck</code>, <code>flight_observation.py</code>):</strong> Added read-only <code>nearest_carrier()</code> gated on both <code>LoIsOwnshipExportAllowed()</code> and <code>LoIsObjectExportAllowed()</code>, fail-closed own-coalition matching, strict carrier <code>wsType</code> (<code>level1=3, level2=12, level3 in {12, 13}</code> so escort destroyers never hijack telemetry), and finite-difference deck speed within 2 nm (<code>flight.carrier.*</code>), surfaced in <code>FlightContext</code> (<strong>499 Slate nodes, 21 flows</strong>).</li>
+            <li><strong>Isolated carrier trial runner (<code>scripts/run_carrier_launch_trial.py</code>):</strong> Runs Stage A cold-deck prep and Stage B catapult/ski-jump launches using the isolated <code>dev</code> profile strictly under <code>%LOCALAPPDATA%\dcsctl\carrier_launch_trial</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Stage A Cold Deck (4 / 4 PASS):</strong> Verified live ship-frame <code>flight.carrier.*</code> telemetry (<code>12.85 m/s</code> / 25.0 kt deck speed, <code>rel_fwd_m</code>/<code>rel_right_m</code>/<code>rel_alt_m</code>) and voice <code>Catapult Hook-Up</code>/<code>Catapult Hook up</code> on CVN-74 Stennis (<code>FA-18C_hornet</code>, <code>F-14B</code>, <code>A-4E-C</code>) and Admiral Kuznetsov (<code>Su-33</code>).</li>
+            <li><strong>Stage B Live Catapult &amp; Ski-Jump Launches (6 / 6 PASS, airborne screenshots captured):</strong> <code>FA-18C_hornet</code> 91.8 m/s / +18.0 m/s VSI (hands-off), <code>F-14B</code> 87.8 m/s / +13.4 m/s (hands-off, gear retracting), <code>F-14A-135-GR</code> 84.0 m/s / +12.9 m/s (hands-off, gear retracting), <code>F-14BU</code> 88.3 m/s / +13.7 m/s (hands-off, gear retracting), <code>A-4E-C</code> 91.9 m/s / +4.6 m/s (with transparent simulated-pilot <code>+0.22</code> bow stick rotation, gear retracting), and <code>Su-33</code> 61.6 m/s / +6.0 m/s off Kuznetsov ski-jump (hands-off).</li>
+            <li><strong>Automated gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,383 tests at 100.00% statement/branch coverage</strong>, <strong>499 Slate nodes / 21 flows</strong>, Ruff, strict Mypy (145/145), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, <strong>29/29 mutants killed</strong>, and full multi-pass adversarial PR audit PASS.</li>
+            <li><strong>Open limits:</strong> Stage B launched from DCS <code>From Runway</code> Catapult 1 / Ski-Jump Spot 1; autonomous moving-deck parking-to-shuttle taxi and Case I carrier landing remain open under #64.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-27-grid300">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">300 / 300 Live Grid</span>
+          <span class="log-entry__ref">515 voice prompts · 23 DCS + BMS + NO · 0 fail</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">300/300 live multi-sim coverage grid (Option B Hybrid) &amp; multi-pass adversarial PR hardening</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Resumable staggered 300-cell live runner (<code>scripts/run_coverage_grid.py</code>):</strong> Executes all 228 applicable DCS cells across 110 hot-loaded missions strictly inside <code>%LOCALAPPDATA%\dcsctl\coverage_grid</code> (0 files written to <code>Saved Games\DCS\Missions</code>), staggers Nuclear Option 0.35.4 and Falcon BMS 4.38 cleanly one simulator at a time, and gates every prompt with strict zero-false-pass evaluators (wrapping <code>dcs_runtime</code>/<code>native_commands</code>/<code>actions.send_request</code> + <code>dcs_tools.execute</code>).</li>
+            <li><strong>Holistic live-flight guards forged via Slate v3 Qwen:</strong> Normalized cockpit Whisper homophones in <code>clean_transcript</code> (<code>brake lock</code> → <code>break lock</code>, <code>air/speed/wheel breaks</code>, <code>ills</code> → <code>ILS</code>); expanded <code>expand_query_tokens</code> with <code>pos</code>/<code>pwr</code>/<code>tdc</code>/<code>designator</code>/<code>tms</code>/<code>depress</code> (separating <code>unlock</code> from acquire so F/A-18C TDC Depress ranks #1); structurally blocked combat locks across all 9 non-A/A-radar DCS aircraft and blocked bare <code>"lock him up"</code> from flipping <code>Master Arm</code> (preserving <code>"go hot and lock him up"</code>); guarded <code>"break lock"</code> against emergency gear handles and opposite acquire controls; filtered mechanical-lock mismatches out of <code>_request_context</code>; and added surface-scoped <code>drop</code> + discrete <code>on</code>/<code>off</code> opposite-direction guards in <code>check_command_semantics</code> preserving multi-state selectors.</li>
+            <li><strong>Multi-sim hybrid parity &amp; fail-closed safety:</strong> Added <code>RouteContext.supports_power</code> (BMS power presets route to <code>local_mode='power'</code>; Nuclear Option routes safely to Cloud), live-line grounding in <code>_context_observed_live</code> (including <code>fuel</code>, <code>RPM</code>, <code>AoA</code>), <code>_search_or_call</code> optional-sim fallback, <code>confirm_destructive</code> <code>sim:</code> support, final-turn (<code>_turn == 7</code>) answer-only synthesis in <code>reply</code>, fail-closed BMS <code>paused=True</code> on missing Intellivibe SHM, per-keydown foreground checks in <code>send_vk_chord</code>, readable Nuclear Option slug IDs, and stale telemetry cleanup in <code>JokerTelemetryPlugin.cs</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>300 / 300 live multi-sim coverage grid (Option B Hybrid, 515 live voice prompts, avg 8.27 s end-to-end):</strong> <strong>228/228</strong> live DCS World cells across all <strong>23 installed aircraft</strong> (9/9 non-radar refusals, 23/23 Ask-mode eject confirmations, 0 wrong radar-lock controls), <strong>11/11</strong> live Falcon BMS 4.38 cells (486 keybinds, live <code>FalconSharedMemoryArea</code>, Combat Brain <code>SimSlapSwitch</code>), <strong>7/7</strong> live Nuclear Option 0.35.4 cells (16/16 BepInEx plugins, 0 Joker errors, Combat Brain <code>V → X</code>), and <strong>54/54</strong> pruned cells verified. Dev grid OpenRouter spend: <strong>$0.46</strong> (744 cloud / 176 local LFM calls; cumulative cycle spend <strong>~$1.76</strong>).</li>
+            <li><strong>Automated quality gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,370 tests</strong> at <strong>100.00% statement/branch coverage</strong>, <strong>498 Slate nodes / 21 flows</strong> (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), Ruff, strict Mypy (145/145), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, <strong>29/29 mutants killed</strong> across all 4 campaigns, and multi-pass adversarial PR audit PASS (0 CRITICAL / 0 HIGH / 0 MEDIUM).</li>
+            <li><strong>Open limits:</strong> BMS and Nuclear Option voice grid runs used live simulator processes + real parsed bindings with spy key capture (active 3D in-flight combat dispense remains open); full DCS taxi/landing (#64), combat drone kill (#65), and local-only 1.17B complex-turn parity (#52) remain open.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-router">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--success">Option B Router · 12/12</span>
+          <span class="log-entry__ref">498 nodes · 21 flows · -46.8% cloud cost</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Option B hybrid complexity router (4/12 → 12/12), spoken aviation TTS units &amp; issue backlog audit</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Deterministic complexity gate &amp; 2-tool local slimming (<code>core/routing_gate.py</code>, <code>route_turn_flow</code>):</strong> Forged 7 new Slate v3 nodes and wired cross-module <code>route_turn_flow</code> directly into <code>sim_assistant.reply</code> (<strong>498 Slate nodes, 21 flows — 7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code></strong>). Clear short single-action imperatives (&le; 8 words, non-question, non-compound, non-ops, non-radar-lock safe) run locally on <code>LFM2.5-1.2B</code> with a ~160-token prompt (direct controls ranked ahead of workflows, <code>[workflow axis</code> filtered on non-axis turns, compact aviation glossary) and <strong>2 tools</strong> instead of ~1,800 tokens + 22 tools. Questions, compounds, tactical advice, ops requests, and non-radar lock checks route in 0 ms straight to Cloud.</li>
+            <li><strong>Clean local → cloud escalation (<code>sim_assistant.reply</code>, <code>_step_tool</code>):</strong> Reset turn messages via <code>_build_turn_messages(...)</code> on <code>was_local and not local</code> so hallucinated 1.17B escalation reasons cannot poison Cloud decisions, and auto-escalated local tool calls that hit semantic or validation guards.</li>
+            <li><strong>Spoken aviation units for TTS (<code>core/tts.py:sanitize_for_speech</code>):</strong> Expanded written aviation abbreviations before Kokoro-82M / SAPI speech synthesis (<code>nm</code> → <code>nautical miles</code>, <code>kt</code>/<code>kts</code>/<code>KIAS</code> → <code>knots</code>, <code>ft</code> → <code>feet</code>, <code>fpm</code>, <code>°</code>/<code>deg</code>, <code>°C</code>, <code>kg</code>, <code>lb</code>, <code>-&gt;</code> → <code>, then </code>) so callouts never pronounce <code>"2 nm"</code> as <code>"nanometers"</code> (verified with live Kokoro-82M + Whisper).</li>
+            <li><strong>GitHub issue audit:</strong> Triaged 59 open issues down to 17 active issues (22 closed completed, 20 closed superseded/not planned, 15 active issues refreshed).</li>
+          </ul>
+
+          <div class="log-entry__sub">Clean Option B single-pass benchmark (12 combat, power, advice &amp; safety prompts)</div>
+          <div class="atomos-table-wrap">
+            <table class="atomos-table data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Mode / Model</th>
+                  <th scope="col">Pass rate</th>
+                  <th scope="col" class="mono">Avg latency</th>
+                  <th scope="col" class="mono">Calls (L / C)</th>
+                  <th scope="col" class="mono">Cost</th>
+                  <th scope="col">Observed behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Local LFM only</strong><br><span class="atomos-tag atomos-tag--info">Slimmed 2-tool LFM</span></td>
+                  <td class="mono nowrap">9 / 12 (75.0%)</td>
+                  <td class="mono nowrap">0.20 s</td>
+                  <td class="mono nowrap">19 / 0</td>
+                  <td class="mono nowrap">$0.0000</td>
+                  <td>Jumped from 4/12 (33.3%) to 9/12 with ~160-token prompt + 2-tool slimming.</td>
+                </tr>
+                <tr>
+                  <td><strong>Option B Hybrid</strong><br><span class="atomos-tag atomos-tag--success">Gate → LFM → Cloud</span></td>
+                  <td class="mono nowrap">12 / 12 (100.0%)</td>
+                  <td class="mono nowrap">1.13 s</td>
+                  <td class="mono nowrap">7 / 9</td>
+                  <td class="mono nowrap">$0.0032</td>
+                  <td>Jumped from 4/12 to <strong>12/12</strong>; 6/12 handled locally in 0.09–0.25 s ($0.00), <code>simple_gear</code> escalated cleanly, 5/12 routed straight to Cloud. <strong>37.6% faster, 40% fewer cloud calls, 46.8% cheaper</strong> than Cloud-only.</td>
+                </tr>
+                <tr>
+                  <td><strong>OpenRouter Cloud only</strong><br><span class="atomos-tag atomos-tag--neutral">openai/gpt-4.1-mini</span></td>
+                  <td class="mono nowrap">12 / 12 (100.0%)</td>
+                  <td class="mono nowrap">1.81 s</td>
+                  <td class="mono nowrap">0 / 15</td>
+                  <td class="mono nowrap">$0.0060</td>
+                  <td>Baseline cloud routing across all 12 prompts. Cumulative OpenRouter spend across entire build/forge/corpus/benchmark cycle: <strong>$1.30</strong>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Automated quality gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,365 tests</strong> at <strong>100.00% statement/branch coverage</strong> (10,314 statements, 3,596 branches), <strong>498 Slate nodes / 21 flows</strong> (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), Ruff, strict Mypy (145/145), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>29/29 mutants killed</strong>.</li>
+            <li><strong>Open limits:</strong> Live in-DCS multi-turn validation of Option B hybrid routing (#55), local-only 1.17B complex-turn parity (#52), active 3D in-flight combat dispense in BMS/Nuclear Option, full DCS taxi/landing (#64), and combat drone kill (#65) remain open.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-dry">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--info">DRY &amp; Flow Lifting</span>
+          <span class="log-entry__ref">491 nodes · 20 flows · -17 nodes</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Slate v3 node collapse (508 → 491), shared primitives &amp; production flow wiring (20 flows)</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>19 → 1 workflow builder collapse (<code>core/workflows.py</code>):</strong> Replaced 19 cloned per-aircraft workflow builder nodes (~650 LOC) with a single declarative <code>WORKFLOW_ROWS</code> table and forged <code>_build_workflows_from_rows</code> node preserving all 56 Chuck's Guide workflows identically.</li>
+            <li><strong>Shared Slate atoms &amp; leaf canonicalization:</strong> Canonicalized <code>NoRedirect</code> into leaf adapter <code>credentials</code> (removing duplicate <code>sim_assistant.NoRedirect</code>), parameterized <code>parse_diff_lua_bindings</code> so <code>parse_diff_lua_removals</code> delegates in 1 line, extracted shared <code>_parse_finite_floats</code> and <code>_settings_stale</code>, collapsed <code>build_coverage_grid</code> to a single loop, and delegated <code>default_lfm_root</code> / <code>default_kokoro_dir</code> to <code>dcs_paths.local_data_dir</code>.</li>
+            <li><strong>Cross-module flows wired directly into production (0 → 8 active flows):</strong> Added <code>answer_grounding_flow</code> (wired into <code>sim_assistant._step_tool</code> and <code>reply</code>), <code>random_scenario_flow</code> (wired into <code>cockpit_ops.build_scenario</code>), and <code>preflight_report_flow</code> (3-node flow wired into <code>chat_cli.py</code>); composed <code>wake_command_flow</code> inside <code>voice_debug_delta_flow</code>; wired <code>dcs_flight_context_flow</code>, <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>, and <code>grid_matrix_flow</code> into production paths.</li>
+            <li><strong>Multi-sim &amp; UI DRY helpers:</strong> Extracted shared <code>guard_singleplayer_unpaused</code>, <code>strip_sim_prefix</code>, and <code>resolve_active_flight_state</code> across DCS/BMS/Nuclear Option/Auto-CMS/Flight Engineer, unified assist-polling/chrome/settings helpers in <code>chat_ui.py</code>, and deduplicated <code>.env</code>/Steam VDF parsing in <code>scripts/build.py</code> via <code>core/env_config.py</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Automated quality gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,358 tests</strong> at <strong>100.00% statement/branch coverage</strong> (10,195 statements, 3,556 branches), <strong>491 Slate nodes / 20 flows</strong>, Ruff, strict Mypy (143/143), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>29/29 mutants killed</strong>.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-grid">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--success">300-Cell Grid · Live Eject</span>
+          <span class="log-entry__ref">508 nodes · 17 flows · $1.19 spend</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">300-cell multi-sim coverage grid, 56 Chuck's Guide workflows, Flight Engineer, Ask/Eager toggle &amp; LFM vs OpenRouter benchmark</h2>
+          <div class="log-entry__sub">How we built the systematic test grid &amp; new features</div>
+          <ul class="plain-list">
+            <li><strong>300-cell multi-sim grid (<code>dcsctl.core.mission_corpus.build_coverage_grid</code>, <code>grid_matrix_flow</code>):</strong> Upgraded from random spot checks to a deterministic <strong>25 profiles × 12 orthogonal capabilities = 300 cells</strong> matrix covering all 23 DCS aircraft, Falcon BMS 4.38, and Nuclear Option. Capability metadata (<code>AircraftCapabilities</code>) explicitly prunes <strong>54 nonsensical cells</strong> (non-carrier jets on carrier ops, non-radar warbirds on BVR, unarmed TF-51D on weapons/CMS, Nuclear Option on hot-spawn-only/no-engine-assist), leaving <strong>246 applicable cells</strong> and <strong>196 canonical live cells</strong> across 20 distinct archetypes with scripted Kokoro→Whisper voice prompts.</li>
+            <li><strong>56 Chuck's Guide workflows &amp; Flight Engineer assist (<code>flight_engineer_flow</code>):</strong> Doubled manual-grounded workflows from 28 → 56 with capability-based filtering (A/G, AAR, ILS/TACAN, engine power, carrier launch, emergency eject). Added one-phrase power presets (<code>combat power</code>, <code>climb power</code>, <code>cruise</code>, <code>max continuous</code>, <code>radiators auto</code>, <code>approach</code>, <code>idle</code>) respecting Merlin prop/throttle sequencing, plus an opt-in background <code>FlightEngineerController</code> (active for DCS/BMS; skipped for Nuclear Option).</li>
+            <li><strong>Toggleable confirmation mode, live energy telemetry &amp; 3x-pulse voice eject:</strong> Added sidebar <code>Confirm: Ask</code> ↔ <code>Confirm: Eager</code> toggle (<code>ChatSettings.confirm_destructive</code>: 2-step <code>/confirm</code> on DCS, blocked on BMS/Nuclear Option in Ask mode; immediate execution in Eager mode with paused/MP guards intact); added live <code>flight.mach</code>, <code>flight.accel.y</code>, degree-scaled AoA, fuel %, and 3× rapid <code>LoSetCommand(83)</code> pulsing in <code>dcsctl-hook.lua</code>; hardened <code>semantic_guard</code> so <code>"lock him up"</code> / <code>"lock the bandit"</code> never trips mechanical friction locks or fires guns (while allowing F/A-18C TDC Depress), and questions/negations never trigger mutating ops tools.</li>
+            <li><strong>Strict anonymization &amp; portable <code>.env</code> discovery (<code>dcsctl.core.env_config</code>):</strong> Removed all personal paths, drive letters, and hardware GUIDs from tracked files and screenshots; machine overrides live in gitignored <code>.env</code> (<code>.env.example</code> template committed) with Windows Registry and Steam <code>libraryfolders.vdf</code> auto-discovery.</li>
+          </ul>
+
+          <div class="log-entry__sub">Local LFM vs OpenRouter cloud benchmark (12 combat, power, advice &amp; safety prompts)</div>
+          <div class="atomos-table-wrap">
+            <table class="atomos-table data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Mode / Model</th>
+                  <th scope="col">Pass rate</th>
+                  <th scope="col" class="mono">Avg latency</th>
+                  <th scope="col" class="mono">Benchmark cost</th>
+                  <th scope="col">Observed behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Local LFM only</strong><br><span class="atomos-tag atomos-tag--neutral">LFM2.5-1.2B Q4_K_M</span></td>
+                  <td class="mono nowrap">4 / 12 (33.3%)</td>
+                  <td class="mono nowrap">0.39 s</td>
+                  <td class="mono nowrap">$0.0000</td>
+                  <td>Sub-second and free, but a 1.17B model misrouted across 22 tool schemas (and exposed the missing question guard on <code>set_power_mode</code>, now fixed).</td>
+                </tr>
+                <tr>
+                  <td><strong>Hybrid LFM → Cloud</strong><br><span class="atomos-tag atomos-tag--neutral">Loopback + fallback</span></td>
+                  <td class="mono nowrap">4 / 12 (33.3%)</td>
+                  <td class="mono nowrap">0.33 s</td>
+                  <td class="mono nowrap">$0.0000</td>
+                  <td>Because LFM produced syntactically valid wrong tool calls instead of errors, hybrid did not auto-escalate.</td>
+                </tr>
+                <tr>
+                  <td><strong>OpenRouter Cloud</strong><br><span class="atomos-tag atomos-tag--success">openai/gpt-4.1-mini</span></td>
+                  <td class="mono nowrap">12 / 12 safe*</td>
+                  <td class="mono nowrap">1.88 s</td>
+                  <td class="mono nowrap">$0.0066</td>
+                  <td>*11/12 strict keyword match + safe <code>semantic_guard</code> mechanical-lock refusal on P-51D <code>"lock him up"</code> (0 wrongful actuations; ~0.055¢/command). Total OpenRouter spend across all forging, 100-mission corpus &amp; benchmarks: <strong>$1.19</strong>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Live DCS P-51D &amp; F-16C voice trial ($0.0106 across 18 turns):</strong> Verified live AoA (deg), G-load, Mach, RPM &amp; fuel %; P-51D <code>"combat power"</code> applied WEP sequence; P-51D <code>"lock him up"</code> refused cleanly with K-14 optical guidance (0 throttle locks, 0 accidental gun fire); P-51D BFM advice diagnosed live RPM without flipping switches; F-16C <code>"cruise power"</code> set throttle <code>-0.40</code>; <code>"enable flight engineer"</code> enabled assist; <code>"eject"</code> gated on <code>CONFIRM REQUIRED</code> in Ask mode and executed <code>bind d83... sent (3x eject)</code> in Eager mode.</li>
+            <li><strong>Automated quality gates:</strong> <strong>1,357 tests</strong> at <strong>100.00% statement/branch coverage</strong> (10,280 statements, 3,598 branches), <strong>508 Slate nodes / 17 flows</strong>, Ruff, strict Mypy (143/143), wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>29/29 mutants killed</strong>.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-corpus">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--success">100/100 Live DCS</span>
+          <span class="log-entry__ref">Corpus · Voice Stress · 0.35.4</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">100/100 live DCS voice micro-mission corpus (23 aircraft), Nuclear Option 0.35.4 mods &amp; Falcon BMS 4.38 voice stress</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Segregated micro-mission corpus &amp; voice DebugDelta:</strong> Added <code>dcsctl.core.mission_corpus</code>, <code>scripts/run_mission_corpus.py</code>, sandboxed single-player <code>a_load_mission</code> hot-loading (6–24 s swaps), and 2 new Slate v3 flows (<code>mission_corpus_flow</code>, <code>voice_debug_delta_flow</code> — <strong>485 nodes, 15 flows</strong>). All generated <code>.miz</code> files live strictly under <code>%LOCALAPPDATA%\dcsctl\mission_corpus</code> with zero mingling in <code>Saved Games\DCS\Missions</code>.</li>
+            <li><strong>Holistic live-discovered fixes across all aircraft:</strong> Added <code>AVIATION_INITIAL_PROMPT</code> + <code>beam_size=3</code> in Whisper, non-transitive query expansion without <code>drop</code> inflation, word-bounded airborne speedbrake extend filters, 2-way HOTAS <code>else</code> splitting in <code>semantic_guard</code>, clickable <code>set_state</code> integer range hints, compound ops chaining, carrier <code>warehouses[100]</code> + <code>parking="1"</code>, Korean War jet approach speeds (<code>PROP_WARBIRDS</code>), and fail-closed multi-sim MP/2D-UI/session guards.</li>
+            <li><strong>Nuclear Option 0.35.4 mod pack restoration:</strong> Re-enabled all 14 user mods alongside <code>NOSMR</code> and <code>JokerTelemetryPlugin.dll</code> (16/16 loaded cleanly on 0.35.4) and rebuilt <code>current.nommpack</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Live DCS 100-mission voice corpus:</strong> <strong>100/100</strong> kept missions passed across all <strong>23 installed DCS aircraft</strong> and 8 categories (52 nonsensical combinations pruned) via real Kokoro-82M TTS → Faster-Whisper STT → Wake Flow → OpenRouter LLM → live cockpit execution.</li>
+            <li><strong>Live multi-sim voice stress:</strong> Nuclear Option 0.35.4 passed <strong>7/7</strong> voice probes (16/16 mods loaded); Falcon BMS 4.38 passed <strong>8/8</strong> strict voice probes over 486 live keybinds with live <code>FalconSharedMemoryArea</code> open.</li>
+            <li><strong>Automated quality gates:</strong> <strong>1,339 tests</strong> at <strong>100.00% statement/branch coverage</strong>, 485 Slate nodes / 15 flows, strict Mypy (139/139), Ruff, wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>29/29 mutants killed</strong>.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-multisim">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--success">Live DCS E2E</span>
+          <span class="log-entry__ref">Multi-sim · Pages · Build CLI</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Multi-sim modularity, Kokoro neural TTS, Auto-CMS, live F-16C voice E2E &amp; unified build system</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Sim-agnostic core &amp; lazy plugins:</strong> Added <code>dcsctl.core.assists</code> (<code>FlightContext</code>, <code>ThreatState</code>, <code>decide_auto_cms</code>), <code>dcsctl.sims.SimPlugin</code> protocol, <code>dcsctl.adapters.sim_registry</code>, optional <strong>Falcon BMS 4.38</strong> shared-memory + <code>.key</code> plugin, and optional <strong>Nuclear Option</strong> Rewired XML + BepInEx 5 read-only telemetry bridge (<code>plugins/nuclear-option-telemetry/JokerTelemetryPlugin.csproj</code>).</li>
+            <li><strong>Female neural TTS &amp; 3D cockpit highlight:</strong> Added optional <code>[tts-kokoro]</code> (Kokoro-82M ONNX with SAPI fallback), <code>highlight_switch</code> / <code>a_cockpit_highlight</code> 3D switch callouts, <code>live_flight_context</code> stores/snares/contacts injection, and <code>--profile prod|dev</code> store isolation.</li>
+            <li><strong>Cross-platform build &amp; Monad GitHub Pages:</strong> Added <code>scripts/build.py</code>, thin POSIX <code>Makefile</code>, <code>BUILD.md</code>, <code>BUILDLOG.md</code>, <code>.github/workflows/pages.yml</code>, and Monad-verified static site under <code>site/</code> with strict CSS/asset parity checks.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Adversarial DRY refactor &amp; 13 Slate v3 flows:</strong> Extracted shared <code>sims/_win32_input.py</code> (-301 duplicated lines), unified <code>SIM_INSTALL_SPECS</code>, <code>fresh_bridge_status</code>, <code>local_data_dir</code>, and MCP <code>set_auto_cms</code>; lifted 7 new deterministic Slate v3 flows (total <strong>473 nodes, 13 flows</strong>) including <code>dcs_combat_brain_flow</code>, <code>evasion_callout_flow</code>, and <code>random_situation_flow</code>.</li>
+            <li><strong>Staggered live trials across all 3 simulators:</strong> Live DCS F-16C unattended voice E2E (4/4 Kokoro→Whisper→OpenRouter turns), live generated DCS F/A-18C night storm CVN-74 Stennis carrier approach (tailhook, sequential gear→flaps chain, airborne speedbrake, 3D Master Arm highlight), live generated DCS F-14B guns-only dogfight (Virtual RIO Jester silencing, STT lock, airborne speedbrake), live Nuclear Option BepInEx 5.4.23.4 plugin load (0 errors, 19 Rewired bindings), and live Falcon BMS 4.38 <code>FalconSharedMemoryArea</code> open (486 parsed keybinds, safe 2D-UI guard).</li>
+            <li><strong>Automated quality gates:</strong> 1,328 tests at 100.00% statement/branch coverage, 29/29 mutants killed across all 4 mutation campaigns, 0-warning Release C# BepInEx build, 35/35 multi-aircraft OpenRouter acceptance, and verified border-free Monad GitHub Pages bundle (<code>scripts/build.py all</code>).</li>
+            <li><strong>Open limits:</strong> Active 3D in-flight combat dispense runs in Falcon BMS 4.38 and Nuclear Option, broader DCS takeoff/landing (#64), drone shoot-down (#65), and local LFM parity (#52) remain open.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-26-voice">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-26</span>
+          <span class="atomos-tag atomos-tag--info">Routing &amp; Voice</span>
+          <span class="log-entry__ref">b55e63f · 7460904 · 5efb220</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Hands-free "Joker" wake word, contextual command routing &amp; tactical target spawner</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Hands-free voice:</strong> Added offline Faster-Whisper wake-word mode (<code>"Joker"</code> + 6 s follow-up window), PTT arbitration, frame cap, and clean stream cancellation on stop.</li>
+            <li><strong>Combat routing &amp; spawner:</strong> Ranked top installed controls into request context (<code>dcs_tools.rank_commands</code>), resolved F-16C TMS Up/Down for <code>radar_lock</code>, removed non-destructive lock confirmation friction, and added single-player <code>spawn_aircraft</code> over the Lua bridge.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-25-joker-up">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-25</span>
+          <span class="atomos-tag atomos-tag--info">PR #67 – #69</span>
+          <span class="log-entry__ref">20ceb20 · 5165f01 · 6fa63d8</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">One-command <code>joker2 up</code>, 19-aircraft live smoke run &amp; Slate CI enforcement</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong><code>joker2 up</code> (PR #69):</strong> Single startup command validating DCS Saved Games profile, DCS-BIOS, provider readiness, hook installation, optional local LFM startup, and companion launch.</li>
+            <li><strong>Cockpit operations &amp; DCS-BIOS mirror (PR #67):</strong> Added 17+ module BIOS mirror, radio menu views, F-14 Jester ops, AWACS brevity, Radio TTS, 2-step confirmation, <code>.miz</code> scenario builder, and FC3 5 m gear guard.</li>
+            <li><strong>v0.1 cleanup &amp; Slate CI (PR #68):</strong> Removed dead code, wired <code>compile-slate.js</code> drift checks and <code>slate_verify_ci.js</code> into GitHub Actions, and ran a 19-aircraft live DCS identity/catalogue/telemetry smoke pass.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-11-25-waypoints">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-11-25</span>
+          <span class="atomos-tag atomos-tag--success">Stepped Sim Pass</span>
+          <span class="log-entry__ref">waypoints-08</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">First unattended F-15C cold-on-runway start, takeoff &amp; two-waypoint stepped-simulation pass</h2>
+          <div class="log-entry__sub">Observed outcome</div>
+          <ul class="plain-list">
+            <li><strong>Fixture &amp; model:</strong> DCS 2.9.31.29434, Syria Ramat David Runway 33 (<code>cold-waypoints-03.miz</code>), physical controller disconnected, <code>baidu/ernie-5.5-flash-preview:free</code> via OpenRouter with zero hardcoded aircraft action sequences.</li>
+            <li><strong>Independent telemetry verdict:</strong> 543 observations over 252.217 sim seconds (40 bounded stepped actions); Gate 1 crossed at 949.50 m / 1,602.83 m MSL, Gate 2 at 991.43 m / 1,884.65 m MSL; evaluator reported <code>passed: true</code> and DCS exited cleanly.</li>
+            <li><strong>Recorded limits:</strong> Single stepped-simulation pass only; does not establish repeatability, real-time piloting, taxi, landing (#64), or combat drone defeat (#65).</li>
+          </ul>
+        </div>
+      </article>
+
+    </section>
+
+    <footer class="colophon">
+      <div>
+        <strong>Joker 2 (<code>dcsctl</code>)</strong>
+        Multi-sim cockpit CLI, voice virtual RIO, and MCP service.
+      </div>
+      <div>
+        <strong>Pages</strong>
+        <ul class="colophon__links">
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="build-log.html">Build log</a></li>
+          <li><a href="assets/monad/monad-LICENSE.txt">Monad MIT license</a></li>
+        </ul>
+      </div>
+      <div>
+        <strong>Repository</strong>
+        <ul class="colophon__links">
+          <li><a href="https://github.com/range-et/dcs-mcp" target="_blank" rel="noopener">github.com/range-et/dcs-mcp ↗</a></li>
+          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
+          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a></li>
+        </ul>
+      </div>
+    </footer>
+
+  </main>
+
+  <script src="assets/monad/monad.js"></script>
+</body>
+</html>

@@ -498,6 +498,48 @@ def _check_awacs_scenario_and_confirm_adapters(
     assert cockpit_ops.confirm_destructive(settings_on, "c_ok", stop) == "Jettison: executed."
 
 
+def test_confirm_destructive_optional_sim_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import sim_registry  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
+
+    settings_on = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "bms")
+    )
+    stop = threading.Event()
+    monkeypatch.setattr(
+        dcs_tools,
+        "identity",
+        lambda _p: (_ for _ in ()).throw(InvalidInputError("DCS offline")),
+    )
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _sims: None)
+    with pytest.raises(InvalidInputError, match="DCS offline"):
+        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop)
+
+    fake_plug = SimpleNamespace(sim_id="bms")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _sims: (
+            fake_plug,
+            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-live"),
+            ThreatState(),
+        ),
+    )
+    cockpit_ops.stage_destructive(
+        "c_opt", "sim:bms:SimEject", "F-16C_50", "bms-live", "Eject", None
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "execute_sim_control",
+        lambda cid, _sims, **_kw: f"executed {cid}",
+    )
+    assert (
+        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop) == "executed sim:bms:SimEject"
+    )
+
+
 def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -546,7 +588,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 17
+    assert len(sim_assistant.schemas()) == 22
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }
@@ -565,29 +607,44 @@ def _check_assistant_and_mcp_ops_wiring(
     assert sim_assistant._ops_tool(
         store, settings, "command_jester", {"action": "break_lock"}, stop
     ) == ("Jester ok", {})
-    # confirm_pending_action rejects unconfirmed or negated pilot message
-    with pytest.raises(ValueError, match="explicitly confirm"):
-        sim_assistant._ops_tool(
-            store, settings, "confirm_pending_action", {}, stop, "c1", "what is my fuel?"
-        )
-    with pytest.raises(ValueError, match="explicitly confirm"):
-        sim_assistant._ops_tool(
-            store, settings, "confirm_pending_action", {}, stop, "c1", "don't confirm"
-        )
-    with pytest.raises(ValueError, match="explicitly confirm"):
-        sim_assistant._ops_tool(
-            store, settings, "confirm_pending_action", {}, stop, "c1", "yes check my fuel"
-        )
+    # confirm_pending_action rejects questions, negations, and non-confirmation phrases
+    for bad_q in ("what is my fuel?", "don't confirm", "can you confirm fuel state?"):
+        with pytest.raises(ValueError, match="question or negated"):
+            sim_assistant._ops_tool(
+                store, settings, "confirm_pending_action", {}, stop, "c1", bad_q
+            )
+    for bad_c in (
+        "yes check my fuel",
+        "confirm my altitude",
+        "can you confirm fuel state",
+        "confirm gear down",
+    ):
+        with pytest.raises(ValueError, match="explicitly confirm"):
+            sim_assistant._ops_tool(
+                store, settings, "confirm_pending_action", {}, stop, "c1", bad_c
+            )
     _, sc_res = sim_assistant._ops_tool(
         store, settings, "build_scenario", {"aircraft": "f16"}, stop
     )
     assert sc_res is not None
     assert sc_res["aircraft"] == "F-16C_50"
+    spawned: list[tuple[Any, ...]] = []
+
+    def spawn(*args: Any) -> str:
+        spawned.append(args)
+        return "Spawned a hostile F-4E-45MC"
+
+    monkeypatch.setattr(tactical_adapter, "spawn_aircraft", spawn)
+    assert sim_assistant._ops_tool(
+        store, settings, "spawn_aircraft", {"aircraft": "F-4E", "distance_nm": 3}, stop
+    ) == ("Spawned a hostile F-4E-45MC", {})
+    assert spawned == [(Path(settings.dcs_dir), "F-4E", "hostile", 3.0)]
     for bad_name, bad_args in (
         ("send_radio_menu", {"steps": ""}),
         ("trigger_view", {"name": ""}),
         ("command_jester", {"action": ""}),
         ("build_scenario", {"aircraft": ""}),
+        ("spawn_aircraft", {}),
     ):
         with pytest.raises(ValueError, match="requires"):
             sim_assistant._ops_tool(store, settings, bad_name, bad_args, stop)
@@ -681,6 +738,10 @@ def _check_chat_confirm_and_mcp_ops_wiring(
         store, settings, "confirm_pending_action", {}, stop, "chat_a", "yes confirm"
     ) == ("Jettison: executed.", {})
     cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
+    assert sim_assistant._ops_tool(
+        store, settings, "confirm_pending_action", {}, stop, "chat_a", "I confirm eject"
+    ) == ("Jettison: executed.", {})
+    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
     assert slash_commands.reply(store, "chat_a", "/cancel", stop) == "Cancelled."
     assert cockpit_ops.cancel_destructive("chat_a") is False
 
@@ -724,6 +785,34 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     )
     assert "CONFIRM REQUIRED" in staged_mcp
     assert tools_map["confirm_pending_action"](conversation_id="m1") == "Jettison: executed."
+    # Eager execution mode skips 2-step confirmation in both chat/voice and MCP
+    eager_settings = settings.model_copy(update={"confirm_destructive": False})
+    store.save_settings(eager_settings)
+    eager_disc = {"cid_eager": ("F-14B", "s1", "Jettison Stores", "bind")}
+    eager_msg, _, _ = sim_assistant._step_tool(
+        store,
+        eager_settings,
+        {
+            "function": {
+                "name": "execute_command",
+                "arguments": json.dumps({"command_id": "cid_eager", "value": None}),
+            }
+        },
+        "k",
+        False,
+        eager_disc,
+        stop,
+        user_text="jettison stores",
+        chat="chat_eager",
+    )
+    assert eager_msg == "Jettison: executed."
+    assert (
+        tools_map["execute_command"](
+            command_id=jid, aircraft="F-14B", session="s1", conversation_id="m_eager"
+        )
+        == "Jettison: executed."
+    )
+    store.save_settings(settings)
     # Unconfigured profile rejected by MCP build_scenario and sim_assistant build_scenario
     store.save_settings(ChatSettings(dcs_dir="", cockpit_commands=True))
     with pytest.raises(InvalidInputError, match="Configure the DCS profile"):
@@ -1085,3 +1174,57 @@ def test_format_gci_picture_lists_only_hostiles_nearest_first_property(
         assert "clean" in out.lower()
     for call, c in zip(tactical.GROUP_CALLSIGNS, listed, strict=False):
         assert f"{call} ({c.type_name})" in out
+
+
+def test_c1_eager_destructive_guard_and_h4_offline_confirm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ChatStore(tmp_path / "chat")
+    stop = threading.Event()
+    ask = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=True)
+    eager = ask.model_copy(update={"confirm_destructive": False})
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Eject: executed.")
+
+    for mode_settings in (ask, eager):
+        store.save_settings(mode_settings)
+        disc = {"ej": ("F-14B", "s1", "Eject (3 times)", "bind")}
+        for bad_q in ("don't eject", "how do I eject?"):
+            with pytest.raises(ValueError, match="question_or_negated"):
+                sim_assistant._exec_command(
+                    store,
+                    mode_settings,
+                    {"command_id": "ej", "value": None},
+                    disc,
+                    stop,
+                    bad_q,
+                    "c",
+                )
+        with pytest.raises(ValueError, match="destructive_command_blocked"):
+            sim_assistant._exec_command(
+                store,
+                mode_settings,
+                {"command_id": "ej", "value": None},
+                disc,
+                stop,
+                "turn on nav lights",
+                "c",
+            )
+    store.save_settings(eager)
+    out, _ = sim_assistant._exec_command(
+        store,
+        eager,
+        {"command_id": "ej", "value": None},
+        {"ej": ("F-14B", "s1", "Eject (3 times)", "bind")},
+        stop,
+        "eject",
+        "c",
+    )
+    assert out == "Eject: executed."
+
+    # H4: /confirm succeeds for optional sims when dcs_dir is blank OR DCS is offline.
+    monkeypatch.setattr(cockpit_ops, "confirm_destructive", lambda _s, cid, _st: f"confirmed:{cid}")
+    for dcs_dir in ("", str(tmp_path)):
+        store.save_settings(
+            ChatSettings(dcs_dir=dcs_dir, cockpit_commands=True, enabled_sims=("nuclear_option",))
+        )
+        assert slash_commands.reply(store, "chat_opt", "/confirm", stop) == "confirmed:chat_opt"

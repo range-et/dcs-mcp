@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from dcsctl.adapters.chat_backend import NativeMailbox, NoRedirect, respond
+from dcsctl.adapters.chat_backend import NativeMailbox, respond
 from dcsctl.adapters.chat_cli import main
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.adapters.credentials import NoRedirect
 from dcsctl.core.chat import ChatSettings
 
 

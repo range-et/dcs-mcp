@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "PowerPlan",
+  "kind": "class",
+  "intent": "Complete ordered power-preset plan with concise Virtual RIO / Flight Engineer summary.",
+  "contract": "Immutable StrictModel for PowerPlan.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/flight_engineer/_prelude",
+    "dcsctl/core/flight_engineer/PowerStep"
+  ],
+  "codeFile": "PowerPlan.py",
+  "codeHash": "sha256:9e5535384935dd3842b02957eff3a6d1791b2c67b40ed09448e056ef997f427a"
+}

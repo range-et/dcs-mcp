@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Aircraft-agnostic power presets and modular Flight Engineer engine-management assist types.",
+  "contract": "Deterministic typed prelude for flight_engineer.",
+  "locked": false,
+  "order": 0,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:07ef1977100c43fb43156de7b3810cb45b24ebbeeb6281fe52c224e570f97da3"
+}

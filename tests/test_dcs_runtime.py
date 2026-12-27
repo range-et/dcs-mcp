@@ -293,3 +293,119 @@ def test_gear_request_binds_session_and_returns_sequence(tmp_path: Path) -> None
         dcs_runtime.send_request(tmp_path, "catalog FA-18C_hornet", expected_session="test-1") == 8
     )
     assert (folder / "request.txt").read_bytes() == b"1 test-1 8 12.500 catalog FA-18C_hornet\n"
+
+
+def test_stage_and_load_mission_validates_and_waits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.core.errors import IoError  # noqa: PLC0415
+
+    miz = tmp_path / "m.miz"
+    miz.write_bytes(b"PK\x03\x04")
+    with pytest.raises(InvalidInputError, match=r"Not a \.miz"):
+        dcs_runtime.stage_and_load_mission(tmp_path, tmp_path / "bad.txt")
+    with pytest.raises(InvalidInputError, match="Invalid stage name"):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="../evil")
+
+    folder = tmp_path / "dcsctl"
+    folder.mkdir()
+    (folder / "status.txt").write_text(
+        "protocol=1\nsession=old-1\nrequest_seq=1\nreal_time=10.0\nphase=simulation\naircraft=F-16C_50\n"
+    )
+    polls = 0
+
+    def fake_wait(check: object, _timeout: float, _interval: float = 1.0) -> bool:
+        nonlocal polls
+        assert callable(check)
+        assert check() is False
+        (folder / "status.txt").write_text(
+            "protocol=1\nsession=new-2\nrequest_seq=0\nreal_time=15.0\nphase=simulation\naircraft=FA-18C_hornet\n"
+        )
+        polls += 1
+        return bool(check())
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", fake_wait)
+    st = dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=5.0)
+    assert polls == 1
+    assert st["session"] == "new-2"
+    assert st["aircraft"] == "FA-18C_hornet"
+    assert (folder / "stage" / "active.miz").is_file()
+    assert b"load active\n" in (folder / "request.txt").read_bytes()
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", lambda *_a: False)
+    with pytest.raises(IoError, match="Hot-load mission timed out"):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+
+    # Stale rejected: from an earlier request_seq does NOT abort before DCS reads the new load seq;
+    # once request_seq >= new seq with rejected:, fast-fail immediately.
+    (folder / "status.txt").write_text(
+        "protocol=1\nsession=new-2\nrequest_seq=0\nreal_time=15.0\n"
+        "phase=simulation\nlast=rejected: stale error\n"
+    )
+    stale_checked = False
+
+    def fake_wait_reject(chk: object, *_a: object) -> bool:
+        nonlocal stale_checked
+        assert callable(chk)
+        assert chk() is False
+        stale_checked = True
+        (folder / "status.txt").write_text(
+            "protocol=1\nsession=new-2\nrequest_seq=1\nreal_time=15.1\n"
+            "phase=simulation\nlast=rejected: load unavailable\n"
+        )
+        return bool(chk())
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", fake_wait_reject)
+    with pytest.raises(IoError, match="Hot-load mission rejected: rejected: load unavailable"):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+    assert stale_checked is True
+
+    (folder / "status.txt").write_text("protocol=1\nreal_time=15.0\n")
+    monkeypatch.setattr("dcsctl.adapters.dcs_runtime.time.sleep", lambda _s: None)
+    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: {})
+    monkeypatch.setattr(dcs_runtime, "wait_for", lambda *_a: False)
+    with pytest.raises(IoError, match="Hot-load mission timed out"):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+
+    monkeypatch.setattr(
+        "dcsctl.adapters.dcs_runtime.shutil.copy2",
+        lambda *_a: (_ for _ in ()).throw(OSError("disk full")),
+    )
+    with pytest.raises(OSError, match="disk full"):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+
+
+def test_stage_and_load_mission_fast_fails_on_expired_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.core.errors import IoError  # noqa: PLC0415
+
+    folder = tmp_path / "dcsctl"
+    folder.mkdir()
+    miz = tmp_path / "m.miz"
+    miz.write_bytes(b"PK")
+    (folder / "status.txt").write_text(
+        "seq=5\nprotocol=1\nsession=new-2\nrequest_seq=1\nreal_time=15.1\n"
+        "phase=simulation\nlast=rejected: invalid, replayed or expired request\n"
+    )
+    expired_checked = False
+
+    def fake_wait_expired(chk: object, *_a: object) -> bool:
+        nonlocal expired_checked
+        assert callable(chk)
+        assert chk() is False
+        expired_checked = True
+        (folder / "request.txt").unlink()
+        (folder / "status.txt").write_text(
+            "seq=6\nprotocol=1\nsession=new-2\nrequest_seq=1\nreal_time=21.2\n"
+            "phase=simulation\nlast=rejected: invalid, replayed or expired request\n"
+        )
+        return bool(chk())
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", fake_wait_expired)
+    with pytest.raises(
+        IoError,
+        match="Hot-load mission rejected: rejected: invalid, replayed or expired request",
+    ):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+    assert expired_checked is True

@@ -1,0 +1,45 @@
+{
+  "slate": 3,
+  "name": "normalize_power_mode",
+  "intent": "Map natural one-phrase pilot power requests (combat power, climb power, cruise, max continuous, radiators auto, radiators open, approach, takeoff, idle) to a canonical PowerMode without substring-hijacking non-power or destructive controls.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def normalize_power_mode(text: str) -> PowerMode | None:. The VERY FIRST line of the body MUST be: `low = ' '.join(re.sub(r'[^a-z0-9\\s]+', ' ', text.lower()).split())` (never add runtime type checks). non_power = {'flap', 'flaps', 'trim', 'light', 'lights', 'checklist', 'clearance', 'cleared', 'mission', 'radar', 'mode', 'cutoff', 'cut', 'off', 'eject', 'wing', 'wings', 'sweep', 'swept', 'landing', 'gear', 'brake', 'brakes', 'lock', 'spawn', 'target', 'weapon', 'weapons', 'missile', 'missiles', 'gun', 'guns', 'switch', 'button', 'patrol', 'final', 'speed', 'next', 'cross'}. If not low or bool(set(low.split()) & non_power): return None. MUST explicitly annotate: rules: tuple[tuple[tuple[str, ...], PowerMode], ...] = ((('radiators auto', 'radiator auto', 'auto radiators', 'auto radiator', 'coolant auto'), 'radiators_auto'), (('radiators open', 'radiator open', 'open radiators', 'open radiator', 'full cooling'), 'radiators_open'), (('max continuous', 'maximum continuous', 'max cont', 'continuous power'), 'max_continuous'), (('combat power', 'combat', 'wep', 'war emergency', 'full burner', 'max burner', 'buster', 'gate'), 'combat'), (('takeoff power', 'takeoff', 'mil power', 'military power'), 'takeoff'), (('climb power', 'climb'), 'climb'), (('cruise power', 'cruise', 'endurance', 'economy'), 'cruise'), (('approach power', 'approach', 'on speed', 'apc', 'auto throttle'), 'approach'), (('flight idle', 'idle power', 'idle'), 'idle')). For needles, mode in rules: (if any(re.search(rf'\\b{re.escape(n)}\\b', low) for n in needles): return mode). Return None. Unit Check ONLY: def test_npm(): assert normalize_power_mode('combat power') == 'combat' and normalize_power_mode('cut off idle') is None and normalize_power_mode('combat air patrol') is None and normalize_power_mode('final approach') is None and normalize_power_mode('cleared for takeoff') is None and normalize_power_mode('next gate') is None",
+  "check": [
+    "def test_normalize_power_mode():",
+    "    assert normalize_power_mode('combat power') == 'combat'",
+    "    assert normalize_power_mode('max continuous') == 'max_continuous'",
+    "    assert normalize_power_mode('radiators auto') == 'radiators_auto'",
+    "    assert normalize_power_mode('combat flaps') is None",
+    "    assert normalize_power_mode('cut off idle') is None",
+    "    assert normalize_power_mode('combat air patrol') is None",
+    "    assert normalize_power_mode('final approach') is None",
+    "    assert normalize_power_mode('approach speed') is None",
+    "    assert normalize_power_mode('cleared for takeoff') is None",
+    "    assert normalize_power_mode('next gate') is None",
+    "    assert normalize_power_mode('cross the gate') is None",
+    "    assert normalize_power_mode('interrogate bogey') is None",
+    "    assert normalize_power_mode('wings swept') is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/flight_engineer/normalize_power_mode",
+    "state": "passed",
+    "timestamp": 1798319331768,
+    "sourceHash": "sha256:fb520d833e12a35bb8dfea5b226e2bd427e35ba616d60ae4c4e28c7d83870c38",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "imports": [
+    "import re"
+  ],
+  "uses": [
+    "dcsctl/core/flight_engineer/_prelude"
+  ],
+  "codeFile": "normalize_power_mode.py",
+  "codeHash": "sha256:fb520d833e12a35bb8dfea5b226e2bd427e35ba616d60ae4c4e28c7d83870c38"
+}

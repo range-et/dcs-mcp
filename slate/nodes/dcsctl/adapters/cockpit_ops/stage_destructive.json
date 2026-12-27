@@ -28,5 +28,5 @@
     "dcsctl/adapters/cockpit_ops/cancel_destructive"
   ],
   "codeFile": "stage_destructive.py",
-  "codeHash": "sha256:d8d943fed045cc8e1770d19fde76f858d8a07462b7af3cbb46c19f6808cf5336"
+  "codeHash": "sha256:8b866c84e97edfe5a6395c244768c7c0163b8faf8d333c90b6e7ba03ea13ba48"
 }

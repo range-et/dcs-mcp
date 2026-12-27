@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Constants, regex complexity detectors, and compact local-LLM system prompts for Option B routing.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:33d38e575d9b81cd9926ae6a980218b267e0db6c3f0c7c3e2ef39ff8c8dd6994"
+}

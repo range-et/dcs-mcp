@@ -1,0 +1,87 @@
+{
+  "slate": 3,
+  "name": "clickable_highlight_flow",
+  "description": "Parse clickabledata.lua text, rank switches for a natural-language query, and validate the 3D cockpit highlight wire payload.",
+  "inputs": [
+    {
+      "name": "clickable_lua",
+      "annotation": "str"
+    },
+    {
+      "name": "query",
+      "annotation": "str"
+    },
+    {
+      "name": "highlight_id",
+      "annotation": "int"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "wire",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "parse",
+      "node": "dcsctl/core/clickable/parse_clickabledata"
+    },
+    {
+      "id": "find",
+      "node": "dcsctl/core/clickable/find_clickable_switch"
+    },
+    {
+      "id": "wire",
+      "node": "dcsctl/core/clickable/build_highlight_wire"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:clickable_lua",
+      "to": "parse.in:source"
+    },
+    {
+      "from": "parse.out",
+      "to": "find.in:switches"
+    },
+    {
+      "from": "input:query",
+      "to": "find.in:query"
+    },
+    {
+      "from": "find.out",
+      "to": "wire.in:matches"
+    },
+    {
+      "from": "input:highlight_id",
+      "to": "wire.in:highlight_id"
+    },
+    {
+      "from": "wire.out",
+      "to": "output:wire"
+    }
+  ],
+  "cases": [
+    {
+      "id": "resolves_hmcs_switch_wire",
+      "description": "Resolves HMCS knob from clickabledata.lua into validated wire string",
+      "inputs": {
+        "clickable_lua": "elements[\"PNT_392\"] = default_axis(_(\"HMCS Symbology Intensity Knob\"))",
+        "query": "hmcs knob",
+        "highlight_id": 1
+      },
+      "expected": "1_PNT_392"
+    },
+    {
+      "id": "no_match_returns_empty",
+      "description": "Unmatched switch query returns empty highlight wire",
+      "inputs": {
+        "clickable_lua": "elements[\"PNT_392\"] = default_axis(_(\"HMCS Symbology Intensity Knob\"))",
+        "query": "coffee maker",
+        "highlight_id": 1
+      },
+      "expected": ""
+    }
+  ]
+}

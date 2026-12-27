@@ -1,43 +1,26 @@
 {
   "slate": 3,
   "name": "list_workflow_specs",
-  "intent": "Return all 28 registered aircraft WorkflowSpec definitions across F-15C/FC3, F-14B, FA-18C_hornet, F-16C_50, P-51D, A-4E-C, and F-22A.",
-  "contract": "Keep <30 lines. all_specs = (*_f15c_start_takeoff(), *_f15c_landing(), *_f15c_tactical_workflows(), *_f14b_start_launch(), *_f14b_landing(), *_f14b_tactical_workflows(), *_fa18c_cold_start(), *_fa18c_takeoff(), *_fa18c_carrier_launch(), *_fa18c_landing(), *_fa18c_tactical_workflows(), *_f16c_cold_start(), *_f16c_takeoff_landing(), *_f16c_tactical_workflows(), *_p51d_start_takeoff(), *_p51d_landing_combat(), *_a4ec_workflows(), *_f22a_workflows()). fam = family_for_aircraft(aircraft). If not fam: return all_specs. Return tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). Standard multi-line PEP-8, ZERO imports!",
+  "intent": "Return registered Chuck's Guide aircraft WorkflowSpec definitions (56 total) filtered by aircraft family and exact aircraft capabilities (radar, carrier, AAR, A/G, armed).",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def list_workflow_specs(aircraft: str = '') -> tuple[WorkflowSpec, ...]:. all_specs = _build_workflows_from_rows(WORKFLOW_ROWS). fam = family_for_aircraft(aircraft). If not fam: return all_specs. specs = tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). raw = {s.casefold(): s for s in SUPPORTED}.get(aircraft.strip().casefold()). If raw is None: return specs. caps = capabilities_for_aircraft(raw). blocked: set[str] = set(). If caps.aa_radar == 'none': blocked.add('radar_lock'). If not caps.carrier_capable: blocked.add('carrier_launch'). If caps.aar_type == 'none': blocked.add('aar_refuel'). If not caps.ag_capable: blocked.add('air_to_ground'). If not caps.armed: blocked.update({'weapons_attack', 'radar_lock', 'air_to_ground'}). Return tuple(w for w in specs if w.workflow_id not in blocked). In Unit Check, write ONLY: def test_lws(): assert len(list_workflow_specs()) == 56 and 'radar_lock' not in {w.workflow_id for w in list_workflow_specs('P-51D')} and 'weapons_attack' not in {w.workflow_id for w in list_workflow_specs('TF-51D')} and 'radar_lock' in {w.workflow_id for w in list_workflow_specs('F-22A')}",
   "context": [
+    "dcsctl/core/workflows/_prelude",
     "dcsctl/core/workflows/WorkflowSpec",
-    "dcsctl/core/workflows/_a4ec_workflows",
-    "dcsctl/core/workflows/_f14b_landing",
-    "dcsctl/core/workflows/_f14b_start_launch",
-    "dcsctl/core/workflows/_f14b_tactical_workflows",
-    "dcsctl/core/workflows/_f15c_landing",
-    "dcsctl/core/workflows/_f15c_start_takeoff",
-    "dcsctl/core/workflows/_f15c_tactical_workflows",
-    "dcsctl/core/workflows/_fa18c_carrier_launch",
-    "dcsctl/core/workflows/_fa18c_cold_start",
-    "dcsctl/core/workflows/_fa18c_landing",
-    "dcsctl/core/workflows/_fa18c_tactical_workflows",
-    "dcsctl/core/workflows/_fa18c_takeoff",
-    "dcsctl/core/workflows/_f16c_cold_start",
-    "dcsctl/core/workflows/_f16c_takeoff_landing",
-    "dcsctl/core/workflows/_f16c_tactical_workflows",
-    "dcsctl/core/workflows/_f22a_workflows",
-    "dcsctl/core/workflows/_p51d_landing_combat",
-    "dcsctl/core/workflows/_p51d_start_takeoff",
+    "dcsctl/core/workflows/_build_workflows_from_rows",
     "dcsctl/core/workflows/family_for_aircraft"
   ],
   "check": [
     "def test_list_workflow_specs():",
-    "    assert len(list_workflow_specs()) == 28",
-    "    assert len(list_workflow_specs('f18')) == 5",
-    "    assert len(list_workflow_specs('f16')) == 4",
-    "    assert len(list_workflow_specs('a4e')) == 3",
-    "    assert len(list_workflow_specs('f22')) == 3"
+    "    assert len(list_workflow_specs()) == 56 and \\",
+    "           'radar_lock' not in {w.workflow_id for w in list_workflow_specs('P-51D')} and \\",
+    "           'weapons_attack' not in {w.workflow_id for w in list_workflow_specs('TF-51D')} and \\",
+    "           'radar_lock' in {w.workflow_id for w in list_workflow_specs('F-22A')}"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/list_workflow_specs",
     "state": "passed",
-    "timestamp": 1798168873717,
-    "sourceHash": "sha256:f4c43da2a2eb9a890e8cf38985b25512b74d71f53cc156868c592faed206dc36",
+    "timestamp": 1798313498199,
+    "sourceHash": "sha256:224c56b9d6ea66945b268466794bd3dec7351821b505841bd06ac1f273001840",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -47,6 +30,9 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft"
+  ],
   "codeFile": "list_workflow_specs.py",
-  "codeHash": "sha256:f4c43da2a2eb9a890e8cf38985b25512b74d71f53cc156868c592faed206dc36"
+  "codeHash": "sha256:224c56b9d6ea66945b268466794bd3dec7351821b505841bd06ac1f273001840"
 }

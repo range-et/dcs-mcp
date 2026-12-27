@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "EngineAssistDecision",
+  "kind": "class",
+  "intent": "Deterministic output of a Flight Engineer engine/energy management check.",
+  "contract": "Immutable StrictModel for EngineAssistDecision.",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/flight_engineer/_prelude"
+  ],
+  "codeFile": "EngineAssistDecision.py",
+  "codeHash": "sha256:297cc7cf926fe2c89ea10881834ea4b5b6871a3ac9ad175801b3134145bf14e0"
+}

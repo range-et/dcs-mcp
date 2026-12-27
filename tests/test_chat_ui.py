@@ -122,7 +122,18 @@ def test_settings_key_is_persisted_separately_from_chat(
         window.mailbox.folder.mkdir(parents=True)
         (window.mailbox.folder / "native-request.txt").write_bytes(b"123-456\nhello")
         assert window.mailbox.read() == ("123-456", "hello")
-    values = iter(["openrouter", "relay", "none", "F8", "base.en"])
+    values = iter(
+        [
+            "openrouter",
+            "relay",
+            "none",
+            chat_ui.CONFIRM_MODE_LABELS[True],
+            "ptt",
+            "af_heart",
+            "F8",
+            "base.en",
+        ]
+    )
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -152,7 +163,18 @@ def test_settings_rejects_mistyped_ptt_binding(
     window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     window.store.save_settings(ChatSettings(voice_ptt_key="Joy0:Btn24"))
-    values = iter(["openrouter", "catalogue", "none", "Joy0:btn24", "base.en"])
+    values = iter(
+        [
+            "openrouter",
+            "catalogue",
+            "none",
+            chat_ui.CONFIRM_MODE_LABELS[True],
+            "ptt",
+            "af_heart",
+            "Joy0:btn24",
+            "base.en",
+        ]
+    )
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -386,7 +408,18 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
     credentials.save(window.store.path.parent, "persisted-secret")
     window.api_key = credentials.load(window.store.path.parent)
     assert "saved" in window._ready_status()
-    values = iter(["openrouter", "catalogue", "none", "F9", "tiny.en"])
+    values = iter(
+        [
+            "openrouter",
+            "catalogue",
+            "none",
+            chat_ui.CONFIRM_MODE_LABELS[True],
+            "ptt",
+            "af_heart",
+            "F9",
+            "tiny.en",
+        ]
+    )
     monkeypatch.setattr(
         tk, "StringVar", lambda **_kwargs: MagicMock(get=MagicMock(return_value=next(values)))
     )
@@ -404,6 +437,54 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
     clear_cmd()
     assert window.api_key == ""
     assert credentials.load(window.store.path.parent) == ""
+
+
+def test_confirm_mode_toggle_sidebar_and_settings(
+    window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert window.store.settings().confirm_destructive is True
+    window._toggle_confirm_mode()
+    assert window.store.settings().confirm_destructive is False
+    window.confirm_label.set.assert_called_with("Confirm: Eager")  # type: ignore[attr-defined]
+    window.status.set.assert_called_with(  # type: ignore[attr-defined]
+        "Execution mode: eager (no confirmation)."
+    )
+    window._toggle_confirm_mode()
+    assert window.store.settings().confirm_destructive is True
+    window.confirm_label.set.assert_called_with("Confirm: Ask")  # type: ignore[attr-defined]
+    window.status.set.assert_called_with(  # type: ignore[attr-defined]
+        "Execution mode: ask for confirmation on destructive actions."
+    )
+
+    for target_ask in (False, True):
+        values = iter(
+            [
+                "openrouter",
+                "catalogue",
+                "none",
+                chat_ui.CONFIRM_MODE_LABELS[target_ask],
+                "ptt",
+                "af_heart",
+                "F8",
+                "base.en",
+            ]
+        )
+        monkeypatch.setattr(
+            tk,
+            "StringVar",
+            lambda _v=values, **_kw: MagicMock(get=MagicMock(return_value=next(_v))),
+        )
+        entries = [MagicMock() for _ in range(3)]
+        for entry, text in zip(entries, ["openai/gpt-4.1-mini", "", ""], strict=True):
+            entry.get.return_value = text
+        monkeypatch.setattr(ttk, "Entry", MagicMock(side_effect=entries))
+        button = MagicMock()
+        monkeypatch.setattr(ttk, "Button", button)
+        window._settings()
+        button.call_args.kwargs["command"]()
+        assert window.store.settings().confirm_destructive is target_ask
+        expected = "Confirm: Ask" if target_ask else "Confirm: Eager"
+        window.confirm_label.set.assert_called_with(expected)  # type: ignore[attr-defined]
 
 
 def test_desktop_reply_does_not_overwrite_native_hud_banner_in_same_poll(
@@ -482,3 +563,11 @@ def test_pending_native_reply_writes_back_to_original_profile_after_switch(
     fut2.set_result("Gear up sent.")
     window._poll()
     assert (profile_a / "dcsctl" / "chat" / "hud-banner.txt").exists()
+
+
+def test_speak_skips_submission_when_queue_drops_message(window: chat_ui.ChatWindow) -> None:
+    window.speech.muted = True
+    window.tts_pool = MagicMock()
+    window._speak("Ignored while muted", priority="urgent")
+    window.tts_pool.submit.assert_not_called()
+    assert not window._tts_was_speaking

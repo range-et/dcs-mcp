@@ -1,0 +1,60 @@
+{
+  "slate": 3,
+  "name": "gate_step",
+  "intent": "Advance the speech gate by one 30 ms frame: track the background while idle, open on loud frames, close after a pause.",
+  "contract": "Keep <32 lines, MAX 6 return statements. threshold = max(GATE_MIN_RMS, state.floor * GATE_RATIO). loud = rms >= threshold. If not state.active: if loud: return GateState(floor=state.floor, active=True, speech=1, silence=0, frames=1), 'start'. Otherwise return state.model_copy(update={'floor': state.floor * 0.95 + rms * 0.05}), 'none'. frames = state.frames + 1. speech = state.speech + 1 if loud else state.speech. silence = 0 if loud else state.silence + 1. If silence >= GATE_HANG_FRAMES: return GateState(floor=state.floor), 'end' if speech >= GATE_MIN_SPEECH_FRAMES else 'drop'. If frames >= GATE_MAX_FRAMES: if speech * 10 >= frames * 9: return GateState(floor=max(state.floor, rms)), 'drop' (nearly every frame loud is steady noise: learn it as background); otherwise return GateState(floor=state.floor), 'end' (long speech is cut, not lost). Return GateState(floor=state.floor, active=True, speech=speech, silence=silence, frames=frames), 'none'. CRITICAL: otherwise the floor only changes while idle. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "context": [
+    "dcsctl/core/voice/GateState"
+  ],
+  "check": [
+    "def test_gate_step():",
+    "    from dcsctl.core.voice import GATE_HANG_FRAMES, GATE_MAX_FRAMES, GATE_MIN_SPEECH_FRAMES",
+    "    s, e = gate_step(GateState(), 10.0)",
+    "    assert e == 'none' and not s.active and s.floor == 57.5",
+    "    s, e = gate_step(s, 1000.0)",
+    "    assert e == 'start' and s.active and (s.speech, s.frames) == (1, 1) and s.floor == 57.5",
+    "    for _ in range(GATE_MIN_SPEECH_FRAMES):",
+    "        s, e = gate_step(s, 1000.0)",
+    "    for _ in range(GATE_HANG_FRAMES - 1):",
+    "        s, e = gate_step(s, 10.0)",
+    "        assert e == 'none' and s.active",
+    "    s, e = gate_step(s, 10.0)",
+    "    assert e == 'end' and not s.active and s.floor == 57.5",
+    "    s, e = gate_step(s, 1000.0)",
+    "    for _ in range(GATE_HANG_FRAMES):",
+    "        s, e = gate_step(s, 10.0)",
+    "    assert e == 'drop' and not s.active",
+    "    s, e = gate_step(GateState(floor=300.0), 1000.0)",
+    "    assert e == 'none' and not s.active",
+    "    s, e = gate_step(GateState(), 300.0)",
+    "    for _ in range(GATE_MAX_FRAMES - 2):",
+    "        s, e = gate_step(s, 300.0)",
+    "        assert e == 'none'",
+    "    s, e = gate_step(s, 300.0)",
+    "    assert e == 'drop' and not s.active and s.floor == 300.0",
+    "    assert gate_step(s, 300.0)[1] == 'none'",
+    "    s, e = gate_step(GateState(), 1000.0)",
+    "    for i in range(GATE_MAX_FRAMES - 2):",
+    "        s, e = gate_step(s, 1000.0 if i % 4 else 10.0)",
+    "        assert e == 'none'",
+    "    s, e = gate_step(s, 1000.0)",
+    "    assert e == 'end' and not s.active and s.floor == 60.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/gate_step",
+    "state": "passed",
+    "timestamp": 1798262120927,
+    "sourceHash": "sha256:e6cdf715bf5d564258813304c76526703fd9413683d56a9d0fb4d0eb15053e1e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "codeFile": "gate_step.py",
+  "codeHash": "sha256:e6cdf715bf5d564258813304c76526703fd9413683d56a9d0fb4d0eb15053e1e"
+}

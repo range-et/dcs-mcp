@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "_valid_tool_calls",
+  "intent": "Validate that a model tool_calls payload is a bounded list of well-formed function calls within an optional allowed tool-name set and with no parallel mutating calls.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. CRITICAL: Return the final boolean expression directly (NO `if cond: return False; return True` so ruff SIM103 passes!). Use module-level _READONLY_TOOLS (already defined; never redefine it). Signature: def _valid_tool_calls(calls: Any, allowed: set[str] | None = None) -> bool:. Return isinstance(calls, list) and 1 <= len(calls) <= 8 and all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) and isinstance(c['function'].get('name'), str) and (allowed is None or c['function']['name'] in allowed) for c in calls) and (len(calls) == 1 or all(c['function']['name'] in _READONLY_TOOLS for c in calls)). In Unit Check, write ONLY: def test_vtc(): assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}], {'simulator_status'}) and not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': ['bad']}}], {'simulator_status'})",
+  "check": [
+    "def test_vtc():",
+    "    assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}], {'simulator_status'})",
+    "    assert not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'set_auto_cms'}}], {'execute_command'})",
+    "    assert not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': ['bad']}}], {'simulator_status'})",
+    "    assert not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': {'bad': 1}}}], None)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_valid_tool_calls",
+    "state": "passed",
+    "timestamp": 1798346694509,
+    "sourceHash": "sha256:a9f845e9b350c6f848446f0331f41ad8fa77da8684ea31288342023b3571afee",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Any"
+  ],
+  "codeFile": "_valid_tool_calls.py",
+  "codeHash": "sha256:a9f845e9b350c6f848446f0331f41ad8fa77da8684ea31288342023b3571afee"
+}

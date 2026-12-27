@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "CorpusVerdict",
+  "kind": "class",
+  "intent": "Strict validated sanity/pruning verdict for a generated micro-mission candidate.",
+  "contract": "StrictModel CorpusVerdict with fields: keep: bool, score: int, category: str, reason: str, tags: tuple[str, ...] = ().",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "CorpusVerdict.py",
+  "codeHash": "sha256:6be05f346c8fe0f6f48ebaee37476c0e5d8a7c1ddb32eb9ea977df6818ec515d"
+}

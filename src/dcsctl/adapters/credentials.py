@@ -3,6 +3,8 @@
 import json
 import os
 from pathlib import Path
+import urllib.request
+from typing import Any, override
 
 
 # slate: nodes/dcsctl/adapters/credentials/_prelude
@@ -27,6 +29,21 @@ def load(home: Path) -> str:
     if not isinstance(value, str):
         raise ValueError("Invalid local provider configuration.")
     return value.strip()
+
+
+# slate: nodes/dcsctl/adapters/credentials/NoRedirect
+# intent: Structured domain/adapter class NoRedirect.
+# contract: Deterministic typed unit for NoRedirect.
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+
+    # slate: nodes/dcsctl/adapters/credentials/NoRedirect/redirect_request
+    # intent: Method redirect_request on dcsctl/adapters/credentials/NoRedirect.
+    # contract: Deterministic typed unit for redirect_request.
+    @override
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> None:
+        return None
 
 
 # slate: nodes/dcsctl/adapters/credentials/clear

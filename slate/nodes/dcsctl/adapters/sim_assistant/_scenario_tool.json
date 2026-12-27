@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "_scenario_tool",
+  "intent": "Validate DCS profile and invoke cockpit_ops.build_scenario from LLM tool arguments including weather, situation, carrier, and seed options.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _scenario_tool(settings: Any, ac: str, arguments: dict[str, Any]) -> dict[str, Any]:. dcs_dir = str(settings.dcs_dir).strip(). If not dcs_dir: raise ValueError('Configure the DCS profile in Settings first.'). raw_seed = arguments.get('seed'); seed_val = int(raw_seed) if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) else None. Return cockpit_ops.build_scenario(Path(dcs_dir), ac, airfield=str(arguments.get('airfield', 'vaziani')), start_mode=str(arguments.get('start_mode', 'cold')), time_of_day=str(arguments.get('time_of_day', 'sunset')), bandit_aircraft=str(arguments.get('bandit_aircraft', '')), bandit_count=int(arguments.get('bandit_count', 1)), include_awacs=bool(arguments.get('include_awacs', True)), include_tanker=bool(arguments.get('include_tanker', False)), weather=str(arguments.get('weather', 'clear')), situation=str(arguments.get('situation', '')), use_carrier=bool(arguments.get('use_carrier', False)), seed=seed_val). In Unit Check, write ONLY: def test_st(): pytest.raises(ValueError, _scenario_tool, type('S', (), {'dcs_dir': ''})(), 'f16', {})",
+  "check": [
+    "def test__scenario_tool():",
+    "    pytest.raises(ValueError, _scenario_tool, type('S', (), {'dcs_dir': ''})(), 'f16', {})"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/sim_assistant/_scenario_tool",
+    "state": "passed",
+    "timestamp": 1798278947046,
+    "sourceHash": "sha256:29c2ee0b3d9032474462c8df4ebe7c6f0d27a682a6befbe9a8e5268e0aea2384",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import cockpit_ops"
+  ],
+  "codeFile": "_scenario_tool.py",
+  "codeHash": "sha256:29c2ee0b3d9032474462c8df4ebe7c6f0d27a682a6befbe9a8e5268e0aea2384"
+}

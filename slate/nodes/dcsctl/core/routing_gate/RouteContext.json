@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "RouteContext",
+  "kind": "class",
+  "intent": "Parsed live routing context extracted from a request system prompt.",
+  "contract": "Immutable StrictModel for RouteContext.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "RouteContext.py",
+  "codeHash": "sha256:6464f2ec8f04fb5405f9f0332249e02f7751a9cdb869d962cb4e6ac9ee55b2c5"
+}

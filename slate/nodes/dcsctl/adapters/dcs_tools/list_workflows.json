@@ -2,14 +2,14 @@
   "slate": 3,
   "name": "list_workflows",
   "intent": "List manual-grounded workflow protocols for the live, cached, or specified aircraft.",
-  "contract": "Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 5",
+  "contract": "Keep <30 lines. ac, sess, live = '', 'offline', False. Try: ctx = resolve_aircraft(profile, aircraft); ac, sess, live = ctx['aircraft'], ctx['session'], bool(ctx['live']); except (DcsctlError, OSError): ac = normalize_aircraft(aircraft). specs = list_workflow_specs(ac). items = [{'workflow_id': w.workflow_id, 'aircraft_family': w.aircraft_family, 'title': w.title, 'summary': w.summary, 'tags': list(w.tags), 'step_count': len(w.steps)} for w in specs]. Return {'aircraft': ac or 'all', 'session': sess, 'live': live, 'total': len(items), 'workflows': items}. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_lw(tmp_path): assert list_workflows(tmp_path, 'F-15C')['total'] == 8",
   "context": [
     "dcsctl/adapters/dcs_tools/normalize_aircraft",
     "dcsctl/adapters/dcs_tools/resolve_aircraft"
   ],
   "check": [
     "def test_lw(tmp_path):",
-    "    assert list_workflows(tmp_path, 'F-15C')['total'] == 5"
+    "    assert list_workflows(tmp_path, 'F-15C')['total'] == 8"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/list_workflows",

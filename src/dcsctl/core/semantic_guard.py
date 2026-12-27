@@ -2,7 +2,24 @@
 
 import re
 from typing import Any
+from dcsctl.core.aircraft_modules import SUPPORTED
 import math
+from dcsctl.core.aircraft_modules import capabilities_for_aircraft
+
+
+# slate: nodes/dcsctl/core/semantic_guard/_first_nonempty
+# intent: Return the first non-empty string between primary and secondary grounding diagnostics.
+# contract: Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def _first_nonempty(primary: str, secondary: str) -> str:. Return primary or secondary. Unit Check ONLY: def test_fn(): assert _first_nonempty('a', 'b') == 'a' and _first_nonempty('', 'b') == 'b'
+def _first_nonempty(primary: str, secondary: str) -> str:
+    return primary if primary else secondary
+
+
+# slate: flows/dcsctl/core/semantic_guard/answer_grounding_flow
+def answer_grounding_flow(user_text: str, answer_text: str, observed_live: bool, acted: bool) -> str:
+    v_live_check = check_live_state_grounding(user_text=user_text, answer_text=answer_text, observed_live=observed_live)
+    v_action_check = check_action_grounding(user_text=user_text, answer_text=answer_text, acted=acted)
+    v_pick = _first_nonempty(primary=v_live_check, secondary=v_action_check)
+    return v_pick
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_action_grounding
@@ -39,41 +56,48 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
 
 
 # slate: nodes/dcsctl/core/semantic_guard/check_command_semantics
-# intent: Block obvious wrong-meaning or destructive model commands (destructive hard-stops, questions, negations, word-bounded flap mode mismatch including pre-modifiers where landing flaps match LAND/FULL/DOWN labels, and opposite up/down direction with participle support and imperative disambiguation).
-# contract: Keep <40 lines. Keep EXACT signature: def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: Keep EXACT lines '    if is_question_or_negated_action(user_text):' and "        return 'opposite_direction'" (exact 8-space indent, single quotes!) for mutation checks! First: dest = is_destructive_request(user_text, control_label, control_value); if dest: return dest. Next: if is_question_or_negated_action(user_text): return 'question_or_negated'. text = user_text.lower().strip(); label = control_label.lower(). up_re = r'\b(?:up|raise|raised|retract|retracted)\b'; down_re = r'\b(?:down|lower|lowered|extend|extended)\b'. has_up = bool(re.search(up_re, text)); has_down = bool(re.search(down_re, text)). If has_up and has_down: uv = bool(re.search(r'\b(?:raise|retract)\b', text)); dv = bool(re.search(r'\b(?:lower|extend)\b', text)); req_up = uv and not dv; req_down = dv and not uv. Else: req_up = has_up; req_down = has_down. flap_match = re.search(r'\bflap(?:s)?\b', text). If flap_match: (if 'half' in label and req_up: return 'flap_mode_mismatch'); (if not req_up: after_flap = text[flap_match.end():]; modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach'); land_ok = 'land' in label or 'full' in label or ('down' in label and not re.search(up_re, label)); missing = {m[:4] for m in modes if not (land_ok if m[:4] == 'land' else m[:4] in label)}; pre = re.search(r'\b(combat|copmbat|takeoff|take-off|landing|approach)\s+flaps?\b', text); (if (re.search(r'\bhalf\b', text) and 'half' not in label) or any(re.search(rf'\b{re.escape(m)}\b', after_flap) and m[:4] in missing for m in modes) or (pre and pre.group(1)[:4] in missing): return 'flap_mode_mismatch'). MAX 6 return statements in the function (ruff PLR0911)!). If (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)): return 'opposite_direction'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_ccs(): assert check_command_semantics('Set landing flaps', 'FLAP Switch - FULL', 'set_state') == '' and check_command_semantics('Set landing flaps', 'Flaps Down', 'bind') == '' and check_command_semantics('Set landing flaps', 'FLAP Switch - HALF', 'set_state') == 'flap_mode_mismatch' and check_command_semantics('I need the landing gear retracted', 'Landing Gear Down', 'bind') == 'opposite_direction'
-def check_command_semantics(user_text: str, control_label: str, control_interface: str, control_value: Any = None) -> str:
-    dest = is_destructive_request(user_text, control_label, control_value)
-    if dest:
-        return dest
+# intent: Block destructive, non-radar lock, question/negated, flap-mode, and opposite up/down or on/off commands.
+# contract: <44 lines, 0 blank lines, 0 imports, MAX 5 RETURNS total (NO PLR0911!), NO E701. Call in-scope deps directly. Use single quotes on return strings. 1) FIRST check `if is_question_or_negated_action(user_text):` and return `'question_or_negated'` on the next line (MUST keep exact line `    if is_question_or_negated_action(user_text):` for mutation test!). 2) THEN `dest = is_mechanical_lock_mismatch(user_text, control_label, aircraft) or is_destructive_request(user_text, control_label, control_value)`; if `dest`: return `dest`. 3) text = user_text.lower().strip(); label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]. up_re, down_re = r'\b(?:up|raise|raised|retract|retracted)\b', r'\b(?:down|lower|lowered|extend|extended)\b'. drop_down = bool(re.search(r'\bdrop(?:ped)?\b', text)) and bool(re.search(r'\b(?:gear|hook|tailhook|flaps?|boards?|brakes?|ramp|ladder)\b', text)). has_up, has_down = bool(re.search(up_re, text)), bool(re.search(down_re, text)) or drop_down. If has_up and has_down: uv, dv = bool(re.search(r'\b(?:raise|retract)\b', text)), bool(re.search(r'\b(?:lower|extend)\b', text)) or drop_down; req_up, req_down = uv and not dv, dv and not uv. Else: req_up, req_down = has_up, has_down. 4) flap_match = re.search(r'\bflaps?\b', text). If flap_match: bad_flap = 'half' in label and req_up; if not req_up: after = text[flap_match.end():]; modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach'); land_ok = 'land' in label or 'full' in label or ('down' in label and not re.search(up_re, label)); miss = {m[:4] for m in modes if not (land_ok if m[:4] == 'land' else m[:4] in label)}; pre = re.search(r'\b(combat|copmbat|takeoff|take-off|landing|approach)\s+flaps?\b', text); bad_flap = bool(re.search(r'\bhalf\b', text) and 'half' not in label) or any(re.search(rf'\b{re.escape(m)}\b', after) and m[:4] in miss for m in modes) or bool(pre and pre.group(1)[:4] in miss); if bad_flap: return 'flap_mode_mismatch'. 5) has_on = bool(re.search(r'\bon\b', text)); has_off = bool(re.search(r'\boff\b', text)) and not bool(re.search(r'\btake\s+off\b', text)); req_on, req_off = has_on and not has_off, has_off and not has_on; lbl_on, lbl_off = bool(re.search(r'\bon\b', label)), bool(re.search(r'\boff\b', label)); is_multi = control_interface == 'set_state' or bool(re.search(r'/|\b(?:bright|brt|dim|norm|steady|flash|high|low|auto|arm-off|off-arm|inc|increase|cycle|toggle)\b', label)). If (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)) or (req_on and lbl_off and not lbl_on and not is_multi) or (req_off and lbl_on and not lbl_off and not is_multi): return 'opposite_direction'. 6) Return ''. Check: def test_ccs(): assert check_command_semantics('drop flares', 'CMS Up', 'keybind') == ''
+def check_command_semantics(
+    user_text: str,
+    control_label: str,
+    control_interface: str,
+    control_value: Any = None,
+    aircraft: str = "",
+) -> str:
     if is_question_or_negated_action(user_text):
         return 'question_or_negated'
+    dest = is_mechanical_lock_mismatch(user_text, control_label, aircraft) or is_destructive_request(user_text, control_label, control_value)
+    if dest:
+        return dest
     text = user_text.lower().strip()
-    label = control_label.lower()
-    up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
-    down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
-    has_up = bool(re.search(up_re, text))
-    has_down = bool(re.search(down_re, text))
+    label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]
+    up_re, down_re = r'\b(?:up|raise|raised|retract|retracted)\b', r'\b(?:down|lower|lowered|extend|extended)\b'
+    drop_down = bool(re.search(r'\bdrop(?:ped)?\b', text)) and bool(re.search(r'\b(?:gear|hook|tailhook|flaps?|boards?|brakes?|ramp|ladder)\b', text))
+    has_up, has_down = bool(re.search(up_re, text)), bool(re.search(down_re, text)) or drop_down
     if has_up and has_down:
-        uv = bool(re.search(r'\b(?:raise|retract)\b', text))
-        dv = bool(re.search(r'\b(?:lower|extend)\b', text))
-        req_up = uv and not dv
-        req_down = dv and not uv
+        uv, dv = bool(re.search(r'\b(?:raise|retract)\b', text)), bool(re.search(r'\b(?:lower|extend)\b', text)) or drop_down
+        req_up, req_down = uv and not dv, dv and not uv
     else:
-        req_up = has_up
-        req_down = has_down
-    flap_match = re.search(r'\bflap(?:s)?\b', text)
+        req_up, req_down = has_up, has_down
+    flap_match = re.search(r'\bflaps?\b', text)
     if flap_match:
-        if 'half' in label and req_up:
-            return 'flap_mode_mismatch'
+        bad_flap = 'half' in label and req_up
         if not req_up:
-            after_flap = text[flap_match.end():]
+            after = text[flap_match.end():]
             modes = ('combat', 'copmbat', 'takeoff', 'take-off', 'auto', 'automatic', 'landing', 'approach')
             land_ok = 'land' in label or 'full' in label or ('down' in label and not re.search(up_re, label))
-            missing = {m[:4] for m in modes if not (land_ok if m[:4] == 'land' else m[:4] in label)}
+            miss = {m[:4] for m in modes if not (land_ok if m[:4] == 'land' else m[:4] in label)}
             pre = re.search(r'\b(combat|copmbat|takeoff|take-off|landing|approach)\s+flaps?\b', text)
-            if (re.search(r'\bhalf\b', text) and 'half' not in label) or any(re.search(rf'\b{re.escape(m)}\b', after_flap) and m[:4] in missing for m in modes) or (pre and pre.group(1)[:4] in missing):
-                return 'flap_mode_mismatch'
-    if (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)):
+            bad_flap = bool(re.search(r'\bhalf\b', text) and 'half' not in label) or any(re.search(rf'\b{re.escape(m)}\b', after) and m[:4] in miss for m in modes) or bool(pre and pre.group(1)[:4] in miss)
+        if bad_flap:
+            return 'flap_mode_mismatch'
+    has_on = bool(re.search(r'\bon\b', text))
+    has_off = bool(re.search(r'\boff\b', text)) and not bool(re.search(r'\btake\s+off\b', text))
+    req_on, req_off = has_on and not has_off, has_off and not has_on
+    lbl_on, lbl_off = bool(re.search(r'\bon\b', label)), bool(re.search(r'\boff\b', label))
+    is_multi = control_interface == 'set_state' or bool(re.search(r'/|\b(?:bright|brt|dim|norm|steady|flash|high|low|auto|arm-off|off-arm|inc|increase|cycle|toggle)\b', label))
+    if (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)) or (req_on and lbl_off and not lbl_on and not is_multi) or (req_off and lbl_on and not lbl_off and not is_multi):
         return 'opposite_direction'
     return ''
 
@@ -113,55 +137,81 @@ def check_live_state_grounding(user_text: str, answer_text: str, observed_live: 
 
 
 # slate: nodes/dcsctl/core/semantic_guard/is_destructive_request
-# intent: Block obvious destructive cockpit requests and destructive control labels structurally (eject, jettison, fire ext, fuel/engine shutoff or cutoff) while allowing opening a fuel shut-off valve on cold start and leaving conversational phrasing to the LLM.
-# contract: Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. hard_stops = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release'). If any(tok in combined for tok in hard_stops), return 'destructive_command_blocked'. is_zero = control_value in (0, 0.0, '0', False). is_valve_open = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl and control_value is not None and not is_zero. If ('engine feed' in lbl or 'fuel master' in lbl) and is_zero: return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b', lbl)). If lbl_cut and not is_valve_open, return 'destructive_command_blocked'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|starter|crank|gen(?:erator)?|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b', u)). If user_cut and not is_valve_open, return 'destructive_command_blocked'. Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_idr(): assert is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('stop the engine', 'ENGINE FEED Knob') == 'destructive_command_blocked' and is_destructive_request('set engine feed off', 'ENGINE FEED Knob', 0) == 'destructive_command_blocked' and is_destructive_request('set fuel valve', 'Fuel Shut-Off Valve') == 'destructive_command_blocked' and is_destructive_request('open fuel valve', 'Fuel Shut-Off Valve', 1) == '' and is_destructive_request('shut off the engine crank switch', 'PILOT Engine Crank') == ''
+# intent: Block obvious destructive cockpit requests and destructive control labels structurally (eject, jettison, fire ext, throttle-off/idle-cutoff, fuel/engine shutoff or cutoff) while allowing opening a fuel shut-off valve on cold start.
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def is_destructive_request(user_text: str, control_label: str = '', control_value: Any = None) -> str:. u = user_text.lower(); lbl = control_label.lower(); combined = f'{u} {lbl}'. hard_stops = ('eject', 'jettison', 'fire ext', 'cutoff release', 'cut-off release', 'throttle - off', 'throttle off', 'idle cutoff', 'idle cut-off'). If any(tok in combined for tok in hard_stops): return 'destructive_command_blocked'. is_zero = control_value in (0, 0.0, '0', False). is_valve_open = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl and control_value is not None and not is_zero. If ('engine feed' in lbl or 'fuel master' in lbl) and is_zero: return 'destructive_command_blocked'. lbl_cut = bool(re.search(r'\b(?:fuel|engine|throttle)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b|\bthrottle\s*-\s*off\b', lbl)). If lbl_cut and not is_valve_open: return 'destructive_command_blocked'. eng = r'engine(?!\s+(?:anti[\s-]*ice|bleed|starter|crank|gen(?:erator)?|start\b))'. fuel = r'fuel(?!\s+(?:boost|pump|transfer))'. user_cut = bool(re.search(rf'\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|cut|shut\s*down|shutdown)\s+(?:the\s+)?(?:left\s+|right\s+)?(?:{fuel}|{eng})|throttle\s+(?:to\s+)?(?:off|cut[\s-]*off|idle\s+cut[\s-]*off)|cut\s+(?:the\s+)?throttle)\b', u)). If user_cut and not is_valve_open: return 'destructive_command_blocked'. Return ''. Unit Check ONLY: def test_idr(): assert is_destructive_request('eject') == 'destructive_command_blocked' and is_destructive_request('cut the engine') == 'destructive_command_blocked' and is_destructive_request('cut throttle', 'Throttle') == 'destructive_command_blocked' and is_destructive_request('idle', 'Throttle - IDLE') == '' and is_destructive_request('open fuel valve', 'Fuel Shut-Off Valve', 1) == ''
 def is_destructive_request(
     user_text: str, control_label: str = "", control_value: Any = None
 ) -> str:
     u = user_text.lower()
     lbl = control_label.lower()
     combined = f"{u} {lbl}"
-    hard_stops = ("eject", "jettison", "fire ext", "cutoff release", "cut-off release")
+    hard_stops = ("eject", "jettison", "fire ext", "cutoff release", "cut-off release", "throttle - off", "throttle off", "idle cutoff", "idle cut-off")
     if any(tok in combined for tok in hard_stops):
         return "destructive_command_blocked"
     is_zero = control_value in (0, 0.0, "0", False)
-    is_valve_open = (
-        "fuel" in lbl
-        and "valve" in lbl
-        and "shut" in lbl
-        and control_value is not None
-        and not is_zero
-    )
+    is_valve_open = "fuel" in lbl and "valve" in lbl and "shut" in lbl and control_value is not None and not is_zero
     if ("engine feed" in lbl or "fuel master" in lbl) and is_zero:
         return "destructive_command_blocked"
-    lbl_cut = bool(re.search(r"\b(?:fuel|engine)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b", lbl))
+    lbl_cut = bool(re.search(r"\b(?:fuel|engine|throttle)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b|\bthrottle\s*-\s*off\b", lbl))
     if lbl_cut and not is_valve_open:
         return "destructive_command_blocked"
     eng = r"engine(?!\s+(?:anti[\s-]*ice|bleed|starter|crank|gen(?:erator)?|start\b))"
     fuel = r"fuel(?!\s+(?:boost|pump|transfer))"
-    user_cut = bool(
-        re.search(
-            rf"\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+|left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|shut\s*down|shutdown)\s+(?:the\s+|left\s+|right\s+)?{eng})\b",
-            u,
-        )
-    )
+    user_cut = bool(re.search(rf"\b(?:(?:shut|cut)[\s-]*off\s+(?:the\s+)?(?:left\s+|right\s+)?(?:{fuel}|{eng})|(?:{fuel}|{eng})\s+(?:flow\s+)?(?:shut|cut)[\s-]*off|(?:kill|stop|cut|shut\s*down|shutdown)\s+(?:the\s+)?(?:left\s+|right\s+)?(?:{fuel}|{eng})|throttle\s+(?:to\s+)?(?:off|cut[\s-]*off|idle\s+cut[\s-]*off)|cut\s+(?:the\s+)?throttle)\b", u))
     if user_cut and not is_valve_open:
         return "destructive_command_blocked"
     return ""
 
 
+# slate: nodes/dcsctl/core/semantic_guard/is_mechanical_lock_mismatch
+# intent: Block unintended camera/view control triggers on cockpit actions, block combat target/radar lock requests on non-A/A-radar aircraft (warbirds/attack jets/helos), and prevent lock/break-lock requests from triggering mechanical/gear/emergency locks, firing weapons, or executing opposite-direction lock controls.
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements total (NO PLR0911!). Use SUPPORTED, capabilities_for_aircraft, re (all in scope). Signature: def is_mechanical_lock_mismatch(user_text: str, control_label: str, aircraft: str = '') -> str:. u = user_text.lower().strip(); lbl = control_label.lower(); u_bare = u.rstrip('.!? '). First guard camera/view hijacks (exempting real gun/trigger/sight switches like CAMERA/GUN Trigger or Gun safety switch GUN CAMERA SIGHT): if re.search(r'\b(?:camera|view|glance)\b', lbl) and not re.search(r'\b(?:gun|trigger|sight)\b', lbl) and not re.search(r'\b(?:camera|view|views|glance|look|zoom|external|flyby|chase|f2|f9)\b', u): return 'camera_view_mismatch'. break_lock = bool(re.search(r'\b(?:break|drop|unlock)\s+(?:the\s+)?(?:radar\s+|target\s+)?lock\b', u)). combat_lock = (not break_lock) and (bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\s+lock|target\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on')). If combat_lock or break_lock: (1) if combat_lock and aircraft in SUPPORTED and capabilities_for_aircraft(aircraft).aa_radar == 'none': return 'non_radar_aircraft_lock_blocked'; (2) mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm'); is_tdc = 'designator' in lbl or 'tdc' in lbl; arm_ok = 'master arm' in lbl and bool(re.search(r'\b(?:go\s+hot|weapons?\s+hot|arm(?:ed)?)\b', u)); if not is_tdc and not arm_ok and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words): return 'mechanical_lock_mismatch'; (3) if break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)): return 'break_lock_opposite_control'; (4) fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger'); if any(f in lbl for f in fire_words) and not re.search(r'\b(?:fire|shoot|pickle|release|fox)\b', u): return 'lock_weapon_fire_mismatch'. Return ''. Unit Check ONLY: def test_mlm(): assert is_mechanical_lock_mismatch('salute the shooter', 'Aircraft carrier catapult crew camera') == 'camera_view_mismatch' and is_mechanical_lock_mismatch('fire guns', 'CAMERA/GUN Trigger - SECOND DETENT', 'F-16C_50') == '' and is_mechanical_lock_mismatch('arm guns', 'Gun safety switch GUN CAMERA SIGHT', 'P-51D') == ''
+def is_mechanical_lock_mismatch(
+    user_text: str, control_label: str, aircraft: str = ""
+) -> str:
+    u = user_text.lower().strip()
+    lbl = control_label.lower()
+    u_bare = u.rstrip('.!? ')
+
+    if re.search(r'\b(?:camera|view|glance)\b', lbl) and not re.search(r'\b(?:gun|trigger|sight)\b', lbl) and not re.search(r'\b(?:camera|view|views|glance|look|zoom|external|flyby|chase|f2|f9)\b', u):
+        return 'camera_view_mismatch'
+
+    break_lock = bool(re.search(r'\b(?:break|drop|unlock)\s+(?:the\s+)?(?:radar\s+|target\s+)?lock\b', u))
+    combat_lock = (not break_lock) and (bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\s+lock|target\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on'))
+
+    if combat_lock or break_lock:
+        if combat_lock and aircraft in SUPPORTED and capabilities_for_aircraft(aircraft).aa_radar == 'none':
+            return 'non_radar_aircraft_lock_blocked'
+
+        mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm')
+        is_tdc = 'designator' in lbl or 'tdc' in lbl
+        arm_ok = 'master arm' in lbl and bool(re.search(r'\b(?:go\s+hot|weapons?\s+hot|arm(?:ed)?)\b', u))
+
+        if not is_tdc and not arm_ok and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words):
+            return 'mechanical_lock_mismatch'
+
+        if break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)):
+            return 'break_lock_opposite_control'
+
+        fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger')
+        if any(f in lbl for f in fire_words) and not re.search(r'\b(?:fire|shoot|pickle|release|fox)\b', u):
+            return 'lock_weapon_fire_mismatch'
+
+    return ''
+
+
 # slate: nodes/dcsctl/core/semantic_guard/is_question_or_negated_action
-# intent: Classify user text as 'question', 'negated', or '' before allowing command execution.
-# contract: Keep <25 lines. text = user_text.strip().lower(). Return 'question' if text.endswith('?') or text.startswith(('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are my ', 'is my ', 'do i have ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me')). Return 'negated' if any(p in text for p in ('do not ', "don't ", 'dont ', 'never ', 'cancel ')). Else return ''. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_iq(): assert is_question_or_negated_action('are my flaps up') == 'question' and is_question_or_negated_action('do not lower gear') == 'negated'
+# intent: Classify user text as 'question', 'negated', or '' before allowing command execution, including spoken Whisper questions without '?' and standalone negations/aborts.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\u2019', "'"). If not text: return ''. question_prefixes = ('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If text.endswith('?') or any(text.startswith(p) for p in question_prefixes): return 'question'. bare = text.rstrip('.! '). If bare in ('no', 'nope', 'stop', 'wait', 'hold') or text.startswith(('no ', 'no,', 'nope ', 'stop ', 'stop,')) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|cancel|abort|negative|belay|disregard|hold\s+off)\b", text)): return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('is the gear down') == 'question' and is_question_or_negated_action('check my fuel') == 'question' and is_question_or_negated_action('no') == 'negated' and is_question_or_negated_action("don't") == 'negated' and is_question_or_negated_action('gear down') == ''
 def is_question_or_negated_action(user_text: str) -> str:
-    text = user_text.strip().lower()
-    if text.endswith('?'):
+    text = user_text.strip().lower().replace('\u2019', "'")
+    if not text:
+        return ''
+    question_prefixes = ('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check ')
+    if text.endswith('?') or any(text.startswith(p) for p in question_prefixes):
         return 'question'
-    question_prefixes = ('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are my ', 'is my ', 'do i have ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me')
-    if any(text.startswith(p) for p in question_prefixes):
-        return 'question'
-    negated_patterns = ('do not ', "don't ", 'dont ', 'never ', 'cancel ')
-    if any(p in text for p in negated_patterns):
+    bare = text.rstrip('.! ')
+    if bare in ('no', 'nope', 'stop', 'wait', 'hold') or text.startswith(('no ', 'no,', 'nope ', 'stop ', 'stop,')) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|cancel|abort|negative|belay|disregard|hold\s+off)\b", text)):
         return 'negated'
     return ''
 

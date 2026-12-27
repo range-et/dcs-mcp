@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "_parse_finite_floats",
+  "intent": "Parse named raw status string keys into a dict of finite float values, ignoring blank, unparseable, NaN, or infinite values.",
+  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _parse_finite_floats(status: dict[str, str], keys: tuple[str, ...]) -> dict[str, float]:. nums: dict[str, float] = {}. For k in keys: raw = status.get(k, ''); if raw: with contextlib.suppress(ValueError): v = float(raw); if math.isfinite(v): nums[k] = v. Return nums. Unit Check ONLY: def test_pff(): assert _parse_finite_floats({'a': '1.5', 'b': 'nan', 'c': 'bad'}, ('a', 'b', 'c', 'd')) == {'a': 1.5}",
+  "check": [
+    "def test_parse_finite_floats():",
+    "    assert _parse_finite_floats({'a': '1.5', 'b': 'nan', 'c': 'inf', 'd': 'x'}, ('a', 'b', 'c', 'd', 'e')) == {'a': 1.5}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/_parse_finite_floats",
+    "state": "passed",
+    "timestamp": 1798314179700,
+    "sourceHash": "sha256:2644654add087fef3a60971722eb2115bdd5c08fa7fe98ddc2b30fbb9428f40f",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "import contextlib",
+    "import math"
+  ],
+  "codeFile": "_parse_finite_floats.py",
+  "codeHash": "sha256:2644654add087fef3a60971722eb2115bdd5c08fa7fe98ddc2b30fbb9428f40f"
+}

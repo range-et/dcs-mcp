@@ -1,0 +1,21 @@
+{
+  "slate": 3,
+  "name": "CombatBrainProfile",
+  "kind": "class",
+  "intent": "Reusable simulator- and aircraft-agnostic parameter profile for Joker's shared Combat Brain (Auto-CMS cooldowns, bingo floor, minimum AGL, and Virtual RIO tactical evasion callouts).",
+  "contract": "Immutable StrictModel for CombatBrainProfile.",
+  "check": [
+    "def test_cbp():",
+    "    p = CombatBrainProfile()",
+    "    assert p.auto_dispense is True and p.evasion_callouts is True and p.bingo_floor == 4"
+  ],
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/assists/_prelude",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "CombatBrainProfile.py",
+  "codeHash": "sha256:7fc2f051838f4db22ec26d40f3db687ead3a588537ae1d646a58a28ea1104b00"
+}

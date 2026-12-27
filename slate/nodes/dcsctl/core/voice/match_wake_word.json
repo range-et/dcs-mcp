@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "match_wake_word",
+  "intent": "Return the command after a leading 'Joker' wake word (empty when only the wake word was said), or None without it.",
+  "contract": "Keep <6 lines. match = WAKE_RE.match(text). If match is None: return None. Return text[match.end():].strip(). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!",
+  "check": [
+    "def test_match_wake_word():",
+    "    assert match_wake_word('Joker, lock up the F-4E.') == 'lock up the F-4E.'",
+    "    assert match_wake_word(\"hey joker what's my fuel\") == \"what's my fuel\"",
+    "    assert match_wake_word('Okay, Joker gear down') == 'gear down'",
+    "    assert match_wake_word('Joker.') == ''",
+    "    assert match_wake_word('lock up the joker') is None",
+    "    assert match_wake_word('Jokerman, go') is None",
+    "    assert match_wake_word('') is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/match_wake_word",
+    "state": "passed",
+    "timestamp": 1798259790134,
+    "sourceHash": "sha256:d69750515f08091d8e30a4efdfb69fb018a1afc2deb77888fd407b7f95a5ad80",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 12,
+  "codeFile": "match_wake_word.py",
+  "codeHash": "sha256:d69750515f08091d8e30a4efdfb69fb018a1afc2deb77888fd407b7f95a5ad80"
+}

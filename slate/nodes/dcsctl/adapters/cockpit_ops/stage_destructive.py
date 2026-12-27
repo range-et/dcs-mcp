@@ -1,4 +1,4 @@
-def stage_destructive(  # noqa: PLR0913, PLR0917
+def stage_destructive(
     conversation_id: str,
     command_id: str,
     aircraft: str,

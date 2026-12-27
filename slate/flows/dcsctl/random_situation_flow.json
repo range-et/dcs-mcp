@@ -1,0 +1,90 @@
+{
+  "slate": 3,
+  "name": "random_situation_flow",
+  "description": "Generate a deterministic seeded random flight situation, compile its Caucasus DCS mission Lua, and verify key mission properties.",
+  "inputs": [
+    {
+      "name": "aircraft",
+      "annotation": "str"
+    },
+    {
+      "name": "seed",
+      "annotation": "int"
+    },
+    {
+      "name": "situation",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "summary",
+      "annotation": "dict[str, object]"
+    }
+  ],
+  "instances": [
+    {
+      "id": "gen",
+      "node": "dcsctl/core/scenario_builder/generate_random_situation"
+    },
+    {
+      "id": "lua",
+      "node": "dcsctl/core/scenario_builder/build_mission_lua"
+    },
+    {
+      "id": "sum",
+      "node": "dcsctl/core/scenario_builder/summarize_mission_lua"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:aircraft",
+      "to": "gen.in:aircraft"
+    },
+    {
+      "from": "input:seed",
+      "to": "gen.in:seed"
+    },
+    {
+      "from": "input:situation",
+      "to": "gen.in:situation"
+    },
+    {
+      "from": "gen.out",
+      "to": "lua.in:spec"
+    },
+    {
+      "from": "gen.out",
+      "to": "sum.in:spec"
+    },
+    {
+      "from": "lua.out",
+      "to": "sum.in:mission_lua"
+    },
+    {
+      "from": "sum.out",
+      "to": "output:summary"
+    }
+  ],
+  "cases": [
+    {
+      "id": "hornet_carrier_approach_seed_42",
+      "description": "Generates deterministic FA-18C carrier approach with Stennis ship group",
+      "inputs": {
+        "aircraft": "FA-18C_hornet",
+        "seed": 42,
+        "situation": "carrier_approach"
+      },
+      "expected": {
+        "aircraft": "FA-18C_hornet",
+        "situation": "carrier_approach",
+        "start_mode": "approach",
+        "weather": "clear",
+        "time_of_day": "dawn",
+        "use_carrier": true,
+        "has_player": true,
+        "has_carrier": true
+      }
+    }
+  ]
+}

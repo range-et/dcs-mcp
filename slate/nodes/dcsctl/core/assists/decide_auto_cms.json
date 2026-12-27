@@ -1,0 +1,50 @@
+{
+  "slate": 3,
+  "name": "decide_auto_cms",
+  "intent": "Deterministically evaluate Joker's shared Combat Brain across any aircraft or simulator with independent launch vs lock cooldowns, multi-emitter awareness, and Jester-style evasion callouts.",
+  "contract": "Keep <32 lines, ZERO blank lines, MAX 5 return statements, MAX 10 if-branches. Format EVERY if-return across 2 lines (NO E701!). Signature: def decide_auto_cms(context: FlightContext, threat: ThreatState, last_dispense_at: float, now: float, enabled: bool = True, profile: CombatBrainProfile | None = None, last_launch_at: float | None = None) -> AssistDecision:. prof = profile if profile is not None else CombatBrainProfile(). If not enabled or context.paused or context.multiplayer or not context.airborne or (context.altitude_agl_ft is not None and context.altitude_agl_ft < prof.min_airborne_agl_ft): return AssistDecision(action='none', reason='inactive'). ev = advise_evasion(context, threat, prof.min_dive_agl_ft) if prof.evasion_callouts else ''. launch_ref = last_dispense_at if last_launch_at is None else last_launch_at. If threat.missile_launch or threat.ir_threat: (if now - launch_ref < prof.launch_cooldown_s: return AssistDecision(action='none', reason='cooldown'); head = f'Missile launch, {ev}' if ev else 'Missile launch!'; return _launch_cms_decision(threat, head, prof)). If not threat.radar_lock: return AssistDecision(action='none', reason='clear'). If now - last_dispense_at < prof.lock_cooldown_s: return AssistDecision(action='none', reason='cooldown'). prefix = 'Multiple spikes' if threat.emitters >= 2 else 'Spiked'. head = f'{prefix}, {ev}' if ev else f'{prefix}!'. If not prof.auto_dispense: return AssistDecision(action='none', callout=head, reason='advisory'). chaff = threat.chaff_count. Return AssistDecision(action='none', callout=head, reason='winchester', bingo_alert='Winchester chaff!') if chaff == 0 else AssistDecision(action='chaff', callout=f'{head} Chaff out!', reason='radar_lock', bingo_alert='Low chaff!' if chaff is not None and chaff <= prof.bingo_floor else ''). ZERO imports! In Unit Check, write ONLY: def test_dac(): ctx = FlightContext(airborne=True, altitude_agl_ft=5000.0); d = decide_auto_cms(ctx, ThreatState(missile_launch=True, bearing_deg=60.0, chaff_count=10, flare_count=10), 9.5, 10.0, last_launch_at=0.0); assert d.action == 'both' and 'break right' in d.callout",
+  "context": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState",
+    "dcsctl/core/assists/AssistDecision",
+    "dcsctl/core/assists/CombatBrainProfile",
+    "dcsctl/core/assists/advise_evasion",
+    "dcsctl/core/assists/_launch_cms_decision"
+  ],
+  "check": [
+    "def test_decide_auto_cms():",
+    "    air = FlightContext(airborne=True, altitude_agl_ft=4000.0, heading_deg=0.0)",
+    "    gnd = FlightContext(airborne=False, altitude_agl_ft=0.0)",
+    "    assert decide_auto_cms(gnd, ThreatState(missile_launch=True), 0.0, 10.0).action == 'none'",
+    "    d1 = decide_auto_cms(air, ThreatState(missile_launch=True, bearing_deg=60.0, chaff_count=2, flare_count=10), 9.5, 10.0, last_launch_at=0.0)",
+    "    assert d1.action == 'both' and 'break right' in d1.callout and d1.bingo_alert == 'Low countermeasures!'",
+    "    assert decide_auto_cms(air, ThreatState(missile_launch=True), 9.0, 10.0).reason == 'cooldown'",
+    "    d_multi = decide_auto_cms(air, ThreatState(radar_lock=True, emitters=3, bearing_deg=30.0, chaff_count=10), 0.0, 10.0)",
+    "    assert d_multi.action == 'chaff' and 'Multiple spikes' in d_multi.callout",
+    "    assert decide_auto_cms(air, ThreatState(), 0.0, 10.0).reason == 'clear'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/decide_auto_cms",
+    "state": "passed",
+    "timestamp": 1798278481809,
+    "sourceHash": "sha256:ae52eec1c95a9204c85164c1fb66c3fadd21d360bb715ae6bcb1c7dfee2aeca2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "uses": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState",
+    "dcsctl/core/assists/AssistDecision",
+    "dcsctl/core/assists/CombatBrainProfile",
+    "dcsctl/core/assists/advise_evasion",
+    "dcsctl/core/assists/_launch_cms_decision"
+  ],
+  "codeFile": "decide_auto_cms.py",
+  "codeHash": "sha256:ae52eec1c95a9204c85164c1fb66c3fadd21d360bb715ae6bcb1c7dfee2aeca2"
+}

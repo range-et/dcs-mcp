@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "evaluate_mission_sanity",
+  "intent": "Holistically audit a ScenarioSpec and prune unrealistic or nonsensical micro-mission combinations (such as non-carrier jets on a carrier, unarmed trainers in combat, non-BVR jets in BVR intercepts, era mismatches, or night/IMC airshows).",
+  "contract": "Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:. Check rules in exact order: 1) if spec.aircraft not in SUPPORTED: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unsupported_aircraft: {spec.aircraft}'). 2) if (spec.use_carrier or spec.situation in ('carrier_deck', 'carrier_approach')) and spec.aircraft not in CARRIER_CAPABLE: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_carrier_on_carrier: {spec.aircraft} cannot operate from a carrier'). 3) if spec.aircraft in UNARMED_AIRCRAFT and spec.situation in ('guns_dogfight', 'bvr_intercept'): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unarmed_in_combat: {spec.aircraft} has no weapons'). 4) if spec.situation == 'bvr_intercept' and spec.aircraft not in BVR_CAPABLE: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_bvr_in_bvr: {spec.aircraft} is not BVR-capable'). 5) if spec.bandit_aircraft and ((spec.aircraft in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'era_mismatch: {spec.aircraft} vs {spec.bandit_aircraft}'). 6) if spec.situation == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'). 7) if spec.aircraft in WARBIRD_AIRCRAFT and spec.situation == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'warbird_night_imc: {spec.aircraft} lacks IFR avionics for night {spec.weather}'). 8) if spec.aircraft in ATTACK_AIRCRAFT and spec.situation == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'attack_jet_high_alt_dogfight: {spec.aircraft} at {int(spec.bandit_altitude_ft)} ft'). Otherwise build tags list: tags: list[str] = [spec.situation, spec.time_of_day, spec.weather]; (if spec.situation in ('bvr_intercept', 'guns_dogfight'): tags.append('combat')); (if spec.use_carrier: tags.append('carrier')); (if spec.aircraft in CLICKABLE_AIRCRAFT: tags.append('clickable')). Return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(spec.situation, 60), category=spec.situation, reason='ok', tags=tuple(tags)). In Unit Check, write ONLY: def test_ems(): v = evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='carrier_approach', use_carrier=True)); assert not v.keep and 'non_carrier_on_carrier' in v.reason",
+  "check": [
+    "def test_evaluate_mission_sanity():",
+    "    bad = evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='carrier_approach', use_carrier=True))",
+    "    assert not bad.keep and 'non_carrier_on_carrier' in bad.reason",
+    "    good = evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='bvr_intercept', start_mode='airborne', weapons_mode='combat', bandit_aircraft='MiG-29A'))",
+    "    assert good.keep and good.score == 100 and 'combat' in good.tags"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/evaluate_mission_sanity",
+    "state": "passed",
+    "timestamp": 1798281554628,
+    "sourceHash": "sha256:e564ae384c9d4fbf543aed7e913d8e5aafd7e83a16db56d61d879fd504dde977",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/scenario_builder/ScenarioSpec",
+    "dcsctl/core/mission_corpus/CorpusVerdict"
+  ],
+  "codeFile": "evaluate_mission_sanity.py",
+  "codeHash": "sha256:e564ae384c9d4fbf543aed7e913d8e5aafd7e83a16db56d61d879fd504dde977"
+}

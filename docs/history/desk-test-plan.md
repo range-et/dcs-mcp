@@ -1,7 +1,7 @@
 # Desk Flight & Hardware Acceptance Playbook (TX16S + TrackIR 5)
 
 Prepared from your actual local profiles on disk:
-- **Radiomaster TX16S (`{BB74DAE0-B917-11f1-8001-444553540000}`):** `Saved Games\DCS\Config\Input\{F-15C, FA-18C_hornet, F-14B, P-51D}`
+- **Radiomaster TX16S (`{<DEVICE-GUID>}`):** `Saved Games\DCS\Config\Input\{F-15C, FA-18C_hornet, F-14B, P-51D}`
   - **Axes (RC Mode 2):** `JOY_Y` (inv) = Pitch, `JOY_RX` = Roll, `JOY_X` = Rudder, `JOY_Z` (inv) = Thrust, `JOY_SLIDER2` = Zoom View, `JOY_RZ` (Hornet) = Radar Elevation
   - **Shared Buttons:** `BTN1/2` = Gear Up/Down, `BTN3` = Wheel Brake, `BTN4/5/6` = Flaps Full/Half/Auto(Up), `BTN7/8` = Gun Trigger / Weapon Release, `BTN9/10/11` = Modes / NWS, `BTN12/13/14` = Sidewinder / AMRAAM (Change Weapon) / Gun, `BTN17` = Autopilot/NWS Disengage, `BTN21/22/23` (Hornet) = Speedbrake Extend/Off/Retract, `BTN24/25` = Comm 1 / Menu
 - **TrackIR 5 (`%APPDATA%\NaturalPoint\TrackIR 5\Settings.xml` → `ExclusiveProfile = DCS.xml`):**

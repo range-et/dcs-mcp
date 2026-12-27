@@ -1,9 +1,9 @@
 {
-  "fixture": "C:\\Users\\range\\Saved Games\\DCS\\Missions\\JokerBench\\cold-waypoints-03.miz",
+  "fixture": "%USERPROFILE%\\Saved Games\\DCS\\Missions\\JokerBench\\cold-waypoints-03.miz",
   "sha256": "fded1a225d7f6a743ebf73e64963b143b75f158a464a9d468403ba2c7cc83a2b",
-  "source": "F:\\DCS World\\Mods\\aircraft\\F-15C\\Missions\\QuickStart\\F-15C - Syria - Cold Start.miz",
+  "source": "<DCS_INSTALL>\\Mods\\aircraft\\F-15C\\Missions\\QuickStart\\F-15C - Syria - Cold Start.miz",
   "source_sha256": "34fecdccecf2ec615f9e77a3bd9064149c890c4f203828036cc3ff6b94068c30",
-  "observations": "C:\\Users\\range\\AppData\\Local\\dcsctl\\mission-runs\\cold-start-04.jsonl",
+  "observations": "%LOCALAPPDATA%\\dcsctl\\mission-runs\\cold-start-04.jsonl",
   "airfield": "Ramat David",
   "runway": 33.0,
   "heading_rad": -0.5827398775799236,

@@ -1,11 +1,35 @@
 {
   "slate": 3,
   "name": "_lua_unit",
-  "intent": "Format one DCS mission Lua aircraft unit entry.",
-  "contract": "Deterministic typed Lua formatter for a DCS mission aircraft unit.",
+  "intent": "Format one DCS mission Lua aircraft unit entry with optional stock BVR combat pylons and parking pad assignment.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports (COMBAT_PYLONS is in prelude). Signature: def _lua_unit(idx: int, uid: int, name: str, unit_type: str, skill: str, alt: float, speed: float, x: float, y: float, heading: float, gun: int = 100, armed: bool = False, parking: str = '') -> str:. Use exact Lua table key syntax with square brackets: pylons = ', '.join(f'[{p}] = {{ [\"CLSID\"] = \"{cid}\" }}' for p, cid in COMBAT_PYLONS.get(unit_type, ())) if armed else ''. park_lua = ''. If ':' in parking: pk, pid = parking.split(':', 1); park_lua = f'[\"parking\"] = \"{pk}\", [\"parking_id\"] = \"{pid}\", '. Elif parking: park_lua = f'[\"parking\"] = \"{parking}\", '. Return f'[{idx}] = {{ [\"unitId\"] = {uid}, [\"name\"] = \"{name}\", [\"type\"] = \"{unit_type}\", [\"skill\"] = \"{skill}\", {park_lua}[\"alt\"] = {alt:.1f}, [\"alt_type\"] = \"BARO\", [\"speed\"] = {speed:.1f}, [\"x\"] = {x:.2f}, [\"y\"] = {y:.2f}, [\"heading\"] = {heading:.4f}, [\"payload\"] = {{ [\"pylons\"] = {{ {pylons} }}, [\"fuel\"] = 3200, [\"flare\"] = 60, [\"chaff\"] = 60, [\"gun\"] = {gun} }} }}'. In Unit Check, write ONLY: def test_lu(): u = _lua_unit(1, 1, 'P', 'F-16C_50', 'Player', 465.0, 138.9, 0.0, 0.0, 0.0, 100, True, '70:71'); assert '= { [\"CLSID\"] = ' in u and 'parking_id' in u",
+  "check": [
+    "def test_lua_unit_armed():",
+    "    clean = _lua_unit(1, 1, 'J', 'F-16C_50', 'Player', 4500.0, 210.0, 0.0, 0.0, 0.0)",
+    "    armed = _lua_unit(1, 1, 'J', 'F-16C_50', 'Player', 465.0, 138.9, 0.0, 0.0, 0.0, 100, True, '70:71')",
+    "    deck = _lua_unit(1, 1, 'J', 'F-14B', 'Player', 0.0, 138.9, 0.0, 0.0, 0.0, 100, False, '1')",
+    "    assert 'CLSID' not in clean and '= { [\"CLSID\"] = ' in armed and '40EF17B7' in armed and 'parking_id' in armed",
+    "    assert '[\"parking\"] = \"1\"' in deck"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/scenario_builder/_lua_unit",
+    "state": "passed",
+    "timestamp": 1798287624061,
+    "sourceHash": "sha256:7fb34b019cef384a75d1d1151b1a0ccca258cdfd9780670aa58b0a4d37937970",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 1
+  },
   "describedBy": "human",
   "locked": false,
   "order": 4,
+  "uses": [
+    "dcsctl/core/scenario_builder/_prelude"
+  ],
   "codeFile": "_lua_unit.py",
-  "codeHash": "sha256:aad4dcf0c442486e29ada91ae60bae5f79b39dab571e89c613fa75423c8af06a"
+  "codeHash": "sha256:7fb34b019cef384a75d1d1151b1a0ccca258cdfd9780670aa58b0a4d37937970"
 }
