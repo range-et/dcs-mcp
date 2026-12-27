@@ -77,16 +77,52 @@ def test_decide_route_all_branches_and_offline_fallback() -> None:
         ).reason
         == "length_out_of_bounds"
     )
-    p51 = RouteContext(no_aa_radar=True, candidates=("- t: Lock Throttle",))
+    p51 = RouteContext(
+        aircraft="P-51D (session s1)", no_aa_radar=True, candidates=("- t: Lock Throttle",)
+    )
     assert decide_route("lock him up", True, True, p51).reason == "non_radar_safety"
     assert decide_route("enable auto countermeasures", True, True, c).reason == "ops_or_tactical"
-    assert decide_route("gear down", True, True, RouteContext()).reason == "no_candidates"
+    assert decide_route("gear down", True, True, RouteContext()).reason == "no_aircraft"
+    assert decide_route("gear down", True, True, RouteContext(aircraft="F-16C_50")).reason == (
+        "no_candidates"
+    )
+    assert decide_route("throttle 70%", True, True, c).reason == "axis_request"
+    assert decide_route("flaps, gear down", True, True, c).reason == "compound_request"
+    assert decide_route("do it", True, True, c).reason == "ops_or_tactical"
+    assert decide_route("proceed", True, True, c).reason == "ops_or_tactical"
+    assert decide_route("no", True, True, c).reason == "question_or_negated"
+    assert decide_route("abort", True, True, c).reason == "question_or_negated"
+    assert decide_route("is the gear down", True, True, c).reason == "question_or_negated"
+    assert decide_route("check my fuel", True, True, c).reason == "question_or_negated"
+    assert decide_route("combat flaps", True, True, c).local_mode == "command"
+    assert decide_route("interrogate bogey", True, True, c).target == "cloud"
+    assert decide_route("wings swept", True, True, c).local_mode == "command"
+    assert (
+        decide_route(
+            "combat power",
+            True,
+            True,
+            RouteContext(aircraft="F-16C_50", is_dcs=False, supports_power=True),
+        ).reason
+        == "power_preset"
+    )
+    assert (
+        decide_route(
+            "combat power",
+            True,
+            True,
+            RouteContext(aircraft="FS-20", is_dcs=False, supports_power=False),
+        ).reason
+        == "non_power_sim"
+    )
+    assert decide_route("cut off idle", True, True, c).local_mode != "power"
 
     # Offline local-only (cloud_configured=False) keeps target='local' with full tools.
     off = decide_route("how do I get more power?", True, False, c)
     assert off.target == "local"
     assert off.local_mode == "none"
     assert off.reason == "local_only_question_or_negated"
+    assert decide_route("throttle 70%", True, False, c).reason == "local_only_axis_request"
 
 
 def test_build_local_prompt_filter_tools_and_flow() -> None:
@@ -134,6 +170,16 @@ def test_build_local_prompt_filter_tools_and_flow() -> None:
     tools = agent.schemas()
     slim = filter_tools_for_route(dc, tools)
     assert [t["function"]["name"] for t in slim] == ["execute_command", "escalate"]
+    assert "more_steps" not in slim[0]["function"]["parameters"]["properties"]
+    assert "more_steps" in tools[19]["function"]["parameters"]["properties"]
+    # Also cover schema with more_steps and no `required` key.
+    no_req_tools = [
+        {"function": {"name": "execute_command", "parameters": {"properties": {"more_steps": {}}}}}
+    ]
+    assert (
+        "more_steps"
+        not in (filter_tools_for_route(dc, no_req_tools)[0]["function"]["parameters"]["properties"])
+    )
     assert (
         filter_tools_for_route(RouteDecision(target="cloud", local_mode="none", reason="q"), tools)
         == tools
@@ -230,3 +276,342 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     assert execute_spy.call_count == 0
     assert seen[0] == (True, 2)
     assert seen[1][0] is False
+
+    # Local ValueError during execute keeps cid in discovered and auto-escalates to Cloud.
+    seen.clear()
+    exec_calls: list[Any] = []
+
+    def exec_fail_once(_s: Any, cid: str, val: Any, *_a: Any) -> str:
+        exec_calls.append((cid, val))
+        if val == "bad":
+            raise ValueError("invalid value")
+        return f"executed:{cid}"
+
+    monkeypatch.setattr(dcs_tools, "execute", exec_fail_once)
+
+    def complete_val_escalate(
+        _m: str, _k: str, _msgs: Any, local: bool, tools: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        seen.append((local, len(tools or ())))
+        return {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "v1",
+                    "type": "function",
+                    "function": {
+                        "name": "execute_command",
+                        "arguments": json.dumps(
+                            {"command_id": "flaps_up", "value": "bad" if local else None}
+                        ),
+                    },
+                }
+            ],
+        }
+
+    monkeypatch.setattr(agent, "_complete", complete_val_escalate)
+    assert (
+        agent.reply(store, store.new_chat(), "flaps up", "key", threading.Event())
+        == "executed:flaps_up"
+    )
+    assert exec_calls == [("flaps_up", "bad"), ("flaps_up", None)]
+    assert seen[0] == (True, 2)
+    assert seen[1][0] is False
+
+    # Local-only mode (key == '') falls back from slim 2-tool to full local on semantic error.
+    seen.clear()
+    turn_idx = [0]
+
+    def complete_slim_to_full(
+        _m: str, _k: str, _msgs: Any, local: bool, tools: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        seen.append((local, len(tools or ())))
+        turn_idx[0] += 1
+        if turn_idx[0] == 1:
+            return {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "s1",
+                        "type": "function",
+                        "function": {
+                            "name": "execute_command",
+                            "arguments": json.dumps({"command_id": "flaps_up", "value": None}),
+                        },
+                    }
+                ],
+            }
+        return {"content": "No combat flaps on F-16C."}
+
+    monkeypatch.setattr(agent, "_complete", complete_slim_to_full)
+    assert "No combat flaps" in agent.reply(
+        store, store.new_chat(), "flaps copmbat", "", threading.Event()
+    )
+    assert seen[0] == (True, 2)
+    second_local, second_tool_count = seen[1]
+    assert second_local is True
+    assert second_tool_count > 2
+
+
+def test_option_b_cloud_value_error_and_executed_local_only_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ChatStore(tmp_path)
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "s1",
+            "commands": [
+                {"id": "flaps_up", "label": "Flaps Up", "interface": "bind", "unavailable": ""}
+            ],
+        },
+    )
+    monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
+
+    # Non-local (cloud) ValueError returns terminal "Command not confirmed".
+    monkeypatch.setattr(dcs_tools, "execute", MagicMock(side_effect=ValueError("bad cloud arg")))
+    monkeypatch.setattr(
+        agent,
+        "_complete",
+        lambda *_a: {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "cv1",
+                    "type": "function",
+                    "function": {
+                        "name": "execute_command",
+                        "arguments": json.dumps({"command_id": "flaps_up", "value": None}),
+                    },
+                }
+            ],
+        },
+    )
+    store.save_settings(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, local_interpreter="none")
+    )
+    assert "Command not confirmed: bad cloud arg" in agent.reply(
+        store, store.new_chat(), "flaps up", "key", threading.Event()
+    )
+
+    # Local-only turn where executed is non-empty keeps messages when dropping slim mode.
+    store.save_settings(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, local_interpreter="lfm")
+    )
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Flaps Up: sent")
+    step_i = [0]
+
+    def complete_exec_then_answer(*_a: Any) -> dict[str, Any]:
+        step_i[0] += 1
+        if step_i[0] == 1:
+            return {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "m1",
+                        "type": "function",
+                        "function": {
+                            "name": "execute_command",
+                            "arguments": json.dumps(
+                                {"command_id": "flaps_up", "value": None, "more_steps": True}
+                            ),
+                        },
+                    }
+                ],
+            }
+        return {"content": "Flaps up done."}
+
+    monkeypatch.setattr(agent, "_complete", complete_exec_then_answer)
+    assert "Flaps" in agent.reply(store, store.new_chat(), "flaps up", "", threading.Event())
+
+
+def test_multisim_highlight_power_and_adversarial_regression_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import cockpit_ops, flight_engineer, sim_registry  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
+    from dcsctl.core.errors import DcsctlError, InvalidInputError  # noqa: PLC0415
+    from dcsctl.core.semantic_guard import is_destructive_request  # noqa: PLC0415
+
+    # C4: Throttle - OFF / idle cutoff / cut throttle are destructive; Throttle - IDLE is allowed.
+    assert is_destructive_request("throttle off", "Throttle - OFF") == "destructive_command_blocked"
+    assert is_destructive_request("idle", "Throttle - OFF") == "destructive_command_blocked"
+    assert is_destructive_request("cut throttle", "Throttle") == "destructive_command_blocked"
+    assert is_destructive_request("idle", "Throttle - IDLE") == ""
+
+    # H1: All 9 non-A/A-radar DCS aircraft are flagged no_aa_radar=True.
+    for ac in (
+        "P-51D",
+        "P-51D-30-NA",
+        "TF-51D",
+        "F-86F_FC",
+        "MiG-15bis_FC",
+        "A-4E-C",
+        "A-10A",
+        "Su-25",
+        "Su-25T",
+    ):
+        assert extract_route_signals(f"Live aircraft: {ac} (session s1).").no_aa_radar is True
+    assert extract_route_signals("Live aircraft: F-16C_50 (session s1).").no_aa_radar is False
+
+    # H4: highlight_switch falls back cleanly to optional sim_registry when DCS is offline.
+    monkeypatch.setattr(dcs_tools, "identity", MagicMock(side_effect=InvalidInputError("offline")))
+    with pytest.raises(InvalidInputError):
+        cockpit_ops.highlight_switch(tmp_path, "master arm", enabled_sims=("dcs",))
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {
+            "aircraft": "F-16C_50",
+            "commands": [{"label": "Master Arm", "bindings": ["Shift+M"]}],
+        },
+    )
+    hl_ok = cockpit_ops.highlight_switch(tmp_path, "master arm", enabled_sims=("dcs", "bms"))
+    assert "has no clickable 3D switches" in hl_ok
+    assert "Shift+M" in hl_ok
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {"aircraft": "FS-20", "commands": []},
+    )
+    assert "No 3D switch or binding match" in cockpit_ops.highlight_switch(
+        tmp_path, "xyz", enabled_sims=("nuclear_option",)
+    )
+    monkeypatch.setattr(sim_registry, "list_active_sim_controls", lambda *_a, **_k: None)
+    with pytest.raises(DcsctlError):
+        cockpit_ops.highlight_switch(tmp_path, "xyz", enabled_sims=("bms",))
+
+    # H4: execute_power_mode falls back cleanly to active BMS sim when DCS is offline.
+    stop = threading.Event()
+    bms_settings = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "bms")
+    )
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _s: None)
+    with pytest.raises(DcsctlError):
+        flight_engineer.execute_power_mode(bms_settings, "combat power", stop)
+    with pytest.raises(DcsctlError):
+        flight_engineer.execute_power_mode(
+            ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs",)),
+            "combat power",
+            stop,
+        )
+    fake_plug = MagicMock(display_name="Falcon BMS")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _s: (
+            fake_plug,
+            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-1", airborne=True),
+            ThreatState(),
+        ),
+    )
+    assert "no manual radiator" in flight_engineer.execute_power_mode(
+        bms_settings, "radiators auto", stop
+    )
+    bms_sent: list[str] = []
+
+    def _rec_bms(cid: str, *_a: Any, **_k: Any) -> str:
+        bms_sent.append(cid)
+        return f"sent {cid}"
+
+    monkeypatch.setattr(sim_registry, "execute_sim_control", _rec_bms)
+    assert "MAX AB" in flight_engineer.execute_power_mode(bms_settings, "combat power", stop)
+    assert "cruise" in flight_engineer.execute_power_mode(bms_settings, "cruise power", stop)
+    assert bms_sent == ["sim:bms:AFCoarseThrottleUp", "sim:bms:AFCoarseThrottleDown"]
+
+
+def test_pass2_hybrid_live_telemetry_and_optional_sim_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import sim_registry  # noqa: PLC0415
+
+    assert (
+        extract_route_signals(
+            "Live aircraft: F-16C_50 (session bms-live).\n- sim:bms:x: P"
+        ).supports_power
+        is True
+    )
+    assert (
+        extract_route_signals(
+            "Live aircraft: FS-20.\n- sim:nuclear_option:gear: Gear"
+        ).supports_power
+        is False
+    )
+    assert (
+        agent._context_observed_live("Engine: fuel 4800 lb, RPM 85%, AoA 4 deg.", "check my fuel")
+        is True
+    )
+    assert (
+        agent._context_observed_live(
+            "Engine: fuel 4800 lb, RPM 85%, AoA 4 deg.", "what is my rpm and aoa?"
+        )
+        is True
+    )
+    assert agent._context_observed_live("Flight state: AIRBORNE.", "check my fuel") is False
+    assert agent._context_observed_live("Stores: 4 missiles.", "missiles and fuel?") is False
+    assert agent._context_observed_live(agent.SYSTEM, "is my gear down?") is False
+    assert agent._context_observed_live(agent.SYSTEM, "is my speedbrake out?") is False
+
+    # P3-M1: airborne Whisper 'brake lock' must NOT be rewritten to 'speed brake'.
+    from dcsctl.adapters import cockpit_ops  # noqa: PLC0415
+
+    seen_queries: list[str] = []
+    monkeypatch.setattr(
+        cockpit_ops,
+        "live_flight_context",
+        lambda _p: "Flight state: AIRBORNE, 380 kt IAS, speedbrake IN.",
+    )
+
+    def _record_list(_p: Path, q: str) -> dict[str, Any]:
+        seen_queries.append(q)
+        return {"session": "s1", "commands": []}
+
+    monkeypatch.setattr(dcs_tools, "list_commands", _record_list)
+    _, _, air_brk_lock, _ = agent._resolve_live_context(
+        ChatSettings(dcs_dir=str(tmp_path)), "brake lock"
+    )
+    assert air_brk_lock is False
+    assert seen_queries == ["brake lock"]
+
+    monkeypatch.setattr(
+        agent,
+        "call",
+        lambda _p, _n, _a: {
+            "aircraft": "F-16C_50",
+            "session": "offline",
+            "commands": [{"id": "dcs_offline"}],
+        },
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {
+            "aircraft": "F-16C_50",
+            "session": "bms-live",
+            "commands": [{"id": "sim:bms:SimStores"}],
+        },
+    )
+    s_bms = ChatSettings(dcs_dir=str(tmp_path), enabled_sims=("dcs", "bms"))
+    assert (
+        agent._search_or_call(
+            s_bms, "search_commands", {"query": "stores", "aircraft": "F-16C_50"}, "stores config"
+        )["session"]
+        == "bms-live"
+    )
+    assert (
+        agent._search_or_call(
+            s_bms,
+            "search_commands",
+            {"query": "stores", "aircraft": "F-16C_50"},
+            "F-16 stores config",
+        )["session"]
+        == "bms-live"
+    )
+    assert (
+        agent._search_or_call(
+            s_bms, "search_commands", {"query": "start", "aircraft": "P-51D"}, "P-51D startup"
+        )["session"]
+        == "offline"
+    )

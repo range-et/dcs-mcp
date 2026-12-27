@@ -1,23 +1,30 @@
 {
   "slate": 3,
   "name": "_context_observed_live",
-  "intent": "Determine whether live flight/stores context already injected into the system prompt directly grounds the user's question.",
-  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _context_observed_live(system: str, text: str) -> bool:. low = text.lower(); words = set(re.findall(r'[a-z]+', low)). unobserved = {'fuel', 'rpm', 'aoa', 'bingo', 'hydraulic', 'battery', 'canopy', 'flaps', 'flap', 'hook', 'lights', 'light'}. If (words & unobserved) or 'parking brake' in low or 'master arm' in low: return False. pairs = (('Stores:', {'missile', 'missiles', 'ammo', 'gun', 'guns', 'loadout', 'stores', 'chaff', 'flare', 'flares', 'weapon', 'weapons'}), ('kt IAS', {'airspeed', 'speed', 'ias'}), ('ft AGL', {'altitude', 'agl'}), ('HDG ', {'heading', 'hdg'}), ('gear ', {'gear'}), ('speedbrake ', {'speedbrake', 'airbrake'}), ('Threat/RWR:', {'rwr', 'threat', 'spike', 'spiked'}), ('Tactical:', {'bandit', 'bandits', 'bogey', 'picture'})). Return any(marker in system and bool(words & keys) for marker, keys in pairs). In Unit Check, write ONLY: def test_col(): assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?') and not _context_observed_live('Stores: 0 missiles', 'missiles and fuel?') and not _context_observed_live('Flight state: AIRBORNE.', 'is my parking brake on?')",
+  "intent": "Determine whether live flight, engine (fuel/RPM/AoA), stores, threat, or tactical context already injected into the system prompt directly grounds every metric asked in the user's question.",
+  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _context_observed_live(system: str, text: str) -> bool:. low = text.lower(); words = set(re.findall(r'[a-z]+', low)). unobserved = {'hydraulic', 'battery', 'canopy', 'flaps', 'flap', 'hook', 'lights', 'light'}. If (words & unobserved) or 'parking brake' in low or 'master arm' in low: return False. pairs = (('Stores:', {'missile', 'missiles', 'ammo', 'gun', 'guns', 'loadout', 'stores', 'chaff', 'flare', 'flares', 'weapon', 'weapons'}), ('kt IAS', {'airspeed', 'speed', 'ias'}), ('ft AGL', {'altitude', 'agl'}), ('HDG ', {'heading', 'hdg'}), ('gear ', {'gear'}), ('speedbrake ', {'speedbrake', 'airbrake'}), ('fuel ', {'fuel', 'bingo'}), ('RPM ', {'rpm'}), ('AoA ', {'aoa'}), ('Threat/RWR:', {'rwr', 'threat', 'spike', 'spiked'}), ('Tactical:', {'bandit', 'bandits', 'bogey', 'picture'})). asked = [marker for marker, keys in pairs if words & keys]. live = '\\n'.join(ln for ln in system.splitlines() if ln.startswith(('Flight state:', 'Engine:', 'Stores:', 'Threat/RWR:', 'Tactical:'))). Return bool(asked) and all(marker in live for marker in asked). Unit Check ONLY: def test_col(): assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?') and not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?') and _context_observed_live('Engine: fuel 4800 lb.', 'check my fuel')",
   "check": [
     "def test_col():",
-    "    assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?') and not _context_observed_live('Stores: 0 missiles', 'what is my fuel?')"
+    "    assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?')",
+    "    assert not _context_observed_live('Stores: 0 missiles', 'missiles and fuel?')",
+    "    assert _context_observed_live('Engine: fuel 4800 lb.', 'check my fuel')",
+    "    assert _context_observed_live('Engine: RPM 80, fuel 65%.', 'what is my rpm and fuel?')",
+    "    assert not _context_observed_live('Flight state: AIRBORNE.', 'check my fuel')",
+    "    assert not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?')",
+    "    assert not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my speedbrake out?')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_context_observed_live",
     "state": "passed",
-    "timestamp": 1798276903191,
-    "sourceHash": "sha256:da11ead16de3b4f7659eb724145aac51cdbbf52349eb7c1aefecf529ac1510b7",
+    "timestamp": 1798319873949,
+    "sourceHash": "sha256:17ff35c44b8fc3342718f0b7c469d40d2d8f6343cbe99a41f0a093ff7b33cd63",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ]
+    ],
+    "retryCount": 2
   },
   "describedBy": "human",
   "locked": false,
@@ -25,5 +32,5 @@
     "import re"
   ],
   "codeFile": "_context_observed_live.py",
-  "codeHash": "sha256:da11ead16de3b4f7659eb724145aac51cdbbf52349eb7c1aefecf529ac1510b7"
+  "codeHash": "sha256:17ff35c44b8fc3342718f0b7c469d40d2d8f6343cbe99a41f0a093ff7b33cd63"
 }

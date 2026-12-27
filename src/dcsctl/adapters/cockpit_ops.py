@@ -4,10 +4,11 @@ import math
 import threading
 from pathlib import Path
 from typing import Any
-from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight
+from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, sim_registry, highlight
 from dcsctl.core.radio_views import PendingConfirmation
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
 from dcsctl.adapters.dcs_tools import random_scenario_flow
+from dcsctl.core.assists import SimId
 from dcsctl.core.clickable import find_clickable_switch
 from dcsctl import dcs_flight_context_flow
 from dcsctl.core import errors as core_errors
@@ -211,25 +212,38 @@ def stage_destructive(
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/confirm_destructive
-# intent: Consume and execute a staged destructive cockpit command for the live session upon explicit pilot confirmation.
-# contract: Keep <16 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def confirm_destructive(settings: ChatSettings, conversation_id: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). With _CONFIRM_LOCK: item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, state['session']). If item is None: return 'No pending confirmation (none staged or expired).'. Return dcs_tools.execute(settings, item.command_id, item.value, item.aircraft, item.session, stop, user_text=''). ZERO imports! In Unit Check, write ONLY: def test_cd(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, confirm_destructive, ChatSettings(), 'c1', ev)
+# intent: Consume and execute a staged destructive cockpit command for the live DCS or optional simulator (BMS / Nuclear Option) session upon explicit pilot confirmation.
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 4 return statements! Use dcs_tools, sim_registry, consume_confirmation, _CONFIRM_LOCK, _PENDING_CONFIRMATIONS, ChatSettings, DcsctlError, InvalidInputError (all in scope). Signature: def confirm_destructive(settings: ChatSettings, conversation_id: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir). Try: session = dcs_tools.identity(profile)['session']; except DcsctlError: active = sim_registry.active_optional_sim(settings.enabled_sims); (if active is None: raise); session = active[1].session or f'{active[0].sim_id}-live'. With _CONFIRM_LOCK: item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, session). If item is None: return 'No pending confirmation (none staged or expired).'. If item.command_id.startswith('sim:'): return sim_registry.execute_sim_control(item.command_id, settings.enabled_sims, aircraft=item.aircraft, session=item.session, user_text='', allow_destructive=True). Return dcs_tools.execute(settings, item.command_id, item.value, item.aircraft, item.session, stop, user_text=''). Unit Check ONLY: def test_cd(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, confirm_destructive, ChatSettings(), 'c1', ev)
 def confirm_destructive(
     settings: ChatSettings,
     conversation_id: str,
     stop: threading.Event,
 ) -> str:
     if stop.is_set():
-        raise InterruptedError("Command cancelled.")
+        raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
-        raise InvalidInputError("Enable cockpit commands in Settings first.")
+        raise InvalidInputError('Enable cockpit commands in Settings first.')
     profile = Path(settings.dcs_dir)
-    state = dcs_tools.identity(profile)
+    try:
+        session = dcs_tools.identity(profile)['session']
+    except DcsctlError:
+        active = sim_registry.active_optional_sim(settings.enabled_sims)
+        if active is None:
+            raise
+        session = active[1].session or f'{active[0].sim_id}-live'
     with _CONFIRM_LOCK:
-        item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, state["session"])
+        item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, session)
     if item is None:
-        return "No pending confirmation (none staged or expired)."
+        return 'No pending confirmation (none staged or expired).'
+    if item.command_id.startswith('sim:'):
+        return sim_registry.execute_sim_control(
+            item.command_id, settings.enabled_sims,
+            aircraft=item.aircraft, session=item.session,
+            user_text='', allow_destructive=True
+        )
     return dcs_tools.execute(
-        settings, item.command_id, item.value, item.aircraft, item.session, stop, user_text=""
+        settings, item.command_id, item.value,
+        item.aircraft, item.session, stop, user_text=''
     )
 
 
@@ -242,42 +256,58 @@ def cancel_destructive(conversation_id: str) -> bool:
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/highlight_switch
-# intent: Gracefully highlight a clickable 3D cockpit switch (via a_cockpit_highlight) when a control cannot be actuated directly, blocking 3D highlight in multiplayer and reporting physical keybinds for non-clickable aircraft.
-# contract: Keep <40 lines, ZERO blank lines, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def highlight_switch(profile: Path, query: str, aircraft: str = '') -> str:. cleaned = query.strip(). If not cleaned: raise InvalidInputError('Specify which switch or control to highlight.'). If aircraft: state = dcs_runtime.fresh_bridge_status(profile, 3.0) or {}; ac = aircraft. Else: state = dcs_tools.identity(profile); ac = state['aircraft']. Try: install_root = Path(dcs_runtime.find_install().path); except (DcsctlError, OSError): install_root = profile. switches = highlight.load_aircraft_clickable(install_root, ac, profile). If switches: matches = find_clickable_switch(switches, cleaned, limit=1); (if matches: sw = matches[0]; ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get('controls', []); binds = ', '.join(ctrls[0].get('bindings') or []) if ctrls else ''; note = f' [Keybind: {binds}]' if binds else ''; if state.get('multiplayer') == 'true': return f'{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer).'; highlight.send_highlight(profile, 1, sw.element_name); return f'Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear.'). ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get('controls', []). If ctrls: shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls); prefix = f'{ac} has no clickable 3D switches; ' if not switches else f'No 3D switch match for {cleaned!r} in {ac}; '; return f'{prefix}controls: {shown}.'. If not switches: return f'{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}.'. Return f'No 3D switch or binding match for {cleaned!r} in {ac}.'. ZERO imports! In Unit Check, write ONLY: def test_hs(): pytest.raises(InvalidInputError, highlight_switch, Path('.'), '  ')
-def highlight_switch(profile: Path, query: str, aircraft: str = "") -> str:
+# intent: Gracefully highlight a clickable 3D cockpit switch (via a_cockpit_highlight) when a control cannot be actuated directly, blocking 3D highlight in multiplayer and falling back cleanly to physical keybinds for non-clickable DCS aircraft, Falcon BMS, and Nuclear Option.
+# contract: Keep <= 44 lines, ZERO blank lines. CRITICAL: Count the keyword `return` — there MUST be AT MOST 3 `return` statements in the entire function (NO PLR0911!). Format EVERY if-return across 2 lines (NO E701!). Use sim_registry, dcs_runtime, dcs_tools, highlight, find_clickable_switch, DcsctlError, InvalidInputError, SimId (all in scope). Signature: def highlight_switch(profile: Path, query: str, aircraft: str = '', enabled_sims: tuple[SimId, ...] = ('dcs',)) -> str:. cleaned = query.strip(); if not cleaned: raise InvalidInputError('Specify which switch or control to highlight.'). If aircraft: state = dcs_runtime.fresh_bridge_status(profile, 3.0) or {}; ac = aircraft. Else: try: state = dcs_tools.identity(profile); ac = state['aircraft']; except DcsctlError: sims: tuple[SimId, ...] = tuple(s for s in enabled_sims if s != 'dcs'); opt = sim_registry.list_active_sim_controls(sims, cleaned, 3) if sims else None; if opt is None: raise; cmds = opt.get('commands', []); shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in cmds); msg = f"{opt['aircraft']} has no clickable 3D switches; controls: {shown}." if cmds else f"{opt['aircraft']} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}."; return msg. Try: install_root = Path(dcs_runtime.find_install().path); except (DcsctlError, OSError): install_root = profile. switches = highlight.load_aircraft_clickable(install_root, ac, profile). matches = find_clickable_switch(switches, cleaned, limit=1) if switches else (). If matches: sw = matches[0]; ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get('controls', []); binds = ', '.join(ctrls[0].get('bindings') or []) if ctrls else ''; note = f' [Keybind: {binds}]' if binds else ''; if state.get('multiplayer') == 'true': msg = f'{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer).'; else: highlight.send_highlight(profile, 1, sw.element_name); msg = f'Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear.'; return msg. ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get('controls', []). If ctrls: shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls); prefix = f'{ac} has no clickable 3D switches; ' if not switches else f'No 3D switch match for {cleaned!r} in {ac}; '; msg = f'{prefix}controls: {shown}.'; else: msg = f'{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}.' if not switches else f'No 3D switch or binding match for {cleaned!r} in {ac}.'. Return msg. ZERO imports! Unit Check ONLY: def test_hs(): pytest.raises(InvalidInputError, highlight_switch, Path('.'), '  ')
+def highlight_switch(
+    profile: Path,
+    query: str,
+    aircraft: str = "",
+    enabled_sims: tuple[SimId, ...] = ("dcs",),
+) -> str:
     cleaned = query.strip()
     if not cleaned:
-        raise InvalidInputError('Specify which switch or control to highlight.')
+        raise InvalidInputError("Specify which switch or control to highlight.")
     if aircraft:
         state = dcs_runtime.fresh_bridge_status(profile, 3.0) or {}
         ac = aircraft
     else:
-        state = dcs_tools.identity(profile)
-        ac = state['aircraft']
+        try:
+            state = dcs_tools.identity(profile)
+            ac = state["aircraft"]
+        except DcsctlError:
+            sims: tuple[SimId, ...] = tuple(s for s in enabled_sims if s != "dcs")
+            opt = sim_registry.list_active_sim_controls(sims, cleaned, 3) if sims else None
+            if opt is None:
+                raise
+            cmds = opt.get("commands", [])
+            shown = "; ".join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in cmds)
+            msg = f"{opt['aircraft']} has no clickable 3D switches; controls: {shown}." if cmds else f"{opt['aircraft']} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}."
+            return msg
     try:
         install_root = Path(dcs_runtime.find_install().path)
     except (DcsctlError, OSError):
         install_root = profile
     switches = highlight.load_aircraft_clickable(install_root, ac, profile)
-    if switches:
-        matches = find_clickable_switch(switches, cleaned, limit=1)
-        if matches:
-            sw = matches[0]
-            ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get('controls', [])
-            binds = ', '.join(ctrls[0].get('bindings') or []) if ctrls else ''
-            note = f' [Keybind: {binds}]' if binds else ''
-            if state.get('multiplayer') == 'true':
-                return f'{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer).'
+    matches = find_clickable_switch(switches, cleaned, limit=1) if switches else ()
+    if matches:
+        sw = matches[0]
+        ctrls = dcs_tools.search_bindings(profile, sw.hint, ac, limit=1).get("controls", [])
+        binds = ", ".join(ctrls[0].get("bindings") or []) if ctrls else ""
+        note = f" [Keybind: {binds}]" if binds else ""
+        if state.get("multiplayer") == "true":
+            msg = f"{sw.hint} ({sw.element_name}){note} (3D highlight disabled in multiplayer)."
+        else:
             highlight.send_highlight(profile, 1, sw.element_name)
-            return f'Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear.'
-    ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get('controls', [])
+            msg = f"Boxed {sw.hint} ({sw.element_name}) in your 3D cockpit{note}. Flip it directly or use /unhighlight to clear."
+        return msg
+    ctrls = dcs_tools.search_bindings(profile, cleaned, ac, limit=3).get("controls", [])
     if ctrls:
-        shown = '; '.join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls)
-        prefix = f'{ac} has no clickable 3D switches; ' if not switches else f'No 3D switch match for {cleaned!r} in {ac}; '
-        return f'{prefix}controls: {shown}.'
-    if not switches:
-        return f'{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}.'
-    return f'No 3D switch or binding match for {cleaned!r} in {ac}.'
+        shown = "; ".join(f"{c['label']}: {', '.join(c.get('bindings') or ['Unbound'])}" for c in ctrls)
+        prefix = f"{ac} has no clickable 3D switches; " if not switches else f"No 3D switch match for {cleaned!r} in {ac}; "
+        msg = f"{prefix}controls: {shown}."
+    else:
+        msg = f"{ac} has no clickable 3D switches. No 3D switch or binding match for {cleaned!r}." if not switches else f"No 3D switch or binding match for {cleaned!r} in {ac}."
+    return msg
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/live_flight_context

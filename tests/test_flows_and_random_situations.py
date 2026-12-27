@@ -832,6 +832,27 @@ def test_submodule_flows_and_shared_sim_helpers(tmp_path: Path) -> None:
     assert res.checks
     assert res.report
 
-    guard_singleplayer_unpaused(None, "Demo")
+    with pytest.raises(InvalidInputError, match="unavailable"):
+        guard_singleplayer_unpaused(None, "Demo")
     assert strip_sim_prefix("bms:SimGear", "bms") == "SimGear"
     assert strip_sim_prefix("SimGear", "bms") == "SimGear"
+
+    # Unarmed TF-51D excludes guns_dogfight; non-BVR rejects explicit BVR.
+    from dcsctl.core.mission_corpus import (  # noqa: PLC0415
+        build_coverage_grid,
+        evaluate_mission_sanity,
+    )
+    from dcsctl.core.scenario_builder import generate_random_situation  # noqa: PLC0415
+
+    for s in range(1, 20):
+        assert generate_random_situation("TF-51D", s, "any").situation != "guns_dogfight"
+    with pytest.raises(InvalidInputError, match="not BVR-capable"):
+        generate_random_situation("A-10A", 1, "bvr_intercept")
+    with pytest.raises(InvalidInputError, match="unarmed"):
+        generate_random_situation("TF-51D", 1, "guns_dogfight")
+    # Every applicable DCS cell in the 300-cell coverage grid passes mission sanity.
+    for cell in build_coverage_grid():
+        if cell.sim == "dcs" and cell.applicable:
+            spec = generate_random_situation(cell.aircraft, 7, cell.situation)
+            verdict = evaluate_mission_sanity(spec)
+            assert verdict.keep, f"{cell.cell_id} failed sanity: {verdict.reason}"

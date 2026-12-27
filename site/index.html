@@ -87,17 +87,17 @@
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
           <div class="specs__value">498 nodes · 21 flows</div>
-          <div class="specs__note">JPL-60 atoms &amp; 9 production-wired flows compiled to <code>src/dcsctl</code></div>
+          <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
-          <div class="specs__label">Manuals &amp; test grid</div>
-          <div class="specs__value">56 workflows · 300 cells</div>
-          <div class="specs__note">246 applicable · 196 canonical live · 54 pruned</div>
+          <div class="specs__label">Live coverage grid</div>
+          <div class="specs__value">300 / 300 pass</div>
+          <div class="specs__note">228 DCS · 11 BMS · 7 Nuclear Option · 54 pruned</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,365 tests · Ruff · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,370 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -449,22 +449,22 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,365 tests at 100.00% statement/branch coverage (10,314 statements, 3,596 branches), 498 Slate nodes &amp; 21 flows (9 wired into production paths), 56 Chuck's Guide workflows, 300-cell multi-sim grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy (145/145), 29/29 mutants killed, and wheel smoke test.</td>
+                <td>1,370 tests at 100.00% statement/branch coverage, 498 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
               </tr>
               <tr>
-                <td>DCS 100-mission corpus, power modes &amp; 3× voice eject</td>
-                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
-                <td><strong>100/100</strong> segregated micro-missions passed across all <strong>23 installed DCS aircraft</strong> and 8 categories (52 unrealistic combos pruned; 0 files in <code>Saved Games\DCS\Missions</code>), plus live P-51D WEP / K-14 lock guard / BFM advice and F-16C cruise power, Flight Engineer, and Ask-vs-Eager 3×-pulse voice eject (<code>LoSetCommand(83)</code>).</td>
+                <td>300/300 live multi-sim coverage grid (Option B Hybrid)</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live Multi-Sim E2E</span></td>
+                <td><strong>300/300</strong> cells passed or verified pruned across <strong>515 live voice prompts</strong> (Kokoro-82M → Faster-Whisper → Option B Hybrid): <strong>228/228</strong> live DCS World cells across all <strong>23 installed aircraft</strong> (110 hot-loaded missions strictly outside <code>Saved Games\DCS\Missions</code>; 9/9 non-radar safe refusals; 23/23 Ask-mode eject blocks), <strong>11/11</strong> live Falcon BMS 4.38 cells, <strong>7/7</strong> live Nuclear Option 0.35.4 cells (16/16 BepInEx mods, 0 Joker errors), and <strong>54/54</strong> pruned verified. Dev grid OpenRouter spend: <strong>$0.46</strong>.</td>
               </tr>
               <tr>
                 <td>Option B Hybrid Router vs Local &amp; Cloud benchmark</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Real-model benchmark</span></td>
-                <td>Clean 12-case head-to-head: <strong>Option B Hybrid</strong> (<code>route_turn_flow</code> → 2-tool local <code>LFM2.5-1.2B</code> / clean Cloud escalation) jumped from 4/12 to <strong>12/12 (100%)</strong> in <strong>1.13 s</strong> for <strong>$0.0032</strong> (6/12 local in 0.09–0.25 s; <strong>37.6% faster, 40% fewer cloud calls, 46.8% cheaper</strong> than Cloud-only <code>12/12</code> in 1.81 s / $0.0060). Local-only jumped 4/12 → <strong>9/12 (75%)</strong> in 0.20 s ($0.00). Cumulative OpenRouter spend: <strong>$1.30</strong>.</td>
+                <td>Clean 12-case head-to-head: <strong>Option B Hybrid</strong> (<code>route_turn_flow</code> → 2-tool local <code>LFM2.5-1.2B</code> / clean Cloud escalation) jumped from 4/12 to <strong>12/12 (100%)</strong> in <strong>1.13 s</strong> for <strong>$0.0032</strong> (6/12 local in 0.09–0.25 s; <strong>37.6% faster, 40% fewer cloud calls, 46.8% cheaper</strong> than Cloud-only <code>12/12</code> in 1.81 s / $0.0060). Local-only jumped 4/12 → <strong>9/12 (75%)</strong> in 0.20 s ($0.00). Cumulative OpenRouter spend: <strong>~$1.76</strong>.</td>
               </tr>
               <tr>
-                <td>DCS 19-aircraft catalogue &amp; telemetry smoke</td>
-                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live DCS smoke</span></td>
-                <td>Launched all 19 installed DCS aircraft on 2026-12-25 checking identity, telemetry, catalogue, workflows, and DCS-BIOS (not flight acceptance).</td>
+                <td>DCS 100-mission corpus, power modes &amp; 3× voice eject</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live DCS E2E</span></td>
+                <td><strong>100/100</strong> segregated micro-missions passed across all 23 installed DCS aircraft and 8 categories (52 unrealistic combos pruned), plus live P-51D WEP / K-14 lock guard / BFM advice and F-16C cruise power, Flight Engineer, and Ask-vs-Eager 3×-pulse voice eject (<code>LoSetCommand(83)</code>).</td>
               </tr>
               <tr>
                 <td>F-15C cold start, takeoff &amp; 2 waypoint gates</td>
@@ -473,13 +473,13 @@
               </tr>
               <tr>
                 <td>Falcon BMS 4.38 &amp; Nuclear Option 0.35.4 plugins</td>
-                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live launch + voice stress</span></td>
-                <td>Live Nuclear Option 0.35.4 loaded 16/16 BepInEx plugins cleanly (including 0-warning <code>JokerTelemetryPlugin.dll</code>) and passed 7/7 voice probes + Combat Brain CMS; live Falcon BMS 4.38 opened <code>FalconSharedMemoryArea</code> (486 keybinds, safe 2D-UI/MP guards) and passed 8/8 strict voice probes. Active 3D in-flight combat dispense remains open.</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--info">Live launch + voice grid</span></td>
+                <td>Live Nuclear Option 0.35.4 loaded 16/16 BepInEx plugins cleanly (including 0-warning <code>JokerTelemetryPlugin.dll</code>) and passed 7/7 live grid cells + Combat Brain CMS; live Falcon BMS 4.38 opened <code>FalconSharedMemoryArea</code> (486 keybinds, safe 2D-UI/MP guards) and passed 11/11 live grid cells + Combat Brain <code>SimSlapSwitch</code>. Active 3D in-flight combat dispense remains open.</td>
               </tr>
               <tr>
-                <td>Taxi, landing (#64), combat kill (#65), local LFM (#52, #55)</td>
+                <td>Taxi, landing (#64), combat kill (#65), local-only 1.17B (#52)</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--neutral">Open acceptance</span></td>
-                <td>Explicitly unverified in live DCS. Option B hybrid routing reached 12/12 in the live-model benchmark (live in-DCS multi-turn validation #55 and local-only complex-turn parity #52 remain open), alongside broader takeoff/landing and drone shoot-down targets.</td>
+                <td>Explicitly unverified in live DCS. Option B hybrid routing passed both the 12/12 benchmark and all 300/300 live multi-sim grid cells (#55 evidence recorded); local-only 1.17B complex-turn parity (#52), broader takeoff/landing (#64), and drone shoot-down (#65) remain open.</td>
               </tr>
             </tbody>
           </table>

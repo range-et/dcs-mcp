@@ -680,7 +680,7 @@ def parse_shared_memory_bytes(
         )
     )
     in_3d = (not exited_or_2d) if iv is not None else bool(fd.hsiBits & HSIBIT_FLYING)
-    paused = bool(iv.IsPaused or iv.IsFrozen) if iv is not None else False
+    paused = True if iv is None else bool(iv.IsPaused or iv.IsFrozen)
     multiplayer = True if fd2 is None else fd2.pilotsOnline > 0
     chaff = _nonneg_int(fd.ChaffCount)
     flare = _nonneg_int(fd.FlareCount)

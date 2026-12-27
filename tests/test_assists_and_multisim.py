@@ -792,7 +792,7 @@ async def test_mcp_new_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         await server.call_tool("spawn_aircraft", {"aircraft": "F-4E"})
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True))
     monkeypatch.setattr(tactical, "spawn_aircraft", lambda *_a: "Spawned F-4E")
-    monkeypatch.setattr(cockpit_ops, "highlight_switch", lambda *_a: "Boxed HMCS")
+    monkeypatch.setattr(cockpit_ops, "highlight_switch", lambda *_a, **_k: "Boxed HMCS")
     monkeypatch.setattr(cockpit_ops, "live_flight_context", lambda *_a: "Flight state: AIRBORNE.")
     monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _e: None)
     monkeypatch.setattr(chat_backend, "respond", lambda *_a: "Copy.")
@@ -822,7 +822,7 @@ def test_sim_assistant_multistep_ops_and_context_grounding(
     cid = store.new_chat()
     stop = threading.Event()
     monkeypatch.setattr(tactical, "spawn_aircraft", lambda *_a: "Spawned F-4E")
-    monkeypatch.setattr(cockpit_ops, "highlight_switch", lambda *_a: "Boxed HMCS")
+    monkeypatch.setattr(cockpit_ops, "highlight_switch", lambda *_a, **_k: "Boxed HMCS")
     monkeypatch.setattr(
         dcs_tools,
         "list_commands",

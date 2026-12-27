@@ -90,13 +90,19 @@ def _default_corpus_dir() -> Path:
     return dcs_paths.local_data_dir("mission_corpus")
 
 
-def _assert_hygienic_dir(corpus_dir: Path) -> None:
+def _assert_hygienic_dir(corpus_dir: Path, dcs_profile: Path | None = None) -> None:
     resolved = corpus_dir.resolve()
     parts_low = [p.casefold() for p in resolved.parts]
     if "saved games" in parts_low and "missions" in parts_low:
         raise SystemExit(
             f"Refusing automated mission corpus inside Saved Games\\...\\Missions: {resolved}"
         )
+    if dcs_profile is not None:
+        missions_dir = (dcs_profile / "Missions").resolve()
+        if resolved.is_relative_to(missions_dir):
+            raise SystemExit(
+                f"Refusing automated mission corpus inside DCS profile Missions dir: {resolved}"
+            )
 
 
 def _load_key() -> str:
@@ -146,7 +152,8 @@ def _installed_aircraft(dcs_profile: Path) -> frozenset[str]:
 
 def cmd_generate(args: argparse.Namespace) -> int:  # noqa: PLR0915
     corpus_dir: Path = args.corpus_dir
-    _assert_hygienic_dir(corpus_dir)
+    dcs_profile = Path(args.profile_dcs)
+    _assert_hygienic_dir(corpus_dir, dcs_profile)
     corpus_dir.mkdir(parents=True, exist_ok=True)
     manifest = _load_manifest(corpus_dir)
     kept_list: list[dict[str, Any]] = list(manifest.get("kept", []))
@@ -155,7 +162,6 @@ def cmd_generate(args: argparse.Namespace) -> int:  # noqa: PLR0915
     pruned_count = int(manifest.get("pruned_count", 0))
     seed = int(args.seed_start if args.seed_start is not None else manifest.get("next_seed", 1))
 
-    dcs_profile = Path(args.profile_dcs)
     installed = _installed_aircraft(dcs_profile)
     if args.aircraft:
         pool = tuple(a.strip() for a in args.aircraft.split(",") if a.strip())
@@ -378,7 +384,8 @@ def _run_one_loaded_mission(  # noqa: PLR0912, PLR0913, PLR0915
 
 def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
     corpus_dir: Path = args.corpus_dir
-    _assert_hygienic_dir(corpus_dir)
+    dcs_profile = Path(args.profile_dcs)
+    _assert_hygienic_dir(corpus_dir, dcs_profile)
     manifest = _load_manifest(corpus_dir)
     kept_list: list[dict[str, Any]] = list(manifest.get("kept", []))
     if not kept_list:
@@ -390,7 +397,6 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
     if dcs_runtime.running_dcs():
         raise SystemExit("DCS is already running; close DCS before starting corpus batch.")
 
-    dcs_profile = Path(args.profile_dcs)
     for kind in ("bridge", "chat"):
         if launcher.hook_state(dcs_profile, kind) != "current":
             raise SystemExit(
@@ -431,11 +437,12 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
         return 0
 
     store = ChatStore(default_home("dev"))
+    prev_settings = store.settings()
     for ch in store.chats():
         if str(ch.get("title", "")).startswith("Corpus "):
             store.delete(str(ch["id"]))
     store.save_settings(
-        store.settings().model_copy(
+        prev_settings.model_copy(
             update={
                 "dcs_dir": str(dcs_profile),
                 "cockpit_commands": True,
@@ -559,6 +566,7 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
             if not args.hot_load:
                 _close_dcs()
     finally:
+        store.save_settings(prev_settings)
         _close_dcs()
         for slot in ("active", "slot_0", "slot_1"):
             (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
@@ -593,7 +601,7 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
 
 def cmd_prune(args: argparse.Namespace) -> int:
     corpus_dir: Path = args.corpus_dir
-    _assert_hygienic_dir(corpus_dir)
+    _assert_hygienic_dir(corpus_dir, Path(args.profile_dcs))
     manifest = _load_manifest(corpus_dir)
     kept: list[dict[str, Any]] = list(manifest.get("kept", []))
     pruned_reasons: Counter[str] = Counter(manifest.get("pruned_reasons", {}))
@@ -629,7 +637,7 @@ def cmd_prune(args: argparse.Namespace) -> int:
 
 def cmd_report(args: argparse.Namespace) -> int:
     corpus_dir: Path = args.corpus_dir
-    _assert_hygienic_dir(corpus_dir)
+    _assert_hygienic_dir(corpus_dir, Path(args.profile_dcs))
     manifest = _load_manifest(corpus_dir)
     kept = manifest.get("kept", [])
     by_status = Counter(item.get("live_status", "unrun") for item in kept)

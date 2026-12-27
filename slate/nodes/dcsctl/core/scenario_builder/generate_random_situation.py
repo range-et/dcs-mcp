@@ -6,7 +6,9 @@ def generate_random_situation(
     if aircraft not in SUPPORTED:
         raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.')
     rng = random.Random(seed)
-    pool: list[SituationKind] = ['land_approach', 'guns_dogfight', 'airshow', 'cold_start', 'free_flight']
+    pool: list[SituationKind] = ['land_approach', 'airshow', 'cold_start', 'free_flight']
+    if aircraft not in UNARMED_AIRCRAFT:
+        pool.append('guns_dogfight')
     if aircraft in CARRIER_CAPABLE:
         pool.extend(['carrier_deck', 'carrier_approach'])
     if aircraft in BVR_CAPABLE:
@@ -20,6 +22,10 @@ def generate_random_situation(
         sit = situation
     if sit in ('carrier_deck', 'carrier_approach') and aircraft not in CARRIER_CAPABLE:
         raise InvalidInputError(f'{aircraft} is not carrier-capable.')
+    if sit == 'bvr_intercept' and aircraft not in BVR_CAPABLE:
+        raise InvalidInputError(f'{aircraft} is not BVR-capable.')
+    if sit == 'guns_dogfight' and aircraft in UNARMED_AIRCRAFT:
+        raise InvalidInputError(f'{aircraft} is unarmed.')
     af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti'))
     tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'))
     wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog'))

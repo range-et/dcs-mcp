@@ -498,6 +498,48 @@ def _check_awacs_scenario_and_confirm_adapters(
     assert cockpit_ops.confirm_destructive(settings_on, "c_ok", stop) == "Jettison: executed."
 
 
+def test_confirm_destructive_optional_sim_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters import sim_registry  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
+
+    settings_on = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "bms")
+    )
+    stop = threading.Event()
+    monkeypatch.setattr(
+        dcs_tools,
+        "identity",
+        lambda _p: (_ for _ in ()).throw(InvalidInputError("DCS offline")),
+    )
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _sims: None)
+    with pytest.raises(InvalidInputError, match="DCS offline"):
+        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop)
+
+    fake_plug = SimpleNamespace(sim_id="bms")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _sims: (
+            fake_plug,
+            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-live"),
+            ThreatState(),
+        ),
+    )
+    cockpit_ops.stage_destructive(
+        "c_opt", "sim:bms:SimEject", "F-16C_50", "bms-live", "Eject", None
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "execute_sim_control",
+        lambda cid, _sims, **_kw: f"executed {cid}",
+    )
+    assert (
+        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop) == "executed sim:bms:SimEject"
+    )
+
+
 def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

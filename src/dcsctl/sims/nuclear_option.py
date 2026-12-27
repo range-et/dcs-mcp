@@ -509,7 +509,7 @@ class NuclearOptionPlugin:
             blocked = is_destructive and not allow_destructive
             entries.append(
                 ControlEntry(
-                    control_id=f"nuclear_option:{binding.action_id}",
+                    control_id=f"nuclear_option:{'_'.join(binding.name.lower().split())}",
                     aircraft=self.display_name,
                     source="rewired",
                     identifier=f"action_{binding.action_id}",
@@ -517,8 +517,13 @@ class NuclearOptionPlugin:
                     label=binding.name,
                     category=_ACTION_CATEGORIES.get(binding.action_id, "General"),
                     bindings=(combo,) if combo else (),
-                    value_hint="destructive (refused)" if blocked else "",
-                    unavailable="destructive action refused" if blocked else "",
+                    value_hint="destructive (blocked)" if blocked else "",
+                    unavailable=(
+                        "destructive action blocked "
+                        "(switch Confirm: Ask to Eager in Settings to allow)"
+                        if blocked
+                        else ""
+                    ),
                 )
             )
         return tuple(entries)
@@ -533,7 +538,7 @@ class NuclearOptionPlugin:
 
     def _find_binding(self, name: str) -> NuclearOptionBinding | None:
         raw = strip_sim_prefix(name, "nuclear_option")
-        needle = " ".join(raw.lower().split())
+        needle = " ".join(raw.replace("_", " ").lower().split())
         for binding in self._get_bindings().values():
             if binding.name.lower() == needle or str(binding.action_id) == needle:
                 return binding

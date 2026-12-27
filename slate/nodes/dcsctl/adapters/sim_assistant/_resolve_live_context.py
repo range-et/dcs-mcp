@@ -1,4 +1,6 @@
-def _resolve_live_context(settings: Any, text: str) -> tuple[dict[str, Any] | None, str, bool, Path]:
+def _resolve_live_context(
+    settings: Any, text: str
+) -> tuple[dict[str, Any] | None, str, bool, Path]:
     found: Any = None
     live_ctx = ''
     low_q = text.lower()
@@ -6,7 +8,7 @@ def _resolve_live_context(settings: Any, text: str) -> tuple[dict[str, Any] | No
     enabled: Any = getattr(settings, 'enabled_sims', ('dcs',))
     air_brk = False
     profile = Path(dcs_dir) if dcs_dir else Path('.')
-    brk_words = any(w in low_q for w in ('brake', 'breaks', 'board', 'boards', 'slow me down')) and not any(w in low_q for w in ('wheel', 'park'))
+    brk_words = any(w in low_q for w in ('brake', 'breaks', 'board', 'boards', 'slow me down')) and not any(w in low_q for w in ('wheel', 'park', 'lock'))
     if dcs_dir and 'dcs' in enabled:
         try:
             live_ctx = cockpit_ops.live_flight_context(profile)

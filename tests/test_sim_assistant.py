@@ -350,7 +350,13 @@ def test_local_model_escalates_to_configured_cloud(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str, key: str
 ) -> None:
     store = ChatStore(tmp_path)
-    store.save_settings(ChatSettings(local_interpreter="lfm"))
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path), local_interpreter="lfm"))
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {"aircraft": "F-16C_50", "session": "s1", "commands": []},
+    )
+    monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
     calls: list[bool] = []
 
     def complete(
@@ -370,7 +376,7 @@ def test_local_model_escalates_to_configured_cloud(
         assert calls == [True, False]
     else:
         assert "Settings" in result or "saved key" in result
-        assert calls == [True]
+        assert calls == ([True, True] if failure == "escalate" else [True])
 
 
 def test_cloud_escalation_requests_clarification(

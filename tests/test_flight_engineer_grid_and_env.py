@@ -180,6 +180,71 @@ def test_capabilities_energy_telemetry_and_mechanical_lock_guard() -> None:
     assert "fuel 4000 lb" in bms_rendered
 
 
+def test_semantic_lock_and_on_off_direction_guards() -> None:
+    assert (
+        is_mechanical_lock_mismatch("break lock", "GEAR: Emergency Gear Handle Unlock")
+        == "mechanical_lock_mismatch"
+    )
+    assert is_mechanical_lock_mismatch("break lock", "Select") == "break_lock_opposite_control"
+    assert (
+        is_mechanical_lock_mismatch("break lock", "STICK: TMS Up") == "break_lock_opposite_control"
+    )
+    assert is_mechanical_lock_mismatch("break lock", "Cancel") == ""
+    assert is_mechanical_lock_mismatch("break lock", "STICK: TMS Down") == ""
+    assert (
+        is_mechanical_lock_mismatch("lock him up", "Master Armament", "A-4E-C")
+        == "non_radar_aircraft_lock_blocked"
+    )
+    assert (
+        is_mechanical_lock_mismatch("lock him up", "Master Arm Switch", "FA-18C_hornet")
+        == "mechanical_lock_mismatch"
+    )
+    assert (
+        is_mechanical_lock_mismatch("go hot and lock him up", "Master Arm Switch", "FA-18C_hornet")
+        == ""
+    )
+    assert is_mechanical_lock_mismatch("lock him up", "Target Lock", "F-16C_50") == ""
+    assert (
+        check_command_semantics("drop the tailhook", "Arresting Hook Handle - UP", "bind")
+        == "opposite_direction"
+    )
+    assert check_command_semantics("drop flares", "STICK: CMS Up", "keybind") == ""
+    assert check_command_semantics("drop flares", "DISPENSER Switch - Up", "bind") == ""
+    assert (
+        check_command_semantics("turn on master arm", "MASTER ARM Switch - OFF", "bind")
+        == "opposite_direction"
+    )
+    assert check_command_semantics("turn on jato arm", "JATO ARM-OFF Switch", "set_state") == ""
+    assert (
+        check_command_semantics(
+            "turn on navigation lights", "Navigation Lights Switch - OFF", "bind"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        check_command_semantics(
+            "turn off navigation lights", "Navigation Lights Switch - ON", "bind"
+        )
+        == "opposite_direction"
+    )
+    assert (
+        check_command_semantics("turn on navigation lights", "Navigation Lights On/Off", "bind")
+        == ""
+    )
+    assert (
+        check_command_semantics(
+            "turn on navigation lights", "Increase Tail Position Lights Bright/Off/Dim", "selector"
+        )
+        == ""
+    )
+    assert (
+        check_command_semantics(
+            "turn on navigation lights", "Increase WING/TAIL Light Switch, BRT/OFF/DIM", "selector"
+        )
+        == ""
+    )
+
+
 def test_flight_engineer_core_presets_and_flow() -> None:
     assert normalize_power_mode("") is None
     assert normalize_power_mode("combat power") == "combat"
@@ -191,6 +256,20 @@ def test_flight_engineer_core_presets_and_flow() -> None:
     assert normalize_power_mode("approach power") == "approach"
     assert normalize_power_mode("flight idle") == "idle"
     assert normalize_power_mode("nonsense") is None
+    for false_pos in (
+        "cut off idle",
+        "combat air patrol",
+        "final approach",
+        "approach speed",
+        "cleared for takeoff",
+        "next gate",
+        "cross the gate",
+    ):
+        assert normalize_power_mode(false_pos) is None
+
+    from dcsctl.core.tts import sanitize_for_speech  # noqa: PLC0415
+
+    assert "pounds per hour" in sanitize_for_speech("Fuel flow 1200 lbs/hr")
 
     with pytest.raises(ValueError, match="Unknown power mode"):
         plan_power_mode("P-51D", "warp speed")

@@ -92,6 +92,7 @@ WARBIRD_AIRCRAFT: frozenset[str] = frozenset(
     {"P-51D", "P-51D-30-NA", "TF-51D", "F-86F_FC", "MiG-15bis_FC"}
 )
 PROP_WARBIRDS: frozenset[str] = frozenset({"P-51D", "P-51D-30-NA", "TF-51D"})
+UNARMED_AIRCRAFT: frozenset[str] = frozenset({"TF-51D"})
 BVR_CAPABLE: frozenset[str] = frozenset(
     {
         "F-15C",
@@ -262,6 +263,12 @@ COMBAT_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
         (3, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
         (5, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
         (6, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
+    ),
+    "F-22A": (
+        (3, "{AIM-120C-7}"),
+        (4, "{AIM-120C-7}"),
+        (8, "{AIM-120C-7}"),
+        (9, "{AIM-120C-7}"),
     ),
 }
 
@@ -481,8 +488,8 @@ def _lua_mission_envelope(
 
 
 # slate: nodes/dcsctl/core/scenario_builder/generate_random_situation
-# intent: Deterministically generate a seeded random flight situation (land/carrier approach, carrier deck, guns-only dogfight, BVR intercept, airshow, cold start, or free flight) with realistic weather and time of day including night for any supported aircraft.
-# contract: STRICT JPL-60 <= 48 lines, ZERO blank lines, ZERO imports (random, SUPPORTED, CARRIER_CAPABLE, BVR_CAPABLE, WARBIRD_AIRCRAFT, MODERN_BANDITS, WARBIRD_BANDITS, ScenarioSpec, InvalidInputError are in scope). Format EVERY if-return across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). rng = random.Random(seed). pool: list[SituationKind] = ['land_approach', 'guns_dogfight', 'airshow', 'cold_start', 'free_flight']; (if aircraft in CARRIER_CAPABLE: pool.extend(['carrier_deck', 'carrier_approach'])); (if aircraft in BVR_CAPABLE: pool.append('bvr_intercept')). valid_sits: tuple[SituationKind, ...] = ('free_flight', 'cold_start', 'land_approach', 'carrier_deck', 'carrier_approach', 'guns_dogfight', 'bvr_intercept', 'airshow'). sit: SituationKind = rng.choice(pool) if situation in ('', 'any', 'random') else (situation if situation in valid_sits else (_ for _ in ()).throw(InvalidInputError(f'Unsupported situation: {situation!r}.'))) — NOTE: write normal if/else with raise InvalidInputError (no generator throw trick!). If sit in ('carrier_deck', 'carrier_approach') and aircraft not in CARRIER_CAPABLE: raise InvalidInputError(f'{aircraft} is not carrier-capable.'). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). bandits = WARBIRD_BANDITS if aircraft in WARBIRD_AIRCRAFT else MODERN_BANDITS. If sit == 'land_approach': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed, include_awacs=False). If sit == 'carrier_deck': return ScenarioSpec(aircraft=aircraft, airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')), time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed). If sit == 'carrier_approach': return ScenarioSpec(aircraft=aircraft, airfield='batumi', start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed, include_awacs=False). If sit == 'guns_dogfight': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='airborne', time_of_day=tod, weather=rng.choice(('clear', 'scattered', 'overcast')), wind_dir_deg=wdir, situation=sit, weapons_mode='guns_only', seed=seed, bandit_aircraft=rng.choice(bandits), bandit_count=1, bandit_distance_nm=2.0, bandit_altitude_ft=15000.0). If sit == 'bvr_intercept': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='combat', seed=seed, bandit_aircraft=rng.choice(MODERN_BANDITS), bandit_count=rng.choice((1, 2)), bandit_distance_nm=40.0, bandit_altitude_ft=24000.0). If sit == 'airshow': return ScenarioSpec(aircraft=aircraft, airfield=rng.choice(('batumi', 'kobuleti')), start_mode=rng.choice(('runway', 'airborne')), time_of_day=rng.choice(('morning', 'noon', 'sunset')), weather=rng.choice(('clear', 'scattered')), wind_dir_deg=wdir, situation=sit, weapons_mode='unarmed', seed=seed, include_awacs=False). Return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='cold' if sit == 'cold_start' else 'airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('FA-18C_hornet', 42, 'carrier_approach'); assert s.use_carrier and s.start_mode == 'approach' and s.seed == 42
+# intent: Deterministically generate a seeded random flight situation (land/carrier approach, carrier deck, guns-only dogfight, BVR intercept, airshow, cold start, or free flight) rejecting carrier, BVR, and armed combat situations for incapable aircraft.
+# contract: STRICT JPL-60 <= 52 lines, ZERO blank lines, ZERO imports (random, SUPPORTED, CARRIER_CAPABLE, BVR_CAPABLE, UNARMED_AIRCRAFT, WARBIRD_AIRCRAFT, MODERN_BANDITS, WARBIRD_BANDITS, ScenarioSpec, InvalidInputError are in scope). Format EVERY if-return across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). rng = random.Random(seed). pool: list[SituationKind] = ['land_approach', 'airshow', 'cold_start', 'free_flight']; (if aircraft not in UNARMED_AIRCRAFT: pool.append('guns_dogfight')); (if aircraft in CARRIER_CAPABLE: pool.extend(['carrier_deck', 'carrier_approach'])); (if aircraft in BVR_CAPABLE: pool.append('bvr_intercept')). valid_sits: tuple[SituationKind, ...] = ('free_flight', 'cold_start', 'land_approach', 'carrier_deck', 'carrier_approach', 'guns_dogfight', 'bvr_intercept', 'airshow'). If situation in ('', 'any', 'random'): sit: SituationKind = rng.choice(pool). Else: if situation not in valid_sits: raise InvalidInputError(f'Unsupported situation: {situation!r}.'); sit = situation. If sit in ('carrier_deck', 'carrier_approach') and aircraft not in CARRIER_CAPABLE: raise InvalidInputError(f'{aircraft} is not carrier-capable.'). If sit == 'bvr_intercept' and aircraft not in BVR_CAPABLE: raise InvalidInputError(f'{aircraft} is not BVR-capable.'). If sit == 'guns_dogfight' and aircraft in UNARMED_AIRCRAFT: raise InvalidInputError(f'{aircraft} is unarmed.'). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). bandits = WARBIRD_BANDITS if aircraft in WARBIRD_AIRCRAFT else MODERN_BANDITS. If sit == 'land_approach': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed, include_awacs=False). If sit == 'carrier_deck': return ScenarioSpec(aircraft=aircraft, airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')), time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed). If sit == 'carrier_approach': return ScenarioSpec(aircraft=aircraft, airfield='batumi', start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed, include_awacs=False). If sit == 'guns_dogfight': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='airborne', time_of_day=tod, weather=rng.choice(('clear', 'scattered', 'overcast')), wind_dir_deg=wdir, situation=sit, weapons_mode='guns_only', seed=seed, bandit_aircraft=rng.choice(bandits), bandit_count=1, bandit_distance_nm=2.0, bandit_altitude_ft=15000.0). If sit == 'bvr_intercept': return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='combat', seed=seed, bandit_aircraft=rng.choice(MODERN_BANDITS), bandit_count=rng.choice((1, 2)), bandit_distance_nm=40.0, bandit_altitude_ft=24000.0). If sit == 'airshow': return ScenarioSpec(aircraft=aircraft, airfield=rng.choice(('batumi', 'kobuleti')), start_mode=rng.choice(('runway', 'airborne')), time_of_day=rng.choice(('morning', 'noon', 'sunset')), weather=rng.choice(('clear', 'scattered')), wind_dir_deg=wdir, situation=sit, weapons_mode='unarmed', seed=seed, include_awacs=False). Return ScenarioSpec(aircraft=aircraft, airfield=af, start_mode='cold' if sit == 'cold_start' else 'airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('FA-18C_hornet', 42, 'carrier_approach'); assert s.use_carrier and s.start_mode == 'approach' and s.seed == 42
 def generate_random_situation(
     aircraft: str,
     seed: int,
@@ -491,7 +498,9 @@ def generate_random_situation(
     if aircraft not in SUPPORTED:
         raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.')
     rng = random.Random(seed)
-    pool: list[SituationKind] = ['land_approach', 'guns_dogfight', 'airshow', 'cold_start', 'free_flight']
+    pool: list[SituationKind] = ['land_approach', 'airshow', 'cold_start', 'free_flight']
+    if aircraft not in UNARMED_AIRCRAFT:
+        pool.append('guns_dogfight')
     if aircraft in CARRIER_CAPABLE:
         pool.extend(['carrier_deck', 'carrier_approach'])
     if aircraft in BVR_CAPABLE:
@@ -505,6 +514,10 @@ def generate_random_situation(
         sit = situation
     if sit in ('carrier_deck', 'carrier_approach') and aircraft not in CARRIER_CAPABLE:
         raise InvalidInputError(f'{aircraft} is not carrier-capable.')
+    if sit == 'bvr_intercept' and aircraft not in BVR_CAPABLE:
+        raise InvalidInputError(f'{aircraft} is not BVR-capable.')
+    if sit == 'guns_dogfight' and aircraft in UNARMED_AIRCRAFT:
+        raise InvalidInputError(f'{aircraft} is unarmed.')
     af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti'))
     tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'))
     wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog'))

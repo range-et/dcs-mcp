@@ -190,24 +190,24 @@ def dispatch_key_events(
     hold_s: float = 0.03,
     sleep: Callable[[float], None] | None = None,
 ) -> None:
-    """Emit key events while tracking pressed modifiers so finally always releases them."""
+    """Emit key events while tracking all pressed keys so finally always releases them."""
+    _ = modifier_scancodes
     wait = time.sleep if sleep is None else sleep
-    pressed_modifiers: list[tuple[int, bool]] = []
+    pressed: list[tuple[int, bool]] = []
     try:
         for scancode, extended, keyup in events:
             emit(scancode, extended, keyup)
-            if scancode in modifier_scancodes:
-                key = (scancode, extended)
-                if not keyup:
-                    pressed_modifiers.append(key)
-                elif key in pressed_modifiers:
-                    pressed_modifiers.remove(key)
+            key = (scancode, extended)
+            if not keyup:
+                pressed.append(key)
+            elif key in pressed:
+                pressed.remove(key)
             if not keyup and hold_s > 0.0:
                 wait(hold_s)
     finally:
-        for mod_sc, mod_ext in reversed(pressed_modifiers):
+        for key_sc, key_ext in reversed(pressed):
             with contextlib.suppress(OSError):
-                emit(mod_sc, mod_ext, True)
+                emit(key_sc, key_ext, True)
 
 
 def send_scancode_events(
@@ -219,9 +219,14 @@ def send_scancode_events(
     is_foreground: Callable[[str], bool] | None = None,
 ) -> None:
     """Dispatch DirectInput-compatible scan codes via Win32 SendInput when focused."""
-    user32 = _require_focused_user32(image_name, is_foreground)
+    fg_check = is_foreground or is_foreground_process
+    user32 = _require_focused_user32(image_name, fg_check)
 
     def _emit(scancode: int, extended: bool, keyup: bool) -> None:
+        if not keyup and not fg_check(image_name):
+            raise IoError(
+                f"{image_name} lost foreground focus during input dispatch; aborting safely."
+            )
         flags = _KEYEVENTF_SCANCODE
         if extended:
             flags |= _KEYEVENTF_EXTENDEDKEY
@@ -240,9 +245,14 @@ def send_vk_chord(
     is_foreground: Callable[[str], bool] | None = None,
 ) -> None:
     """Dispatch a VK + extended-key chord via Win32 SendInput when focused."""
-    user32 = _require_focused_user32(image_name, is_foreground)
+    fg_check = is_foreground or is_foreground_process
+    user32 = _require_focused_user32(image_name, fg_check)
 
     def _emit(vk: int, extended: bool, keyup: bool) -> None:
+        if not keyup and not fg_check(image_name):
+            raise IoError(
+                f"{image_name} lost foreground focus during input dispatch; aborting safely."
+            )
         scan = int(user32.MapVirtualKeyW(vk, 0)) & 0xFFFF
         flags = (_KEYEVENTF_KEYUP if keyup else 0) | (_KEYEVENTF_EXTENDEDKEY if extended else 0)
         _send_one_key(user32, vk, scan, flags)

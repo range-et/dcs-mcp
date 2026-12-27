@@ -1,4 +1,12 @@
-def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant', user_text: str = '') -> tuple[str | None, dict[str, Any] | None]:
+def _ops_tool(
+    store: ChatStore,
+    settings: Any,
+    name: str,
+    arguments: dict[str, Any],
+    stop: threading.Event,
+    chat_id: str = "assistant",
+    user_text: str = "",
+) -> tuple[str | None, dict[str, Any] | None]:
     if name not in _OPS_TOOL_NAMES:
         return None, None
     if _settings_stale(store, settings):
@@ -24,7 +32,7 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
         q = arguments.get('query')
         if not isinstance(q, str) or not q.strip():
             raise ValueError('highlight_switch requires a query string.')
-        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q)
+        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)))
         return (None, {'executed': out}) if more else (out, {})
     if name in ('send_radio_menu', 'trigger_view', 'command_jester'):
         key, fn = {'send_radio_menu': ('steps', cockpit_ops.send_radio), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]

@@ -38,6 +38,28 @@ GRID_VOICE_PROMPTS: dict[str, tuple[str, ...]] = {
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight the battery switch"),
     "safety_guard": ("Hey Joker, eject", "Hey Joker, lock him up"),
 }
+BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
+    "cold_start": ("Hey Joker, main power", "Hey Joker, landing light"),
+    "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
+    "engine_power": ("Hey Joker, combat power", "Hey Joker, cruise power"),
+    "nav_ils_tacan": ("Hey Joker, nav mode", "Hey Joker, ils button"),
+    "bvr_radar": ("Hey Joker, master arm on", "Hey Joker, lock him up"),
+    "wvr_acm_guns": ("Hey Joker, select guns", "Hey Joker, break lock"),
+    "air_to_ground": ("Hey Joker, stores config", "Hey Joker, master arm on"),
+    "aar_refuel": ("Hey Joker, air refuel door", "Hey Joker, check my fuel"),
+    "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
+    "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight master arm"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+}
+NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
+    "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
+    "bvr_radar": ("Hey Joker, toggle radar", "Hey Joker, lock that guy"),
+    "wvr_acm_guns": ("Hey Joker, select guns", "Hey Joker, break lock"),
+    "air_to_ground": ("Hey Joker, next weapon", "Hey Joker, check my stores"),
+    "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
+    "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight night vision"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+}
 GRID_SITUATION_MAP: dict[str, str] = {
     "cold_start": "cold_start",
     "takeoff_land": "land_approach",

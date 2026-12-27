@@ -14,21 +14,23 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,365 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **498 Slate v3 nodes & 21 deterministic flows** (9 wired directly into
-  production paths), 56 Chuck's Guide workflows, 300-cell multi-sim coverage grid
-  (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy, isolated wheel
-  smoke, 0-warning Release C# plugin build, and 29/29 mutants killed.
-- **Live simulator evidence:** **100/100** segregated DCS micro-missions passed
-  across all **23 installed DCS aircraft** using real Kokoro-82M TTS → Faster-Whisper
-  STT → OpenRouter → live cockpit execution; live P-51D WEP / K-14 non-radar guard /
-  BFM advice and F-16C cruise power, Flight Engineer, and Ask-vs-Eager 3×-pulse voice
-  ejection verified; live Nuclear Option 0.35.4 (16/16 mods, 7/7 voice probes) and
-  Falcon BMS 4.38 (`FalconSharedMemoryArea`, 486 bindings, 8/8 voice probes) verified;
-  one unattended F-15C cold start, takeoff, and two-waypoint stepped-simulation run
-  passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
-- **Explicitly open:** Active 3D in-flight combat runs in BMS and Nuclear Option,
-  live in-DCS multi-turn validation of Option B hybrid routing (#55), full DCS
+- **Automated CI:** 1,370 unit/property/Lua tests at **100.00% statement and branch
+  coverage**, **498 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
+  production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
+  300-cell multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live),
+  Ruff, strict Mypy (`145/145`), isolated wheel smoke, 0-warning Release C# plugin
+  build, and **29/29 mutants killed** across all 4 campaigns.
+- **Live simulator evidence:** **300/300** multi-sim coverage grid cells passed or
+  verified pruned under Option B Hybrid (**228/228** live DCS World cells across all
+  **23 installed DCS aircraft** and 110 hot-loaded missions, **11/11** live Falcon
+  BMS 4.38 cells over `FalconSharedMemoryArea` / 486 bindings, **7/7** live Nuclear
+  Option 0.35.4 cells with 16/16 BepInEx plugins / 0 Joker errors, and **54/54**
+  pruned cells verified across **515 live voice prompts**); earlier **100/100**
+  segregated DCS micro-mission corpus and Ask-vs-Eager 3×-pulse voice ejection
+  verified; one unattended F-15C cold start, takeoff, and two-waypoint
+  stepped-simulation run passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
+- **Explicitly open:** Active 3D in-flight combat dispense in BMS and Nuclear Option
+  (grid runs used live sim processes + real bindings with spy key capture), full DCS
   taxi/landing (#64), combat drone kill (#65), and local-only 1.17B complex-turn
   parity (#52).
 
@@ -156,9 +158,11 @@ BFM advice, and destructive eject:
 | Cloud only | `openai/gpt-4.1-mini` via OpenRouter | 12 / 12 (100.0%) | 1.81 s | 0 / 15 | $0.0060 | Baseline frontier cloud routing across all 12 prompts. |
 
 Cumulative OpenRouter spend across all Slate Qwen forging, the 100/100 live DCS
-corpus, multi-sim voice stress runs, Option B forging, and benchmarks totaled **$1.30**.
-Option B Hybrid (Local LFM + OpenRouter) is recommended when running local LFM alongside
-OpenRouter; Settings and `/debrief` display running call/token/USD totals.
+corpus, the full **300/300 live multi-sim coverage grid** (515 voice prompts across
+23 DCS aircraft + BMS + Nuclear Option: **$0.46** in `dev`), Option B forging, and
+benchmarks totaled **~$1.76**. Option B Hybrid (Local LFM + OpenRouter) is recommended
+when running local LFM alongside OpenRouter; Settings and `/debrief` display running
+call/token/USD totals.
 
 ## Documentation
 

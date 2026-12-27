@@ -1,4 +1,12 @@
-def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Event, *, on_progress: Callable[[str], None] | None = None) -> str:
+def reply(
+    store: ChatStore,
+    chat: str,
+    text: str,
+    key: str,
+    stop: threading.Event,
+    *,
+    on_progress: Callable[[str], None] | None = None,
+) -> str:
     settings = store.settings()
     local_pref = settings.local_interpreter == 'lfm'
     if not key and not local_pref:
@@ -7,6 +15,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
     system, tools = _request_context(settings, text, discovered)
     route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)
     local = route_dec.target == 'local'
+    slim = local and bool(local_sys)
     messages = _build_turn_messages(store, chat, system, text)
     observed_live = _context_observed_live(system, text)
     executed: list[str] = []
@@ -16,36 +25,34 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         if on_progress:
             on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…')
         _LAST_USAGE.value = None
-        turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (local and local_sys and _turn == 0) else messages
-        turn_tools = local_tools if local else tools
+        turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (slim and _turn == 0) else messages
+        turn_tools = local_tools if slim else ([t for t in tools if t['function']['name'] == 'answer'] if _turn == 7 else tools)
         try:
             message = _complete(settings.cloud_model, key, turn_msgs, local, turn_tools)
-        except urllib.error.HTTPError as exc:
+        except (urllib.error.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
             if local and key:
-                local = False
+                local = slim = False
                 continue
-            return _http_error_text(exc.code)
-        except (OSError, ValueError, KeyError, TypeError):
-            if local and key:
-                local = False
-                continue
-            return 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
+            return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
         trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None))
         if stop.is_set():
             raise InterruptedError('Request cancelled.')
         calls = message.get('tool_calls')
         if not calls:
             ans = message.get('content')
-            if isinstance(ans, str) and ans.strip():
-                return answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]
-            return 'No answer returned.'
+            return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
         if not _valid_tool_calls(calls):
             return 'The assistant returned an invalid tool request. No command sent.'
+        if slim and not key and any(c['function'].get('name') == 'escalate' for c in calls):
+            slim = False
+            continue
         was_local = local
         messages.append(message)
         finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress)
         if finished is not None:
             return finished
-        if was_local and not local:
-            messages = _build_turn_messages(store, chat, system, text)
+        if (was_local and not local) or (slim and not key):
+            slim = False
+            if not executed:
+                messages = _build_turn_messages(store, chat, system, text)
     return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'

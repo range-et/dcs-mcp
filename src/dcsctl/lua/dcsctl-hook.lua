@@ -257,7 +257,7 @@ local f16_oneshot = {
   ['DOGFIGHT/Missile Override Switch - MISSILE OVERRIDE']=true,
   ['SPD BRK Switch - Fwd/RETRACT']=true,
   ['Canopy - OPEN/CLOSE']=true, ['Canopy Handle - DOWN']=true,
-  ['Canopy Handle - UP']=true, ['Throttle - IDLE']=true, ['Throttle - OFF']=true,
+  ['Canopy Handle - UP']=true, ['Throttle - IDLE']=true,
 }
 local f16_momentary = {
   ['ICP Master Mode Button - A-A']=true, ['ICP Master Mode Button - A-G']=true,

@@ -71,6 +71,16 @@ def test_control_index_parsing_and_scoring() -> None:
     primary, expanded = expand_query_tokens("nav salute startup")
     all_tokens = set(primary) | set(expanded)
     assert {"nav", "salute", "startup"}.issubset(all_tokens)
+    p_brk, e_brk = expand_query_tokens("brake lock")
+    assert "break" in p_brk
+    assert "brake" not in p_brk
+    assert "cancel" in e_brk
+    _, e_pwr = expand_query_tokens("main power")
+    assert "pwr" in e_pwr
+    _, e_nav = expand_query_tokens("navigation lights")
+    assert "pos" in e_nav
+    _, e_lock = expand_query_tokens("lock him up")
+    assert {"tdc", "designator", "tms", "depress"}.issubset(e_lock)
 
     entries = (
         ControlEntry(

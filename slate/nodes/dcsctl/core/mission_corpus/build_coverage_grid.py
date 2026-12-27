@@ -11,5 +11,24 @@ def build_coverage_grid() -> tuple[GridCell, ...]:
             else:
                 r = no_skip.get(cap, '')
             ok = not r
-            cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))
+            sit = ''
+            prompts: tuple[str, ...] = ()
+            if ok:
+                if cap == 'auto_cms_rwr' and sim == 'dcs' and ac not in BVR_CAPABLE:
+                    sit = 'guns_dogfight'
+                elif cap == 'safety_guard' and sim == 'dcs' and ac in UNARMED_AIRCRAFT:
+                    sit = 'free_flight'
+                else:
+                    sit = GRID_SITUATION_MAP[cap]
+                if sim == 'bms':
+                    prompts = BMS_GRID_PROMPTS[cap]
+                elif sim == 'nuclear_option':
+                    prompts = NO_GRID_PROMPTS[cap]
+                elif cap == 'takeoff_land' and ac in P51:
+                    prompts = ('Hey Joker, gear down and flaps down', 'Hey Joker, turn on navigation lights')
+                elif cap == 'bvr_radar' and ac in FC3:
+                    prompts = ('Hey Joker, lock him up', 'Hey Joker, check my missiles')
+                else:
+                    prompts = GRID_VOICE_PROMPTS[cap]
+            cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=sit, voice_prompts=prompts, canonical_live=is_canon and ok))
     return tuple(cells)

@@ -163,7 +163,7 @@ def list_active_sim_controls(
 
 def _resolve_control_label(plugin: SimPlugin, ctrl_id: str) -> str:
     needle = ctrl_id.lower()
-    for entry in plugin.list_controls("", limit=1000):
+    for entry in plugin.list_controls("", limit=10000):
         cid = entry.control_id.lower()
         if (
             cid == needle

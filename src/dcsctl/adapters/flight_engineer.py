@@ -42,6 +42,31 @@ def _match_step_tool(profile: Path, aircraft: str, step: PowerStep) -> tuple[str
     return None
 
 
+def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
+    if "bms" not in settings.enabled_sims:
+        return None
+    active = sim_registry.active_optional_sim(("bms",))
+    if active is None:
+        return None
+    plugin, ctx, _ = active
+    plan = plan_power_mode(ctx.aircraft or "F-16C_50", mode)
+    if not plan.steps:
+        return plan.summary
+    cb = (
+        "AFCoarseThrottleUp"
+        if plan.mode in ("combat", "takeoff", "climb", "max_continuous")
+        else "AFCoarseThrottleDown"
+    )
+    out = sim_registry.execute_sim_control(
+        f"sim:bms:{cb}",
+        settings.enabled_sims,
+        aircraft=ctx.aircraft or plugin.display_name,
+        session=ctx.session or "bms-live",
+        user_text="",
+    )
+    return f"{plan.summary} Applied: {out}."
+
+
 def execute_power_mode(
     settings: ChatSettings,
     mode: str,
@@ -53,7 +78,13 @@ def execute_power_mode(
     if not settings.commands_enabled:
         raise InvalidInputError("Enable cockpit commands in Settings first.")
     profile = Path(settings.dcs_dir) if settings.dcs_dir.strip() else Path(".")
-    state = dcs_tools.identity(profile)
+    try:
+        state = dcs_tools.identity(profile)
+    except DcsctlError:
+        bms_out = _execute_bms_power_mode(settings, mode)
+        if bms_out is not None:
+            return bms_out
+        raise
     aircraft, session = state["aircraft"], state["session"]
     plan = plan_power_mode(aircraft, mode)
     if not plan.steps:

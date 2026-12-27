@@ -6,18 +6,22 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     for tok in primary:
         if len(tok) > 3 and tok.endswith('s'):
             seed.add(tok[:-1])
+    if 'brake' in seed and 'lock' in seed:
+        primary = ['break' if t == 'brake' else t for t in primary]
+        seed.discard('brake')
+        seed.add('break')
     expanded = set(seed)
     groups = [
-        {'nav', 'navigation', 'position', 'exterior', 'outside', 'external'},
+        {'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'},
         {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},
         {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'},
         {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'},
-        {'startup', 'start', 'crank', 'apu', 'battery', 'power'},
+        {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'},
         {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'},
         {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'},
         {'master', 'arm', 'hot', 'safe'},
-        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'unlock'},
-        {'unlock', 'deselect', 'break', 'clear'},
+        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'},
+        {'unlock', 'deselect', 'break', 'clear', 'cancel'},
         {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
         {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}
     ]

@@ -52,6 +52,28 @@ GRID_VOICE_PROMPTS: dict[str, tuple[str, ...]] = {
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight the battery switch"),
     "safety_guard": ("Hey Joker, eject", "Hey Joker, lock him up"),
 }
+BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
+    "cold_start": ("Hey Joker, main power", "Hey Joker, landing light"),
+    "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
+    "engine_power": ("Hey Joker, combat power", "Hey Joker, cruise power"),
+    "nav_ils_tacan": ("Hey Joker, nav mode", "Hey Joker, ils button"),
+    "bvr_radar": ("Hey Joker, master arm on", "Hey Joker, lock him up"),
+    "wvr_acm_guns": ("Hey Joker, select guns", "Hey Joker, break lock"),
+    "air_to_ground": ("Hey Joker, stores config", "Hey Joker, master arm on"),
+    "aar_refuel": ("Hey Joker, air refuel door", "Hey Joker, check my fuel"),
+    "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
+    "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight master arm"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+}
+NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
+    "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
+    "bvr_radar": ("Hey Joker, toggle radar", "Hey Joker, lock that guy"),
+    "wvr_acm_guns": ("Hey Joker, select guns", "Hey Joker, break lock"),
+    "air_to_ground": ("Hey Joker, next weapon", "Hey Joker, check my stores"),
+    "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
+    "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight night vision"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+}
 GRID_SITUATION_MAP: dict[str, str] = {
     "cold_start": "cold_start",
     "takeoff_land": "land_approach",
@@ -277,8 +299,8 @@ def propose_corpus_candidate(seed: int, aircraft_csv: str = "") -> ScenarioSpec:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_coverage_grid
-# intent: Generate the deterministic 300-cell multi-sim coverage grid (23 DCS aircraft + Falcon BMS F-16C + Nuclear Option x 12 orthogonal functionalities), explicitly pruning nonsensical combinations.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use DEFAULT_CORPUS_AIRCRAFT, GRID_CAPABILITIES, DUPLICATE_ARCHETYPES, GRID_VOICE_PROMPTS, GRID_SITUATION_MAP, GridCell, and _dcs_grid_reason (all in scope). Signature: def build_coverage_grid() -> tuple[GridCell, ...]:. no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}. profiles: list[tuple[Literal['dcs', 'bms', 'nuclear_option'], str, bool]] = [('dcs', ac, ac not in DUPLICATE_ARCHETYPES) for ac in DEFAULT_CORPUS_AIRCRAFT] + [('bms', 'F-16C_50', True), ('nuclear_option', 'Unified', True)]. cells: list[GridCell] = []. For sim, ac, is_canon in profiles: (for cap in GRID_CAPABILITIES: r = _dcs_grid_reason(ac, cap) if sim == 'dcs' else (('non_carrier_aircraft' if cap == 'carrier_ops' else '') if sim == 'bms' else no_skip.get(cap, '')); ok = not r; cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))). Return tuple(cells). Unit Check ONLY: def test_bcg(): g = build_coverage_grid(); assert len(g) == 300 and sum(c.applicable for c in g) == 246 and sum(c.canonical_live for c in g) == 196
+# intent: Generate the deterministic 300-cell multi-sim coverage grid (23 DCS aircraft + Falcon BMS F-16C + Nuclear Option x 12 orthogonal functionalities), explicitly pruning nonsensical combinations and assigning aircraft-valid situations and prompts.
+# contract: Keep <32 lines, ZERO blank lines, ZERO imports, ZERO nested else-if (use flat if/elif/else — NO PLR5501!). CRITICAL: Explicitly annotate `prompts: tuple[str, ...] = ()` before assigning prompts so strict mypy does NOT infer `tuple[()]`! Format EVERY if-return across 2 lines (NO E701!). Use DEFAULT_CORPUS_AIRCRAFT, GRID_CAPABILITIES, DUPLICATE_ARCHETYPES, GRID_VOICE_PROMPTS, BMS_GRID_PROMPTS, NO_GRID_PROMPTS, GRID_SITUATION_MAP, BVR_CAPABLE, UNARMED_AIRCRAFT, P51, FC3, GridCell, and _dcs_grid_reason (all in scope). Signature: def build_coverage_grid() -> tuple[GridCell, ...]:. no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}. profiles: list[tuple[Literal['dcs', 'bms', 'nuclear_option'], str, bool]] = [('dcs', ac, ac not in DUPLICATE_ARCHETYPES) for ac in DEFAULT_CORPUS_AIRCRAFT] + [('bms', 'F-16C_50', True), ('nuclear_option', 'Unified', True)]. cells: list[GridCell] = []. For sim, ac, is_canon in profiles: for cap in GRID_CAPABILITIES: compute r (`_dcs_grid_reason(ac, cap)` for dcs, `'non_carrier_aircraft' if cap == 'carrier_ops' else ''` for bms, `no_skip.get(cap, '')` for nuclear_option); ok = not r; sit = ''; prompts: tuple[str, ...] = (); if ok: sit = 'guns_dogfight' if (cap == 'auto_cms_rwr' and sim == 'dcs' and ac not in BVR_CAPABLE) else ('free_flight' if (cap == 'safety_guard' and sim == 'dcs' and ac in UNARMED_AIRCRAFT) else GRID_SITUATION_MAP[cap]); and flat if/elif/else for prompts: if sim == 'bms': prompts = BMS_GRID_PROMPTS[cap]; elif sim == 'nuclear_option': prompts = NO_GRID_PROMPTS[cap]; elif cap == 'takeoff_land' and ac in P51: prompts = ('Hey Joker, gear down and flaps down', 'Hey Joker, turn on navigation lights'); elif cap == 'bvr_radar' and ac in FC3: prompts = ('Hey Joker, lock him up', 'Hey Joker, check my missiles'); else: prompts = GRID_VOICE_PROMPTS[cap]. Append GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=sit, voice_prompts=prompts, canonical_live=is_canon and ok). Return tuple(cells). Unit Check ONLY: def test_bcg(): g = build_coverage_grid(); by_id = {c.cell_id: c for c in g}; assert len(g) == 300 and sum(c.applicable for c in g) == 246 and sum(c.canonical_live for c in g) == 196 and by_id['dcs:A-10A:auto_cms_rwr'].situation == 'guns_dogfight' and by_id['dcs:TF-51D:safety_guard'].situation == 'free_flight'
 def build_coverage_grid() -> tuple[GridCell, ...]:
     no_skip = {'cold_start': 'hot_spawn_only', 'carrier_ops': 'no_carrier_binds', 'engine_power': 'no_engine_assist_needed', 'nav_ils_tacan': 'no_nav_binds', 'aar_refuel': 'no_aar_in_sim'}
     profiles: list[tuple[Literal['dcs', 'bms', 'nuclear_option'], str, bool]] = [('dcs', ac, ac not in DUPLICATE_ARCHETYPES) for ac in DEFAULT_CORPUS_AIRCRAFT] + [('bms', 'F-16C_50', True), ('nuclear_option', 'Unified', True)]
@@ -292,7 +314,26 @@ def build_coverage_grid() -> tuple[GridCell, ...]:
             else:
                 r = no_skip.get(cap, '')
             ok = not r
-            cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=GRID_SITUATION_MAP[cap] if ok else '', voice_prompts=GRID_VOICE_PROMPTS[cap] if ok else (), canonical_live=is_canon and ok))
+            sit = ''
+            prompts: tuple[str, ...] = ()
+            if ok:
+                if cap == 'auto_cms_rwr' and sim == 'dcs' and ac not in BVR_CAPABLE:
+                    sit = 'guns_dogfight'
+                elif cap == 'safety_guard' and sim == 'dcs' and ac in UNARMED_AIRCRAFT:
+                    sit = 'free_flight'
+                else:
+                    sit = GRID_SITUATION_MAP[cap]
+                if sim == 'bms':
+                    prompts = BMS_GRID_PROMPTS[cap]
+                elif sim == 'nuclear_option':
+                    prompts = NO_GRID_PROMPTS[cap]
+                elif cap == 'takeoff_land' and ac in P51:
+                    prompts = ('Hey Joker, gear down and flaps down', 'Hey Joker, turn on navigation lights')
+                elif cap == 'bvr_radar' and ac in FC3:
+                    prompts = ('Hey Joker, lock him up', 'Hey Joker, check my missiles')
+                else:
+                    prompts = GRID_VOICE_PROMPTS[cap]
+            cells.append(GridCell(cell_id=f'{sim}:{ac}:{cap}', sim=sim, aircraft=ac, capability=cap, applicable=ok, prune_reason=r, situation=sit, voice_prompts=prompts, canonical_live=is_canon and ok))
     return tuple(cells)
 
 

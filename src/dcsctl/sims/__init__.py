@@ -108,9 +108,9 @@ def discover_sim_install(
 def guard_singleplayer_unpaused(
     state: tuple[FlightContext, ThreatState] | None, sim_label: str
 ) -> None:
-    """Reject cockpit actuation when the simulator is in multiplayer or paused."""
+    """Reject cockpit actuation when flight state is absent, multiplayer, or paused."""
     if state is None:
-        return
+        raise InvalidInputError(f"Blocked: {sim_label} single-player flight state unavailable.")
     ctx = state[0]
     if ctx.multiplayer:
         raise InvalidInputError(f"Blocked in {sim_label} multiplayer.")

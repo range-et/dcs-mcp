@@ -244,11 +244,13 @@ def test_parse_shared_memory_fallbacks_and_rwr_priority() -> None:
     # Auto-CMS stays inactive in multiplayer
     assert decide_auto_cms(ctx, threat, 0.0, 10.0).action == "none"
 
-    # When RALT_Valid is clear or RALT is NaN, do NOT report MSL AAUZ/z as AGL
+    # When RALT_Valid is clear or RALT is NaN, do NOT report MSL as AGL;
+    # missing Intellivibe fails closed to paused=True.
     fd2_no_ralt = BmsFlightData2(AAUZ=-9000.0, pilotsOnline=0, miscBits=0, RALT=-3000.0)
     ctx_no_ralt, _ = parse_shared_memory_bytes(bytes(fd), bytes(fd2_no_ralt), None)
     assert ctx_no_ralt.altitude_agl_ft is None
     assert ctx_no_ralt.multiplayer is False
+    assert ctx_no_ralt.paused is True
 
     fd2_nan_ralt = BmsFlightData2(
         AAUZ=-9000.0, pilotsOnline=0, miscBits=MISCBIT_RALT_VALID, RALT=float("nan")
@@ -578,10 +580,18 @@ def test_bms_sim_plugin_controls_safety_and_cms(tmp_path: Path) -> None:
     def fake_sender(events: Sequence[tuple[int, bool, bool]]) -> None:
         sent.append(list(events))
 
-    def offline_reader(_name: str, _size: int) -> bytes | None:
-        return None
+    sp_shm: dict[str, bytes] = {
+        SHM_FLIGHT_DATA: bytes(BmsFlightData(kias=380.0, hsiBits=HSIBIT_FLYING)),
+        SHM_FLIGHT_DATA2: bytes(
+            BmsFlightData2(pilotsOnline=0, miscBits=MISCBIT_RALT_VALID, RALT=-5000.0)
+        ),
+        SHM_INTELLIVIBE: bytes(BmsIntellivibeData(In3D=True)),
+    }
 
-    plugin = BmsSimPlugin(install_dir=bms_root, reader=offline_reader, sender=fake_sender)
+    def sp_reader(name: str, _size: int) -> bytes | None:
+        return sp_shm.get(name)
+
+    plugin = BmsSimPlugin(install_dir=bms_root, reader=sp_reader, sender=fake_sender)
 
     # list_controls searches via control_index and caches bindings
     cms_hits = plugin.list_controls("cms", limit=10)
@@ -662,14 +672,14 @@ def test_bms_sim_plugin_controls_safety_and_cms(tmp_path: Path) -> None:
         tmp_path / "min",
         {"BMS - Full.key": 'SimDropChaff -1 0 0x33 2 0 0 1 "CKPIT: Drop Chaff"\n'},
     )
-    p_min = BmsSimPlugin(install_dir=minimal_root, reader=offline_reader, sender=fake_sender)
+    p_min = BmsSimPlugin(install_dir=minimal_root, reader=sp_reader, sender=fake_sender)
     assert "SimDropChaff" in p_min.dispense_cms("chaff", ThreatState(radar_lock=True))
 
     # Raises ValueError when no CMS control is bound at all
     p_empty = BmsSimPlugin(
         install_dir=tmp_path / "none",
         search_dirs=(),
-        reader=offline_reader,
+        reader=sp_reader,
         sender=fake_sender,
     )
     with pytest.raises(ValueError, match="No bound BMS countermeasure control"):
@@ -721,15 +731,65 @@ def test_bms_sim_plugin_blocks_multiplayer_and_propagates_unfocused_error(tmp_pa
 def test_bms_sim_plugin_eager_destructive_mode(tmp_path: Path) -> None:
     bms_root = _make_bms_dir(tmp_path, {"BMS - Full.key": _SAMPLE_FULL_KEY})
     sent: list[list[tuple[int, bool, bool]]] = []
+    sp_shm: dict[str, bytes] = {
+        SHM_FLIGHT_DATA: bytes(BmsFlightData(kias=380.0, hsiBits=HSIBIT_FLYING)),
+        SHM_FLIGHT_DATA2: bytes(
+            BmsFlightData2(pilotsOnline=0, miscBits=MISCBIT_RALT_VALID, RALT=-5000.0)
+        ),
+        SHM_INTELLIVIBE: bytes(BmsIntellivibeData(In3D=True)),
+    }
     plugin = BmsSimPlugin(
         install_dir=bms_root,
-        reader=lambda _n, _s: None,
+        reader=lambda n, _s: sp_shm.get(n),
         sender=lambda events: sent.append(list(events)),
     )
     eager_eject = plugin.list_controls("eject", limit=5, allow_destructive=True)
     assert any(e.identifier == "SimEject" and e.unavailable == "" for e in eager_eject)
     assert "SimEject" in plugin.execute_control("SimEject", allow_destructive=True)
     assert len(sent) == 1
+
+    # Offline / unavailable SHM state fails closed on execute_control and dispense_cms.
+    offline_plugin = BmsSimPlugin(
+        install_dir=bms_root,
+        reader=lambda _n, _s: None,
+        sender=lambda events: sent.append(list(events)),
+    )
+    with pytest.raises(DcsctlError, match="unavailable"):
+        offline_plugin.execute_control("SimCMSUp")
+    with pytest.raises(DcsctlError, match="unavailable"):
+        offline_plugin.dispense_cms("chaff", ThreatState(radar_lock=True))
+
+    # Focus lost mid-chord aborts dispatch safely and releases already-pressed keys.
+    from unittest.mock import MagicMock  # noqa: PLC0415
+
+    fg_seq = iter([True, False])
+    dispatched_flags: list[tuple[int, int]] = []
+
+    def _record_one(_u: Any, _vk: int, sc: int, fl: int) -> None:
+        dispatched_flags.append((sc, fl))
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_win32_input, "_require_focused_user32", lambda _img, _fg: MagicMock())
+        mp.setattr(_win32_input, "_send_one_key", _record_one)
+        with pytest.raises(IoError, match="lost foreground focus"):
+            _win32_input.send_scancode_events(
+                "Falcon BMS.exe",
+                [
+                    (0x1D, False, False),
+                    (0x1E, False, False),
+                    (0x1E, False, True),
+                    (0x1D, False, True),
+                ],
+                frozenset({0x1D}),
+                hold_s=0.0,
+                is_foreground=lambda _n: next(fg_seq),
+            )
+    # First keydown pressed 0x1D, second keydown lost focus -> finally released 0x1D (KEYUP).
+    assert dispatched_flags[0][0] == 0x1D
+    assert dispatched_flags[-1] == (
+        0x1D,
+        _win32_input._KEYEVENTF_SCANCODE | _win32_input._KEYEVENTF_KEYUP,
+    )
 
 
 def test_win32_input_process_running(monkeypatch: pytest.MonkeyPatch) -> None:

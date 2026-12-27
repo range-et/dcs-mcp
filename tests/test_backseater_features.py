@@ -272,7 +272,17 @@ def test_tts_core_adapter_and_chat_ui_integration(
         "1 nautical mile, 12.5 nautical miles, 444 knots, 7,409 feet, -700 feet per minute, "
         "045 degrees, 118 degrees Celsius, 300 kilograms, 2000 pounds"
     )
-    assert sanitize_for_speech("F-16C_50 and AIM-120C -> sent") == "F-16C50 and AIM-120C, then sent"
+    assert (
+        sanitize_for_speech("F-16C_50 and AIM-120C -> sent") == "F-16C 50 and AIM-120C, then sent"
+    )
+    assert sanitize_for_speech("Heading 045°M, 15°AoA, 212°F, 100°Celsius, 180°T") == (
+        "Heading 045 degrees magnetic, 15 degrees AoA, 212 degrees Fahrenheit, "
+        "100 degrees Celsius, 180 degrees true"
+    )
+    assert sanitize_for_speech("100 ft/s, 500 ft/min, 10 deg/s, 1200 lb/hr, 67 inHg") == (
+        "100 feet per second, 500 feet per minute, 10 degrees per second, "
+        "1200 pounds per hour, 67 inches of mercury"
+    )
 
     q = enqueue_utterance((), "[Debug] ignored", "routine")
     assert q == ()

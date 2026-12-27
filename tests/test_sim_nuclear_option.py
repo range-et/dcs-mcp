@@ -502,15 +502,17 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
     # list_controls supports synonym-expanded queries and marks destructive controls.
     cms_hits = plugin.list_controls("flares", limit=5)
     assert cms_hits[0].label in {"Countermeasures", "Next Countermeasure"}
+    blocked_msg = "destructive action blocked (switch Confirm: Ask to Eager in Settings to allow)"
     eject_hits = plugin.list_controls("eject", limit=5)
     assert eject_hits[0].label == "Eject"
-    assert eject_hits[0].unavailable == "destructive action refused"
+    assert eject_hits[0].control_id == "nuclear_option:eject"
+    assert eject_hits[0].unavailable == blocked_msg
     assert eject_hits[0].bindings == ("Ctrl+Shift+E",)
-    assert plugin.list_controls("toggle engine", limit=5)[0].unavailable == (
-        "destructive action refused"
-    )
-    assert plugin.list_controls("jettison", limit=5)[0].unavailable == "destructive action refused"
+    assert plugin.list_controls("toggle engine", limit=5)[0].unavailable == blocked_msg
+    assert plugin.list_controls("jettison", limit=5)[0].unavailable == blocked_msg
     assert plugin.list_controls("unbound", limit=5)[0].bindings == ()
+    assert "Next Countermeasure" in plugin.execute_control("nuclear_option:next_countermeasure")
+    sent.clear()
 
     # execute_control refuses destructive Eject, Toggle Engine, semantic-guard hits, and unknown.
     for req in ("eject", "toggle engine", "jettison stores", "shut off the engine"):
@@ -561,7 +563,7 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
     assert [b.name for b in sent] == ["Next Countermeasure", "Countermeasures"]
 
     # Missing required CMS binding raises ValueError before sending any keys.
-    empty_plugin = NuclearOptionPlugin(bindings={}, send_key=sent.append)
+    empty_plugin = NuclearOptionPlugin(telemetry_path=tel_path, bindings={}, send_key=sent.append)
     sent.clear()
     with pytest.raises(ValueError, match="Missing required Nuclear Option CMS binding"):
         empty_plugin.dispense_cms("flare", threat)
@@ -573,6 +575,11 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
 
 
 def test_send_binding_win32_rejects_unfocused_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    offline_plugin = NuclearOptionPlugin(bindings={})
+    with pytest.raises(DcsctlError, match="unavailable"):
+        offline_plugin.execute_control("gear")
+    with pytest.raises(DcsctlError, match="unavailable"):
+        offline_plugin.dispense_cms("flare", ThreatState())
     monkeypatch.setattr(no_mod, "_is_foreground_process", lambda _name: False)
     with pytest.raises(DcsctlError, match="not focused"):
         no_mod._send_binding_win32(
@@ -649,6 +656,18 @@ def test_send_vk_chord_and_nuclear_option_win32_wrappers(
     assert sent_inputs == [
         (0x11, 0x111, 0),
         (0x26, 0x126, _win32_input._KEYEVENTF_EXTENDEDKEY),
+        (0x11, 0x111, _win32_input._KEYEVENTF_KEYUP),
+    ]
+
+    # Focus lost mid-chord aborts before 2nd keydown and releases 1st key safely.
+    fail_vk_flags.clear()
+    sent_inputs.clear()
+    fg_seq = iter([True, True, False])
+    monkeypatch.setattr(_win32_input, "is_foreground_process", lambda _name: next(fg_seq))
+    with pytest.raises(IoError, match="lost foreground focus"):
+        _win32_input.send_vk_chord("NuclearOption.exe", [(0x11, False), (0x26, True)], hold_s=0.0)
+    assert sent_inputs == [
+        (0x11, 0x111, 0),
         (0x11, 0x111, _win32_input._KEYEVENTF_KEYUP),
     ]
 

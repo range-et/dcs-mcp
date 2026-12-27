@@ -1,14 +1,22 @@
-def is_mechanical_lock_mismatch(user_text: str, control_label: str) -> str:
+def is_mechanical_lock_mismatch(
+    user_text: str, control_label: str, aircraft: str = ""
+) -> str:
     u = user_text.lower().strip()
     lbl = control_label.lower()
     u_bare = u.rstrip('.!? ')
-    combat_lock = bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\s+lock|target\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on')
-    if not combat_lock:
+    break_lock = bool(re.search(r'\b(?:break|drop|unlock)\s+(?:the\s+)?(?:radar\s+|target\s+)?lock\b', u))
+    combat_lock = (not break_lock) and (bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\s+lock|target\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on'))
+    if not combat_lock and not break_lock:
         return ''
-    mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness')
+    if combat_lock and aircraft in SUPPORTED and capabilities_for_aircraft(aircraft).aa_radar == 'none':
+        return 'non_radar_aircraft_lock_blocked'
+    mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm')
     is_tdc = 'designator' in lbl or 'tdc' in lbl
-    if not is_tdc and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words):
+    arm_ok = 'master arm' in lbl and bool(re.search(r'\b(?:go\s+hot|weapons?\s+hot|arm(?:ed)?)\b', u))
+    if not is_tdc and not arm_ok and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words):
         return 'mechanical_lock_mismatch'
+    if break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)):
+        return 'break_lock_opposite_control'
     fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger')
     if any(f in lbl for f in fire_words) and not re.search(r'\b(?:fire|shoot|pickle|release|fox)\b', u):
         return 'lock_weapon_fire_mismatch'

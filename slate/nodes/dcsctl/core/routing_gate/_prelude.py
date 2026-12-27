@@ -9,11 +9,13 @@ LOCAL_MAX_CANDIDATES = 5
 
 _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNORECASE)
 _OPS_OR_COMPLEX_RE = re.compile(
-    r"\b(?:jester|iceman|awacs|bogey|picture|declare|bullseye|divert|nearest|closest|"
+    r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
     r"radio|atc|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
     r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
-    r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|confirm|"
-    r"cancel|help|why|explain|advice|advise|squeeze|better|best)\b",
+    r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
+    r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
+    r"proceed|execute|approved|do\s+it|cancel|abort|stop|negative|disregard|"
+    r"help|why|explain|advice|advise|squeeze|better|best)\b",
     re.IGNORECASE,
 )
 _LOCK_QUERY_RE = re.compile(r"\b(?:lock|bandit|bogey|radar|stt|tws|acm|bvr)\b", re.IGNORECASE)

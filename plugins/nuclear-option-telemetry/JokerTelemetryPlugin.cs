@@ -133,6 +133,7 @@ namespace JokerTelemetry
             object aircraft = TryGetLocalAircraft();
             if (aircraft == null)
             {
+                RemoveTelemetryFileQuietly();
                 return;
             }
 

@@ -73,6 +73,7 @@ WARBIRD_AIRCRAFT: frozenset[str] = frozenset(
     {"P-51D", "P-51D-30-NA", "TF-51D", "F-86F_FC", "MiG-15bis_FC"}
 )
 PROP_WARBIRDS: frozenset[str] = frozenset({"P-51D", "P-51D-30-NA", "TF-51D"})
+UNARMED_AIRCRAFT: frozenset[str] = frozenset({"TF-51D"})
 BVR_CAPABLE: frozenset[str] = frozenset(
     {
         "F-15C",
@@ -243,5 +244,11 @@ COMBAT_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
         (3, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
         (5, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
         (6, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
+    ),
+    "F-22A": (
+        (3, "{AIM-120C-7}"),
+        (4, "{AIM-120C-7}"),
+        (8, "{AIM-120C-7}"),
+        (9, "{AIM-120C-7}"),
     ),
 }

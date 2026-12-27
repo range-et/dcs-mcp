@@ -2,8 +2,9 @@
 
 import re
 from typing import Literal, Any, NamedTuple
+from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft
 from dcsctl.core.flight_engineer import normalize_power_mode
-from dcsctl.core.semantic_guard import is_question_or_negated_action
+from dcsctl.core.semantic_guard import is_destructive_request, is_question_or_negated_action
 from dcsctl.core.models import StrictModel
 
 
@@ -21,11 +22,13 @@ LOCAL_MAX_CANDIDATES = 5
 
 _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNORECASE)
 _OPS_OR_COMPLEX_RE = re.compile(
-    r"\b(?:jester|iceman|awacs|bogey|picture|declare|bullseye|divert|nearest|closest|"
+    r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
     r"radio|atc|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
     r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
-    r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|confirm|"
-    r"cancel|help|why|explain|advice|advise|squeeze|better|best)\b",
+    r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
+    r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
+    r"proceed|execute|approved|do\s+it|cancel|abort|stop|negative|disregard|"
+    r"help|why|explain|advice|advise|squeeze|better|best)\b",
     re.IGNORECASE,
 )
 _LOCK_QUERY_RE = re.compile(r"\b(?:lock|bandit|bogey|radar|stt|tws|acm|bvr)\b", re.IGNORECASE)
@@ -55,6 +58,8 @@ class RouteContext(StrictModel):
     aircraft: str = ""
     flight_state: str = ""
     no_aa_radar: bool = False
+    is_dcs: bool = True
+    supports_power: bool = True
     candidates: tuple[str, ...] = ()
 
 
@@ -70,8 +75,8 @@ class RouteDecision(StrictModel):
 
 
 # slate: nodes/dcsctl/core/routing_gate/extract_route_signals
-# intent: Extract live aircraft header, flight-state summary, non-radar sensor flag, and executable candidate lines from the assembled system context.
-# contract: Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def extract_route_signals(system: str) -> RouteContext:. aircraft = ''; flight_state = ''; direct: list[str] = []; wf_cands: list[str] = []. For ln in system.splitlines(): s = ln.strip(); if s.startswith('Live aircraft: ') and not aircraft: aircraft = s.removeprefix('Live aircraft: ').split('. ', 1)[0]; elif s.startswith('Flight state:') and not flight_state: flight_state = s; elif s.startswith('- ') and not s.startswith('- [BLOCKED]'): (wf_cands if '[workflow' in s else direct).append(s). no_radar = 'no a/a fire-control radar' in system.lower(). Return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, candidates=(*direct, *wf_cands)). CRITICAL: Use tuple literal (*direct, *wf_cands), NEVER tuple([...]) (no C409)! Unit Check ONLY: def test_ers(): ctx = extract_route_signals('Live aircraft: P-51D (session s1). Note.\nFlight state: AIRBORNE\nSensors: No A/A fire-control radar\n- w1: A [workflow]\n- d1: Gear Down [Gear]'); assert ctx.aircraft == 'P-51D (session s1)' and ctx.no_aa_radar and ctx.candidates == ('- d1: Gear Down [Gear]', '- w1: A [workflow]')
+# intent: Extract live aircraft header, flight-state summary, non-radar sensor flag (across all 9 non-A/A-radar DCS aircraft), DCS and power-support flags, and executable candidate lines from the assembled system context.
+# contract: Keep <25 lines, ZERO blank lines, ZERO imports, ZERO semicolons (NO E702!), one statement per line. Format EVERY if-return across 2 lines (NO E701!). Use SUPPORTED, capabilities_for_aircraft, RouteContext, re (all in scope). Signature: def extract_route_signals(system: str) -> RouteContext:. Initialize aircraft = '', flight_state = '', direct: list[str] = [], wf_cands: list[str] = [] on 4 separate lines. Loop for ln in system.splitlines(): s = ln.strip(); if s.startswith('Live aircraft: ') and not aircraft: aircraft = s.removeprefix('Live aircraft: ').split('. ', 1)[0]; elif s.startswith('Flight state:') and not flight_state: flight_state = s; elif s.startswith('- ') and not s.startswith('- [BLOCKED]'): (wf_cands if '[workflow' in s else direct).append(s). ac_id = aircraft.split(' (', 1)[0].strip(). no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or bool(re.search(r'no\s+a/a\b[^\n]*radar|\bno\s+radar\b', system, re.I)). is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', 'Falcon BMS', 'Nuclear Option')). supports_power = not any(m in system for m in ('- sim:nuclear_option:', 'Nuclear Option')). Return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands)). CRITICAL: Use tuple literal (*direct, *wf_cands), NEVER tuple([...]) (no C409)! Unit Check ONLY: def test_ers(): ctx = extract_route_signals('Live aircraft: A-4E-C (session s1). Note.\nFlight state: AIRBORNE\n- d1: Gear Down [Gear]'); assert ctx.no_aa_radar and ctx.is_dcs and ctx.supports_power
 def extract_route_signals(system: str) -> RouteContext:
     aircraft = ''
     flight_state = ''
@@ -85,13 +90,16 @@ def extract_route_signals(system: str) -> RouteContext:
             flight_state = s
         elif s.startswith('- ') and not s.startswith('- [BLOCKED]'):
             (wf_cands if '[workflow' in s else direct).append(s)
-    no_radar = 'no a/a fire-control radar' in system.lower()
-    return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, candidates=(*direct, *wf_cands))
+    ac_id = aircraft.split(' (', 1)[0].strip()
+    no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or bool(re.search(r'no\s+a/a\b[^\n]*radar|\bno\s+radar\b', system, re.I))
+    is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', 'Falcon BMS', 'Nuclear Option'))
+    supports_power = not any(m in system for m in ('- sim:nuclear_option:', 'Nuclear Option'))
+    return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands))
 
 
 # slate: nodes/dcsctl/core/routing_gate/decide_route
-# intent: Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative or power preset) or directly to cloud for questions, compounds, ops/tactical requests, or non-radar lock safety.
-# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, is_question_or_negated_action, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_compound = bool(_COMPOUND_RE.search(user_text)) or (',' in user_text and len(words) > 3). power = normalize_power_mode(user_text). reason = ''. If is_question_or_negated_action(user_text): reason = 'question_or_negated'. Elif is_compound: reason = 'compound_request'. Elif power is not None: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')). Elif not words or len(words) > LOCAL_MAX_WORDS: reason = 'length_out_of_bounds'. Elif context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)): reason = 'non_radar_safety'. Elif _OPS_OR_COMPLEX_RE.search(user_text): reason = 'ops_or_tactical'. Elif not context.candidates: reason = 'no_candidates'. Else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate')). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(candidates=('- d1: Gear Down',)); assert decide_route('gear down', True, True, c).local_mode == 'command' and decide_route('how do I get more power?', True, True, c).target == 'cloud'
+# intent: Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative or DCS/BMS power preset) or directly to cloud for questions, negations, compounds, confirmations, ops/tactical, axis requests, offline/non-power-sim turns, or non-radar lock safety.
+# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements and MAX 9 branches (avoid PLR0912)! Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, _AXIS_REQUEST_RE, is_question_or_negated_action, is_destructive_request, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_compound = bool(_COMPOUND_RE.search(user_text)) or (',' in user_text). power = None if is_destructive_request(user_text) else normalize_power_mode(user_text). checks = ((is_question_or_negated_action(user_text), 'question_or_negated'), (is_compound, 'compound_request'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft')). reason = next((r for cond, r in checks if cond), ''). If not reason: (if power is not None: (if context.supports_power: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')); reason = 'non_power_sim'); elif _AXIS_REQUEST_RE.search(user_text): reason = 'axis_request'; elif not context.candidates: reason = 'no_candidates'; else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): bms = RouteContext(aircraft='F-16C_50', is_dcs=False, supports_power=True, candidates=('- sim:bms:x: Power',)); no = RouteContext(aircraft='FS-20', is_dcs=False, supports_power=False, candidates=('- sim:nuclear_option:g: Gear',)); assert decide_route('cruise power', True, True, bms).local_mode == 'power' and decide_route('cruise power', True, True, no).target == 'cloud'
 def decide_route(
     user_text: str,
     local_enabled: bool,
@@ -101,25 +109,34 @@ def decide_route(
     if not local_enabled:
         return RouteDecision(target='cloud', local_mode='none', reason='local_disabled')
     words = re.findall(r"[A-Za-z0-9']+", user_text)
-    is_compound = bool(_COMPOUND_RE.search(user_text)) or (',' in user_text and len(words) > 3)
-    power = normalize_power_mode(user_text)
-    reason = ''
-    if is_question_or_negated_action(user_text):
-        reason = 'question_or_negated'
-    elif is_compound:
-        reason = 'compound_request'
-    elif power is not None:
-        return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate'))
-    elif not words or len(words) > LOCAL_MAX_WORDS:
-        reason = 'length_out_of_bounds'
-    elif context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)):
-        reason = 'non_radar_safety'
-    elif _OPS_OR_COMPLEX_RE.search(user_text):
-        reason = 'ops_or_tactical'
-    elif not context.candidates:
-        reason = 'no_candidates'
-    else:
-        return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))
+    is_compound = bool(_COMPOUND_RE.search(user_text)) or (',' in user_text)
+    power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)
+    checks = (
+        (is_question_or_negated_action(user_text), 'question_or_negated'),
+        (is_compound, 'compound_request'),
+        (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'),
+        (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'),
+        (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'),
+        (not context.aircraft, 'no_aircraft'),
+    )
+    reason = next((r for cond, r in checks if cond), '')
+    if not reason:
+        if power is not None:
+            if context.supports_power:
+                return RouteDecision(
+                    target='local', local_mode='power', reason='power_preset',
+                    power_mode=power, allowed_tools=('set_power_mode', 'escalate')
+                )
+            reason = 'non_power_sim'
+        elif _AXIS_REQUEST_RE.search(user_text):
+            reason = 'axis_request'
+        elif not context.candidates:
+            reason = 'no_candidates'
+        else:
+            return RouteDecision(
+                target='local', local_mode='command', reason='simple_imperative',
+                allowed_tools=('execute_command', 'escalate')
+            )
     if cloud_configured:
         return RouteDecision(target='cloud', local_mode='none', reason=reason)
     return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}')
@@ -155,8 +172,8 @@ def build_local_prompt(
 
 
 # slate: nodes/dcsctl/core/routing_gate/filter_tools_for_route
-# intent: Filter OpenAI function-calling tool schemas down to the slimmed local tool subset when RouteDecision specifies allowed_tools.
-# contract: Keep <10 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def filter_tools_for_route(decision: RouteDecision, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:. If not decision.allowed_tools: return tools. allowed = set(decision.allowed_tools). Return [t for t in tools if isinstance(t.get('function'), dict) and t['function'].get('name') in allowed]. Unit Check ONLY: def test_ft(): d = RouteDecision(target='local', local_mode='command', reason='ok', allowed_tools=('execute_command', 'escalate')); ts = [{'function': {'name': 'execute_command'}}, {'function': {'name': 'answer'}}]; assert len(filter_tools_for_route(d, ts)) == 1
+# intent: Filter OpenAI function-calling tool schemas down to the slimmed local tool subset and strip more_steps so single-step local LFM cannot initiate multi-step chains.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def filter_tools_for_route(decision: RouteDecision, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:. If not decision.allowed_tools: return tools. allowed = set(decision.allowed_tools); out: list[dict[str, Any]] = []. For t in tools: fn = t.get('function'); (if not isinstance(fn, dict) or fn.get('name') not in allowed: continue); params = fn.get('parameters'); (if isinstance(params, dict) and isinstance(params.get('properties'), dict) and 'more_steps' in params['properties']: props = {k: v for k, v in params['properties'].items() if k != 'more_steps'}; req = [k for k in params.get('required', []) if k != 'more_steps'] if isinstance(params.get('required'), list) else None; new_p = {**params, 'properties': props}; (if req is not None: new_p['required'] = req); out.append({**t, 'function': {**fn, 'parameters': new_p}})); (else: out.append(t)). Return out. Unit Check ONLY: def test_ft(): d = RouteDecision(target='local', local_mode='command', reason='ok', allowed_tools=('execute_command', 'escalate')); ts = [{'function': {'name': 'execute_command', 'parameters': {'properties': {'command_id': {}, 'more_steps': {}}}}}, {'function': {'name': 'answer'}}]; res = filter_tools_for_route(d, ts); assert len(res) == 1 and 'more_steps' not in res[0]['function']['parameters']['properties']
 def filter_tools_for_route(
     decision: RouteDecision,
     tools: list[dict[str, Any]],
@@ -164,7 +181,22 @@ def filter_tools_for_route(
     if not decision.allowed_tools:
         return tools
     allowed = set(decision.allowed_tools)
-    return [t for t in tools if isinstance(t.get('function'), dict) and t['function'].get('name') in allowed]
+    out: list[dict[str, Any]] = []
+    for t in tools:
+        fn = t.get('function')
+        if not isinstance(fn, dict) or fn.get('name') not in allowed:
+            continue
+        params = fn.get('parameters')
+        if isinstance(params, dict) and isinstance(params.get('properties'), dict) and 'more_steps' in params['properties']:
+            props = {k: v for k, v in params['properties'].items() if k != 'more_steps'}
+            req = [k for k in params.get('required', []) if k != 'more_steps'] if isinstance(params.get('required'), list) else None
+            new_p = {**params, 'properties': props}
+            if req is not None:
+                new_p['required'] = req
+            out.append({**t, 'function': {**fn, 'parameters': new_p}})
+        else:
+            out.append(t)
+    return out
 
 
 # slate: flows/dcsctl/core/routing_gate/route_turn_flow

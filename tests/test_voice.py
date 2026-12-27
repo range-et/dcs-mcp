@@ -97,6 +97,9 @@ def test_core_voice_helpers_and_settings() -> None:
     assert compute_rms_pcm16(_tone_pcm16(100, 1000)) == pytest.approx(1000.0)
 
     assert clean_transcript("  gear\n  down  ") == "gear down"
+    assert clean_transcript("Hey Joker, brake lock.") == "Hey Joker, break lock."
+    assert clean_transcript("ILLS button") == "ILS button"
+    assert clean_transcript("pop the speed break") == "pop the speedbrake"
     assert clean_transcript("   ") == ""
     assert clean_transcript("[BLANK_AUDIO]") == ""
     assert len(clean_transcript("a" * 9000)) == 8000

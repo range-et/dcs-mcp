@@ -1,4 +1,16 @@
-def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = '', observed_live: bool = False, chat: str = 'assistant', acted: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
+def _step_tool(
+    store: ChatStore,
+    settings: Any,
+    item: dict[str, Any],
+    key: str,
+    local: bool,
+    discovered: dict[str, tuple[str, str, str, str]],
+    stop: threading.Event,
+    user_text: str = "",
+    observed_live: bool = False,
+    chat: str = "assistant",
+    acted: bool = False,
+) -> tuple[str | None, bool, dict[str, Any]]:
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -19,7 +31,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
         if wt_msg is not None or wt_res is not None:
             return wt_msg, local, (wt_res or {})
         if name == 'execute_command':
-            ex_msg, ex_res = _exec_command(store, settings, arguments, discovered, stop, user_text, chat)
+            ex_msg, ex_res = _exec_command(store, settings, arguments, discovered, stop, user_text, chat, local)
             return ex_msg, local, ex_res
         result = _search_or_call(settings, name, arguments, user_text)
         for row in result.get('commands', result.get('controls', [])):

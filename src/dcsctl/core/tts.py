@@ -23,18 +23,31 @@ _UNIT_FORMS: dict[str, tuple[str, str]] = {
     "kts": ("knot", "knots"),
     "kias": ("knot", "knots"),
     "fpm": ("foot per minute", "feet per minute"),
-    "ft": ("foot", "feet"),
+    "ft/min": ("foot per minute", "feet per minute"),
+    "ft/s": ("foot per second", "feet per second"),
+    "deg/s": ("degree per second", "degrees per second"),
+    "lb/hr": ("pound per hour", "pounds per hour"),
+    "lbs/hr": ("pound per hour", "pounds per hour"),
     "m/s": ("meter per second", "meters per second"),
+    "ft": ("foot", "feet"),
     "kg": ("kilogram", "kilograms"),
     "lb": ("pound", "pounds"),
     "lbs": ("pound", "pounds"),
     "deg": ("degree", "degrees"),
+    "inhg": ("inch of mercury", "inches of mercury"),
     "°": ("degree", "degrees"),
     "°c": ("degree Celsius", "degrees Celsius"),
+    "°f": ("degree Fahrenheit", "degrees Fahrenheit"),
+    "°m": ("degree magnetic", "degrees magnetic"),
+    "°t": ("degree true", "degrees true"),
 }
 _SPEECH_UNIT_RE = re.compile(
     r"(?<![A-Za-z0-9_])(\d+(?:,\d{3})*(?:\.\d+)?)\s*"
-    r"(?:(nm|kias|kts?|fpm|ft|m/s|kg|lbs?|deg)\b|(°c)\b|(°))",
+    r"(?:(m/s|ft/s|ft/min|deg/s|lbs?/hr)\b"
+    r"|(nm|kias|kts?|fpm|ft|kg|lbs?|deg|inhg)\b(?!/)"
+    r"|(°[cfmt])\b"
+    r"|(°)(?![A-Za-z])"
+    r"|(°)(?=[A-Za-z]))",
     re.IGNORECASE,
 )
 
@@ -48,17 +61,18 @@ class SpeechUtterance(StrictModel):
 
 
 # slate: nodes/dcsctl/core/tts/sanitize_for_speech
-# intent: Strip [Debug] lines, markdown formatting, expand numeric aviation units (nm -> nautical miles, kt -> knots, ft -> feet, fpm, deg/degree, kg, lb) so TTS never reads nanometers, and cap spoken length.
-# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE (already in scope from _prelude). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = ' '.join(lines). cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then '). Define inner helper def _unit(m: re.Match[str]) -> str: num = m.group(1); key = (m.group(2) or m.group(3) or m.group(4)).lower(); sing, plur = _UNIT_FORMS[key]; return f'{num} {sing if num in ("1", "1.0") else plur}'. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS]. Format EVERY if-return across 2 lines (NO E701!). Unit Check ONLY: def test_sfs(): assert sanitize_for_speech('Spawned F-4E 5 nm ahead at 400 kt, 15,000 ft, 045°.') == 'Spawned F-4E 5 nautical miles ahead at 400 knots, 15,000 feet, 045 degrees.' and sanitize_for_speech('1 nm') == '1 nautical mile'
+# intent: Strip [Debug] lines and markdown formatting, separate underscored aircraft IDs cleanly, expand numeric aviation units (nm, kt, ft, fpm, ft/s, ft/min, deg/s, lb/hr, inHg, degrees/C/F/M/T), and cap spoken length.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE (already in scope from _prelude). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then '). Define inner helper def _unit(m: re.Match[str]) -> str: num = m.group(1); key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower(); sing, plur = _UNIT_FORMS[key]; tail = ' ' if m.group(6) else ''; return f'{num} {sing if num in ("1", "1.0") else plur}{tail}'. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS]. Format EVERY if-return across 2 lines (NO E701!). Unit Check ONLY: def test_sfs(): assert sanitize_for_speech('045°M 15°AoA 67 inHg 100 ft/s F-16C_50') == '045 degrees magnetic 15 degrees AoA 67 inches of mercury 100 feet per second F-16C 50'
 def sanitize_for_speech(text: str) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]
-    joined = ' '.join(lines)
+    joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines))
     cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then ')
     def _unit(m: re.Match[str]) -> str:
         num = m.group(1)
-        key = (m.group(2) or m.group(3) or m.group(4)).lower()
+        key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()
         sing, plur = _UNIT_FORMS[key]
-        return f'{num} {sing if num in ("1", "1.0") else plur}'
+        tail = ' ' if m.group(6) else ''
+        return f'{num} {sing if num in ("1", "1.0") else plur}{tail}'
     cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()
     return cleaned[:MAX_SPOKEN_CHARS]

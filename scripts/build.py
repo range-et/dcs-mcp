@@ -668,9 +668,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--campaign",
-        default="greptile",
+        default=None,
         choices=(*MUTATION_CAMPAIGNS, "all"),
-        help="Mutation campaign for `mutations` target (default: greptile).",
+        help="Mutation campaign (default: greptile for mutations, all for all).",
     )
     parser.add_argument(
         "--game-dir",
@@ -700,9 +700,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     _load_local_env()
     args = build_parser().parse_args(argv)
+    campaign = (
+        args.campaign
+        if args.campaign is not None
+        else ("all" if args.target == "all" else "greptile")
+    )
     opts = BuildOptions(
         check=args.check,
-        campaign=args.campaign,
+        campaign=campaign,
         game_dir=args.game_dir,
         strict_plugin=args.strict_plugin,
         install=args.install,
