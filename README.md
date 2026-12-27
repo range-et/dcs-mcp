@@ -144,10 +144,13 @@ both.
    uv run joker2 up
    ```
 
-   It checks your Saved Games DCS profile, DCS-BIOS, language model readiness, and
-   cockpit permissions; installs or updates the Joker bridge and in-game chat panel
-   hooks; starts local LFM if selected; and opens the unified Monad Dark companion
-   window. Pass `--dcs-dir PATH`, `--profile prod|dev`, or `--check`.
+   It checks your Saved Games DCS profile, DCS-BIOS, language model readiness,
+   cockpit permissions, and (in `prod`) checks for newer Joker 2 releases against
+   `https://range-et.github.io/joker_2/version.json`; installs or updates the Joker
+   bridge and in-game chat panel hooks; starts local LFM if selected; and opens the
+   unified Monad Dark companion window. Pass `--dcs-dir PATH`, `--profile prod|dev`,
+   `--check`, or `--skip-update-check` (or run `uv run joker2 version-check [--json] [--strict]`
+   directly).
 
 4. In Settings, tick **Enable cockpit commands (single-player)** to allow Joker to
    operate cockpit controls, optionally enable **Auto countermeasures**,

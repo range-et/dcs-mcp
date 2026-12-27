@@ -58,7 +58,7 @@ jobs:
           "$python" -m dcsctl capabilities --json
           "$joker2" --help >/dev/null
           "$joker2_mcp" --help >/dev/null
-          "$python" -c "from importlib.resources import files; root = files('dcsctl'); assert 'protocol 1' in root.joinpath('lua', 'dcsctl-hook.lua').read_text(); assert root.joinpath('lua', 'dcsctl-chat-hook.lua').is_file(); assert root.joinpath('assets').is_dir()"
+          "$python" -c "from importlib.resources import files; root = files('dcsctl'); assert 'protocol 1' in root.joinpath('lua', 'dcsctl-hook.lua').read_text(); assert root.joinpath('lua', 'dcsctl-chat-hook.lua').is_file(); assert root.joinpath('assets', 'version.json').is_file()"
 
   slate:
     # Compiled modules under src/dcsctl/ must match their Slate nodes, and the nodes

@@ -1,0 +1,44 @@
+{
+  "slate": 3,
+  "name": "parse_version_manifest",
+  "intent": "Parse and validate a Joker 2 version.json manifest string into a typed VersionManifest.",
+  "contract": "Keep <= 26 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def parse_version_manifest(raw_text: str) -> VersionManifest:. data = json.loads(raw_text). If not isinstance(data, dict): raise ValueError('Manifest JSON must be an object.'). raw_ver = data.get('jokerVersion'). If not isinstance(raw_ver, str) or not is_valid_semver(raw_ver): raise ValueError('jokerVersion must be a valid SemVer 2.0.0 string.'). raw_schema = data.get('schemaVersion'). schema_version = raw_schema if isinstance(raw_schema, int) and not isinstance(raw_schema, bool) and raw_schema > 0 else None. raw_min = data.get('minCompatibleVersion'). min_compat = raw_min.strip() if isinstance(raw_min, str) and is_valid_semver(raw_min) else None. release_url = JOKER_DEFAULT_RELEASE_URL. raw_rel = data.get('releaseUrl'). If isinstance(raw_rel, str): cand = raw_rel.strip(); rp = urllib.parse.urlparse(cand); if rp.scheme == 'https' and rp.netloc and not rp.username and not rp.password: release_url = cand. Return VersionManifest(joker_version=raw_ver.strip(), schema_version=schema_version, min_compatible_version=min_compat, release_url=release_url). Unit Check ONLY: def test_pvm(): assert parse_version_manifest('{\"jokerVersion\":\"0.1.0\",\"schemaVersion\":1}').joker_version == '0.1.0'",
+  "context": [
+    "dcsctl/core/version_check/_prelude",
+    "dcsctl/core/version_check/VersionManifest",
+    "dcsctl/core/version_check/is_valid_semver"
+  ],
+  "check": [
+    "def test_parse_version_manifest():",
+    "    m = parse_version_manifest('{\"jokerVersion\": \"0.2.0\", \"schemaVersion\": 1, \"minCompatibleVersion\": \"0.1.0\", \"releaseUrl\": \"https://github.com/range-et/joker_2/releases\"}')",
+    "    assert m.joker_version == '0.2.0'",
+    "    assert m.schema_version == 1",
+    "    assert m.min_compatible_version == '0.1.0'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/version_check/parse_version_manifest",
+    "state": "passed",
+    "timestamp": 1798398779346,
+    "sourceHash": "sha256:2e50d3fc580927e8ebab92b6b2ad39e64e1a61f9f4c82ed1318333c18f4445d6",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import json",
+    "import urllib.parse"
+  ],
+  "uses": [
+    "dcsctl/core/version_check/_prelude",
+    "dcsctl/core/version_check/VersionManifest",
+    "dcsctl/core/version_check/is_valid_semver"
+  ],
+  "codeFile": "parse_version_manifest.py",
+  "codeHash": "sha256:2e50d3fc580927e8ebab92b6b2ad39e64e1a61f9f4c82ed1318333c18f4445d6"
+}

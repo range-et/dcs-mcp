@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "validate_manifest_url",
+  "intent": "Allow only HTTPS manifest URLs without embedded credentials, or localhost/127.0.0.1 HTTP URLs for local tests.",
+  "contract": "Keep <= 10 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def validate_manifest_url(url: str) -> str:. cleaned = url.strip(). parsed = urllib.parse.urlparse(cleaned). is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost'). If not parsed.netloc or parsed.username or parsed.password or (parsed.scheme != 'https' and not is_local_http): raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}'). Return cleaned. Unit Check ONLY: def test_vmu(): assert validate_manifest_url('https://range-et.github.io/joker_2/version.json').startswith('https://')",
+  "check": [
+    "def test_validate_manifest_url():",
+    "    assert validate_manifest_url('https://range-et.github.io/joker_2/version.json') == 'https://range-et.github.io/joker_2/version.json'",
+    "    assert validate_manifest_url('http://127.0.0.1:8080/version.json') == 'http://127.0.0.1:8080/version.json'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/version_check/validate_manifest_url",
+    "state": "passed",
+    "timestamp": 1798398773712,
+    "sourceHash": "sha256:456467c815ff7b4aa32acc5c0bb546bc32dae17feedcbae5cb5d574035b3ca3a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "import urllib.parse"
+  ],
+  "codeFile": "validate_manifest_url.py",
+  "codeHash": "sha256:456467c815ff7b4aa32acc5c0bb546bc32dae17feedcbae5cb5d574035b3ca3a"
+}

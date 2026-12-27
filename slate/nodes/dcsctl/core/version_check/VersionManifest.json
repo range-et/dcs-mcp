@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "VersionManifest",
+  "kind": "class",
+  "intent": "Validated Joker 2 version.json manifest payload.",
+  "contract": "Immutable StrictModel for VersionManifest.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/core/version_check/_prelude"
+  ],
+  "codeFile": "VersionManifest.py",
+  "codeHash": "sha256:a37802b287de91681887c9cb7d5466ea0f9ef425e0fa36f430d6e52703181f6f"
+}

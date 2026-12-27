@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "load_local_version",
+  "intent": "Load and validate the local Joker 2 SemVer string from an explicit version.json path or the packaged dcsctl asset.",
+  "contract": "Keep <= 8 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def load_local_version(manifest_path: Path | None = None) -> str:. If manifest_path is not None: raw = manifest_path.read_text(encoding='utf-8'). Else: raw = files('dcsctl').joinpath('assets', 'version.json').read_text(encoding='utf-8'). Return parse_version_manifest(raw).joker_version. Unit Check ONLY: def test_llv(tmp_path): p = tmp_path / 'v.json'; p.write_text('{\"jokerVersion\":\"0.1.0\"}', encoding='utf-8'); assert load_local_version(p) == '0.1.0'",
+  "context": [
+    "dcsctl/core/version_check/parse_version_manifest"
+  ],
+  "check": [
+    "def test_load_local_version(tmp_path):",
+    "    p = tmp_path / 'version.json'",
+    "    p.write_text('{\"jokerVersion\": \"0.1.2\"}', encoding='utf-8')",
+    "    assert load_local_version(p) == '0.1.2'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/version_check/load_local_version",
+    "state": "passed",
+    "timestamp": 1798398800263,
+    "sourceHash": "sha256:8ff575257d156602b5f5506b733cf9f8feba7bbf7552ee8fda7918be8d674e90",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from importlib.resources import files",
+    "from pathlib import Path"
+  ],
+  "uses": [
+    "dcsctl/core/version_check/parse_version_manifest"
+  ],
+  "codeFile": "load_local_version.py",
+  "codeHash": "sha256:8ff575257d156602b5f5506b733cf9f8feba7bbf7552ee8fda7918be8d674e90"
+}

@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "evaluate_version_status",
+  "intent": "Classify Joker 2 version health against the remote published version as 'up_to_date', 'update_available', or 'offline'.",
+  "contract": "Keep <= 12 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def evaluate_version_status(local_version: str, remote_version: str) -> VersionStatus:. If not is_valid_semver(local_version): raise ValueError(f'Invalid local version: {local_version!r}'). If not remote_version.strip(): return 'offline'. If compare_semver(remote_version, local_version) > 0: return 'update_available'. Return 'up_to_date'. Unit Check ONLY: def test_evs(): assert evaluate_version_status('0.0.1', '') == 'offline' and evaluate_version_status('0.0.1', '0.1.0') == 'update_available'",
+  "context": [
+    "dcsctl/core/version_check/_prelude",
+    "dcsctl/core/version_check/is_valid_semver",
+    "dcsctl/core/version_check/compare_semver"
+  ],
+  "check": [
+    "def test_evaluate_version_status():",
+    "    assert evaluate_version_status('0.0.1', '0.0.1') == 'up_to_date'",
+    "    assert evaluate_version_status('0.1.0', '0.0.1') == 'up_to_date'",
+    "    assert evaluate_version_status('0.0.1', '0.1.0') == 'update_available'",
+    "    assert evaluate_version_status('0.0.1', '') == 'offline'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/version_check/evaluate_version_status",
+    "state": "passed",
+    "timestamp": 1798398782503,
+    "sourceHash": "sha256:2df74b04eb812d04d0002ad530247adced82ebb3574b3defc370b7e1dd6971be",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/version_check/_prelude",
+    "dcsctl/core/version_check/is_valid_semver",
+    "dcsctl/core/version_check/compare_semver"
+  ],
+  "codeFile": "evaluate_version_status.py",
+  "codeHash": "sha256:2df74b04eb812d04d0002ad530247adced82ebb3574b3defc370b7e1dd6971be"
+}

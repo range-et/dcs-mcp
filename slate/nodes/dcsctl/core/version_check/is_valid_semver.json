@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "is_valid_semver",
+  "intent": "Return True when a version string matches SemVer 2.0.0 with optional leading 'v'.",
+  "contract": "Keep <= 2 lines, ZERO blank lines, ZERO imports. SEMVER_2_RE is ALREADY defined at module scope in _prelude — NEVER redefine SEMVER_2_RE and NEVER import re or compile! Body is EXACTLY ONE LINE: return bool(SEMVER_2_RE.match(value.strip())). Signature: def is_valid_semver(value: str) -> bool:. Unit Check ONLY: def test_ivs(): assert is_valid_semver('v1.2.3') and not is_valid_semver('1.2')",
+  "context": [
+    "dcsctl/core/version_check/_prelude"
+  ],
+  "check": [
+    "def test_is_valid_semver():",
+    "    assert is_valid_semver('v1.2.3') and not is_valid_semver('1.2')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/version_check/is_valid_semver",
+    "state": "passed",
+    "timestamp": 1798398834250,
+    "sourceHash": "sha256:48ebc5606a29f83a80dbf1b0930c55e394ece074838cf3803ed04f1d3662ead0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/version_check/_prelude"
+  ],
+  "codeFile": "is_valid_semver.py",
+  "codeHash": "sha256:48ebc5606a29f83a80dbf1b0930c55e394ece074838cf3803ed04f1d3662ead0"
+}

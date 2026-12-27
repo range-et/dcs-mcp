@@ -8,12 +8,14 @@ import dataclasses
 import functools
 import http.server
 import importlib.util
+import json
 import os
 import re
 import shutil
 import subprocess  # noqa: TID251 - build orchestrator runs repo toolchains, never sim commands
 import sys
 import tempfile
+import tomllib
 from collections.abc import Callable, Sequence
 from html.parser import HTMLParser
 from pathlib import Path
@@ -64,6 +66,7 @@ TARGETS = (
     "plugin",
     "pages",
     "pages-serve",
+    "version-check",
     "clean",
 )
 
@@ -338,7 +341,7 @@ def cmd_wheel(_opts: BuildOptions) -> None:
             "from importlib.resources import files; root = files('dcsctl'); "
             "assert 'protocol 1' in root.joinpath('lua', 'dcsctl-hook.lua').read_text(); "
             "assert root.joinpath('lua', 'dcsctl-chat-hook.lua').is_file(); "
-            "assert root.joinpath('assets').is_dir()"
+            "assert root.joinpath('assets', 'version.json').is_file()"
         )
         _run([str(smoke_py), "-c", pkg_check])
     finally:
@@ -495,6 +498,7 @@ def _assemble_pages(out_dir: Path) -> None:
         "monad-LICENSE.txt": REPO_ROOT / "src" / "dcsctl" / "assets" / "monad-LICENSE.txt",
         "waypoints-08.png": REPO_ROOT / "docs" / "evidence" / "waypoints-08.png",
         "joker2-icon.png": REPO_ROOT / "src" / "dcsctl" / "assets" / "joker2-icon.png",
+        "version.json": REPO_ROOT / "version.json",
     }
     for label, path in required_files.items():
         if not path.is_file():
@@ -515,6 +519,7 @@ def _assemble_pages(out_dir: Path) -> None:
     shutil.copy2(required_files["waypoints-08.png"], evidence_dir / "waypoints-08.png")
 
     shutil.copy2(required_files["joker2-icon.png"], out_dir / "assets" / "joker2-icon.png")
+    shutil.copy2(required_files["version.json"], out_dir / "version.json")
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
 
@@ -527,6 +532,26 @@ def _check_monad_parity(out_dir: Path) -> list[str]:
             errors.append(
                 f"{dst.relative_to(REPO_ROOT)} does not match {src.relative_to(REPO_ROOT)}"
             )
+    return errors
+
+
+def _check_version_parity(out_dir: Path) -> list[str]:
+    errors: list[str] = []
+    root_manifest = REPO_ROOT / "version.json"
+    packaged_manifest = REPO_ROOT / "src" / "dcsctl" / "assets" / "version.json"
+    site_manifest = out_dir / "version.json"
+    root_bytes = root_manifest.read_bytes()
+    for candidate in (packaged_manifest, site_manifest):
+        if not candidate.is_file() or candidate.read_bytes() != root_bytes:
+            errors.append(f"{candidate.relative_to(REPO_ROOT)} does not match version.json")
+    manifest_ver = str(json.loads(root_bytes.decode("utf-8")).get("jokerVersion", "")).strip()
+    pyproject_data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project_ver = str(pyproject_data.get("project", {}).get("version", "")).strip()
+    if manifest_ver != project_ver:
+        errors.append(
+            f"version.json jokerVersion ({manifest_ver!r}) != "
+            f"pyproject.toml version ({project_ver!r})"
+        )
     return errors
 
 
@@ -616,6 +641,7 @@ def cmd_pages(opts: BuildOptions) -> None:
 
     errors = [
         *_check_monad_parity(out_dir),
+        *_check_version_parity(out_dir),
         *_check_html_links(out_dir),
         *_check_site_css(REPO_ROOT / "site" / "style.css"),
     ]
@@ -680,6 +706,14 @@ def cmd_all(opts: BuildOptions) -> None:
     cmd_plugin(opts)
 
 
+def cmd_version_check(opts: BuildOptions) -> None:
+    strict_args = ("--strict",) if opts.check else ()
+    _run(_uv_run("joker2", "version-check", *strict_args))
+    monad_vc = REPO_ROOT / "design-tokens" / "src" / "version_check.py"
+    if monad_vc.is_file():
+        _run(_uv_run("python", str(monad_vc), "--project-dir", str(REPO_ROOT), *strict_args))
+
+
 def cmd_clean(_opts: BuildOptions) -> None:
     targets = (
         REPO_ROOT / "build",
@@ -718,6 +752,7 @@ DISPATCH: dict[str, Callable[[BuildOptions], None]] = {
     "plugin": cmd_plugin,
     "pages": cmd_pages,
     "pages-serve": cmd_pages_serve,
+    "version-check": cmd_version_check,
     "clean": cmd_clean,
 }
 

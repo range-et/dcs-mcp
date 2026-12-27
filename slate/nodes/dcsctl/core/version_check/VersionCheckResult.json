@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "VersionCheckResult",
+  "kind": "class",
+  "intent": "Structured result of comparing local Joker 2 version against the published master manifest.",
+  "contract": "Immutable StrictModel for VersionCheckResult.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from dcsctl.core.models import StrictModel"
+  ],
+  "uses": [
+    "dcsctl/core/version_check/_prelude"
+  ],
+  "codeFile": "VersionCheckResult.py",
+  "codeHash": "sha256:d02d51469d6889e5331a6060926472fd93c1cc4ded1a56fd932e18d87fe2b15c"
+}

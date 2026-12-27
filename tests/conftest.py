@@ -12,6 +12,11 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def _skip_remote_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JOKER_SKIP_UPDATE_CHECK", "1")
+
+
 @pytest.fixture
 def fixtures() -> Path:
     return FIXTURES

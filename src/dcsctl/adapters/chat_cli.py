@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from collections.abc import Sequence
@@ -18,10 +19,35 @@ from dcsctl.adapters import (
     hook_install,
     launcher,
     native_commands,
+    version_check,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home, read_settings
 from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import DcsctlError
+from dcsctl.core.version_check import DEFAULT_TIMEOUT_SECONDS, JOKER_MASTER_VERSION_URL
+
+
+def _run_version_check(args: argparse.Namespace) -> int:
+    try:
+        result = version_check.check_updates(
+            local_version=args.local_version,
+            local_manifest=args.local_manifest,
+            manifest_url=args.manifest_url,
+            skip_remote=args.skip_remote,
+            timeout=args.timeout,
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"VERSION CHECK ERROR: {exc}", file=sys.stderr)
+        return 2
+    if args.as_json:
+        print(json.dumps(result.model_dump(), ensure_ascii=True, indent=2))
+    else:
+        print(result.message)
+    if result.status == "up_to_date":
+        return 0
+    if result.status == "offline" and not args.strict:
+        return 0
+    return 1
 
 
 def _export_commands(dcs_dir: Path, aircraft: str, destination: Path | None) -> None:
@@ -80,6 +106,34 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
         action="store_true",
         help="verify the active OpenRouter API key against /api/v1/key",
     )
+    up.add_argument(
+        "--skip-update-check",
+        action="store_true",
+        help="skip the remote Joker 2 version check on prod startup",
+    )
+    vc = commands.add_parser(
+        "version-check",
+        help="check local Joker 2 version against the published GitHub Pages manifest",
+    )
+    vc.add_argument("--local-manifest", type=Path, default=None, help="local version.json path")
+    vc.add_argument("--local-version", type=str, default=None, help="explicit local SemVer string")
+    vc.add_argument(
+        "--manifest-url",
+        type=str,
+        default=JOKER_MASTER_VERSION_URL,
+        help="remote version.json URL",
+    )
+    vc.add_argument("--skip-remote", action="store_true", help="skip the remote HTTP check")
+    vc.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        help="HTTP timeout in seconds",
+    )
+    vc.add_argument("--json", dest="as_json", action="store_true", help="print JSON output")
+    vc.add_argument(
+        "--strict", action="store_true", help="exit nonzero when offline or update available"
+    )
     gui = commands.add_parser("open", help="open the desktop chat window")
     gui.add_argument("--dcs-dir", type=Path, help="Saved Games DCS profile for native chat")
     for name in ("native-install", "native-uninstall"):
@@ -111,6 +165,8 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
     reply.add_argument("id")
     reply.add_argument("--file", type=Path, required=True, help="UTF-8 reply text file (max 32 KB)")
     args = parser.parse_args(argv)
+    if args.command == "version-check":
+        return _run_version_check(args)
     try:
         home = args.home if args.home is not None else default_home(args.profile)
         profile = args.dcs_dir if args.command in ("up", "open") else None
@@ -125,6 +181,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
                 launcher.dcs_running(),
                 args.check,
             )
+            effective_profile = (
+                (args.profile or os.environ.get("DCSCTL_PROFILE", "")).strip().lower()
+            )
+            if effective_profile != "dev" and not args.skip_update_check:
+                checks.append(version_check.launch_check())
+                report = launcher.format_report(checks)
             if args.probe_auth:
                 checks.append(launcher.probe_openrouter_key(credentials.load(home)))
                 report = launcher.format_report(checks)

@@ -12,6 +12,7 @@ from dcsctl.core.flight_engineer import decide_engine_assist, EngineAssistDecisi
 from dcsctl.core.scenario_builder import build_mission_lua, generate_random_situation, summarize_mission_lua
 from dcsctl.core.hud_banner import format_hud_wire, infer_hud_tone
 from dcsctl.core.tactical import nearest_friendly_divert, normalize_fuel_kg, TacticalAirbase
+from dcsctl.core.version_check import build_version_result, parse_version_manifest, validate_manifest_url, VersionCheckResult
 from dcsctl.core.voice import clean_transcript, match_wake_word
 from dcsctl.core.workflows import find_workflow_spec, WorkflowSpec
 
@@ -143,6 +144,14 @@ def tactical_divert_flow(airbases: tuple[TacticalAirbase, ...], own_x: float, ow
     v_norm_fuel = normalize_fuel_kg(raw_fuel=raw_fuel, aircraft=aircraft)
     v_find_divert = nearest_friendly_divert(airbases=airbases, own_x=own_x, own_z=own_z, own_heading_deg=own_heading_deg, fuel_kg=v_norm_fuel)
     return v_find_divert
+
+
+# slate: flows/dcsctl/version_check_flow
+def version_check_flow(local_version: str, manifest_url: str, raw_manifest: str) -> VersionCheckResult:
+    v_validate_url = validate_manifest_url(url=manifest_url)
+    v_parse = parse_version_manifest(raw_text=raw_manifest)
+    v_build = build_version_result(local_version=local_version, manifest_url=v_validate_url, remote_manifest=v_parse)
+    return v_build
 
 
 # slate: flows/dcsctl/voice_debug_delta_flow

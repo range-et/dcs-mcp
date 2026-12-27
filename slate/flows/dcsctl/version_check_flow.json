@@ -1,0 +1,111 @@
+{
+  "slate": 3,
+  "name": "version_check_flow",
+  "description": "Validate manifest URL, parse remote Joker 2 version.json payload, and evaluate update status in one pure deterministic flow.",
+  "inputs": [
+    {
+      "name": "local_version",
+      "annotation": "str"
+    },
+    {
+      "name": "manifest_url",
+      "annotation": "str"
+    },
+    {
+      "name": "raw_manifest",
+      "annotation": "str"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "result",
+      "annotation": "VersionCheckResult"
+    }
+  ],
+  "instances": [
+    {
+      "id": "validate_url",
+      "node": "dcsctl/core/version_check/validate_manifest_url"
+    },
+    {
+      "id": "parse",
+      "node": "dcsctl/core/version_check/parse_version_manifest"
+    },
+    {
+      "id": "build",
+      "node": "dcsctl/core/version_check/build_version_result"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:manifest_url",
+      "to": "validate_url.in:url"
+    },
+    {
+      "from": "input:raw_manifest",
+      "to": "parse.in:raw_text"
+    },
+    {
+      "from": "input:local_version",
+      "to": "build.in:local_version"
+    },
+    {
+      "from": "validate_url.out",
+      "to": "build.in:manifest_url"
+    },
+    {
+      "from": "parse.out",
+      "to": "build.in:remote_manifest"
+    },
+    {
+      "from": "build.out",
+      "to": "output:result"
+    }
+  ],
+  "cases": [
+    {
+      "id": "update_available_breaking",
+      "description": "Remote manifest newer than local version and above minCompatibleVersion flags breaking update",
+      "inputs": {
+        "local_version": "0.0.1",
+        "manifest_url": "https://range-et.github.io/joker_2/version.json",
+        "raw_manifest": "{\"jokerVersion\": \"0.2.0\", \"schemaVersion\": 1, \"minCompatibleVersion\": \"0.1.0\", \"releaseUrl\": \"https://github.com/range-et/joker_2/releases\"}"
+      },
+      "expected": {
+        "ok": false,
+        "status": "update_available",
+        "local_version": "0.0.1",
+        "remote_version": "0.2.0",
+        "remote_schema_version": 1,
+        "min_compatible_version": "0.1.0",
+        "manifest_url": "https://range-et.github.io/joker_2/version.json",
+        "release_url": "https://github.com/range-et/joker_2/releases",
+        "update_available": true,
+        "message": "Update available: Joker 2 0.2.0 is out (local 0.0.1) [breaking update] \u2014 https://github.com/range-et/joker_2/releases",
+        "fetch_error": null
+      }
+    },
+    {
+      "id": "up_to_date_matching",
+      "description": "Matching local and remote versions report up_to_date",
+      "inputs": {
+        "local_version": "0.0.1",
+        "manifest_url": "https://range-et.github.io/joker_2/version.json",
+        "raw_manifest": "{\"jokerVersion\": \"0.0.1\", \"schemaVersion\": 1}"
+      },
+      "expected": {
+        "ok": true,
+        "status": "up_to_date",
+        "local_version": "0.0.1",
+        "remote_version": "0.0.1",
+        "remote_schema_version": 1,
+        "min_compatible_version": null,
+        "manifest_url": "https://range-et.github.io/joker_2/version.json",
+        "release_url": "https://github.com/range-et/joker_2/releases",
+        "update_available": false,
+        "message": "Joker 2 is up to date (0.0.1).",
+        "fetch_error": null
+      }
+    }
+  ]
+}
