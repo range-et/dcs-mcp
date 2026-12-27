@@ -15,7 +15,7 @@ def build_version_result(
         message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} - {release_url}'
     elif status == 'offline':
         raw_err = fetch_error if fetch_error else 'skipped'
-        reason = ''.join(' ' if (ord(c) < 0x20 or ord(c) == 0x7F) else c for c in raw_err).strip() or 'skipped'
+        reason = ''.join(' ' if (ord(c) < 0x20 or ord(c) >= 0x7F) else c for c in raw_err).strip() or 'skipped'
         message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'
     else:
         message = f'Joker 2 is up to date ({local_clean}).'
@@ -30,5 +30,5 @@ def build_version_result(
         release_url=release_url,
         update_available=(status == 'update_available'),
         message=message,
-        fetch_error=fetch_error
+        fetch_error=fetch_error,
     )

@@ -9,12 +9,15 @@ import json
 import socket
 import sys
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 import dcsctl
 from dcsctl import version_check_flow
@@ -131,13 +134,20 @@ def test_core_url_validation_and_manifest_parsing() -> None:
     assert validate_manifest_url("http://[::1]:8080/version.json") == (
         "http://[::1]:8080/version.json"
     )
+    for cred_url in (
+        "https://alice:s3cr3t@range-et.github.io/joker_2/version.json",
+        "https://@range-et.github.io/joker_2/version.json",
+        "https://:@range-et.github.io/joker_2/version.json",
+    ):
+        with pytest.raises(ValueError, match="embedded credentials") as exc_info:
+            validate_manifest_url(cred_url)
+        assert "s3cr3t" not in str(exc_info.value)
+        assert "alice" not in str(exc_info.value)
+
     for bad_url in (
         "",
         "http://example.com/version.json",
         "file:///etc/passwd",
-        "https://user:pass@range-et.github.io/joker_2/version.json",
-        "https://@range-et.github.io/joker_2/version.json",
-        "https://:@range-et.github.io/joker_2/version.json",
         "https:///no-host",
         "https://:443/v.json",
         "https://example.com:badport/v.json",
@@ -145,6 +155,10 @@ def test_core_url_validation_and_manifest_parsing() -> None:
         "https://example.com/a b",
         "https://example.com/v.json\nInjected",
         "https://example.com/\x1b[31mred",
+        "https://example.com/\x9b31mcsi",
+        "https://example.com/\u202ebidi",
+        "https://example.com/v1\u2014beta",
+        "https://[::1/version.json",
     ):
         with pytest.raises(ValueError, match="Refusing invalid or non-HTTPS"):
             validate_manifest_url(bad_url)
@@ -176,6 +190,9 @@ def test_core_url_validation_and_manifest_parsing() -> None:
     for bad_release in (
         "http://insecure.example/releases",
         "https://evil.example/rel\n[ok] Fake: trusted\x1b[31m",
+        "https://evil.example/\x9b31mcsi",
+        "https://evil.example/v1\u2014beta",
+        "https://[::1/releases",
         "https://@evil.example/rel",
         "https://evil.example:badport/rel",
         "https://evil.example:0/rel",
@@ -235,10 +252,15 @@ def test_build_version_result_ascii_safety_and_compiled_flow() -> None:
     assert "skipped" in off_skip.message
 
     off_ansi = build_version_result(
-        "0.0.1", JOKER_MASTER_VERSION_URL, None, fetch_error="HTTP\r\n\x1b[31m503"
+        "0.0.1",
+        JOKER_MASTER_VERSION_URL,
+        None,
+        fetch_error="HTTP\r\n\x1b[31m\x9b31m\u202e\u2014503",
     )
     assert "\n" not in off_ansi.message
     assert "\x1b" not in off_ansi.message
+    assert "\x9b" not in off_ansi.message
+    assert off_ansi.message.encode("cp437")
     assert "HTTP" in off_ansi.message
 
     off_ctrl_only = build_version_result(
@@ -286,6 +308,11 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             {"Content-Type": "application/json", "Content-Length": "\xb2"},
             same_body,
         ),
+        "/cl-nondigit.json": (
+            200,
+            {"Content-Type": "application/json", "Content-Length": "invalid"},
+            same_body,
+        ),
         "/cl-huge.json": (
             200,
             {"Content-Type": "application/json", "Content-Length": str(MAX_MANIFEST_BYTES + 10)},
@@ -304,6 +331,8 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
         nonascii_cl = version_check.fetch_remote_manifest(f"{base}/cl-nonascii.json", timeout=2.0)
         assert nonascii_cl.joker_version == dcsctl.__version__
+        nondigit_cl = version_check.fetch_remote_manifest(f"{base}/cl-nondigit.json", timeout=2.0)
+        assert nondigit_cl.joker_version == dcsctl.__version__
 
         with pytest.raises(ValueError, match="Invalid timeout"):
             version_check.fetch_remote_manifest(f"{base}/update.json", timeout=float("nan"))
@@ -346,9 +375,11 @@ def test_adapter_https_uppercase_proxy_and_slowloris_deadline(
         def __exit__(self, *_a: object) -> None:
             return None
 
+    seen_timeouts: list[float] = []
+
     class FakeOpener:
         def open(self, _req: Any, timeout: float = 0.0) -> FakeResp:
-            assert 0.1 <= timeout <= 15.0
+            seen_timeouts.append(timeout)
             return FakeResp()
 
     def fake_build_opener(*handlers: object) -> FakeOpener:
@@ -359,17 +390,62 @@ def test_adapter_https_uppercase_proxy_and_slowloris_deadline(
     https_manifest = version_check.fetch_remote_manifest(JOKER_MASTER_VERSION_URL, timeout=99.0)
     assert https_manifest.joker_version == dcsctl.__version__
     assert seen_handlers[-1] == [NoRedirect]
+    assert seen_timeouts[-1] == 15.0
+
+    low_manifest = version_check.fetch_remote_manifest(JOKER_MASTER_VERSION_URL, timeout=0.001)
+    assert low_manifest.joker_version == dcsctl.__version__
+    assert seen_timeouts[-1] == 0.1
 
     # Uppercase HTTP://localhost still attaches ProxyHandler({}).
     upper_manifest = version_check.fetch_remote_manifest("HTTP://127.0.0.1:8000/version.json")
     assert upper_manifest.joker_version == dcsctl.__version__
     assert seen_handlers[-1] == [NoRedirect, urllib.request.ProxyHandler]
 
-    # Slowloris total-request deadline aborts trickling body.
+    # Deterministic deadline check when time already expired before next read.
     ticks = iter([100.0, 105.0])
     monkeypatch.setattr("time.monotonic", lambda: next(ticks))
     with pytest.raises(TimeoutError, match="Manifest download timed out"):
         version_check.fetch_remote_manifest(JOKER_MASTER_VERSION_URL, timeout=2.0)
+
+
+def test_adapter_real_tcp_slowloris_deadline() -> None:
+    # Real local TCP slowloris byte-trickle aborts promptly via read1 + socket deadline.
+    stop_drip = threading.Event()
+    drip_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    drip_srv.bind(("127.0.0.1", 0))
+    drip_srv.listen(2)
+    drip_port = drip_srv.getsockname()[1]
+
+    def _drip() -> None:
+        try:
+            conn, _addr = drip_srv.accept()
+        except OSError:
+            return
+        with conn:
+            conn.recv(1024)
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 4096\r\n\r\n")
+            for _ in range(100):
+                if stop_drip.is_set():
+                    break
+                try:
+                    conn.sendall(b" ")
+                except OSError:
+                    break
+                stop_drip.wait(0.06)
+
+    drip_thread = threading.Thread(target=_drip, daemon=True)
+    drip_thread.start()
+    try:
+        t0 = time.monotonic()
+        with pytest.raises((TimeoutError, OSError)):
+            version_check.fetch_remote_manifest(
+                f"http://127.0.0.1:{drip_port}/slow.json", timeout=0.25
+            )
+        assert time.monotonic() - t0 < 1.5
+    finally:
+        stop_drip.set()
+        drip_srv.close()
+        drip_thread.join(timeout=1.0)
 
 
 def test_adapter_check_updates_and_launch_check(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -424,9 +500,14 @@ def test_adapter_check_updates_and_launch_check(monkeypatch: pytest.MonkeyPatch)
         assert (chk_upd.name, chk_upd.status) == ("Joker 2 version", "info")
         assert "0.2.0" in chk_upd.detail
 
-        chk_bad = version_check.launch_check(manifest_url="http://example.com/version.json")
+        chk_err = version_check.launch_check(manifest_url=f"{base}/err.json")
+        assert (chk_err.name, chk_err.status) == ("Joker 2 version", "info")
+        assert "HTTP 500" in chk_err.detail
+
+        chk_bad = version_check.launch_check(manifest_url="http://example.com/\x9b31m\u2014bad")
         assert chk_bad.status == "info"
         assert chk_bad.detail.startswith("check skipped (")
+        assert chk_bad.detail.encode("cp437")
     finally:
         server.shutdown()
         server.server_close()
@@ -464,6 +545,25 @@ def test_cli_version_check_and_prod_up_integration(
         capsys.readouterr()
 
         assert chat_cli.main(["version-check", "--manifest-url", "http://example.com/v.json"]) == 2
+        assert "VERSION CHECK ERROR:" in capsys.readouterr().err
+
+        assert (
+            chat_cli.main(
+                ["version-check", "--manifest-url", "https://bob:s3cr3t@example.com/v.json"]
+            )
+            == 2
+        )
+        cred_err = capsys.readouterr().err
+        assert "embedded credentials" in cred_err
+        assert "s3cr3t" not in cred_err
+
+        assert chat_cli.main(["version-check", "--local-version", "not-semver"]) == 2
+        assert "VERSION CHECK ERROR:" in capsys.readouterr().err
+
+        assert (
+            chat_cli.main(["version-check", "--local-manifest", str(tmp_path / "missing.json")])
+            == 2
+        )
         assert "VERSION CHECK ERROR:" in capsys.readouterr().err
 
         assert chat_cli.main(["version-check", "--timeout", "nan"]) == 2
@@ -551,8 +651,8 @@ def test_build_script_version_parity_and_version_check_target(
             "jokerVersion": "bad",
             "schemaVersion": True,
             "minCompatibleVersion": "nope",
-            "manifestUrl": "http://example.com/v.json",
-            "releaseUrl": "https://example.com:badport/rel",
+            "manifestUrl": "https://[::1/version.json",
+            "releaseUrl": "https://example.com/v1\u2014beta",
         }
     ).encode("utf-8")
     (fake_repo / "version.json").write_bytes(bad_fields)
@@ -560,6 +660,16 @@ def test_build_script_version_parity_and_version_check_target(
     (site_out / "version.json").write_bytes(bad_fields)
     field_errs = mod._check_version_parity(site_out)
     assert len(field_errs) == 5
+
+    # cmd_version_check missing design-tokens: SKIP in non-strict, BuildError in strict.
+    ran_missing: list[list[str]] = []
+    monkeypatch.setattr(mod, "_run", lambda cmd, **_k: ran_missing.append(list(cmd)))
+    monkeypatch.setattr(mod, "_resolve_uv", lambda: "uv")
+    mod.cmd_version_check(mod.BuildOptions(check=False))
+    assert len(ran_missing) == 1
+    assert "--strict" not in ran_missing[0]
+    with pytest.raises(mod.BuildError, match="missing design-tokens"):
+        mod.cmd_version_check(mod.BuildOptions(check=True))
 
     # cmd_version_check runs BOTH joker2 and monad without short-circuiting on first error.
     ran: list[list[str]] = []
@@ -570,7 +680,6 @@ def test_build_script_version_parity_and_version_check_target(
             raise mod.BuildError("joker2 update available")
 
     monkeypatch.setattr(mod, "_run", fail_first)
-    monkeypatch.setattr(mod, "_resolve_uv", lambda: "uv")
     (fake_repo / "design-tokens" / "src").mkdir(parents=True)
     (fake_repo / "design-tokens" / "src" / "version_check.py").write_text("", encoding="utf-8")
     with pytest.raises(mod.BuildError, match="joker2"):
@@ -578,3 +687,54 @@ def test_build_script_version_parity_and_version_check_target(
     assert len(ran) == 2
     assert ran[0][-2:] == ["version-check", "--strict"]
     assert "--strict" in ran[1]
+
+
+_PRE_ID = st.one_of(
+    st.integers(min_value=0, max_value=50).map(str),
+    st.sampled_from(["alpha", "beta", "rc", "a1", "0a"]),
+)
+_SEMVER = st.builds(
+    lambda maj, mn, pat, pre, bld: (
+        f"{maj}.{mn}.{pat}" + (f"-{'.'.join(pre)}" if pre else "") + (f"+{bld}" if bld else "")
+    ),
+    st.integers(min_value=0, max_value=20),
+    st.integers(min_value=0, max_value=20),
+    st.integers(min_value=0, max_value=20),
+    st.lists(_PRE_ID, min_size=0, max_size=3),
+    st.sampled_from(["", "build.1", "abc-9"]),
+)
+
+
+@given(a=_SEMVER, b=_SEMVER, c=_SEMVER)
+def test_property_semver_total_order_and_invariants(a: str, b: str, c: str) -> None:
+    assert is_valid_semver(a)
+    assert compare_semver(a, a) == 0
+    assert compare_semver(a, f"v{a}") == 0
+    ab = compare_semver(a, b)
+    assert ab == -compare_semver(b, a)
+    if ab <= 0 and compare_semver(b, c) <= 0:
+        assert compare_semver(a, c) <= 0
+    base = a.split("+", 1)[0]
+    assert compare_semver(a, f"{base}+meta.9") == 0
+    core = base.split("-", 1)[0]
+    assert compare_semver(f"{core}-alpha", core) == -1
+
+
+@given(
+    ver=_SEMVER,
+    schema=st.one_of(st.none(), st.integers(min_value=1, max_value=99)),
+    pad=st.sampled_from(["", " ", "\t"]),
+    path=st.from_regex(r"[a-z0-9/_.-]{1,24}", fullmatch=True),
+)
+def test_property_manifest_and_url_roundtrip(
+    ver: str, schema: int | None, pad: str, path: str
+) -> None:
+    url = f"https://range-et.github.io/{path}"
+    assert validate_manifest_url(f"{pad}{url}{pad}") == url
+    payload: dict[str, object] = {"jokerVersion": f"{pad}{ver}{pad}", "releaseUrl": url}
+    if schema is not None:
+        payload["schemaVersion"] = schema
+    manifest = parse_version_manifest(json.dumps(payload))
+    assert manifest.joker_version == ver
+    assert manifest.schema_version == schema
+    assert manifest.release_url == url

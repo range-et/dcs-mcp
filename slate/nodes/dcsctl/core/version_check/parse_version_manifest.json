@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "parse_version_manifest",
   "intent": "Parse and validate a Joker 2 version.json manifest string into a typed VersionManifest.",
-  "contract": "Keep <= 32 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def parse_version_manifest(raw_text: str) -> VersionManifest:. data = json.loads(raw_text). If not isinstance(data, dict): raise ValueError('Manifest JSON must be an object.'). raw_ver = data.get('jokerVersion'). If not isinstance(raw_ver, str) or not is_valid_semver(raw_ver): raise ValueError('jokerVersion must be a valid SemVer 2.0.0 string.'). raw_schema = data.get('schemaVersion'). schema_version = raw_schema if isinstance(raw_schema, int) and not isinstance(raw_schema, bool) and raw_schema > 0 else None. raw_min = data.get('minCompatibleVersion'). min_compat = raw_min.strip() if isinstance(raw_min, str) and is_valid_semver(raw_min) else None. release_url = JOKER_DEFAULT_RELEASE_URL. raw_rel = data.get('releaseUrl'). If isinstance(raw_rel, str): cand = raw_rel.strip(); if cand and not any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand): rp = urllib.parse.urlparse(cand); try: rport = rp.port; except ValueError: rport = 0; if rp.scheme == 'https' and rp.hostname and '@' not in rp.netloc and rport != 0: release_url = cand. Return VersionManifest(joker_version=raw_ver.strip(), schema_version=schema_version, min_compatible_version=min_compat, release_url=release_url). Unit Check ONLY: def test_pvm(): assert parse_version_manifest('{\"jokerVersion\":\"0.1.0\",\"schemaVersion\":1}').joker_version == '0.1.0'",
+  "contract": "Keep <= 34 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Validate raw JSON object through Pydantic TypeAdapter(dict[str, object]).validate_json(raw_text) before normalizing fields into strict VersionManifest. CRITICAL (Ruff B904): write 'except ValidationError as exc: raise ValueError(...) from exc' (MUST include 'from exc'!). Signature: def parse_version_manifest(raw_text: str) -> VersionManifest:. Try: data = TypeAdapter(dict[str, object]).validate_json(raw_text). Except ValidationError as exc: raise ValueError('Manifest JSON must be an object.') from exc. raw_ver = data.get('jokerVersion'). If not isinstance(raw_ver, str) or not is_valid_semver(raw_ver): raise ValueError('jokerVersion must be a valid SemVer 2.0.0 string.'). raw_schema = data.get('schemaVersion'). schema_version = raw_schema if isinstance(raw_schema, int) and not isinstance(raw_schema, bool) and raw_schema > 0 else None. raw_min = data.get('minCompatibleVersion'). min_compat = raw_min.strip() if isinstance(raw_min, str) and is_valid_semver(raw_min) else None. release_url = JOKER_DEFAULT_RELEASE_URL. raw_rel = data.get('releaseUrl'). If isinstance(raw_rel, str): cand = raw_rel.strip(); if cand and not any(ord(c) <= 0x20 or ord(c) >= 0x7F for c in cand): try: rp = urllib.parse.urlparse(cand); rport = rp.port; except ValueError: rp = None; rport = 0; if rp is not None and rp.scheme == 'https' and rp.hostname and '@' not in rp.netloc and rport != 0: release_url = cand. Return VersionManifest(joker_version=raw_ver.strip(), schema_version=schema_version, min_compatible_version=min_compat, release_url=release_url). Unit Check ONLY: def test_pvm(): assert parse_version_manifest('{\"jokerVersion\":\"0.1.0\",\"schemaVersion\":1}').joker_version == '0.1.0'",
   "context": [
     "dcsctl/core/version_check/_prelude",
     "dcsctl/core/version_check/VersionManifest",
@@ -15,8 +15,8 @@
   "verification": {
     "nodeId": "dcsctl/core/version_check/parse_version_manifest",
     "state": "passed",
-    "timestamp": 1798400970840,
-    "sourceHash": "sha256:faee67011697eaa0d53982cc12f52f8e638bccaa40dd0d9f629be1df974db8c5",
+    "timestamp": 1798402759721,
+    "sourceHash": "sha256:0aea7ad753b1b45c73b69c9274d6c51a3acd3d627ebf8b6681e6bb3911eb7e23",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,8 +28,8 @@
   "locked": false,
   "order": 7,
   "imports": [
-    "import json",
-    "import urllib.parse"
+    "import urllib.parse",
+    "from pydantic import TypeAdapter, ValidationError"
   ],
   "uses": [
     "dcsctl/core/version_check/_prelude",
@@ -37,5 +37,5 @@
     "dcsctl/core/version_check/is_valid_semver"
   ],
   "codeFile": "parse_version_manifest.py",
-  "codeHash": "sha256:faee67011697eaa0d53982cc12f52f8e638bccaa40dd0d9f629be1df974db8c5"
+  "codeHash": "sha256:0aea7ad753b1b45c73b69c9274d6c51a3acd3d627ebf8b6681e6bb3911eb7e23"
 }

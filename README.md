@@ -14,8 +14,8 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,439 Python unit/property/Lua tests at **100.00% statement and branch
-  coverage** (11,047 statements / 3,910 branches) + **65 compiled C# plugin unit
+- **Automated CI:** 1,442 Python unit/property/Lua tests at **100.00% statement and branch
+  coverage** (11,057 statements / 3,912 branches) + **65 compiled C# plugin unit
   tests**, **519 Slate v3 nodes & 23
   deterministic flows** (including `chucks_matrix_flow` and `version_check_flow`), **74 Chuck's Guide
   workflows**, **180-case Chuck's Guide subsystem matrix** across all **27
@@ -26,7 +26,7 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
   multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live), Ruff,
   dual-platform strict Mypy (`150/150`), isolated wheel smoke, 0-warning Release C#
   plugin build, whole-repo adversarial audits (0 CRITICAL/HIGH/MEDIUM), and
-  **44/44 mutants killed** across all 4 campaigns.
+  **49/49 mutants killed** across all 4 campaigns.
 - **Live simulator evidence:** **33/33** live DCS World Chuck's Guide subsystem
   voice trials passed across `F-14B` LANTIRN (`10/10`: `RIO LANTIRN Power`,
   `Laser Arm`, Jester `10035` narrow `0.66` & `10014` designate `1.0`,

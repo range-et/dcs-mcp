@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "launch_check",
   "intent": "Run the non-blocking prod startup version check and return an advisory LaunchCheck ('ok' when up to date, 'info' when outdated, offline, or skipped).",
-  "contract": "Keep <= 14 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def launch_check(*, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> LaunchCheck:. Try: res = check_updates(manifest_url=manifest_url, skip_remote=skip_remote, honor_env_skip=True, timeout=timeout). Except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc: return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({exc})'). status: Literal['ok', 'info'] = 'ok' if res.status == 'up_to_date' else 'info'. Return LaunchCheck(name='Joker 2 version', status=status, detail=res.message). Unit Check ONLY: def test_lc(): c = launch_check(skip_remote=True); assert c.name == 'Joker 2 version' and c.status == 'info'",
+  "contract": "Keep <= 15 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def launch_check(*, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> LaunchCheck:. Try: res = check_updates(manifest_url=manifest_url, skip_remote=skip_remote, honor_env_skip=True, timeout=timeout). Except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc: safe = ''.join(' ' if (ord(c) < 0x20 or ord(c) >= 0x7F) else c for c in str(exc)).strip() or 'error'; return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({safe})'). status: Literal['ok', 'info'] = 'ok' if res.status == 'up_to_date' else 'info'. Return LaunchCheck(name='Joker 2 version', status=status, detail=res.message). Unit Check ONLY: def test_lc(): c = launch_check(skip_remote=True); assert c.name == 'Joker 2 version' and c.status == 'info'",
   "context": [
     "dcsctl/adapters/launcher/LaunchCheck",
     "dcsctl/adapters/version_check/check_updates"
@@ -15,8 +15,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/version_check/launch_check",
     "state": "passed",
-    "timestamp": 1798401075309,
-    "sourceHash": "sha256:e50bdac6aca8b674124bac6ac91bc5d4c2b424ae84b799d0f84296401bd75dc4",
+    "timestamp": 1798402508462,
+    "sourceHash": "sha256:0f32b7876f08d2fc7bc26d171590bbcc1cb81ea5b42d76c0096c425c757a6660",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -38,5 +38,5 @@
     "dcsctl/adapters/version_check/check_updates"
   ],
   "codeFile": "launch_check.py",
-  "codeHash": "sha256:e50bdac6aca8b674124bac6ac91bc5d4c2b424ae84b799d0f84296401bd75dc4"
+  "codeHash": "sha256:0f32b7876f08d2fc7bc26d171590bbcc1cb81ea5b42d76c0096c425c757a6660"
 }

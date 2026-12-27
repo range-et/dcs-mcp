@@ -26,12 +26,17 @@ def fetch_remote_manifest(
             cl_clean = cl.strip() if cl is not None else ''
             if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES:
                 raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.')
+            read_fn = getattr(resp, 'read1', resp.read)
             chunks: list[bytes] = []
             total = 0
             while True:
-                if time.monotonic() > deadline:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
                     raise TimeoutError('Manifest download timed out.')
-                chunk = resp.read(4096)
+                sock = getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None)
+                if sock is not None and sock.fileno() != -1:
+                    sock.settimeout(max(0.05, rem))
+                chunk = read_fn(4096)
                 if not chunk:
                     break
                 total += len(chunk)

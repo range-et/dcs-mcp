@@ -549,10 +549,10 @@ def _is_https_url(value: object) -> bool:
     if not isinstance(value, str):
         return False
     cand = value.strip()
-    if not cand or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand):
+    if not cand or any(ord(c) <= 0x20 or ord(c) >= 0x7F for c in cand):
         return False
-    parsed = urlsplit(cand)
     try:
+        parsed = urlsplit(cand)
         port = parsed.port
     except ValueError:
         return False
@@ -763,6 +763,7 @@ def cmd_version_check(opts: BuildOptions) -> None:
     commands: list[tuple[str, list[str]]] = [
         ("joker2", _uv_run("joker2", "version-check", *strict_args)),
     ]
+    failures: list[str] = []
     monad_vc = REPO_ROOT / "design-tokens" / "src" / "version_check.py"
     if monad_vc.is_file():
         commands.append(
@@ -771,7 +772,16 @@ def cmd_version_check(opts: BuildOptions) -> None:
                 _uv_run("python", str(monad_vc), "--project-dir", str(REPO_ROOT), *strict_args),
             )
         )
-    failures: list[str] = []
+    elif opts.check:
+        failures.append(
+            "monad: missing design-tokens/src/version_check.py "
+            "(run `git submodule update --init design-tokens`)"
+        )
+    else:
+        print(
+            "SKIP: Monad version check (design-tokens/src/version_check.py not found).",
+            flush=True,
+        )
     for label, cmd in commands:
         try:
             _run(cmd)

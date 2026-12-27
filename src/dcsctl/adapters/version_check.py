@@ -37,7 +37,7 @@ def load_local_version(manifest_path: Path | None = None) -> str:
 
 # slate: nodes/dcsctl/adapters/version_check/fetch_remote_manifest
 # intent: Fetch and validate the remote Joker 2 version.json manifest with HTTPS/localhost enforcement, no redirects, clamped timeout, and a 64 KiB body cap.
-# contract: Keep <= 42 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Use NoRedirect (already imported; never redefine). Signature: def fetch_remote_manifest(manifest_url: str = JOKER_MASTER_VERSION_URL, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> VersionManifest:. safe_url = validate_manifest_url(manifest_url). raw_t = float(timeout). If not math.isfinite(raw_t): raise ValueError('Invalid timeout.'). clamped = max(MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, raw_t)). req = urllib.request.Request(safe_url, headers={'Accept': 'application/json', 'User-Agent': 'joker2-version-check/1'}, method='GET'). is_http = urllib.parse.urlparse(safe_url).scheme == 'http'. handlers: list[urllib.request.BaseHandler] = [NoRedirect(), urllib.request.ProxyHandler({})] if is_http else [NoRedirect()]. opener = urllib.request.build_opener(*handlers). deadline = time.monotonic() + clamped. Try: with opener.open(req, timeout=clamped) as resp: cl = resp.headers.get('Content-Length'); cl_clean = cl.strip() if cl is not None else ''; if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); chunks: list[bytes] = []; total = 0; while True: if time.monotonic() > deadline: raise TimeoutError('Manifest download timed out.'); chunk = resp.read(4096); if not chunk: break; total += len(chunk); if total > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); chunks.append(chunk); raw_text = b''.join(chunks).decode('utf-8-sig'). Except urllib.error.HTTPError as exc: code = exc.code; exc.close(); raise RuntimeError(f'HTTP {code}') from exc. Except http.client.HTTPException as exc: raise RuntimeError(f'HTTP error: {exc}') from exc. Return parse_version_manifest(raw_text). Unit Check ONLY: def test_frm(): assert callable(fetch_remote_manifest)
+# contract: Keep <= 46 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Use NoRedirect (already imported; never redefine). Signature: def fetch_remote_manifest(manifest_url: str = JOKER_MASTER_VERSION_URL, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> VersionManifest:. safe_url = validate_manifest_url(manifest_url). raw_t = float(timeout). If not math.isfinite(raw_t): raise ValueError('Invalid timeout.'). clamped = max(MIN_TIMEOUT_SECONDS, min(MAX_TIMEOUT_SECONDS, raw_t)). req = urllib.request.Request(safe_url, headers={'Accept': 'application/json', 'User-Agent': 'joker2-version-check/1'}, method='GET'). is_http = urllib.parse.urlparse(safe_url).scheme == 'http'. handlers: list[urllib.request.BaseHandler] = [NoRedirect(), urllib.request.ProxyHandler({})] if is_http else [NoRedirect()]. opener = urllib.request.build_opener(*handlers). deadline = time.monotonic() + clamped. Try: with opener.open(req, timeout=clamped) as resp: cl = resp.headers.get('Content-Length'); cl_clean = cl.strip() if cl is not None else ''; if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); read_fn = getattr(resp, 'read1', resp.read); chunks: list[bytes] = []; total = 0; while True: rem = deadline - time.monotonic(); if rem <= 0: raise TimeoutError('Manifest download timed out.'); sock = getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None); if sock is not None and sock.fileno() != -1: sock.settimeout(max(0.05, rem)); chunk = read_fn(4096); if not chunk: break; total += len(chunk); if total > MAX_MANIFEST_BYTES: raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.'); chunks.append(chunk); raw_text = b''.join(chunks).decode('utf-8-sig'). Except urllib.error.HTTPError as exc: code = exc.code; exc.close(); raise RuntimeError(f'HTTP {code}') from exc. Except http.client.HTTPException as exc: raise RuntimeError(f'HTTP error: {exc}') from exc. Return parse_version_manifest(raw_text). CRITICAL: in Unit Check write ONLY these 2 lines (NEVER inspect __annotations__): def test_frm(): assert callable(fetch_remote_manifest)
 def fetch_remote_manifest(
     manifest_url: str = JOKER_MASTER_VERSION_URL,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
@@ -66,12 +66,17 @@ def fetch_remote_manifest(
             cl_clean = cl.strip() if cl is not None else ''
             if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES:
                 raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.')
+            read_fn = getattr(resp, 'read1', resp.read)
             chunks: list[bytes] = []
             total = 0
             while True:
-                if time.monotonic() > deadline:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
                     raise TimeoutError('Manifest download timed out.')
-                chunk = resp.read(4096)
+                sock = getattr(getattr(getattr(resp, 'fp', None), 'raw', None), '_sock', None)
+                if sock is not None and sock.fileno() != -1:
+                    sock.settimeout(max(0.05, rem))
+                chunk = read_fn(4096)
                 if not chunk:
                     break
                 total += len(chunk)
@@ -123,7 +128,7 @@ def check_updates(
 
 # slate: nodes/dcsctl/adapters/version_check/launch_check
 # intent: Run the non-blocking prod startup version check and return an advisory LaunchCheck ('ok' when up to date, 'info' when outdated, offline, or skipped).
-# contract: Keep <= 14 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def launch_check(*, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> LaunchCheck:. Try: res = check_updates(manifest_url=manifest_url, skip_remote=skip_remote, honor_env_skip=True, timeout=timeout). Except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc: return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({exc})'). status: Literal['ok', 'info'] = 'ok' if res.status == 'up_to_date' else 'info'. Return LaunchCheck(name='Joker 2 version', status=status, detail=res.message). Unit Check ONLY: def test_lc(): c = launch_check(skip_remote=True); assert c.name == 'Joker 2 version' and c.status == 'info'
+# contract: Keep <= 15 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def launch_check(*, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> LaunchCheck:. Try: res = check_updates(manifest_url=manifest_url, skip_remote=skip_remote, honor_env_skip=True, timeout=timeout). Except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc: safe = ''.join(' ' if (ord(c) < 0x20 or ord(c) >= 0x7F) else c for c in str(exc)).strip() or 'error'; return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({safe})'). status: Literal['ok', 'info'] = 'ok' if res.status == 'up_to_date' else 'info'. Return LaunchCheck(name='Joker 2 version', status=status, detail=res.message). Unit Check ONLY: def test_lc(): c = launch_check(skip_remote=True); assert c.name == 'Joker 2 version' and c.status == 'info'
 def launch_check(
     *,
     manifest_url: str = JOKER_MASTER_VERSION_URL,
@@ -140,4 +145,5 @@ def launch_check(
         status: Literal['ok', 'info'] = 'ok' if res.status == 'up_to_date' else 'info'
         return LaunchCheck(name='Joker 2 version', status=status, detail=res.message)
     except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc:
-        return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({exc})')
+        safe = ''.join(' ' if (ord(c) < 0x20 or ord(c) >= 0x7F) else c for c in str(exc)).strip() or 'error'
+        return LaunchCheck(name='Joker 2 version', status='info', detail=f'check skipped ({safe})')
