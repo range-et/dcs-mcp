@@ -1010,3 +1010,75 @@ def test_flight_exports_mach_accel_and_eject_pulses_three_times(lua: Any) -> Non
     lua.globals().callbacks.onMissionLoadBegin()
     lua.execute("now = now + 0.5; callbacks.onSimulationFrame()")
     assert len(lua.globals().commands) == 4
+
+
+def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      obj_allowed = true
+      carrier_x = 1000.0
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return obj_allowed end
+      Export.LoGetSelfData = function()
+        return {
+          Name = 'FA-18C_hornet',
+          CoalitionID = 2,
+          Position = { x = carrier_x + 25.0, y = 20.4, z = 500.0 - 8.0 },
+        }
+      end
+      Export.LoGetWorldObjects = function()
+        return {
+          [1] = {
+            Name = 'KUZNECOW', UnitName = 'Red Carrier', CoalitionID = 1,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 5.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [2] = {
+            Name = 'USS_Arleigh_Burke_IIa', UnitName = 'Escort Destroyer', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 14 },
+            Position = { x = carrier_x + 2.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [3] = {
+            Name = 'Stennis', UnitName = 'Unknown Side Carrier',
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 1.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [4] = {
+            Name = 'Stennis', UnitName = 'CVN-74 Stennis', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+          [5] = {
+            Name = 'Stennis', UnitName = 'Far Carrier', CoalitionID = 2,
+            Type = { level1 = 3, level2 = 12, level3 = 12 },
+            Position = { x = carrier_x + 5000.0, y = 0.0, z = 500.0 },
+            Heading = 0.0,
+          },
+        }
+      end
+      callbacks.onSimulationStart()
+    """)
+    st1 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.name=CVN-74 Stennis" in st1
+    assert "flight.carrier.type=Stennis" in st1
+    assert "flight.carrier.rel_fwd_m=25" in st1
+    assert "flight.carrier.rel_right_m=-8" in st1
+    assert "flight.carrier.rel_alt_m=20.4" in st1
+    assert "flight.carrier.heading_deg=0" in st1
+    assert "Red Carrier" not in st1
+    assert "Escort Destroyer" not in st1
+    assert "Unknown Side Carrier" not in st1
+
+    # Advance 1 second with carrier moving +12.85 m/s North -> finite-diff speed exported.
+    lua.execute("carrier_x = carrier_x + 12.85; now = now + 1.0; callbacks.onSimulationFrame()")
+    st2 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.speed_mps=12.85" in st2
+
+    # When LoIsObjectExportAllowed returns false, carrier telemetry is omitted cleanly.
+    lua.execute("obj_allowed = false; now = now + 1.0; callbacks.onSimulationFrame()")
+    st3 = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.carrier.name=" not in st3

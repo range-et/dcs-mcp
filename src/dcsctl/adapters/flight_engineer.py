@@ -30,12 +30,22 @@ def _match_step_tool(profile: Path, aircraft: str, step: PowerStep) -> tuple[str
         and not is_destructive_request("", t.label)
         and "lock" not in t.label.lower()
     ]
+    if isinstance(step.value, float):
+        typed = [t for t in tools if t.interface == "axis"]
+        if typed:
+            tools = typed
+    elif isinstance(step.value, int) and not isinstance(step.value, bool):
+        typed = [t for t in tools if t.interface == "set_state"]
+        if typed:
+            tools = typed
+    q_low = step.control_query.lower()
+    for tool in tools:
+        if tool.label.lower() == q_low:
+            return dcs_tools.command_id(tool), tool.label
     for tool in tools:
         if dcs_tools.matches(tool.label, step.control_query):
             return dcs_tools.command_id(tool), tool.label
-    key_tokens = [
-        tok for tok in step.control_query.lower().split() if tok not in _GENERIC_QUERY_TOKENS
-    ]
+    key_tokens = [tok for tok in q_low.split() if tok not in _GENERIC_QUERY_TOKENS]
     ranked = dcs_tools.rank_commands(tools, step.control_query)
     if ranked and key_tokens and any(tok in ranked[0].label.lower() for tok in key_tokens):
         return dcs_tools.command_id(ranked[0]), ranked[0].label

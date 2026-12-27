@@ -14,8 +14,8 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,370 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **498 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
+- **Automated CI:** 1,372 unit/property/Lua tests at **100.00% statement and branch
+  coverage**, **499 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
   production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
   300-cell multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live),
   Ruff, strict Mypy (`145/145`), isolated wheel smoke, 0-warning Release C# plugin
@@ -25,14 +25,18 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
   **23 installed DCS aircraft** and 110 hot-loaded missions, **11/11** live Falcon
   BMS 4.38 cells over `FalconSharedMemoryArea` / 486 bindings, **7/7** live Nuclear
   Option 0.35.4 cells with 16/16 BepInEx plugins / 0 Joker errors, and **54/54**
-  pruned cells verified across **515 live voice prompts**); earlier **100/100**
-  segregated DCS micro-mission corpus and Ask-vs-Eager 3×-pulse voice ejection
-  verified; one unattended F-15C cold start, takeoff, and two-waypoint
-  stepped-simulation run passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
+  pruned cells verified across **515 live voice prompts**); **6/6** live DCS carrier
+  catapult/ski-jump launches (`FA-18C_hornet`, `F-14B`, `F-14A-135-GR`, `F-14BU`,
+  `A-4E-C` via voice `Pilot Salute`/`Catapult Salute` on CVN-74 Stennis; `Su-33` via
+  Kuznetsov ski-jump) plus **4/4** cold-deck moving-carrier relative telemetry trials
+  (`flight.carrier.*` at 25 kt deck speed); earlier **100/100** segregated DCS
+  micro-mission corpus and Ask-vs-Eager 3×-pulse voice ejection verified; one
+  unattended F-15C cold start, takeoff, and two-waypoint stepped-simulation run
+  passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
 - **Explicitly open:** Active 3D in-flight combat dispense in BMS and Nuclear Option
   (grid runs used live sim processes + real bindings with spy key capture), full DCS
-  taxi/landing (#64), combat drone kill (#65), and local-only 1.17B complex-turn
-  parity (#52).
+  autonomous deck/airfield taxi & landing (#64), combat drone kill (#65), and
+  local-only 1.17B complex-turn parity (#52).
 
 ## Key Features
 

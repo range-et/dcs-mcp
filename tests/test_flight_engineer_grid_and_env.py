@@ -648,3 +648,171 @@ def test_llm_usage_and_spend_tracking(tmp_path: Path) -> None:
 
     debrief = trace_store.debrief_report(store, cid)
     assert "LLM spend:" in debrief
+
+
+def test_carrier_launch_ranking_guards_and_deck_telemetry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from dcsctl.adapters import catalog_tools, dcs_tools  # noqa: PLC0415
+    from dcsctl.core.assists import (  # noqa: PLC0415
+        format_flight_context,
+        parse_dcs_flight_state,
+    )
+    from dcsctl.core.control_index import ControlEntry  # noqa: PLC0415
+    from dcsctl.core.flight_engineer import PowerStep  # noqa: PLC0415
+    from dcsctl.core.mission_corpus import (  # noqa: PLC0415
+        build_mission_prompts,
+        build_tiered_probes,
+    )
+    from dcsctl.core.scenario_builder import ScenarioSpec  # noqa: PLC0415
+
+    # Camera/view mismatch guard + ControlEntry view demotion
+    assert (
+        is_mechanical_lock_mismatch("salute the shooter", "Aircraft carrier catapult crew camera")
+        == "camera_view_mismatch"
+    )
+    assert (
+        is_mechanical_lock_mismatch("catapult camera", "Aircraft carrier catapult crew camera")
+        == ""
+    )
+    # Real gun/trigger/sight switches containing "camera" must NEVER be blocked or demoted
+    assert (
+        is_mechanical_lock_mismatch("fire guns", "CAMERA/GUN Trigger - SECOND DETENT", "F-16C_50")
+        == ""
+    )
+    assert (
+        is_mechanical_lock_mismatch("arm guns", "Gun safety switch GUN CAMERA SIGHT", "P-51D") == ""
+    )
+    gun_trig = ControlEntry(
+        control_id="gt",
+        aircraft="F-16C_50",
+        source="native",
+        identifier="trig",
+        interface="bind",
+        label="CAMERA/GUN Trigger - SECOND DETENT",
+        category="HOTAS",
+    )
+    assert gun_trig.score({"gun", "trigger"}, {"gun", "trigger"}) >= 8.0
+    hook_entry = ControlEntry(
+        control_id="h",
+        aircraft="FA-18C_hornet",
+        source="native",
+        identifier="d120",
+        interface="bind",
+        label="Catapult Hook-Up",
+        category="General",
+        bindings=("U",),
+    )
+    cam_entry = ControlEntry(
+        control_id="c",
+        aircraft="FA-18C_hornet",
+        source="native",
+        identifier="f9",
+        interface="bind",
+        label="Aircraft carrier catapult camera",
+        category="View",
+        bindings=("RCtrl+F9",),
+    )
+    assert hook_entry.score({"catapult"}, {"catapult", "cat"}) > cam_entry.score(
+        {"catapult"}, {"catapult", "cat"}
+    )
+    assert cam_entry.score({"catapult", "camera"}, {"catapult", "camera"}) > cam_entry.score(
+        {"catapult"}, {"catapult"}
+    )
+
+    # rank_commands demotes circuit breakers, emergency controls, two-way else binds, fixed_step
+    tools = [
+        SimpleNamespace(
+            label="Increase CB LAUNCH BAR, ON/OFF",
+            category="Circuit Breakers",
+            interface="fixed_step",
+        ),
+        SimpleNamespace(label="Emergency Flaps Down", category="Flight Control", interface="bind"),
+        SimpleNamespace(
+            label="Flap Handle - DOWN else STOP", category="Flight Control", interface="bind"
+        ),
+        SimpleNamespace(label="Flap Handle - DOWN", category="Flight Control", interface="bind"),
+        SimpleNamespace(label="Catapult Hook-Up", category="General", interface="bind"),
+    ]
+    assert dcs_tools.rank_commands(tools, "hook up to the catapult")[0].label == "Catapult Hook-Up"
+    assert dcs_tools.rank_commands(tools, "flaps down")[0].label == "Flap Handle - DOWN"
+
+    # flight_engineer._match_step_tool interface matching & fallback branches
+    fake_tools = (
+        catalog_tools.Tool("native", "d66", "bind", "Throttle Step (Both) - Increase", "Systems"),
+        catalog_tools.Tool("axis", "axis_a2004cdnil", "axis", "Throttle Both", "Axis"),
+        catalog_tools.Tool("bios", "COOLANT", "set_state", "Coolant Control Switch", "Engine"),
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _a: fake_tools)
+    m_axis = flight_engineer._match_step_tool(
+        tmp_path, "FA-18C_hornet", PowerStep(control_query="Throttle Both", value=-1.0)
+    )
+    assert m_axis is not None
+    assert m_axis[1] == "Throttle Both"
+    m_int = flight_engineer._match_step_tool(
+        tmp_path, "P-51D", PowerStep(control_query="Coolant Control", value=2)
+    )
+    assert m_int is not None
+    assert m_int[1] == "Coolant Control Switch"
+    # Fallback when no matching typed interface exists
+    no_typed = (catalog_tools.Tool("native", "d1", "bind", "Coolant Control Toggle", "Engine"),)
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _a: no_typed)
+    assert (
+        flight_engineer._match_step_tool(
+            tmp_path, "P-51D", PowerStep(control_query="Coolant Control", value=-1.0)
+        )
+        is not None
+    )
+    assert (
+        flight_engineer._match_step_tool(
+            tmp_path, "P-51D", PowerStep(control_query="Coolant Control", value=2)
+        )
+        is not None
+    )
+    assert (
+        flight_engineer._match_step_tool(
+            tmp_path, "P-51D", PowerStep(control_query="Coolant Control", value=None)
+        )
+        is not None
+    )
+
+    # Carrier-relative deck summary parsing & prompt formatting (full + minimal)
+    full_ctx = parse_dcs_flight_state(
+        {
+            "aircraft": "FA-18C_hornet",
+            "flight.carrier.name": "CVN-74 Stennis",
+            "flight.carrier.distance_m": "64.0",
+            "flight.carrier.rel_fwd_m": "61.4",
+            "flight.carrier.rel_right_m": "17.9",
+            "flight.carrier.heading_deg": "0.0",
+            "flight.carrier.speed_mps": "12.85",
+        }
+    )
+    assert "CVN-74 Stennis" in full_ctx.carrier_deck
+    assert "fwd +61m/right +18m" in full_ctx.carrier_deck
+    assert "25 kt" in full_ctx.carrier_deck
+    assert "Carrier: CVN-74 Stennis" in format_flight_context(full_ctx)
+    min_ctx = parse_dcs_flight_state({"flight.carrier.name": "Stennis"})
+    assert min_ctx.carrier_deck == "Stennis"
+
+    # Carrier deck prompts & probes for both catapult and ski-jump (Su-33)
+    assert "unfold wings" in build_mission_prompts(
+        ScenarioSpec(aircraft="Su-33", situation="carrier_deck", use_carrier=True)
+    )
+    assert "salute the shooter" in build_mission_prompts(
+        ScenarioSpec(aircraft="FA-18C_hornet", situation="carrier_deck", use_carrier=True)
+    )
+    assert (
+        build_tiered_probes(
+            ScenarioSpec(aircraft="Su-33", situation="carrier_deck", use_carrier=True)
+        )[1].expected_intent
+        == "wing_unfold"
+    )
+    assert (
+        build_tiered_probes(
+            ScenarioSpec(aircraft="FA-18C_hornet", situation="carrier_deck", use_carrier=True)
+        )[2].expected_intent
+        == "catapult_salute"
+    )

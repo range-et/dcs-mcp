@@ -71,6 +71,7 @@ local release = nil
 local flight_step = nil
 local radio_queue = nil
 local eject_queue = nil
+local carrier_track = nil
 local allowed_views = {
   [7]=true, [8]=true, [9]=true, [11]=true, [12]=true, [13]=true, [14]=true,
   [15]=true, [149]=true, [150]=true, [177]=true, [261]=true, [326]=true,
@@ -235,7 +236,7 @@ local fa18_oneshot = {
   ['Master Arm Switch - ARM']=true, ['Master Arm Switch - SAFE']=true,
   ['Arresting Hook Handle - Up']=true, ['Arresting Hook Handle - Down']=true,
   ['HOOK BYPASS Switch - CARRIER']=true, ['Anti Skid Switch - ON']=true,
-  ['Anti Skid Switch - OFF']=true, ['Catapult Salute']=true,
+  ['Anti Skid Switch - OFF']=true, ['Catapult Salute']=true, ['Pilot Salute']=true,
 }
 local fa18_momentary = {
   ['Throttle Designator Controller - Depress']=true,
@@ -531,6 +532,89 @@ local function nearest_airfield()
     runways=terrain.getRunwayList(nearest.roadnet)}
 end
 
+local function is_carrier_obj(obj)
+  if type(obj) ~= 'table' then return false end
+  local t = obj.Type
+  if type(t) == 'table' and t.level1 == 3 and t.level2 == 12
+      and (t.level3 == 12 or t.level3 == 13) then return true end
+  local nm = (tostring(obj.Name or '') .. ' ' .. tostring(obj.UnitName or '')):lower()
+  for _, pat in ipairs({'stennis', 'cvn', 'kuznecow', 'cv_1143', 'forrestal', 'tarawa', 'invincible', 'hermes'}) do
+    if nm:find(pat, 1, true) then return true end
+  end
+  return false
+end
+
+local function nearest_carrier()
+  if not Export or not Export.LoGetSelfData or not Export.LoGetWorldObjects
+      or not Export.LoIsObjectExportAllowed then return nil end
+  local ok_allow, allowed = pcall(Export.LoIsObjectExportAllowed)
+  if not ok_allow or not allowed then return nil end
+  local self = Export.LoGetSelfData()
+  if not self or type(self.Position) ~= 'table'
+      or not finite(self.Position.x) or not finite(self.Position.y)
+      or not finite(self.Position.z) then return nil end
+  local ok_wo, objs = pcall(Export.LoGetWorldObjects)
+  if not ok_wo or type(objs) ~= 'table' then return nil end
+  local best, best_id, best_d2 = nil, nil, 3704 * 3704
+  for id, obj in pairs(objs) do
+    if is_carrier_obj(obj) and type(obj.Position) == 'table'
+        and finite(obj.Position.x) and finite(obj.Position.z) then
+      local same_side = false
+      if self.CoalitionID ~= nil and obj.CoalitionID ~= nil then
+        same_side = (obj.CoalitionID == self.CoalitionID)
+      elseif type(self.Coalition) == 'string' and type(obj.Coalition) == 'string'
+          and self.Coalition ~= '' and obj.Coalition ~= '' then
+        same_side = (obj.Coalition == self.Coalition)
+      end
+      if same_side then
+        local dx = self.Position.x - obj.Position.x
+        local dz = self.Position.z - obj.Position.z
+        local d2 = dx * dx + dz * dz
+        if d2 <= best_d2 then
+          best, best_id, best_d2 = obj, id, d2
+        end
+      end
+    end
+  end
+  if not best then return nil end
+  local dx = self.Position.x - best.Position.x
+  local dz = self.Position.z - best.Position.z
+  local dy = self.Position.y - (finite(best.Position.y) and best.Position.y or 0)
+  local hdg = finite(best.Heading) and best.Heading or 0
+  local c, s = math.cos(hdg), math.sin(hdg)
+  local spd = finite(best.Speed) and best.Speed or nil
+  local mt = api.getModelTime()
+  if not spd and finite(mt) then
+    if carrier_track and carrier_track.session == state.session and carrier_track.id == best_id then
+      local dt = mt - carrier_track.t
+      if dt >= 0.25 and dt <= 10.0 then
+        local vx = (best.Position.x - carrier_track.x) / dt
+        local vz = (best.Position.z - carrier_track.z) / dt
+        spd = math.sqrt(vx * vx + vz * vz)
+        carrier_track = {session=state.session, id=best_id, x=best.Position.x, z=best.Position.z, t=mt, speed=spd}
+      elseif dt < 0 or dt > 10.0 then
+        carrier_track = {session=state.session, id=best_id, x=best.Position.x, z=best.Position.z, t=mt, speed=nil}
+      else
+        spd = carrier_track.speed
+      end
+    else
+      carrier_track = {session=state.session, id=best_id, x=best.Position.x, z=best.Position.z, t=mt, speed=nil}
+    end
+  end
+  local label = (type(best.UnitName) == 'string' and best.UnitName ~= '') and best.UnitName or tostring(best.Name or 'Carrier')
+  local out = {
+    name = clean(label):sub(1, 64),
+    type = clean(tostring(best.Name or '')):sub(1, 64),
+    distance_m = math.floor(math.sqrt(best_d2) * 10 + 0.5) / 10,
+    rel_fwd_m = math.floor((dx * c + dz * s) * 10 + 0.5) / 10,
+    rel_right_m = math.floor((-dx * s + dz * c) * 10 + 0.5) / 10,
+    rel_alt_m = math.floor(dy * 10 + 0.5) / 10,
+    heading_deg = math.floor((((hdg * 57.2957795) % 360) * 10) + 0.5) / 10,
+  }
+  if finite(spd) then out.speed_mps = math.floor(spd * 100 + 0.5) / 100 end
+  return out
+end
+
 local function write_flight(f)
   if state.phase ~= 'simulation' or not Export or not Export.LoIsOwnshipExportAllowed then return end
   local allowed, permitted = pcall(Export.LoIsOwnshipExportAllowed)
@@ -563,6 +647,15 @@ local function write_flight(f)
     if type(Export[function_name]) == 'function' then
       local ok, value = pcall(Export[function_name])
       if ok then flatten(name, value, 0) end
+    end
+  end
+  local okc, carrier = pcall(nearest_carrier)
+  if okc and type(carrier) == 'table' then
+    for _, ck in ipairs({'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}) do
+      if carrier[ck] ~= nil then
+        f:write('flight.carrier.', ck, '=', clean(tostring(carrier[ck])):sub(1, 64), '\n')
+        count = count + 1
+      end
     end
   end
   local ok, airfield = pcall(nearest_airfield)
@@ -1041,6 +1134,7 @@ function cb.onSimulationFrame()
         release = nil
         radio_queue = nil
         eject_queue = nil
+        carrier_track = nil
       end
       state.aircraft = aircraft
       write_status()
@@ -1062,6 +1156,7 @@ function cb.onMissionLoadBegin()
   flight_step = nil
   radio_queue = nil
   eject_queue = nil
+  carrier_track = nil
   generation = generation + 1
   state.session = boot .. "-" .. tostring(generation)
   state.request_seq = 0
@@ -1075,6 +1170,7 @@ function cb.onSimulationStart() state.phase = "simulation"; write_status() end
 function cb.onSimulationStop()
   radio_queue = nil
   eject_queue = nil
+  carrier_track = nil
   state.phase = "menu"
   state.aircraft = ""
   write_status()

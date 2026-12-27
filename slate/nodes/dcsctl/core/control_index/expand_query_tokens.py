@@ -11,9 +11,11 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
         seed.discard('brake')
         seed.add('break')
     expanded = set(seed)
-    groups = [
+    groups = (
         {'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'},
-        {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},
+        {'salute', 'shooter'},
+        {'cat', 'catapult', 'launch', 'launchbar', 'launchpad', 'hook', 'strut', 'kneel'},
+        {'unfold', 'spread', 'fold', 'folding'},
         {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'},
         {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'},
         {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'},
@@ -24,7 +26,7 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
         {'unlock', 'deselect', 'break', 'clear', 'cancel'},
         {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
         {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}
-    ]
+    )
     for group in groups:
         if seed & group:
             expanded |= group

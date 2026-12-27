@@ -62,6 +62,30 @@
 
     <section aria-label="Log entries">
 
+      <article class="log-entry" id="log-2026-12-27-carrier">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">6 / 6 Live Carrier</span>
+          <span class="log-entry__ref">499 nodes · 1,372 tests · Stennis &amp; Kuznetsov</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Live carrier catapult launch &amp; salute (6/6 jets) + ship-frame deck telemetry</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Carrier launch workflows, token ranking &amp; camera guards (Slate v3 Qwen-forged + <code>flight_engineer.py</code>):</strong> Fixed exact carrier control names across <code>FA-18C_hornet</code> (<code>Pilot Salute</code>, <code>Launch Bar Control Switch - EXTEND</code>, <code>Wing Fold Control Handle - SPREAD</code>), <code>A-4E-C</code> (<code>Flap Handle - DOWN</code>, <code>Catapult Hook-Up</code>, <code>Pilot Salute</code>), <code>F-14B</code> (<code>Flaps Down</code>, <code>Gears Up</code>), and <code>Su-33</code> (<code>Wheel Brake Start</code>, <code>Flaps Landing Position</code>, <code>Special Afterburner Mode</code>). Split <code>{'salute', 'shooter'}</code> in <code>expand_query_tokens</code> (adding Whisper <code>'launchpad'</code> homophone), added holistic camera/view demotion &amp; guard (exempting real gun/trigger/sight switches like F-16C <code>CAMERA/GUN Trigger</code> and P-51D <code>Gun safety switch GUN CAMERA SIGHT</code>), weighted primary query tokens 2.5× while demoting circuit breakers/emergency/two-way <code>else</code>/<code>fixed_step</code> controls in <code>rank_commands</code>, put direct search hits ahead of bulk workflows in <code>_request_context</code>, and matched float/int step interfaces in <code>flight_engineer._match_step_tool</code> so F/A-18C <code>"combat power"</code> drives <code>Throttle Both</code> axis <code>-1.0</code>.</li>
+            <li><strong>Fail-closed moving-carrier body-frame telemetry (<code>dcsctl-hook.lua</code>, <code>core/assists.py:_format_carrier_deck</code>, <code>flight_observation.py</code>):</strong> Added read-only <code>nearest_carrier()</code> gated on both <code>LoIsOwnshipExportAllowed()</code> and <code>LoIsObjectExportAllowed()</code>, fail-closed own-coalition matching, strict carrier <code>wsType</code> (<code>level1=3, level2=12, level3 in {12, 13}</code> so escort destroyers never hijack telemetry), and finite-difference deck speed within 2 nm (<code>flight.carrier.*</code>), surfaced in <code>FlightContext</code> (<strong>499 Slate nodes, 21 flows</strong>).</li>
+            <li><strong>Isolated carrier trial runner (<code>scripts/run_carrier_launch_trial.py</code>):</strong> Runs Stage A cold-deck prep and Stage B catapult/ski-jump launches using the isolated <code>dev</code> profile strictly under <code>%LOCALAPPDATA%\dcsctl\carrier_launch_trial</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Stage A Cold Deck (4 / 4 PASS):</strong> Verified live ship-frame <code>flight.carrier.*</code> telemetry (<code>12.85 m/s</code> / 25.0 kt deck speed, <code>rel_fwd_m</code>/<code>rel_right_m</code>/<code>rel_alt_m</code>) and voice <code>Catapult Hook-Up</code>/<code>Catapult Hook up</code> on CVN-74 Stennis (<code>FA-18C_hornet</code>, <code>F-14B</code>, <code>A-4E-C</code>) and Admiral Kuznetsov (<code>Su-33</code>).</li>
+            <li><strong>Stage B Live Catapult &amp; Ski-Jump Launches (6 / 6 PASS, airborne screenshots captured):</strong> <code>FA-18C_hornet</code> 91.8 m/s / +18.0 m/s VSI (hands-off), <code>F-14B</code> 87.8 m/s / +13.4 m/s (hands-off, gear retracting), <code>F-14A-135-GR</code> 84.0 m/s / +12.9 m/s (hands-off, gear retracting), <code>F-14BU</code> 88.3 m/s / +13.7 m/s (hands-off, gear retracting), <code>A-4E-C</code> 91.9 m/s / +4.6 m/s (with transparent simulated-pilot <code>+0.22</code> bow stick rotation, gear retracting), and <code>Su-33</code> 61.6 m/s / +6.0 m/s off Kuznetsov ski-jump (hands-off).</li>
+            <li><strong>Automated gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,372 tests at 100.00% statement/branch coverage</strong>, <strong>499 Slate nodes / 21 flows</strong>, Ruff, strict Mypy (145/145), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, <strong>29/29 mutants killed</strong>, and 2-pass adversarial PR audit PASS.</li>
+            <li><strong>Open limits:</strong> Stage B launched from DCS <code>From Runway</code> Catapult 1 / Ski-Jump Spot 1; autonomous moving-deck parking-to-shuttle taxi and Case I carrier landing remain open under #64.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="log-entry" id="log-2026-12-27-grid300">
         <div class="log-entry__meta">
           <span class="log-entry__date">2026-12-27</span>

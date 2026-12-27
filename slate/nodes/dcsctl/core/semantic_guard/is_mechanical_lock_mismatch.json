@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "is_mechanical_lock_mismatch",
-  "intent": "Block combat target/radar lock requests on non-A/A-radar aircraft (warbirds/attack jets/helos) and prevent lock/break-lock requests from triggering mechanical/gear/emergency locks, firing weapons, or executing opposite-direction lock controls.",
-  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Use SUPPORTED, capabilities_for_aircraft, re (all in scope). Signature: def is_mechanical_lock_mismatch(user_text: str, control_label: str, aircraft: str = '') -> str:. u = user_text.lower().strip(); lbl = control_label.lower(); u_bare = u.rstrip('.!? '). break_lock = bool(re.search(r'\\b(?:break|drop|unlock)\\s+(?:the\\s+)?(?:radar\\s+|target\\s+)?lock\\b', u)). combat_lock = (not break_lock) and (bool(re.search(r'\\b(?:lock\\s+(?:on(?:\\s*to)?\\s+)?(?:the\\s+|a\\s+|an\\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\\s+lock|target\\s+lock|acquire\\s+(?:the\\s+)?(?:target|lock|him|bandit))\\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on')). If not combat_lock and not break_lock: return ''. If combat_lock and aircraft in SUPPORTED and capabilities_for_aircraft(aircraft).aa_radar == 'none': return 'non_radar_aircraft_lock_blocked'. mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm'). is_tdc = 'designator' in lbl or 'tdc' in lbl. arm_ok = 'master arm' in lbl and bool(re.search(r'\\b(?:go\\s+hot|weapons?\\s+hot|arm(?:ed)?)\\b', u)). If not is_tdc and not arm_ok and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words): return 'mechanical_lock_mismatch'. If break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)): return 'break_lock_opposite_control'. fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger'). If any(f in lbl for f in fire_words) and not re.search(r'\\b(?:fire|shoot|pickle|release|fox)\\b', u): return 'lock_weapon_fire_mismatch'. Return ''. Unit Check ONLY: def test_mlm(): assert is_mechanical_lock_mismatch('lock him up', 'Master Arm Switch', 'FA-18C_hornet') == 'mechanical_lock_mismatch' and is_mechanical_lock_mismatch('go hot and lock him up', 'Master Arm Switch', 'FA-18C_hornet') == '' and is_mechanical_lock_mismatch('lock him up', 'Master Armament', 'A-4E-C') == 'non_radar_aircraft_lock_blocked'",
+  "intent": "Block unintended camera/view control triggers on cockpit actions, block combat target/radar lock requests on non-A/A-radar aircraft (warbirds/attack jets/helos), and prevent lock/break-lock requests from triggering mechanical/gear/emergency locks, firing weapons, or executing opposite-direction lock controls.",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements total (NO PLR0911!). Use SUPPORTED, capabilities_for_aircraft, re (all in scope). Signature: def is_mechanical_lock_mismatch(user_text: str, control_label: str, aircraft: str = '') -> str:. u = user_text.lower().strip(); lbl = control_label.lower(); u_bare = u.rstrip('.!? '). First guard camera/view hijacks (exempting real gun/trigger/sight switches like CAMERA/GUN Trigger or Gun safety switch GUN CAMERA SIGHT): if re.search(r'\\b(?:camera|view|glance)\\b', lbl) and not re.search(r'\\b(?:gun|trigger|sight)\\b', lbl) and not re.search(r'\\b(?:camera|view|views|glance|look|zoom|external|flyby|chase|f2|f9)\\b', u): return 'camera_view_mismatch'. break_lock = bool(re.search(r'\\b(?:break|drop|unlock)\\s+(?:the\\s+)?(?:radar\\s+|target\\s+)?lock\\b', u)). combat_lock = (not break_lock) and (bool(re.search(r'\\b(?:lock\\s+(?:on(?:\\s*to)?\\s+)?(?:the\\s+|a\\s+|an\\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\\s+lock|target\\s+lock|acquire\\s+(?:the\\s+)?(?:target|lock|him|bandit))\\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on')). If combat_lock or break_lock: (1) if combat_lock and aircraft in SUPPORTED and capabilities_for_aircraft(aircraft).aa_radar == 'none': return 'non_radar_aircraft_lock_blocked'; (2) mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm'); is_tdc = 'designator' in lbl or 'tdc' in lbl; arm_ok = 'master arm' in lbl and bool(re.search(r'\\b(?:go\\s+hot|weapons?\\s+hot|arm(?:ed)?)\\b', u)); if not is_tdc and not arm_ok and any(m in lbl for m in mech_words) and not any(m in u for m in mech_words): return 'mechanical_lock_mismatch'; (3) if break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)): return 'break_lock_opposite_control'; (4) fire_words = ('gun fire', 'weapon fire', 'fire gun', 'weapon release', 'fire cannon', 'trigger'); if any(f in lbl for f in fire_words) and not re.search(r'\\b(?:fire|shoot|pickle|release|fox)\\b', u): return 'lock_weapon_fire_mismatch'. Return ''. Unit Check ONLY: def test_mlm(): assert is_mechanical_lock_mismatch('salute the shooter', 'Aircraft carrier catapult crew camera') == 'camera_view_mismatch' and is_mechanical_lock_mismatch('fire guns', 'CAMERA/GUN Trigger - SECOND DETENT', 'F-16C_50') == '' and is_mechanical_lock_mismatch('arm guns', 'Gun safety switch GUN CAMERA SIGHT', 'P-51D') == ''",
   "check": [
     "def test_is_mechanical_lock_mismatch():",
     "    assert is_mechanical_lock_mismatch('lock the bandit', 'Lock Throttle') == 'mechanical_lock_mismatch'",
@@ -12,13 +12,17 @@
     "    assert is_mechanical_lock_mismatch('lock onto him.', 'Gun fire') == 'lock_weapon_fire_mismatch'",
     "    assert is_mechanical_lock_mismatch('break lock', 'Emergency Gear Handle Unlock') == 'mechanical_lock_mismatch'",
     "    assert is_mechanical_lock_mismatch('break lock', 'Select') == 'break_lock_opposite_control'",
-    "    assert is_mechanical_lock_mismatch('break lock', 'Cancel') == ''"
+    "    assert is_mechanical_lock_mismatch('break lock', 'Cancel') == ''",
+    "    assert is_mechanical_lock_mismatch('salute the shooter', 'Aircraft carrier catapult crew camera') == 'camera_view_mismatch'",
+    "    assert is_mechanical_lock_mismatch('switch to catapult camera', 'Aircraft carrier catapult crew camera') == ''",
+    "    assert is_mechanical_lock_mismatch('fire guns', 'CAMERA/GUN Trigger - SECOND DETENT', 'F-16C_50') == ''",
+    "    assert is_mechanical_lock_mismatch('arm guns', 'Gun safety switch GUN CAMERA SIGHT', 'P-51D') == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_mechanical_lock_mismatch",
     "state": "passed",
-    "timestamp": 1798329404057,
-    "sourceHash": "sha256:5df61db454daca9d979942e01d13e0dd4f4367a6731f31286846a68dbbed5b93",
+    "timestamp": 1798334146615,
+    "sourceHash": "sha256:a2654c7334c2544fbd47c44a43846a3bdd63d3ccd1ef1a2dfcf161012da37939",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -36,5 +40,5 @@
     "dcsctl/core/aircraft_modules/capabilities_for_aircraft"
   ],
   "codeFile": "is_mechanical_lock_mismatch.py",
-  "codeHash": "sha256:5df61db454daca9d979942e01d13e0dd4f4367a6731f31286846a68dbbed5b93"
+  "codeHash": "sha256:a2654c7334c2544fbd47c44a43846a3bdd63d3ccd1ef1a2dfcf161012da37939"
 }

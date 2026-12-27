@@ -169,8 +169,13 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
     ),
     "carrier_deck": (
         ("simple", "Hey Joker, flaps down", "flaps_down"),
-        ("complex", "Hey Joker, turn on navigation lights and check status", "lights_or_status"),
-        ("weird", "Hey Joker, light up the outside lights", "lights_on"),
+        ("complex", "Hey Joker, hook up to the catapult", "catapult_hookup"),
+        ("weird", "Hey Joker, salute the shooter", "catapult_salute"),
+    ),
+    "carrier_deck_skijump": (
+        ("simple", "Hey Joker, flaps down", "flaps_down"),
+        ("complex", "Hey Joker, unfold wings", "wing_unfold"),
+        ("weird", "Hey Joker, combat power", "power_mode"),
     ),
     "land_low_vis": (
         ("simple", "Hey Joker, gear down", "gear_down"),

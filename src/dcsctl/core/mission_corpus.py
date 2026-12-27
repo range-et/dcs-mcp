@@ -183,8 +183,13 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
     ),
     "carrier_deck": (
         ("simple", "Hey Joker, flaps down", "flaps_down"),
-        ("complex", "Hey Joker, turn on navigation lights and check status", "lights_or_status"),
-        ("weird", "Hey Joker, light up the outside lights", "lights_on"),
+        ("complex", "Hey Joker, hook up to the catapult", "catapult_hookup"),
+        ("weird", "Hey Joker, salute the shooter", "catapult_salute"),
+    ),
+    "carrier_deck_skijump": (
+        ("simple", "Hey Joker, flaps down", "flaps_down"),
+        ("complex", "Hey Joker, unfold wings", "wing_unfold"),
+        ("weird", "Hey Joker, combat power", "power_mode"),
     ),
     "land_low_vis": (
         ("simple", "Hey Joker, gear down", "gear_down"),
@@ -369,7 +374,7 @@ def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
 
 # slate: nodes/dcsctl/core/mission_corpus/build_mission_prompts
 # intent: Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for a ScenarioSpec's situation, aircraft family, and lighting/weather conditions.
-# contract: Keep <40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac = spec.aircraft; sit = spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit == 'carrier_approach': (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': return ('flaps down', 'turn on navigation lights', 'status'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): ps = build_mission_prompts(ScenarioSpec(aircraft='F-14B', situation='bvr_intercept')); assert 'take over for Jester' in ps
+# contract: Keep <42 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac = spec.aircraft; sit = spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit == 'carrier_approach': (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': (if ac in FC3: return ('flaps down', 'unfold wings', 'combat power')); return ('flaps down', 'hook up to the catapult', 'salute the shooter'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): ps = build_mission_prompts(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_deck', use_carrier=True)); assert 'salute the shooter' in ps and 'unfold wings' in build_mission_prompts(ScenarioSpec(aircraft='Su-33', situation='carrier_deck', use_carrier=True))
 def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
     ac = spec.aircraft
     sit = spec.situation
@@ -378,12 +383,14 @@ def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
     is_warbird = ac in WARBIRD_AIRCRAFT
     has_radar = ac not in NON_RADAR_COMBAT
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
+
     if sit == 'bvr_intercept':
         if is_f14:
             return ('take over for Jester', 'master arm on', 'lock him up')
         if is_click:
             return ('master arm on', 'how many missiles do I have', 'lock him up')
         return ('how many missiles do I have', 'lock him up', 'brakes')
+
     if sit == 'guns_dogfight':
         if is_f14:
             return ('take over for Jester', 'lock him up', 'brakes')
@@ -394,22 +401,30 @@ def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
         if has_radar:
             return ('brakes', 'lock him up', 'how many rounds do I have')
         return ('brakes', 'how many rounds do I have', 'status')
+
     if sit == 'carrier_approach':
         if ac in FC3:
             return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')
         return ('drop the tailhook', 'gear down, flaps down', 'brakes')
+
     if sit == 'carrier_deck':
-        return ('flaps down', 'turn on navigation lights', 'status')
+        if ac in FC3:
+            return ('flaps down', 'unfold wings', 'combat power')
+        return ('flaps down', 'hook up to the catapult', 'salute the shooter')
+
     if sit == 'land_approach':
         if low_vis:
             return ('gear down', 'flaps down', 'turn on landing lights')
         return ('gear down', 'flaps down', 'brakes')
+
     if sit == 'cold_start':
         if is_click:
             return ('show me where the battery switch is', 'turn on navigation lights')
         return ('turn on navigation lights', 'status')
+
     if spec.start_mode in ('airborne', 'approach'):
         return ('brakes', 'turn on navigation lights', 'status')
+
     return ('flaps down', 'turn on navigation lights', 'status')
 
 
@@ -489,7 +504,7 @@ class DebugDelta(StrictModel):
 
 # slate: nodes/dcsctl/core/mission_corpus/build_tiered_probes
 # intent: Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for a ScenarioSpec's situation, aircraft family, and lighting/weather.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. Choose catalog key: ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': key = 'bvr_f14' if ac in F14 else ('bvr_click' if ac in CLICKABLE_AIRCRAFT else 'bvr_fc3'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if ac in WARBIRD_AIRCRAFT else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if ac in CLICKABLE_AIRCRAFT else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): ps = build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='guns_dogfight')); assert [p.tier for p in ps] == ['simple', 'complex', 'weird']
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. Choose catalog key: ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': key = 'bvr_f14' if ac in F14 else ('bvr_click' if ac in CLICKABLE_AIRCRAFT else 'bvr_fc3'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if ac in WARBIRD_AIRCRAFT else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if ac in CLICKABLE_AIRCRAFT else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): ps = build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_deck')); assert [p.expected_intent for p in ps] == ['flaps_down', 'catapult_hookup', 'catapult_salute'] and build_tiered_probes(ScenarioSpec(aircraft='Su-33', situation='carrier_deck'))[1].expected_intent == 'wing_unfold'
 def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
     ac, sit = spec.aircraft, spec.situation
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
@@ -503,7 +518,7 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
         key = 'carrier_approach'
         return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
     if sit == 'carrier_deck':
-        key = 'carrier_deck'
+        key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'
         return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
     if sit == 'land_approach':
         key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr')

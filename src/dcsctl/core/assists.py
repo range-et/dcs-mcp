@@ -67,6 +67,7 @@ class FlightContext(StrictModel):
     stores: str = ""
     chaff: int | None = None
     flare: int | None = None
+    carrier_deck: str = ""
     cockpit_notes: tuple[str, ...] = ()
 
 
@@ -179,6 +180,26 @@ def _launch_cms_decision(
                           bingo_alert='Low countermeasures!' if low else '')
 
 
+# slate: nodes/dcsctl/core/assists/_format_carrier_deck
+# intent: Format optional DCS bridge flight.carrier.* status fields into a concise carrier-relative deck summary string with finite-number validation.
+# contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats (in scope). Signature: def _format_carrier_deck(status: dict[str, str]) -> str:. cname = status.get('flight.carrier.name', '').strip(). If not cname: return ''. nums = _parse_finite_floats(status, ('flight.carrier.distance_m', 'flight.carrier.rel_fwd_m', 'flight.carrier.rel_right_m', 'flight.carrier.heading_deg', 'flight.carrier.speed_mps')). parts = [cname]. If 'flight.carrier.distance_m' in nums: parts.append(f'dist {round(nums["flight.carrier.distance_m"])}m'). If 'flight.carrier.rel_fwd_m' in nums and 'flight.carrier.rel_right_m' in nums: parts.append(f'fwd {nums["flight.carrier.rel_fwd_m"]:+.0f}m/right {nums["flight.carrier.rel_right_m"]:+.0f}m'). If 'flight.carrier.heading_deg' in nums: parts.append(f'HDG {round(nums["flight.carrier.heading_deg"]) % 360:03d}'). If 'flight.carrier.speed_mps' in nums: parts.append(f'{round(nums["flight.carrier.speed_mps"] * 1.943844)} kt'). Return ', '.join(parts). Unit Check ONLY: def test_fcd(): assert _format_carrier_deck({}) == '' and '25 kt' in _format_carrier_deck({'flight.carrier.name': 'Stennis', 'flight.carrier.distance_m': '42', 'flight.carrier.rel_fwd_m': '18', 'flight.carrier.rel_right_m': '-6', 'flight.carrier.heading_deg': '0', 'flight.carrier.speed_mps': '12.85'})
+def _format_carrier_deck(status: dict[str, str]) -> str:
+    cname = status.get('flight.carrier.name', '').strip()
+    if not cname:
+        return ''
+    nums = _parse_finite_floats(status, ('flight.carrier.distance_m', 'flight.carrier.rel_fwd_m', 'flight.carrier.rel_right_m', 'flight.carrier.heading_deg', 'flight.carrier.speed_mps'))
+    parts = [cname]
+    if 'flight.carrier.distance_m' in nums:
+        parts.append(f'dist {round(nums["flight.carrier.distance_m"])}m')
+    if 'flight.carrier.rel_fwd_m' in nums and 'flight.carrier.rel_right_m' in nums:
+        parts.append(f'fwd {nums["flight.carrier.rel_fwd_m"]:+.0f}m/right {nums["flight.carrier.rel_right_m"]:+.0f}m')
+    if 'flight.carrier.heading_deg' in nums:
+        parts.append(f'HDG {round(nums["flight.carrier.heading_deg"]) % 360:03d}')
+    if 'flight.carrier.speed_mps' in nums:
+        parts.append(f'{round(nums["flight.carrier.speed_mps"] * 1.943844)} kt')
+    return ', '.join(parts)
+
+
 # slate: nodes/dcsctl/core/assists/_format_engine_sensors
 # intent: Format live engine telemetry (RPM, fuel, coolant/oil temps) and non-radar sensor capability notes for prompt context.
 # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _format_engine_sensors(context: FlightContext) -> list[str]:. out: list[str] = []; eng: list[str] = []. If context.rpm_pct is not None: eng.append(f'RPM {context.rpm_pct:.0f}'). If context.fuel_internal is not None: unit = 'lb' if context.sim == 'bms' else 'kg'; eng.append(f'fuel {context.fuel_internal * 100:.0f}%' if context.fuel_internal <= 1.5 else f'fuel {context.fuel_internal:.0f} {unit}'). If context.coolant_temp_c is not None: eng.append(f'temp {context.coolant_temp_c:.0f}C'). If context.oil_temp_c is not None: eng.append(f'oil {context.oil_temp_c:.0f}C'). If eng: out.append('Engine: ' + ', '.join(eng) + '.'). If context.aircraft: caps = capabilities_for_aircraft(context.aircraft); (if caps.sensor_note: out.append(f'Sensors: {caps.sensor_note}.')). Return out. In Unit Check, write ONLY: def test_fes(): got = _format_engine_sensors(FlightContext(aircraft='P-51D', rpm_pct=2700, fuel_internal=0.85, coolant_temp_c=105)); assert any('RPM 2700' in s and 'fuel 85%' in s for s in got) and any('K-14' in s for s in got)
@@ -241,7 +262,7 @@ def decide_auto_cms(
 
 # slate: nodes/dcsctl/core/assists/format_flight_context
 # intent: Format normalized flight, energy/engine telemetry (AoA, G, Mach, RPM, fuel, temps), sensor capability note, stores, RWR threat, cockpit, and tactical state into a compact prompt block.
-# contract: Keep <48 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_flight_context(context: FlightContext, threat: ThreatState | None = None, tactical_summary: str = '') -> str:. lines: list[str] = []. parts = ['AIRBORNE' if context.airborne else 'ON GROUND']. If context.ias_kt is not None: parts.append(f'{round(context.ias_kt)} kt IAS'). If context.altitude_agl_ft is not None: parts.append(f'{round(context.altitude_agl_ft)} ft AGL'). If context.heading_deg is not None: parts.append(f'HDG {round(context.heading_deg) % 360:03d}'). If context.gear_down is not None: parts.append('gear DOWN' if context.gear_down else 'gear UP'). If context.speedbrake_out is not None: parts.append('speedbrake OUT' if context.speedbrake_out else 'speedbrake IN'). If context.flaps_down is not None: parts.append('flaps DOWN' if context.flaps_down else 'flaps UP'). If context.aoa_deg is not None: parts.append(f'AoA {context.aoa_deg:.1f} deg'). If context.g_load is not None: parts.append(f'{context.g_load:.1f}G'). If context.mach is not None: parts.append(f'M{context.mach:.2f}'). If context.vertical_speed_fpm is not None: parts.append(f'VSI {round(context.vertical_speed_fpm):+d} fpm'). lines.append('Flight state: ' + ', '.join(parts) + '.'). lines.extend(_format_engine_sensors(context)). sp: list[str] = []. If context.gun_rounds is not None: sp.append(f'{context.gun_rounds} gun rounds'). If context.missiles is not None: tag = ' (guns only)' if context.missiles == 0 and (context.gun_rounds or 0) > 0 else (f' ({context.stores})' if context.stores and context.stores != 'none' else ''); sp.append(f'{context.missiles} missiles{tag}'). If context.chaff is not None or context.flare is not None: c_s = '?' if context.chaff is None else str(context.chaff); f_s = '?' if context.flare is None else str(context.flare); sp.append(f'snares {c_s} chaff / {f_s} flare'). If sp: lines.append('Stores: ' + ', '.join(sp) + '.'). If threat is not None and (threat.missile_launch or threat.ir_threat or threat.radar_lock): ttag = 'MISSILE LAUNCH' if (threat.missile_launch or threat.ir_threat) else 'RADAR LOCK'; rel = _relative_bearing_deg(threat.bearing_deg, threat.bearing_frame, context.heading_deg); clk = f' {(round(rel / 30.0) % 12) or 12} o-clock,' if rel is not None else ''; frm = 'true' if threat.bearing_frame == 'compass' else 'rel'; brg = f'{clk} {frm} {round(threat.bearing_deg) % 360:03d}' if threat.bearing_deg is not None else ''; em = f' ({threat.emitters} emitters)' if threat.emitters > 1 else ''; lines.append(f'Threat/RWR: {ttag}{brg}{em}.'). If context.cockpit_notes: lines.append('Cockpit: ' + '; '.join(context.cockpit_notes) + '.'). If tactical_summary.strip(): lines.append('Tactical: ' + tactical_summary.strip()). Return '\n'.join(lines). In Unit Check, write ONLY: def test_ffc(): out = format_flight_context(FlightContext(aircraft='P-51D', airborne=True, gun_rounds=510, missiles=0, g_load=3.2, mach=0.45)); assert 'guns only' in out and '3.2G' in out and 'M0.45' in out and 'K-14' in out
+# contract: Keep <50 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_flight_context(context: FlightContext, threat: ThreatState | None = None, tactical_summary: str = '') -> str:. lines: list[str] = []. parts = ['AIRBORNE' if context.airborne else 'ON GROUND']. If context.ias_kt is not None: parts.append(f'{round(context.ias_kt)} kt IAS'). If context.altitude_agl_ft is not None: parts.append(f'{round(context.altitude_agl_ft)} ft AGL'). If context.heading_deg is not None: parts.append(f'HDG {round(context.heading_deg) % 360:03d}'). If context.gear_down is not None: parts.append('gear DOWN' if context.gear_down else 'gear UP'). If context.speedbrake_out is not None: parts.append('speedbrake OUT' if context.speedbrake_out else 'speedbrake IN'). If context.flaps_down is not None: parts.append('flaps DOWN' if context.flaps_down else 'flaps UP'). If context.aoa_deg is not None: parts.append(f'AoA {context.aoa_deg:.1f} deg'). If context.g_load is not None: parts.append(f'{context.g_load:.1f}G'). If context.mach is not None: parts.append(f'M{context.mach:.2f}'). If context.vertical_speed_fpm is not None: parts.append(f'VSI {round(context.vertical_speed_fpm):+d} fpm'). lines.append('Flight state: ' + ', '.join(parts) + '.'). lines.extend(_format_engine_sensors(context)). sp: list[str] = []. If context.gun_rounds is not None: sp.append(f'{context.gun_rounds} gun rounds'). If context.missiles is not None: tag = ' (guns only)' if context.missiles == 0 and (context.gun_rounds or 0) > 0 else (f' ({context.stores})' if context.stores and context.stores != 'none' else ''); sp.append(f'{context.missiles} missiles{tag}'). If context.chaff is not None or context.flare is not None: c_s = '?' if context.chaff is None else str(context.chaff); f_s = '?' if context.flare is None else str(context.flare); sp.append(f'snares {c_s} chaff / {f_s} flare'). If sp: lines.append('Stores: ' + ', '.join(sp) + '.'). If threat is not None and (threat.missile_launch or threat.ir_threat or threat.radar_lock): ttag = 'MISSILE LAUNCH' if (threat.missile_launch or threat.ir_threat) else 'RADAR LOCK'; rel = _relative_bearing_deg(threat.bearing_deg, threat.bearing_frame, context.heading_deg); clk = f' {(round(rel / 30.0) % 12) or 12} o-clock,' if rel is not None else ''; frm = 'true' if threat.bearing_frame == 'compass' else 'rel'; brg = f'{clk} {frm} {round(threat.bearing_deg) % 360:03d}' if threat.bearing_deg is not None else ''; em = f' ({threat.emitters} emitters)' if threat.emitters > 1 else ''; lines.append(f'Threat/RWR: {ttag}{brg}{em}.'). If context.carrier_deck: lines.append(f'Carrier: {context.carrier_deck}.'). If context.cockpit_notes: lines.append('Cockpit: ' + '; '.join(context.cockpit_notes) + '.'). If tactical_summary.strip(): lines.append('Tactical: ' + tactical_summary.strip()). Return '\n'.join(lines). In Unit Check, write ONLY: def test_ffc(): out = format_flight_context(FlightContext(aircraft='FA-18C_hornet', airborne=False, carrier_deck='Stennis, dist 42m, 25 kt')); assert 'Carrier: Stennis, dist 42m, 25 kt.' in out
 def format_flight_context(context: FlightContext, threat: ThreatState | None = None, tactical_summary: str = '') -> str:
     lines: list[str] = []
     parts = ['AIRBORNE' if context.airborne else 'ON GROUND']
@@ -287,6 +308,8 @@ def format_flight_context(context: FlightContext, threat: ThreatState | None = N
         brg = f'{clk} {frm} {round(threat.bearing_deg) % 360:03d}' if threat.bearing_deg is not None else ''
         em = f' ({threat.emitters} emitters)' if threat.emitters > 1 else ''
         lines.append(f'Threat/RWR: {ttag}{brg}{em}.')
+    if context.carrier_deck:
+        lines.append(f'Carrier: {context.carrier_deck}.')
     if context.cockpit_notes:
         lines.append('Cockpit: ' + '; '.join(context.cockpit_notes) + '.')
     if tactical_summary.strip():
@@ -305,24 +328,31 @@ def parse_dcs_flight_context(
 
 
 # slate: nodes/dcsctl/core/assists/parse_dcs_flight_state
-# intent: Parse raw DCS bridge status.txt fields into a normalized FlightContext with finite-number validation, storm-safe carrier-deck airborne classification, and live energy/engine telemetry (AoA, Mach, G-load, RPM, fuel, engine temp).
-# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats from _prelude (already in scope). Signature: def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...] = ()) -> FlightContext:. nums = _parse_finite_floats(status, ('flight.ias_mps', 'flight.altitude_agl_m', 'flight.self.Heading', 'flight.mechanical.gear.value', 'flight.mechanical.speedbrakes.value', 'flight.mechanical.flaps.value', 'flight.aoa_raw', 'flight.aoa_rad', 'flight.vertical_speed_mps', 'flight.mach', 'flight.accel.y', 'flight.engine.RPM.left', 'flight.engine.RPM.right', 'flight.engine.fuel_internal', 'flight.engine.Temperature.left', 'flight.payload.gun_rounds', 'flight.payload.missiles', 'flight.snares.chaff', 'flight.snares.flare')). ias_kt = nums['flight.ias_mps'] * 1.943844 if 'flight.ias_mps' in nums else None. agl_ft = nums['flight.altitude_agl_m'] * 3.28084 if 'flight.altitude_agl_m' in nums else None. hdg = (nums['flight.self.Heading'] * 57.2957795) % 360.0 if 'flight.self.Heading' in nums else None. aoa_deg = nums['flight.aoa_rad'] * 57.2957795 if 'flight.aoa_rad' in nums else nums.get('flight.aoa_raw'). vsi_fpm = nums['flight.vertical_speed_mps'] * 196.8504 if 'flight.vertical_speed_mps' in nums else None. rpm_l = nums.get('flight.engine.RPM.left'); rpm_r = nums.get('flight.engine.RPM.right'); rpm_pct = max(rpm_l, rpm_r) if rpm_l is not None and rpm_r is not None else (rpm_l if rpm_l is not None else rpm_r). raw_temp = nums.get('flight.engine.Temperature.left'); coolant_temp_c = raw_temp if raw_temp is not None and raw_temp > 0 else None. gear_down = None if 'flight.mechanical.gear.value' not in nums else nums['flight.mechanical.gear.value'] > 0.5. sb_out = None if 'flight.mechanical.speedbrakes.value' not in nums else nums['flight.mechanical.speedbrakes.value'] > 0.1. flaps_down = None if 'flight.mechanical.flaps.value' not in nums else nums['flight.mechanical.flaps.value'] > 0.1. If gear_down is True: airborne = (ias_kt is not None and ias_kt >= 85.0) or (agl_ft is not None and agl_ft >= 120.0); else: airborne = (agl_ft is not None and agl_ft >= 15.0) or (ias_kt is not None and ias_kt >= 70.0 and gear_down is False). Return FlightContext(sim='dcs', aircraft=status.get('aircraft', ''), session=status.get('session', ''), airborne=airborne, paused=status.get('paused') == 'true', multiplayer=status.get('multiplayer') == 'true', ias_kt=ias_kt, altitude_agl_ft=agl_ft, heading_deg=hdg, gear_down=gear_down, speedbrake_out=sb_out, flaps_down=flaps_down, aoa_deg=aoa_deg, vertical_speed_fpm=vsi_fpm, mach=nums.get('flight.mach'), g_load=nums.get('flight.accel.y'), rpm_pct=rpm_pct, fuel_internal=nums.get('flight.engine.fuel_internal'), coolant_temp_c=coolant_temp_c, gun_rounds=int(nums['flight.payload.gun_rounds']) if 'flight.payload.gun_rounds' in nums else None, missiles=int(nums['flight.payload.missiles']) if 'flight.payload.missiles' in nums else None, stores=status.get('flight.payload.stores', ''), chaff=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None, cockpit_notes=cockpit_notes). Unit Check ONLY: def test_pdfs(): ctx = parse_dcs_flight_state({'flight.self.Heading': 'nan', 'flight.aoa_raw': '4.5', 'flight.mach': '0.75', 'flight.accel.y': '3.5', 'flight.engine.RPM.left': '92', 'flight.engine.Temperature.left': '0'}); assert ctx.heading_deg is None and ctx.aoa_deg == 4.5 and ctx.mach == 0.75 and ctx.g_load == 3.5 and ctx.rpm_pct == 92.0 and ctx.coolant_temp_c is None
+# intent: Parse raw DCS bridge status.txt fields into a normalized FlightContext with finite-number validation, storm-safe carrier-deck airborne classification, carrier-relative deck summary, and live energy/engine telemetry (AoA, Mach, G-load, RPM, fuel, engine temp).
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats and _format_carrier_deck (in scope). Signature: def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...] = ()) -> FlightContext:. nums = _parse_finite_floats(status, ('flight.ias_mps', 'flight.altitude_agl_m', 'flight.self.Heading', 'flight.mechanical.gear.value', 'flight.mechanical.speedbrakes.value', 'flight.mechanical.flaps.value', 'flight.aoa_raw', 'flight.aoa_rad', 'flight.vertical_speed_mps', 'flight.mach', 'flight.accel.y', 'flight.engine.RPM.left', 'flight.engine.RPM.right', 'flight.engine.fuel_internal', 'flight.engine.Temperature.left', 'flight.payload.gun_rounds', 'flight.payload.missiles', 'flight.snares.chaff', 'flight.snares.flare')). ias_kt = nums['flight.ias_mps'] * 1.943844 if 'flight.ias_mps' in nums else None. agl_ft = nums['flight.altitude_agl_m'] * 3.28084 if 'flight.altitude_agl_m' in nums else None. hdg = (nums['flight.self.Heading'] * 57.2957795) % 360.0 if 'flight.self.Heading' in nums else None. aoa_deg = nums['flight.aoa_rad'] * 57.2957795 if 'flight.aoa_rad' in nums else nums.get('flight.aoa_raw'). vsi_fpm = nums['flight.vertical_speed_mps'] * 196.8504 if 'flight.vertical_speed_mps' in nums else None. rpm_l = nums.get('flight.engine.RPM.left'); rpm_r = nums.get('flight.engine.RPM.right'); rpm_pct = max(rpm_l, rpm_r) if rpm_l is not None and rpm_r is not None else (rpm_l if rpm_l is not None else rpm_r). raw_temp = nums.get('flight.engine.Temperature.left'); coolant_temp_c = raw_temp if raw_temp is not None and raw_temp > 0 else None. gear_down = None if 'flight.mechanical.gear.value' not in nums else nums['flight.mechanical.gear.value'] > 0.5. sb_out = None if 'flight.mechanical.speedbrakes.value' not in nums else nums['flight.mechanical.speedbrakes.value'] > 0.1. flaps_down = None if 'flight.mechanical.flaps.value' not in nums else nums['flight.mechanical.flaps.value'] > 0.1. If gear_down is True: airborne = (ias_kt is not None and ias_kt >= 85.0) or (agl_ft is not None and agl_ft >= 120.0); else: airborne = (agl_ft is not None and agl_ft >= 15.0) or (ias_kt is not None and ias_kt >= 70.0 and gear_down is False). Return FlightContext(sim='dcs', aircraft=status.get('aircraft', ''), session=status.get('session', ''), airborne=airborne, paused=status.get('paused') == 'true', multiplayer=status.get('multiplayer') == 'true', ias_kt=ias_kt, altitude_agl_ft=agl_ft, heading_deg=hdg, gear_down=gear_down, speedbrake_out=sb_out, flaps_down=flaps_down, aoa_deg=aoa_deg, vertical_speed_fpm=vsi_fpm, mach=nums.get('flight.mach'), g_load=nums.get('flight.accel.y'), rpm_pct=rpm_pct, fuel_internal=nums.get('flight.engine.fuel_internal'), coolant_temp_c=coolant_temp_c, gun_rounds=int(nums['flight.payload.gun_rounds']) if 'flight.payload.gun_rounds' in nums else None, missiles=int(nums['flight.payload.missiles']) if 'flight.payload.missiles' in nums else None, stores=status.get('flight.payload.stores', ''), chaff=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None, carrier_deck=_format_carrier_deck(status), cockpit_notes=cockpit_notes). Unit Check ONLY: def test_pdfs(): ctx = parse_dcs_flight_state({'flight.self.Heading': 'nan', 'flight.carrier.name': 'Stennis', 'flight.carrier.speed_mps': '12.85'}); assert ctx.heading_deg is None and '25 kt' in ctx.carrier_deck
 def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...] = ()) -> FlightContext:
-    nums = _parse_finite_floats(status, ('flight.ias_mps', 'flight.altitude_agl_m', 'flight.self.Heading',
-        'flight.mechanical.gear.value', 'flight.mechanical.speedbrakes.value', 'flight.mechanical.flaps.value',
-        'flight.aoa_raw', 'flight.aoa_rad', 'flight.vertical_speed_mps', 'flight.mach', 'flight.accel.y',
-        'flight.engine.RPM.left', 'flight.engine.RPM.right', 'flight.engine.fuel_internal',
-        'flight.engine.Temperature.left', 'flight.payload.gun_rounds', 'flight.payload.missiles',
-        'flight.snares.chaff', 'flight.snares.flare'))
+    nums = _parse_finite_floats(status, (
+        'flight.ias_mps', 'flight.altitude_agl_m', 'flight.self.Heading',
+        'flight.mechanical.gear.value', 'flight.mechanical.speedbrakes.value',
+        'flight.mechanical.flaps.value', 'flight.aoa_raw', 'flight.aoa_rad',
+        'flight.vertical_speed_mps', 'flight.mach', 'flight.accel.y',
+        'flight.engine.RPM.left', 'flight.engine.RPM.right',
+        'flight.engine.fuel_internal', 'flight.engine.Temperature.left',
+        'flight.payload.gun_rounds', 'flight.payload.missiles',
+        'flight.snares.chaff', 'flight.snares.flare'
+    ))
     ias_kt = nums['flight.ias_mps'] * 1.943844 if 'flight.ias_mps' in nums else None
     agl_ft = nums['flight.altitude_agl_m'] * 3.28084 if 'flight.altitude_agl_m' in nums else None
     hdg = (nums['flight.self.Heading'] * 57.2957795) % 360.0 if 'flight.self.Heading' in nums else None
     aoa_deg = nums['flight.aoa_rad'] * 57.2957795 if 'flight.aoa_rad' in nums else (
-        nums.get('flight.aoa_raw') if 'flight.aoa_raw' in nums else None)
+        nums.get('flight.aoa_raw') if 'flight.aoa_raw' in nums else None
+    )
     vsi_fpm = nums['flight.vertical_speed_mps'] * 196.8504 if 'flight.vertical_speed_mps' in nums else None
     rpm_l = nums.get('flight.engine.RPM.left')
     rpm_r = nums.get('flight.engine.RPM.right')
-    rpm_pct = max(rpm_l, rpm_r) if rpm_l is not None and rpm_r is not None else (rpm_l if rpm_l is not None else rpm_r)
+    rpm_pct = max(rpm_l, rpm_r) if rpm_l is not None and rpm_r is not None else (
+        rpm_l if rpm_l is not None else rpm_r
+    )
     raw_temp = nums.get('flight.engine.Temperature.left')
     coolant_temp_c = raw_temp if raw_temp is not None and raw_temp > 0 else None
     gear_down = None if 'flight.mechanical.gear.value' not in nums else nums['flight.mechanical.gear.value'] > 0.5
@@ -331,7 +361,9 @@ def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...
     if gear_down is True:
         airborne = (ias_kt is not None and ias_kt >= 85.0) or (agl_ft is not None and agl_ft >= 120.0)
     else:
-        airborne = (agl_ft is not None and agl_ft >= 15.0) or (ias_kt is not None and ias_kt >= 70.0 and gear_down is False)
+        airborne = (agl_ft is not None and agl_ft >= 15.0) or (
+            ias_kt is not None and ias_kt >= 70.0 and gear_down is False
+        )
     return FlightContext(
         sim='dcs', aircraft=status.get('aircraft', ''), session=status.get('session', ''),
         airborne=airborne, paused=status.get('paused') == 'true',
@@ -347,7 +379,8 @@ def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...
         stores=status.get('flight.payload.stores', ''),
         chaff=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None,
         flare=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None,
-        cockpit_notes=cockpit_notes)
+        carrier_deck=_format_carrier_deck(status), cockpit_notes=cockpit_notes
+    )
 
 
 # slate: nodes/dcsctl/core/assists/parse_dcs_threat_state

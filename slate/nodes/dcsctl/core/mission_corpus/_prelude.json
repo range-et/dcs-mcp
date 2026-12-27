@@ -14,5 +14,5 @@
     "from dcsctl.core.scenario_builder import BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WeatherPreset"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:a42957cb53a9ec20ad40bc26d5471b3c6074751023aba55fc695486e6fffc96e"
+  "codeHash": "sha256:bb4f5f851db0211caab9037dc89732f133b18eb2efeea06337f71afc1d3a4712"
 }

@@ -24,4 +24,5 @@ class FlightContext(StrictModel):
     stores: str = ""
     chaff: int | None = None
     flare: int | None = None
+    carrier_deck: str = ""
     cockpit_notes: tuple[str, ...] = ()

@@ -86,18 +86,18 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">498 nodes · 21 flows</div>
+          <div class="specs__value">499 nodes · 21 flows</div>
           <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
-          <div class="specs__label">Live coverage grid</div>
-          <div class="specs__value">300 / 300 pass</div>
-          <div class="specs__note">228 DCS · 11 BMS · 7 Nuclear Option · 54 pruned</div>
+          <div class="specs__label">Live coverage &amp; carrier</div>
+          <div class="specs__value">300/300 · 6/6 CV</div>
+          <div class="specs__note">228 DCS · 11 BMS · 7 NO · 6/6 live cat/ski-jump launches</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,370 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,372 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -415,6 +415,52 @@
 
           <div class="shot-card">
             <div class="shot-card__head">
+              <span class="shot-card__title">Live F/A-18C Hornet CVN-74 Stennis catapult shot (hands-off climb)</span>
+              <span class="atomos-tag atomos-tag--success">Live DCS · 2026-12-27</span>
+            </div>
+            <figure>
+              <img
+                src="assets/screenshots/carrier-fa18c-launch.webp"
+                width="1600"
+                height="670"
+                loading="lazy"
+                alt="Live DCS World F/A-18C Hornet cockpit climbing out hands-off from CVN-74 Stennis Catapult 1 at 146 kt and 3,840 fpm climb after voice Pilot Salute"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Captured immediately after voice <code>"combat power"</code> (<code>Throttle Both</code> axis
+              <code>-1.0</code>) and <code>"salute the shooter"</code> (<code>Pilot Salute</code>) on CVN-74
+              Stennis: HUD confirms 146 kt IAS, 140 ft AGL, +3,840 fpm climb (+18.0 m/s peak VSI, 91.8 m/s peak IAS)
+              with FCS pitch-up completely hands-off.
+            </div>
+          </div>
+
+          <div class="shot-card">
+            <div class="shot-card__head">
+              <span class="shot-card__title">Live F-14BU Tomcat CVN-74 Stennis voice catapult launch (6/6 carrier jets)</span>
+              <span class="atomos-tag atomos-tag--success">Live DCS · 2026-12-27</span>
+            </div>
+            <figure>
+              <img
+                src="assets/screenshots/carrier-f14bu-launch.webp"
+                width="1600"
+                height="670"
+                loading="lazy"
+                alt="Live DCS World F-14BU Tomcat airborne right off CVN-74 Stennis Catapult 1 at 172 kt climbing out after voice-commanded combat power and Catapult Salute"
+              >
+            </figure>
+            <div class="shot-card__caption">
+              Live Option B Hybrid voice launch on CVN-74 Stennis (<code>"combat power"</code> →
+              <code>"salute the shooter"</code> → <code>Catapult Salute</code> → <code>"gear up"</code>):
+              F-14BU climbing out at 172 kt (88.3 m/s), +13.7 m/s (+2,697 fpm), gear retracting (0.891).
+              All <strong>6/6</strong> installed carrier jets (<code>FA-18C_hornet</code> 178 kt / +3,543 fpm,
+              <code>F-14B</code>, <code>F-14A-135-GR</code>, <code>F-14BU</code>, <code>A-4E-C</code>, and
+              <code>Su-33</code> Kuznetsov ski-jump) launched live with ship-frame <code>flight.carrier.*</code> telemetry.
+            </div>
+          </div>
+
+          <div class="shot-card">
+            <div class="shot-card__head">
               <span class="shot-card__title">F-15C cold-on-runway stepped-simulation waypoint pass (waypoints-08)</span>
               <span class="atomos-tag atomos-tag--info">Stepped sim · 2026-11-25</span>
             </div>
@@ -449,7 +495,12 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,370 tests at 100.00% statement/branch coverage, 498 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,372 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Live DCS carrier catapult/ski-jump launches &amp; deck telemetry</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>6/6</strong> carrier-capable jets launched live via Kokoro-82M → Whisper → Option B Hybrid (<code>FA-18C_hornet</code> 91.8 m/s, <code>F-14B</code> 87.8 m/s, <code>F-14A-135-GR</code> 84.0 m/s, <code>F-14BU</code> 88.3 m/s, <code>A-4E-C</code> 91.9 m/s with simulated pilot bow stick pull, and <code>Su-33</code> 61.6 m/s off Kuznetsov ski-jump) plus <strong>4/4</strong> cold-deck trials verifying fail-closed ship-frame <code>flight.carrier.*</code> telemetry (25.0 kt deck velocity). Autonomous moving-deck parking-to-shuttle taxi remains open under #64.</td>
               </tr>
               <tr>
                 <td>300/300 live multi-sim coverage grid (Option B Hybrid)</td>

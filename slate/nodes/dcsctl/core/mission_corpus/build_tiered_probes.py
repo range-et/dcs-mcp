@@ -11,7 +11,7 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
         key = 'carrier_approach'
         return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
     if sit == 'carrier_deck':
-        key = 'carrier_deck'
+        key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'
         return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
     if sit == 'land_approach':
         key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr')

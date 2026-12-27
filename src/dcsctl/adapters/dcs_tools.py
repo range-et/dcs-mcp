@@ -582,32 +582,36 @@ def normalize_aircraft(aircraft: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
-# intent: Rank catalogue commands for a free-form request, weighting each word by how rare it is in this aircraft's catalogue so 'lock' outranks 'up'.
-# contract: Keep <20 lines. _primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) for tok, flags in hits.items()} (always positive, so a word every command shares still counts). scored = [(sum(weight[tok] for tok in tokens if hits[tok][i]), i) for i in range(n)]. Return [tools[i] for score, i in sorted(scored, key=lambda p: (-p[0], p[1])) if score > 0]. CRITICAL: ties keep catalogue order; one-letter fragments such as the s in what's never match. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
+# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, and fixed_step.
+# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary. scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] for tok in tokens if hits[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low): s *= 0.2; if not want_emg and 'emergency' in lbl_l: s *= 0.4; if ' else ' in lbl_l: s *= 0.75; if getattr(t, 'interface', '') == 'fixed_step': s *= 0.85; scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. CRITICAL: ties keep catalogue order; one-letter fragments such as s in what's never match.
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
-    _primary, expanded = expand_query_tokens(query)
+    primary, expanded = expand_query_tokens(query)
     tokens = {t for t in expanded if len(t) >= 2}
     if not tokens:
         return list(tools)
     texts = [words(t.label + ' ' + t.category) for t in tools]
-    hits = {
-        tok: [any(w.startswith(tok) for w in ws) for ws in texts]
-        for tok in tokens
-    }
+    hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}
     n = len(tools)
-    weight = {
-        tok: math.log(1 + n / max(1, sum(flags)))
-        for tok, flags in hits.items()
-    }
-    scored = [
-        (sum(weight[tok] for tok in tokens if hits[tok][i]), i)
-        for i in range(n)
-    ]
-    return [
-        tools[i]
-        for score, i in sorted(scored, key=lambda p: (-p[0], p[1]))
-        if score > 0
-    ]
+    weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}
+    want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
+    want_emg = 'emergency' in primary
+    scored: list[tuple[float, int]] = []
+    for i, t in enumerate(tools):
+        s = sum(weight[tok] for tok in tokens if hits[tok][i])
+        if s <= 0:
+            continue
+        lbl_l = t.label.lower()
+        low = lbl_l + ' ' + t.category.lower()
+        if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low):
+            s *= 0.2
+        if not want_emg and 'emergency' in lbl_l:
+            s *= 0.4
+        if ' else ' in lbl_l:
+            s *= 0.75
+        if getattr(t, 'interface', '') == 'fixed_step':
+            s *= 0.85
+        scored.append((s, i))
+    return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/resolve_aircraft

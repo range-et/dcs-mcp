@@ -13,6 +13,19 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
     if sess not in ('', 'offline') and ac:
         if live_ctx:
             live_note = '\n' + live_ctx
+        for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:
+            lbl, unav = str(row.get('label', '')), str(row.get('unavailable') or '')
+            if unav:
+                if 'destructive' in unav.lower() or 'blocked' in unav.lower():
+                    lines.append(f'- [BLOCKED] {lbl}: {unav}')
+                continue
+            if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))):
+                continue
+            iface = str(row.get('interface', ''))
+            val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}
+            vhint = f" [set_state int {val_p.get('minimum', 0)}..{val_p.get('maximum', 1)}]" if iface == 'set_state' else ''
+            discovered[row['id']] = (ac, sess, lbl, iface)
+            lines.append(f"- {row['id']}: {lbl} [{row.get('category', '')}]{vhint}")
         wf = None
         if not air_brk and not found.get('sim'):
             try:
@@ -32,19 +45,6 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
                 added += 1
             if added:
                 wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"
-        for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:
-            lbl, unav = str(row.get('label', '')), str(row.get('unavailable') or '')
-            if unav:
-                if 'destructive' in unav.lower() or 'blocked' in unav.lower():
-                    lines.append(f'- [BLOCKED] {lbl}: {unav}')
-                continue
-            if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))):
-                continue
-            iface = str(row.get('interface', ''))
-            val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}
-            vhint = f" [set_state int {val_p.get('minimum', 0)}..{val_p.get('maximum', 1)}]" if iface == 'set_state' else ''
-            discovered[row['id']] = (ac, sess, lbl, iface)
-            lines.append(f"- {row['id']}: {lbl} [{row.get('category', '')}]{vhint}")
     note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'
     head = f'\nLive aircraft: {ac} (session {sess}). {note}{live_note}{wf_note}'
     if not lines:

@@ -43,6 +43,8 @@ def format_flight_context(context: FlightContext, threat: ThreatState | None = N
         brg = f'{clk} {frm} {round(threat.bearing_deg) % 360:03d}' if threat.bearing_deg is not None else ''
         em = f' ({threat.emitters} emitters)' if threat.emitters > 1 else ''
         lines.append(f'Threat/RWR: {ttag}{brg}{em}.')
+    if context.carrier_deck:
+        lines.append(f'Carrier: {context.carrier_deck}.')
     if context.cockpit_notes:
         lines.append('Cockpit: ' + '; '.join(context.cockpit_notes) + '.')
     if tactical_summary.strip():

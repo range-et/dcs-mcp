@@ -6,6 +6,33 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ---
 
+## 2026-12-27 — Live Carrier Catapult Launch & Salute (6/6 Jets) + Moving-Carrier Body-Frame Telemetry
+
+- **Scope:** Verified live voice-commanded carrier deck prep, catapult/ski-jump launch, and `Pilot Salute` / `Catapult Salute` end-to-end across all **6 installed carrier-capable DCS aircraft** (`FA-18C_hornet`, `F-14B`, `F-14A-135-GR`, `F-14BU`, `A-4E-C` on CVN-74 Stennis; `Su-33` on Admiral Kuznetsov) under Option B Hybrid, and added non-invasive ship-frame relative carrier telemetry in `dcsctl-hook.lua` as the `#64` foundation.
+- **What shipped:**
+  - **Carrier launch workflow, token & ranking fixes (Slate v3 Qwen-forged + `flight_engineer.py`):**
+    - Fixed `FA-18C_hornet` (`Pilot Salute`, `Launch Bar Control Switch - EXTEND`, `Wing Fold Control Handle - SPREAD`), `A-4E-C` (`Flap Handle - DOWN`, `Catapult Hook-Up`, `Pilot Salute`), `F-14B` (`Flaps Down`, `Gears Up`), and `Su-33` (`Wheel Brake Start`, `Flaps Landing Position`, `Special Afterburner Mode`) in `core/workflows.py` and upgraded `mission_corpus` `carrier_deck` / `carrier_deck_skijump` probes.
+    - Split `{'salute', 'shooter'}` into its own synonym group in `core/control_index.py:expand_query_tokens` (adding `{'unfold', 'spread', 'fold', 'folding'}` and Whisper `'launchpad'` homophone) so `"salute the shooter"` ranks `Pilot Salute` / `Catapult Salute` #1 without pulling in catapult cameras.
+    - Added holistic camera/view demotion in `ControlEntry.score` and `'camera_view_mismatch'` guard in `core/semantic_guard.py:is_mechanical_lock_mismatch` (explicitly exempting gun/trigger/sight switches such as F-16C `CAMERA/GUN Trigger` and P-51D `Gun safety switch GUN CAMERA SIGHT`).
+    - Upgraded `adapters/dcs_tools.py:rank_commands` (primary tokens weighted 2.5×; demotes circuit breakers `CB `, `emergency`, two-way `else` release-reversing binds, and BIOS `fixed_step`), prioritized direct search matches ahead of bulk workflow commands in `adapters/sim_assistant.py:_request_context`, and enforced interface matching (`float` → `axis`, `int` → `set_state`) in `adapters/flight_engineer.py:_match_step_tool` so F/A-18C `"combat power"` drives `Throttle Both` (`axis_a2004cdnil = -1.0`) instead of a 1% keyboard step.
+  - **Moving-carrier ship-frame telemetry (`src/dcsctl/lua/dcsctl-hook.lua`, `core/assists.py:_format_carrier_deck`, `adapters/flight_observation.py`):**
+    - Added read-only `nearest_carrier()` gated on both `LoIsOwnshipExportAllowed()` and `LoIsObjectExportAllowed()`, fail-closed own-coalition filtering (`same_side = false` unless `CoalitionID` or non-empty `Coalition` matches), strict carrier `wsType` (`level1=3, level2=12, level3 in {12, 13}` plus carrier name fallback so escort destroyers never hijack telemetry), and finite-difference deck velocity within 2 nm (`flight.carrier.name`, `type`, `distance_m`, `rel_fwd_m`, `rel_right_m`, `rel_alt_m`, `heading_deg`, `speed_mps`), surfaced as `Carrier: ...` in `FlightContext` (`499` Slate nodes, `21` flows).
+  - **Dedicated live carrier trial runner (`scripts/run_carrier_launch_trial.py`):** Runs Stage A cold-deck prep + Stage B catapult/ski-jump launch strictly under `%LOCALAPPDATA%\dcsctl\carrier_launch_trial` using isolated `dev` profile settings (never mutating `prod` or writing into `Saved Games\DCS\Missions`).
+- **Verification & live evidence:**
+  - **Live DCS carrier trial (`scripts/run_carrier_launch_trial.py`, Option B Hybrid, Kokoro-82M → Faster-Whisper → live DCS):**
+    - **Stage A Cold Deck (`4 / 4` PASS):** `FA-18C_hornet`, `F-14B`, `A-4E-C` (CVN-74 Stennis, `dist 26.0–26.1 m`, `rel_alt 21.9–22.3 m`, `12.85 m/s` / 25.0 kt deck speed) and `Su-33` (Admiral Kuznetsov, `dist 77.1 m`, `rel_alt 18.5 m`, `12.85 m/s`), verifying live `Carrier:` context, voice `Catapult Hook-Up` / `Catapult Hook up` (`U`), and deck prep.
+    - **Stage B Live Catapult & Ski-Jump Launches (`6 / 6` PASS, all 6 airborne climb-out screenshots captured):**
+      - `FA-18C_hornet` (Stennis, hands-off): `Pilot Salute` → **91.8 m/s (178 kt)**, `33.2 m` AGL, **+18.0 m/s (+3,543 fpm)**.
+      - `F-14B` (Stennis, hands-off): `Catapult Salute` → **87.8 m/s (171 kt)**, `32.7 m` AGL, **+13.4 m/s (+2,638 fpm)**, `Gears Up` retracting (`0.889`).
+      - `F-14A-135-GR` (Stennis, hands-off): `Catapult Salute` → **84.0 m/s (163 kt)**, `33.6 m` AGL, **+12.9 m/s (+2,539 fpm)**, `Gears Up` retracting (`0.828`).
+      - `F-14BU` (Stennis, hands-off): `Catapult Salute` → **88.3 m/s (172 kt)**, `33.1 m` AGL, **+13.7 m/s (+2,697 fpm)**, `Gears Up` retracting (`0.891`).
+      - `A-4E-C` (Stennis, with transparent simulated-pilot `+0.22` bow-clearance stick pull for the 1950s hydraulic jet): `Flap Handle - DOWN` + `Pilot Salute` → **91.9 m/s (179 kt)**, `28.1 m` AGL, **+4.6 m/s (+906 fpm)**, `Landing Gear Handle - UP` retracting (`0.824`).
+      - `Su-33` (Kuznetsov ski-jump, hands-off): `Flaps Landing Position` + `Throttle Both -1.0` + `Special Afterburner Mode` → **61.6 m/s (120 kt)**, `29.1 m` AGL, **+6.0 m/s (+1,181 fpm)** (note: live voice `"gear up"` also verified `confirmed=True` on prior Su-33 pass).
+  - **Automated gates:** `scripts/build.py all` passed (**1,372 tests at 100.00% statement/branch coverage**, **499 Slate nodes / 21 flows**, Ruff, strict Mypy `145/145`, isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, **29/29 mutants killed**, and 2-pass adversarial PR audit PASS).
+- **Open limits:** Stage B launched from DCS `From Runway` Catapult 1 / Ski-Jump Spot 1 (already positioned on the shuttle); autonomous moving-deck taxi from cold parking to the 1–2 m catapult shuttle hookup and carrier Case I recovery remain open under `#64` (now unblocked with live `flight.carrier.*` body-frame telemetry).
+
+---
+
 ## 2026-12-27 — 300/300 Live Multi-Sim Coverage Grid (Option B Hybrid) & Multi-Pass Adversarial PR Hardening
 
 - **Scope:** Executed all **300 / 300** cells of Joker 2's multi-sim coverage grid live under Option B Hybrid across all **23 installed DCS World aircraft**, **Falcon BMS 4.38**, and **Nuclear Option 0.35.4** using real Kokoro-82M TTS → Faster-Whisper STT → Option B Hybrid routing, iterating through six adversarial PR audit passes until every gate and live cell passed cleanly.

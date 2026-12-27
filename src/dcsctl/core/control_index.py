@@ -29,37 +29,34 @@ class ControlEntry(StrictModel):
 
     # slate: nodes/dcsctl/core/control_index/ControlEntry/score
     # intent: Compute deterministic relevance score for this ControlEntry against primary and synonym-expanded query tokens.
-    # contract: If not primary and not expanded, return 1.0. Build label_w = set(re.findall(r'[a-z0-9]+', self.label.lower())) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. Return 0.0 if pts == 0.0 else max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0) rather than fragile hand-summed floats.
+    # contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If not primary and not expanded: return 1.0. Build label_w = set(re.findall(r'[a-z0-9]+', self.label.lower())) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. If pts == 0.0: return 0.0. Demote camera/view controls (excluding real gun/trigger/sight switches like CAMERA/GUN Trigger) when the user did NOT ask for a view/camera: view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}; cat_low = self.category.lower(); is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'}); if is_view and not (primary & view_words): pts *= 0.25. Return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0).
     def score(self, primary: set[str], expanded: set[str]) -> float:
         if not primary and not expanded:
             return 1.0
-
         label_w = set(re.findall(r'[a-z0-9]+', self.label.lower()))
         meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower()))
-
         pts = 0.0
-
         for tok in primary:
             if any(w.startswith(tok) for w in label_w):
                 pts += 4.0
             elif any(w.startswith(tok) for w in meta_w):
                 pts += 2.0
-
         for tok in (expanded - primary):
             if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)):
                 pts += 1.5
-
         if pts == 0.0:
             return 0.0
-
-        bonus = 0.5 if self.bindings else 0.0
-        penalty = 0.5 if self.unavailable else 0.0
-        return max(0.05, pts + bonus - penalty)
+        view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}
+        cat_low = self.category.lower()
+        is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'})
+        if is_view and not (primary & view_words):
+            pts *= 0.25
+        return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0))
 
 
 # slate: nodes/dcsctl/core/control_index/expand_query_tokens
 # intent: Split a query into primary keywords and synonym-expanded tokens for DCS/BMS/Nuclear Option controls across carrier, lighting, guns/BFM, BVR, CMS, power/pwr, brakes, and radar (including Whisper 'brake lock' -> 'break lock' homophone recovery).
-# contract: Keep <34 lines, ZERO blank lines, ZERO trailing spaces, standard PEP-8 spacing after commas. Find r'[a-z0-9]+' in query.lower(), drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start seed = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'). If 'brake' in seed and 'lock' in seed: replace 'brake' with 'break' in primary (`primary = ['break' if t == 'brake' else t for t in primary]`) and update `seed.discard('brake'); seed.add('break')`. Set expanded = set(seed). Expand groups ({'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'}, {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'}, {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'}, {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'}, {'master', 'arm', 'hot', 'safe'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'}, {'unlock', 'deselect', 'break', 'clear', 'cancel'}, {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'}, {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}): check `if seed & group: expanded |= group` (check against `seed`, NOT `expanded`, so overlapping groups do not transitively chain). Return (set(primary), expanded). ZERO imports!
+# contract: Keep <36 lines, ZERO blank lines, ZERO trailing spaces, standard PEP-8 spacing after commas. Find r'[a-z0-9]+' in query.lower(), drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start seed = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'). If 'brake' in seed and 'lock' in seed: replace 'brake' with 'break' in primary (`primary = ['break' if t == 'brake' else t for t in primary]`) and update `seed.discard('brake'); seed.add('break')`. Set expanded = set(seed). Expand groups ({'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'}, {'salute', 'shooter'}, {'cat', 'catapult', 'launch', 'launchbar', 'launchpad', 'hook', 'strut', 'kneel'}, {'unfold', 'spread', 'fold', 'folding'}, {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'}, {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'}, {'master', 'arm', 'hot', 'safe'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'}, {'unlock', 'deselect', 'break', 'clear', 'cancel'}, {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'}, {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}): check `if seed & group: expanded |= group` (check against `seed`, NOT `expanded`, so overlapping groups do not transitively chain). Return (set(primary), expanded). ZERO imports!
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     tokens = re.findall(r'[a-z0-9]+', query.lower())
     stop_words = {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}
@@ -73,9 +70,11 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
         seed.discard('brake')
         seed.add('break')
     expanded = set(seed)
-    groups = [
+    groups = (
         {'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'},
-        {'cat', 'catapult', 'launch', 'launchbar', 'salute', 'hook', 'strut', 'kneel'},
+        {'salute', 'shooter'},
+        {'cat', 'catapult', 'launch', 'launchbar', 'launchpad', 'hook', 'strut', 'kneel'},
+        {'unfold', 'spread', 'fold', 'folding'},
         {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'},
         {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'},
         {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'},
@@ -86,7 +85,7 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
         {'unlock', 'deselect', 'break', 'clear', 'cancel'},
         {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
         {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}
-    ]
+    )
     for group in groups:
         if seed & group:
             expanded |= group
