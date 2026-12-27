@@ -826,7 +826,9 @@ def format_send_input_events(binding: BmsKeyBinding) -> list[tuple[int, bool, bo
     return events
 
 
-def read_shared_memory_win32(name: str, size: int) -> bytes | None:  # pragma: no cover
+def read_shared_memory_win32(
+    name: str, size: int
+) -> bytes | None:  # pragma: no cover - live Win32 shared memory OS boundary
     """Read `size` bytes from an open Win32 named shared memory mapping, or None if absent."""
     data: bytes | None = None
     if sys.platform == "win32":

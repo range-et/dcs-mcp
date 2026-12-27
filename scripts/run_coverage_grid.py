@@ -1157,6 +1157,25 @@ def main() -> int:
         out_path.unlink()
 
     cells = mission_corpus.build_coverage_grid()
+    ac_filter = (
+        {a.strip() for a in args.aircraft.split(",") if a.strip()} if args.aircraft else None
+    )
+    selected_cells = tuple(
+        c
+        for c in cells
+        if args.sim in ("all", c.sim)
+        and (not ac_filter or c.sim != "dcs" or c.aircraft in ac_filter)
+    )
+    known_dcs = {c.aircraft for c in cells if c.sim == "dcs"}
+    unknown_ac = sorted(ac_filter - known_dcs) if ac_filter and args.sim in ("all", "dcs") else []
+    if unknown_ac or not selected_cells:
+        print(
+            f"ERROR: Invalid filter (--sim={args.sim!r}, --aircraft={args.aircraft!r}); "
+            f"unknown DCS aircraft={unknown_ac}, matched_cells={len(selected_cells)}.",
+            file=sys.stderr,
+        )
+        return 1
+
     state = _load_state(out_path)
     state["cells"].update(verify_pruned_cells(cells))
     _save_state(out_path, state)
@@ -1167,9 +1186,6 @@ def main() -> int:
         raise SystemExit(f"OpenRouter auth probe failed: {auth.detail}")
 
     vpipe = _VoicePipe(args.stt_model)
-    ac_filter = (
-        {a.strip() for a in args.aircraft.split(",") if a.strip()} if args.aircraft else None
-    )
 
     if args.sim in ("all", "dcs"):
         run_dcs_grid(
@@ -1215,12 +1231,6 @@ def main() -> int:
             only_unrun=args.only_unrun,
         )
 
-    selected_cells = tuple(
-        c
-        for c in cells
-        if args.sim in ("all", c.sim)
-        and (not ac_filter or c.sim != "dcs" or c.aircraft in ac_filter)
-    )
     summary = _summarize(selected_cells, state)
     print("\n=== 300-CELL MULTI-SIM COVERAGE GRID SUMMARY ===")
     print(json.dumps(summary, indent=2))

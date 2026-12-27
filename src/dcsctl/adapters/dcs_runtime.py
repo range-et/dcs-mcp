@@ -309,20 +309,29 @@ def stage_and_load_mission(
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+    before: dict[str, str] = {}
     old_session = ""
     for _ in range(3):
-        old_session = bridge_status(dcs_dir).get("session", "")
+        before = bridge_status(dcs_dir)
+        old_session = before.get("session", "")
         if old_session:
             break
         time.sleep(0.05)
+    prev_marker = (before.get("seq", ""), before.get("real_time", ""), before.get("last", ""))
     seq = send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
+    req_path = dcs_dir / "dcsctl" / "request.txt"
 
     def _loaded() -> bool:
         st = bridge_status(dcs_dir)
         last = st.get("last", "")
         raw_seq = st.get("request_seq", "0")
         req_seq = int(raw_seq) if raw_seq.isdigit() else 0
-        if req_seq >= seq and last.startswith("rejected:"):
+        cur_marker = (st.get("seq", ""), st.get("real_time", ""), last)
+        if (req_seq >= seq and last.startswith("rejected:")) or (
+            not req_path.exists()
+            and cur_marker != prev_marker
+            and last == "rejected: invalid, replayed or expired request"
+        ):
             raise IoError(f"Hot-load mission rejected: {last}")
         return (
             st.get("phase") == "simulation"

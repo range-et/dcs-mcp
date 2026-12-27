@@ -2,16 +2,17 @@
   "slate": 3,
   "name": "parse_dotenv",
   "intent": "Parse KEY=VALUE lines from a .env file, ignoring comments and blank lines, stripping optional export prefix and matching single or double quotes.",
-  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-continue across 2 lines (NO E701!). Signature: def parse_dotenv(text: str) -> dict[str, str]:. out: dict[str, str] = {}. For raw in text.splitlines(): line = raw.strip(); (if not line or line.startswith('#'): continue); (if line.startswith('export '): line = line[7:].strip()); (if '=' not in line: continue); key, val = line.split('=', 1); key = key.strip(); val = val.strip(); (if not key or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key): continue); (if val and val[0] in ('\"', \"'\"): end = val.find(val[0], 1); val = val[1:end] if end != -1 else val); (elif ' #' in val: val = val.split(' #', 1)[0].strip()); out[key] = val. Return out. In Unit Check, write ONLY: def test_pd(): assert parse_dotenv('# c\\nexport FOO=\"bar\"\\nBAZ=1 # hi\\nBAD-KEY=x\\n') == {'FOO': 'bar', 'BAZ': '1'}",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports (CRITICAL: NEVER write `import re` inside the function; `re` is already imported at module level!). Format EVERY if-return/if-continue across 2 lines (NO E701!). Signature: def parse_dotenv(text: str) -> dict[str, str]:. out: dict[str, str] = {}. For raw in text.splitlines(): line = raw.strip(); (if not line or line.startswith('#'): continue); (if line.startswith('export '): line = line[7:].strip()); (if '=' not in line: continue); key, val = line.split('=', 1); key = key.strip(); val = val.strip(); (if not key or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', key): continue); (if val and val[0] in ('\"', \"'\"): q = val[0]; m = re.match(rf'^{q}(.*?){q}(?:\\s+#.*)?$', val); (if m: val = m.group(1))); (elif ' #' in val: val = val.split(' #', 1)[0].strip()); out[key] = val. Return out. In Unit Check, write ONLY: def test_pd(): assert parse_dotenv('# c\\nexport FOO=\"bar\" # trailing\\nDIR=\\'C:\\\\Pilot\\'s DCS\\'\\nBAZ=1 # hi\\nBAD-KEY=x\\n') == {'FOO': 'bar', 'DIR': \"C:\\\\Pilot's DCS\", 'BAZ': '1'}",
   "check": [
     "def test_pd():",
-    "    assert parse_dotenv('# c\\nexport FOO=\"bar\" # trailing\\nBAZ=1 # hi\\nBAD-KEY=x\\n') == {'FOO': 'bar', 'BAZ': '1'}"
+    "    assert parse_dotenv('# c\\nexport FOO=\"bar\" # trailing\\nBAZ=1 # hi\\nBAD-KEY=x\\n') == {'FOO': 'bar', 'BAZ': '1'}",
+    "    assert parse_dotenv(\"DIR='C:\\\\Games\\\\Pilot's DCS'\\nA='Pilot's' # 'note'\\nH=\\\"x # y\\\"\\nU=\\\"raw\\n\") == {'DIR': \"C:\\\\Games\\\\Pilot's DCS\", 'A': \"Pilot's\", 'H': 'x # y', 'U': '\"raw'}"
   ],
   "verification": {
     "nodeId": "dcsctl/core/env_config/parse_dotenv",
     "state": "passed",
-    "timestamp": 1798344592214,
-    "sourceHash": "sha256:019883dd4154b164e5e95c3369f09c231523b7687d2ae7834a46b973dde95769",
+    "timestamp": 1798346754453,
+    "sourceHash": "sha256:89e7f29f9a4a4b5541d404bfb5ce5a922f745233ee3c5798349b5db577d62e74",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +30,5 @@
     "dcsctl/core/env_config/_prelude"
   ],
   "codeFile": "parse_dotenv.py",
-  "codeHash": "sha256:019883dd4154b164e5e95c3369f09c231523b7687d2ae7834a46b973dde95769"
+  "codeHash": "sha256:89e7f29f9a4a4b5541d404bfb5ce5a922f745233ee3c5798349b5db577d62e74"
 }

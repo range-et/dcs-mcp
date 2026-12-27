@@ -831,3 +831,125 @@ def test_greptile_hybrid_more_steps_and_malformed_after_executed(
     assert seen_tool_counts[1] > 2
     assert "Executed Landing Gear Down: sent." in out
     assert "later tool request was invalid" in out
+
+
+def test_greptile_pass2_holistic_regression_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    from dcsctl.adapters import sim_assistant as agent  # noqa: PLC0415
+    from dcsctl.adapters import trace_store  # noqa: PLC0415
+    from dcsctl.core.semantic_guard import is_destructive_request  # noqa: PLC0415
+
+    # #01: Malformed non-string tool names (list/dict) return False instead of TypeError
+    assert not agent._valid_tool_calls(
+        [{"id": "1", "type": "function", "function": {"name": ["bad"]}}],
+        {"simulator_status"},
+    )
+    assert not agent._valid_tool_calls(
+        [{"id": "1", "type": "function", "function": {"name": {"bad": 1}}}],
+        None,
+    )
+    store = ChatStore(tmp_path / "s_tool")
+    cid = store.new_chat()
+    monkeypatch.setattr(
+        agent,
+        "_complete",
+        lambda *_a: {
+            "role": "assistant",
+            "tool_calls": [
+                {"id": "t1", "type": "function", "function": {"name": ["bad"], "arguments": "{}"}}
+            ],
+        },
+    )
+    bad_reply = agent.reply(store, cid, "status", "sk-key", threading.Event())
+    assert "invalid tool request" in bad_reply.lower()
+
+    # #02: Oversized tokens clamp safely AND legacy 2**63-1 rows never overflow SQLite SUM/TOTAL
+    store_u = ChatStore(tmp_path / "s_usage")
+    trace_store.record_llm_usage(
+        store_u,
+        "openrouter",
+        "openai/gpt-4.1-mini",
+        {"prompt_tokens": 10**25, "completion_tokens": 1},
+    )
+    trace_store.record_llm_usage(
+        store_u, "lfm", "lfm", {"prompt_tokens": 10, "completion_tokens": 2}
+    )
+    summary = trace_store.usage_summary(store_u)
+    assert summary["total_calls"] == 2
+    assert summary["prompt_tokens"] == 1_000_000_010
+    assert summary["completion_tokens"] == 3
+    with store_u.connect() as db:
+        db.execute(
+            "INSERT INTO llm_usage"
+            "(provider, model, prompt_tokens, completion_tokens, cost_usd, created) "
+            "VALUES(?,?,?,?,?,?)",
+            ("openrouter", "legacy", (1 << 63) - 1, (1 << 63) - 1, 0.0, 1.0),
+        )
+    summary_legacy = trace_store.usage_summary(store_u)
+    assert summary_legacy["total_calls"] == 3
+    assert summary_legacy["prompt_tokens"] > (1 << 63) - 1
+
+    # #07: "cut the engine" / "cut fuel" stage CONFIRM REQUIRED in Ask and execute in Eager
+    assert is_destructive_request("cut the engine") == "destructive_command_blocked"
+    assert is_destructive_request("cut left engine") == "destructive_command_blocked"
+    assert is_destructive_request("cut fuel") == "destructive_command_blocked"
+    assert is_destructive_request("cut the throttle") == "destructive_command_blocked"
+    assert is_destructive_request("stop fuel pump", "Fuel Boost Pump") == ""
+    store_c = ChatStore(tmp_path / "s_cut")
+    chat_c = store_c.new_chat()
+    s_ask = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=True)
+    store_c.save_settings(s_ask)
+    ask_msg, _ = agent._exec_command(
+        store_c,
+        s_ask,
+        {"command_id": "e1", "value": None},
+        {"e1": ("F-16C_50", "s1", "Engine Cut-Off", "bind")},
+        threading.Event(),
+        "cut the engine",
+        chat_c,
+    )
+    assert ask_msg is not None
+    assert "CONFIRM REQUIRED" in ask_msg
+
+    s_eager = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=False)
+    store_c.save_settings(s_eager)
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Engine Cut-Off: sent.")
+    eager_msg, _ = agent._exec_command(
+        store_c,
+        s_eager,
+        {"command_id": "e1", "value": None},
+        {"e1": ("F-16C_50", "s1", "Engine Cut-Off", "bind")},
+        threading.Event(),
+        "cut the engine",
+        chat_c,
+    )
+    assert eager_msg == "Engine Cut-Off: sent."
+
+    # #04: scripts/run_coverage_grid.py exits non-zero when --aircraft typo matches 0 cells
+    grid_script = Path(__file__).resolve().parents[1] / "scripts" / "run_coverage_grid.py"
+    spec = importlib.util.spec_from_file_location("joker_grid_script_test", grid_script)
+    assert spec is not None
+    assert spec.loader is not None
+    grid_mod = importlib.util.module_from_spec(spec)
+    sys.modules["joker_grid_script_test"] = grid_mod
+    spec.loader.exec_module(grid_mod)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_coverage_grid.py",
+            "--grid-dir",
+            str(tmp_path / "grid_out"),
+            "--profile-dcs",
+            str(tmp_path / "dcs_profile"),
+            "--sim",
+            "dcs",
+            "--aircraft",
+            "F-16C_typo",
+        ],
+    )
+    assert grid_mod.main() == 1

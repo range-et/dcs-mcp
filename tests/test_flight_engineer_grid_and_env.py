@@ -866,10 +866,17 @@ def test_build_script_node_dir_cross_platform_and_resolved_game_dir(
     (fake_bin / "node").write_text("#!/bin/sh\n", encoding="utf-8")
     monkeypatch.setattr(mod.sys, "platform", "linux")
     monkeypatch.setattr(mod.shutil, "which", lambda _t: None)
-    monkeypatch.setenv("NODE_DIR", str(fake_bin))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NODE_DIR", "custom_node")
     found, env = mod._find_node_tool("node")
-    assert Path(found) == fake_bin / "node"
-    assert str(fake_bin) in env["PATH"]
+    assert Path(found).is_absolute()
+    assert Path(found) == (fake_bin / "node").resolve()
+    assert str(fake_bin.resolve()) in env["PATH"]
+    monkeypatch.setattr(mod.shutil, "which", lambda _t: "custom_node/node")
+    found_rel, _ = mod._find_node_tool("node")
+    assert Path(found_rel).is_absolute()
+    assert Path(found_rel) == (fake_bin / "node").resolve()
+    monkeypatch.setattr(mod.shutil, "which", lambda _t: None)
 
     rel_game = tmp_path / "no_game"
     (rel_game / "BepInEx" / "core").mkdir(parents=True)
@@ -893,9 +900,21 @@ def test_greptile_flight_engineer_bms_warbird_and_dotenv_guards(
     from dcsctl.core.env_config import parse_dotenv  # noqa: PLC0415
     from dcsctl.core.mission_corpus import PilotProbe, evaluate_debug_delta  # noqa: PLC0415
 
-    # #48: Quoted .env values with trailing comments strip both comment and quotes cleanly.
-    parsed = parse_dotenv('DCS_INSTALL_DIR="C:\\Program Files\\DCS" # standalone\nUNCLOSED="raw\n')
-    assert parsed == {"DCS_INSTALL_DIR": r"C:\Program Files\DCS", "UNCLOSED": '"raw'}
+    # #48 + pass-2 #05: Quoted .env values strip trailing comments AND preserve inner apostrophes.
+    parsed = parse_dotenv(
+        'DCS_INSTALL_DIR="C:\\Program Files\\DCS" # standalone\n'
+        "USER_DIR='C:\\Games\\Pilot's DCS'\n"
+        "APOS_NOTE='Pilot's' # 'quoted'\n"
+        'HASH_IN="x # y"\n'
+        'UNCLOSED="raw\n'
+    )
+    assert parsed == {
+        "DCS_INSTALL_DIR": r"C:\Program Files\DCS",
+        "USER_DIR": r"C:\Games\Pilot's DCS",
+        "APOS_NOTE": "Pilot's",
+        "HASH_IN": "x # y",
+        "UNCLOSED": '"raw',
+    }
 
     # #50: auto_radiators=False emits manual advisory wording (never "opening radiators").
     man_c = decide_engine_assist(

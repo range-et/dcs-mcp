@@ -4,12 +4,12 @@ def record_llm_usage(
     model: str,
     usage: dict[str, Any] | None = None,
 ) -> None:
-    max_i64 = (1 << 63) - 1
+    max_tok = 1_000_000_000
     u = usage if isinstance(usage, dict) else {}
     raw_pt = u.get('prompt_tokens')
-    pt = min(max(0, int(raw_pt)), max_i64) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
+    pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
     raw_ct = u.get('completion_tokens')
-    ct = min(max(0, int(raw_ct)), max_i64) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
+    ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
     raw_cost = u.get('cost')
     if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)):
         cost = max(0.0, float(raw_cost))

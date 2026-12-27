@@ -4,8 +4,8 @@ def usage_summary(store: ChatStore) -> dict[str, Any]:
         row = db.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, "
             "COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, "
-            "COALESCE(SUM(prompt_tokens), 0) AS pt, COALESCE(SUM(completion_tokens), 0) AS ct, "
-            "COALESCE(SUM(cost_usd), 0.0) AS usd FROM llm_usage"
+            "TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd "
+            "FROM llm_usage"
         ).fetchone()
     n = int(row['n'])
     lfm = int(row['lfm'])
@@ -14,8 +14,7 @@ def usage_summary(store: ChatStore) -> dict[str, Any]:
     ct = int(row['ct'])
     usd = round(float(row['usd']), 6)
     summary = (
-        'LLM spend: $0.0000 (0 calls)'
-        if n == 0
+        'LLM spend: $0.0000 (0 calls)' if n == 0
         else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'
     )
     return {

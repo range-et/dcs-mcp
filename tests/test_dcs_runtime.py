@@ -373,3 +373,39 @@ def test_stage_and_load_mission_validates_and_waits(
     )
     with pytest.raises(OSError, match="disk full"):
         dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+
+
+def test_stage_and_load_mission_fast_fails_on_expired_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.core.errors import IoError  # noqa: PLC0415
+
+    folder = tmp_path / "dcsctl"
+    folder.mkdir()
+    miz = tmp_path / "m.miz"
+    miz.write_bytes(b"PK")
+    (folder / "status.txt").write_text(
+        "seq=5\nprotocol=1\nsession=new-2\nrequest_seq=1\nreal_time=15.1\n"
+        "phase=simulation\nlast=rejected: invalid, replayed or expired request\n"
+    )
+    expired_checked = False
+
+    def fake_wait_expired(chk: object, *_a: object) -> bool:
+        nonlocal expired_checked
+        assert callable(chk)
+        assert chk() is False
+        expired_checked = True
+        (folder / "request.txt").unlink()
+        (folder / "status.txt").write_text(
+            "seq=6\nprotocol=1\nsession=new-2\nrequest_seq=1\nreal_time=21.2\n"
+            "phase=simulation\nlast=rejected: invalid, replayed or expired request\n"
+        )
+        return bool(chk())
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", fake_wait_expired)
+    with pytest.raises(
+        IoError,
+        match="Hot-load mission rejected: rejected: invalid, replayed or expired request",
+    ):
+        dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+    assert expired_checked is True

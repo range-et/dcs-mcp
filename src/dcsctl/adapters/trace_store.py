@@ -99,19 +99,19 @@ def record_feedback(store: ChatStore, chat: str, raw_args: str) -> str:
 
 # slate: nodes/dcsctl/adapters/trace_store/record_llm_usage
 # intent: Record one bounded LLM completion call (provider lfm|openrouter, model, prompt/completion tokens, and USD cost) into ChatStore.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. max_i64 = (1 << 63) - 1. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = min(max(0, int(raw_pt)), max_i64) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = min(max(0, int(raw_ct)), max_i64) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 'bad', 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', None); assert s.path.is_file()
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. max_tok = 1_000_000_000. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 10**25, 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', {'prompt_tokens': 10}); assert s.path.is_file()
 def record_llm_usage(
     store: ChatStore,
     provider: str,
     model: str,
     usage: dict[str, Any] | None = None,
 ) -> None:
-    max_i64 = (1 << 63) - 1
+    max_tok = 1_000_000_000
     u = usage if isinstance(usage, dict) else {}
     raw_pt = u.get('prompt_tokens')
-    pt = min(max(0, int(raw_pt)), max_i64) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
+    pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
     raw_ct = u.get('completion_tokens')
-    ct = min(max(0, int(raw_ct)), max_i64) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
+    ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
     raw_cost = u.get('cost')
     if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)):
         cost = max(0.0, float(raw_cost))
@@ -152,15 +152,15 @@ def record_trace(store: ChatStore, chat: str, aircraft: str, session: str, route
 
 # slate: nodes/dcsctl/adapters/trace_store/usage_summary
 # intent: Aggregate local LFM vs OpenRouter call counts, token totals, and USD spend from ChatStore into a dictionary and concise display summary.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: row = db.execute("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, COALESCE(SUM(prompt_tokens), 0) AS pt, COALESCE(SUM(completion_tokens), 0) AS ct, COALESCE(SUM(cost_usd), 0.0) AS usd FROM llm_usage").fetchone(). n = int(row['n']); lfm = int(row['lfm']); cloud = int(row['cloud']); pt = int(row['pt']); ct = int(row['ct']); usd = round(float(row['usd']), 6). summary = 'LLM spend: $0.0000 (0 calls)' if n == 0 else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'. Return {'total_calls': n, 'lfm_calls': lfm, 'cloud_calls': cloud, 'prompt_tokens': pt, 'completion_tokens': ct, 'cost_usd': usd, 'summary': summary}. In Unit Check, write ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: row = db.execute("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd FROM llm_usage").fetchone(). n = int(row['n']); lfm = int(row['lfm']); cloud = int(row['cloud']); pt = int(row['pt']); ct = int(row['ct']); usd = round(float(row['usd']), 6). summary = 'LLM spend: $0.0000 (0 calls)' if n == 0 else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'. Return {'total_calls': n, 'lfm_calls': lfm, 'cloud_calls': cloud, 'prompt_tokens': pt, 'completion_tokens': ct, 'cost_usd': usd, 'summary': summary}. In Unit Check, write ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0
 def usage_summary(store: ChatStore) -> dict[str, Any]:
     _ensure_schema(store)
     with store.connect() as db:
         row = db.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, "
             "COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, "
-            "COALESCE(SUM(prompt_tokens), 0) AS pt, COALESCE(SUM(completion_tokens), 0) AS ct, "
-            "COALESCE(SUM(cost_usd), 0.0) AS usd FROM llm_usage"
+            "TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd "
+            "FROM llm_usage"
         ).fetchone()
     n = int(row['n'])
     lfm = int(row['lfm'])
@@ -169,8 +169,7 @@ def usage_summary(store: ChatStore) -> dict[str, Any]:
     ct = int(row['ct'])
     usd = round(float(row['usd']), 6)
     summary = (
-        'LLM spend: $0.0000 (0 calls)'
-        if n == 0
+        'LLM spend: $0.0000 (0 calls)' if n == 0
         else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'
     )
     return {

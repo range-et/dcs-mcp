@@ -274,7 +274,9 @@ def _disabled_rewired_actions(xml_text: str) -> set[str]:
     return disabled
 
 
-def _read_registry_keyboard_xmls() -> tuple[str, ...]:  # pragma: no cover
+def _read_registry_keyboard_xmls() -> tuple[
+    str, ...
+]:  # pragma: no cover - live Win32 registry OS boundary
     xmls: list[str] = []
     if sys.platform == "win32":
         import winreg  # noqa: PLC0415

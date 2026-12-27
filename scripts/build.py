@@ -164,7 +164,8 @@ def _windows_node_dirs() -> list[Path]:
 def _find_node_tool(tool: str) -> tuple[str, dict[str, str]]:
     found = shutil.which(tool)
     if found is not None:
-        return found, os.environ.copy()
+        resolved = str(Path(found).resolve()) if not Path(found).is_absolute() else found
+        return resolved, os.environ.copy()
     if sys.platform == "win32":
         suffixes: tuple[str, ...] = (".exe", ".cmd") if tool == "node" else (".cmd", ".exe")
     else:
@@ -175,11 +176,12 @@ def _find_node_tool(tool: str) -> tuple[str, dict[str, str]]:
     if sys.platform == "win32":
         dirs.extend(_windows_node_dirs())
     for directory in dirs:
+        resolved_dir = directory.resolve()
         for suffix in suffixes:
-            candidate = directory / f"{tool}{suffix}"
+            candidate = resolved_dir / f"{tool}{suffix}"
             if candidate.is_file():
                 env = os.environ.copy()
-                env["PATH"] = f"{directory}{os.pathsep}{env.get('PATH', '')}"
+                env["PATH"] = f"{resolved_dir}{os.pathsep}{env.get('PATH', '')}"
                 return str(candidate), env
     raise BuildError(
         f"`{tool}` not found on PATH, NODE_DIR, or standard NVM paths. "
