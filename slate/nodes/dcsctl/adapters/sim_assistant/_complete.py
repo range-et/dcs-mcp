@@ -1,4 +1,10 @@
-def _complete(model: str, key: str, messages: list[dict[str, Any]], local: bool = False, tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _complete(
+    model: str,
+    key: str,
+    messages: list[dict[str, Any]],
+    local: bool = False,
+    tools: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     offered = tools if tools is not None else schemas()
     if local:
         payload = _local_payload(messages, offered)
@@ -16,6 +22,8 @@ def _complete(model: str, key: str, messages: list[dict[str, Any]], local: bool 
         if len(raw) > 131072:
             raise ValueError('Provider response exceeded the size limit.')
         body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise ValueError('Invalid provider payload.')
         _LAST_USAGE.value = body.get('usage') if isinstance(body.get('usage'), dict) else None
         message = body['choices'][0]['message']
         if not isinstance(message, dict):

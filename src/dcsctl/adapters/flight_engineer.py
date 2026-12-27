@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from dcsctl.adapters import auto_cms, dcs_tools, sim_registry
+from dcsctl.core.aircraft_modules import capabilities_for_aircraft
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_engineer import (
@@ -59,14 +60,27 @@ def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
     if active is None:
         return None
     plugin, ctx, _ = active
-    plan = plan_power_mode(ctx.aircraft or "F-16C_50", mode)
+    ac = ctx.aircraft or "F-16C_50"
+    plan = plan_power_mode(ac, mode)
     if not plan.steps:
         return plan.summary
-    cb = (
-        "AFCoarseThrottleUp"
-        if plan.mode in ("combat", "takeoff", "climb", "max_continuous")
-        else "AFCoarseThrottleDown"
-    )
+    bound_ids = {c.identifier.lower() for c in plugin.list_controls("", limit=2000) if c.bindings}
+    if plan.mode == "approach":
+        if "18" in ac and "simf18throttleatc" in bound_ids:
+            cb, exact = "SimF18ThrottleATC", True
+        else:
+            return (
+                f"Falcon BMS {ac} has no bound approach auto-throttle control; "
+                "adjust throttle manually."
+            )
+    elif plan.mode == "combat" and "afabfull" in bound_ids:
+        cb, exact = "AFABFull", True
+    elif plan.mode == "idle" and "afidle" in bound_ids:
+        cb, exact = "AFIdle", True
+    elif plan.mode in ("combat", "takeoff", "climb", "max_continuous"):
+        cb, exact = "AFCoarseThrottleUp", False
+    else:
+        cb, exact = "AFCoarseThrottleDown", False
     out = sim_registry.execute_sim_control(
         f"sim:bms:{cb}",
         settings.enabled_sims,
@@ -74,10 +88,16 @@ def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
         session=ctx.session or "bms-live",
         user_text="",
     )
-    return f"{plan.summary} Applied: {out}."
+    if exact:
+        return f"{plan.summary} Applied: {out}."
+    direction = "up" if cb == "AFCoarseThrottleUp" else "down"
+    return (
+        f"Falcon BMS coarse throttle step {direction} (relative; adjust lever for exact "
+        f"{plan.mode} setting). Applied: {out}."
+    )
 
 
-def execute_power_mode(
+def execute_power_mode(  # noqa: PLR0912 - ordered multi-sim and warbird safety dispatch
     settings: ChatSettings,
     mode: str,
     stop: threading.Event,
@@ -87,6 +107,11 @@ def execute_power_mode(
         raise InterruptedError("Command cancelled.")
     if not settings.commands_enabled:
         raise InvalidInputError("Enable cockpit commands in Settings first.")
+    if "dcs" not in settings.enabled_sims:
+        bms_out = _execute_bms_power_mode(settings, mode)
+        if bms_out is not None:
+            return bms_out
+        raise InvalidInputError("No enabled DCS or Falcon BMS live session is available.")
     profile = Path(settings.dcs_dir) if settings.dcs_dir.strip() else Path(".")
     try:
         state = dcs_tools.identity(profile)
@@ -99,19 +124,33 @@ def execute_power_mode(
     plan = plan_power_mode(aircraft, mode)
     if not plan.steps:
         return plan.summary
+    ordered = len(plan.steps) > 1 and capabilities_for_aircraft(aircraft).is_warbird
     applied: list[str] = []
+    aborted_at = ""
     for step in plan.steps:
         if stop.is_set():
             raise InterruptedError("Command cancelled.")
         matched = _match_step_tool(profile, aircraft, step)
         if matched is None:
+            if ordered:
+                aborted_at = step.control_query
+                break
             continue
         cid, label = matched
         try:
             dcs_tools.execute(settings, cid, step.value, aircraft, session, stop, user_text="")
             applied.append(label)
         except (DcsctlError, OSError, ValueError):
+            if ordered:
+                aborted_at = label
+                break
             continue
+    if aborted_at:
+        done = f" Applied before stopping: {', '.join(applied)}." if applied else ""
+        return (
+            f"{plan.summary} Incomplete: stopped at '{aborted_at}' to preserve engine-safe "
+            f"order.{done}"
+        )
     if not applied:
         return f"{plan.summary} (No matching writable controls in live catalogue.)"
     return f"{plan.summary} Applied: {', '.join(applied)}."

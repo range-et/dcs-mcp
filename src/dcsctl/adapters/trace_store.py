@@ -5,6 +5,7 @@ from dcsctl.core.trace_record import format_debrief, redact_secrets, classify_tr
 from typing import Any
 import time
 import math
+import sqlite3
 import uuid
 
 
@@ -98,14 +99,19 @@ def record_feedback(store: ChatStore, chat: str, raw_args: str) -> str:
 
 # slate: nodes/dcsctl/adapters/trace_store/record_llm_usage
 # intent: Record one bounded LLM completion call (provider lfm|openrouter, model, prompt/completion tokens, and USD cost) into ChatStore.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. Call _ensure_schema(store). u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = max(0, int(raw_pt)) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = max(0, int(raw_ct)) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. With store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); db.execute('DELETE FROM llm_usage WHERE seq NOT IN (SELECT seq FROM llm_usage ORDER BY seq DESC LIMIT 1000)'). In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 'bad', 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', None); assert s.path.is_file()
-def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:
-    _ensure_schema(store)
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. max_i64 = (1 << 63) - 1. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = min(max(0, int(raw_pt)), max_i64) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = min(max(0, int(raw_ct)), max_i64) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 'bad', 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', None); assert s.path.is_file()
+def record_llm_usage(
+    store: ChatStore,
+    provider: str,
+    model: str,
+    usage: dict[str, Any] | None = None,
+) -> None:
+    max_i64 = (1 << 63) - 1
     u = usage if isinstance(usage, dict) else {}
     raw_pt = u.get('prompt_tokens')
-    pt = max(0, int(raw_pt)) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
+    pt = min(max(0, int(raw_pt)), max_i64) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
     raw_ct = u.get('completion_tokens')
-    ct = max(0, int(raw_ct)) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
+    ct = min(max(0, int(raw_ct)), max_i64) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
     raw_cost = u.get('cost')
     if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)):
         cost = max(0.0, float(raw_cost))
@@ -113,12 +119,15 @@ def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[st
         cost = 0.0
     else:
         cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0
-    with store.connect() as db:
-        db.execute(
-            'INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)',
-            (provider[:32], model[:120], pt, ct, cost, time.time())
-        )
-        db.execute('DELETE FROM llm_usage WHERE seq NOT IN (SELECT seq FROM llm_usage ORDER BY seq DESC LIMIT 1000)')
+    try:
+        _ensure_schema(store)
+        with store.connect() as db:
+            db.execute(
+                'INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)',
+                (provider[:32], model[:120], pt, ct, cost, time.time())
+            )
+    except (OSError, sqlite3.Error, OverflowError, ValueError):
+        return
 
 
 # slate: nodes/dcsctl/adapters/trace_store/record_trace

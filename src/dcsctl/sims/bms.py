@@ -760,9 +760,41 @@ def parse_keyfile_text(text: str) -> dict[str, BmsKeyBinding]:
     return bindings
 
 
+def _active_keyfile_from_pop(config_dir: Path) -> Path | None:
+    if not config_dir.is_dir():
+        return None
+    key_files = sorted(
+        (p for p in config_dir.glob("*.key") if p.is_file()),
+        key=lambda p: len(p.stem),
+        reverse=True,
+    )
+    if not key_files:
+        return None
+    pop_files = sorted(
+        (p for p in config_dir.glob("*.pop") if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for pop_path in pop_files:
+        try:
+            raw = pop_path.read_bytes()
+        except OSError:
+            continue
+        for key_path in key_files:
+            stem_bytes = key_path.stem.encode("ascii", errors="ignore")
+            if stem_bytes and re.search(
+                rb"(?<![A-Za-z0-9_-])" + re.escape(stem_bytes) + rb"\x00", raw, re.IGNORECASE
+            ):
+                return key_path
+    return None
+
+
 def load_keybindings(bms_root: Path) -> dict[str, BmsKeyBinding]:
-    """Merge standard Falcon BMS keyfiles under User/Config in ascending override priority."""
+    """Load the active Falcon BMS keyfile from pilot .pop config, or merge standard defaults."""
     config_dir = bms_root / "User" / "Config"
+    active = _active_keyfile_from_pop(config_dir)
+    if active is not None:
+        return parse_keyfile_text(active.read_text(encoding="utf-8", errors="replace"))
     merged: dict[str, BmsKeyBinding] = {}
     for filename in _KEYFILE_NAMES:
         key_path = config_dir / filename

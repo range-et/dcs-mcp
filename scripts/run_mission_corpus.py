@@ -566,10 +566,12 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
             if not args.hot_load:
                 _close_dcs()
     finally:
-        store.save_settings(prev_settings)
-        _close_dcs()
-        for slot in ("active", "slot_0", "slot_1"):
-            (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
+        try:
+            _close_dcs()
+        finally:
+            store.save_settings(prev_settings)
+            for slot in ("active", "slot_0", "slot_1"):
+                (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
 
     passed = sum(1 for r in results if r["ok"])
     issue_counts: Counter[str] = Counter()
@@ -608,10 +610,16 @@ def cmd_prune(args: argparse.Namespace) -> int:
     removed = 0
     remaining: list[dict[str, Any]] = []
     with (corpus_dir / "pruned.jsonl").open("a", encoding="utf-8") as pf:
+        corpus_resolved = corpus_dir.resolve()
         for item in kept:
             if item["id"] == args.mission_id:
-                Path(item["miz"]).unlink(missing_ok=True)
-                Path(item["miz"]).with_suffix(".json").unlink(missing_ok=True)
+                miz_path = Path(item["miz"]).resolve()
+                if not miz_path.is_relative_to(corpus_resolved):
+                    raise SystemExit(
+                        f"Refusing to delete manifest path outside corpus_dir: {miz_path}"
+                    )
+                miz_path.unlink(missing_ok=True)
+                miz_path.with_suffix(".json").unlink(missing_ok=True)
                 pf.write(
                     json.dumps(
                         {

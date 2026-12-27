@@ -884,3 +884,129 @@ def test_build_script_node_dir_cross_platform_and_resolved_game_dir(
     mod.cmd_plugin(mod.BuildOptions(game_dir=Path("no_game")))
     assert captured
     assert f"-p:GameDir={rel_game.resolve()}" in captured[0]
+
+
+def test_greptile_flight_engineer_bms_warbird_and_dotenv_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.core.control_index import ControlEntry  # noqa: PLC0415
+    from dcsctl.core.env_config import parse_dotenv  # noqa: PLC0415
+    from dcsctl.core.mission_corpus import PilotProbe, evaluate_debug_delta  # noqa: PLC0415
+
+    # #48: Quoted .env values with trailing comments strip both comment and quotes cleanly.
+    parsed = parse_dotenv('DCS_INSTALL_DIR="C:\\Program Files\\DCS" # standalone\nUNCLOSED="raw\n')
+    assert parsed == {"DCS_INSTALL_DIR": r"C:\Program Files\DCS", "UNCLOSED": '"raw'}
+
+    # #50: auto_radiators=False emits manual advisory wording (never "opening radiators").
+    man_c = decide_engine_assist(
+        FlightContext(aircraft="P-51D", airborne=True, coolant_temp_c=118.0),
+        0.0,
+        20.0,
+        profile=EngineAssistProfile(auto_radiators=False),
+    )
+    assert man_c.action == "advisory"
+    assert "open radiators manually" in man_c.callout
+    assert "opening radiators" not in man_c.callout
+
+    # #51: BMS low fuel at 3.0 lb and 0.0 lb triggers bingo_fuel.
+    for low_lb in (3.0, 0.0):
+        bms_low = decide_engine_assist(
+            FlightContext(sim="bms", aircraft="F-16C_50", airborne=True, fuel_internal=low_lb),
+            0.0,
+            20.0,
+        )
+        assert bms_low.reason == "bingo_fuel"
+
+    # #35/#36: Disabled DCS skips DCS; BMS uses AFABFull/AFIdle/ATC or manual approach.
+    stop = threading.Event()
+    bms_only = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("bms",))
+    monkeypatch.setattr(dcs_tools, "identity", MagicMock(side_effect=AssertionError("DCS called!")))
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _s: None)
+    with pytest.raises(InvalidInputError, match="No enabled DCS or Falcon BMS"):
+        flight_engineer.execute_power_mode(bms_only, "combat power", stop)
+
+    def _entry(cb: str) -> ControlEntry:
+        return ControlEntry(
+            control_id=f"bms:{cb}",
+            aircraft="Falcon BMS",
+            source="bms",
+            identifier=cb,
+            interface="keybind",
+            label=cb,
+            category="Flight",
+            bindings=("Ctrl+X",),
+        )
+
+    fake_bms = MagicMock(display_name="Falcon BMS")
+    fake_bms.list_controls.return_value = [_entry("AFABFull"), _entry("AFIdle")]
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _s: (
+            fake_bms,
+            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-1", airborne=True),
+            MagicMock(),
+        ),
+    )
+    sent_bms: list[str] = []
+
+    def _rec_bms(cid: str, *_a: Any, **_k: Any) -> str:
+        sent_bms.append(cid)
+        return f"ok:{cid}"
+
+    monkeypatch.setattr(sim_registry, "execute_sim_control", _rec_bms)
+    assert "MAX AB" in flight_engineer.execute_power_mode(bms_only, "combat power", stop)
+    assert "flight idle" in flight_engineer.execute_power_mode(bms_only, "idle", stop)
+    assert "no bound approach" in flight_engineer.execute_power_mode(bms_only, "approach", stop)
+    assert sent_bms == ["sim:bms:AFABFull", "sim:bms:AFIdle"]
+
+    fake_bms.list_controls.return_value = [_entry("SimF18ThrottleATC")]
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _s: (
+            fake_bms,
+            FlightContext(sim="bms", aircraft="FA-18C", session="bms-2", airborne=True),
+            MagicMock(),
+        ),
+    )
+    assert "Applied:" in flight_engineer.execute_power_mode(bms_only, "approach", stop)
+    assert sent_bms[-1] == "sim:bms:SimF18ThrottleATC"
+
+    # #37: Warbird ordered multi-step preset stops if step 1 is missing or step 2 fails.
+    dcs_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs",))
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "P-51D", "session": "s1"})
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: ())
+    inc_miss = flight_engineer.execute_power_mode(dcs_on, "combat power", stop)
+    assert "Incomplete: stopped at 'Propeller RPM'" in inc_miss
+    rpm_t = Tool("bios", "rpm", "set_state", "Propeller RPM", "Engine")
+    mix_t = Tool("bios", "mix", "set_state", "Mixture Control", "Engine")
+    thr_t = Tool("native", "thr", "axis", "Throttle Both", "Engine")
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (rpm_t, mix_t, thr_t))
+    monkeypatch.setattr(
+        dcs_tools,
+        "execute",
+        lambda _s, cid, *_a, **_k: (
+            "ok"
+            if cid == dcs_tools.command_id(rpm_t)
+            else (_ for _ in ()).throw(DcsctlError("fail"))
+        ),
+    )
+    inc_err = flight_engineer.execute_power_mode(dcs_on, "combat power", stop)
+    assert "Incomplete: stopped at 'Mixture Control'" in inc_err
+    assert "Applied before stopping: Propeller RPM." in inc_err
+
+    # #46: evaluate_debug_delta rejects unrelated seq/tactical bump and prose mentioning "switch".
+    probe = PilotProbe(
+        tier="simple", spoken_text="Hey Joker, gear down", expected_intent="gear_down"
+    )
+    delta = evaluate_debug_delta(
+        probe,
+        "Hey Joker, gear down",
+        "gear down",
+        "The gear switch is on the left panel.",
+        {"request_seq": "1", "last": "ok"},
+        {"request_seq": "2", "last": "tactical"},
+    )
+    assert delta.matched_expectation is False
+    assert delta.delta_reason == "no_dcs_effect"

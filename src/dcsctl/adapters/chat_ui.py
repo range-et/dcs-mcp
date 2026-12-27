@@ -36,6 +36,7 @@ from dcsctl.core.voice import (
     JOY_PTT_PRESETS,
     PTT_KEYS,
     VOICE_MODELS,
+    UtteranceSegmenter,
     parse_joy_ptt,
 )
 
@@ -157,8 +158,9 @@ class ChatWindow:
         self.voice_job: Future[str] | None = None
         self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
         self.wake_job: Future[tuple[str, str | None]] | None = None
-        self.wake_pending: deque[bytes] = deque(maxlen=2)
+        self.wake_pending: deque[tuple[bytes, float]] = deque(maxlen=2)
         self.wake_paused = False
+        self.follow_up_since = 0.0
         self.follow_up_until = 0.0
         self.tts_job: Future[str] | None = None
         self._tts_was_speaking = False
@@ -593,12 +595,16 @@ class ChatWindow:
             self.root.after(80, self._poll_voice)
 
     def _drop_wake(self) -> None:
-        self.wake.stop()
-        self.wake_pending.clear()
-        if self.wake_job is not None:
-            self.wake_job.cancel()
-        self.wake_job = None
-        self.follow_up_until = 0.0
+        try:
+            with contextlib.suppress(Exception):
+                self.wake.stop()
+        finally:
+            self.wake_pending.clear()
+            if self.wake_job is not None:
+                self.wake_job.cancel()
+            self.wake_job = None
+            self.follow_up_since = 0.0
+            self.follow_up_until = 0.0
 
     def _sync_wake(self, *, announce: bool = True) -> None:
         if self.store.settings().voice_mode != "wake":
@@ -628,10 +634,11 @@ class ChatWindow:
                 self.status.set(f"Voice unavailable: {exc}")
             else:
                 self._wake_result(heard, command)
-        if self.follow_up_until and time.monotonic() >= self.follow_up_until:
+        now = time.monotonic()
+        if self.follow_up_until and now >= self.follow_up_until and not self.wake_pending:
+            self.follow_up_since = 0.0
             self.follow_up_until = 0.0
             self.status.set(WAKE_READY_STATUS)
-        utterances = self.wake.poll()
         speaking = self.tts_job is not None and not self.tts_job.done()
         if speaking:
             self._tts_was_speaking = True
@@ -641,17 +648,21 @@ class ChatWindow:
             with contextlib.suppress(Exception):
                 spoken = self.tts_job.result()
             if spoken:
-                self._tts_echo_until = time.monotonic() + TTS_ECHO_COOLDOWN_S
-        if (
-            not speaking and time.monotonic() >= self._tts_echo_until
-        ):  # Never take Joker's own spoken reply as a request.
-            self.wake_pending.extend(utterances)
+                self._tts_echo_until = now + TTS_ECHO_COOLDOWN_S
+        utterances = self.wake.poll()
+        if speaking or now < self._tts_echo_until:
+            # Flush partial mic speech buffered during TTS playback or echo cooldown.
+            self.wake.segmenter = UtteranceSegmenter()
+        else:
+            for utt in utterances:
+                self.wake_pending.append((utt, now))
         if self.wake_job is not None or not self.wake_pending:
             return
-        follow_up = time.monotonic() < self.follow_up_until
+        pcm, captured_at = self.wake_pending.popleft()
+        follow_up = self.follow_up_since <= captured_at < self.follow_up_until
         self.wake_job = self.pool.submit(
             self.wake.transcribe,
-            self.wake_pending.popleft(),
+            pcm,
             self.store.settings().voice_model,
             follow_up,
         )
@@ -662,10 +673,13 @@ class ChatWindow:
                 self.status.set(f"Heard (no wake word): {heard}")
             return
         if not command:
-            self.follow_up_until = time.monotonic() + FOLLOW_UP_SECONDS
+            now = time.monotonic()
+            self.follow_up_since = now
+            self.follow_up_until = now + FOLLOW_UP_SECONDS
             self.status.set("Joker is listening: say your command.")
             self._publish_hud("listening", "JOKER · LISTENING", "Go ahead.", ttl=6)
             return
+        self.follow_up_since = 0.0
         self.follow_up_until = 0.0
         self._deliver_transcript(command)
 
@@ -1073,8 +1087,9 @@ class ChatWindow:
 
     def _close(self) -> None:
         self.stop.set()
-        self.voice.close()
-        self.wake.stop()
+        with contextlib.suppress(Exception):
+            self.voice.close()
+        self._drop_wake()
         self.speech.set_muted(True)
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)

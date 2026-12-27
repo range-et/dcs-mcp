@@ -131,12 +131,13 @@ def main() -> int:  # noqa: PLR0915
 
     dev_home = default_home("dev")
     store = ChatStore(dev_home)
+    prev_settings = store.settings()
     store.save_settings(
-        store.settings().model_copy(
+        prev_settings.model_copy(
             update={
                 "dcs_dir": str(dcs_profile),
                 "cockpit_commands": True,
-                "auto_countermeasures": True,
+                "auto_countermeasures": False,
                 "cloud_model": "openai/gpt-4.1-mini",
                 "local_interpreter": "none",
                 "voice_tts_enabled": False,
@@ -216,22 +217,43 @@ def main() -> int:  # noqa: PLR0915
         )
         report["steps"]["auto_cms_pick"] = cms_pick
         report["steps"]["recent_traces_count"] = len(trace_store.recent_traces(store, limit=20))
+        bad_markers = (
+            "[wake_miss]",
+            "unavailable",
+            "command not confirmed",
+            "invalid tool request",
+            "no answer returned",
+            "observation limit reached",
+        )
+        voice_ok = (
+            all(
+                bool(r["command"])
+                and bool(r["reply"].strip())
+                and not any(m in r["reply"].casefold() for m in bad_markers)
+                for r in voice_runs
+            )
+            and store.settings().auto_countermeasures is True
+        )
         report["ok"] = (
             status.get("aircraft") == "F-16C_50"
             and len(snap.airbases) > 0
             and any("F-4E" in c.type_name for c in snap.contacts)
             and cms_pick is not None
-            and all(bool(r["command"]) and "[WAKE_MISS]" not in r["reply"] for r in voice_runs)
+            and voice_ok
         )
     finally:
         try:
             missions.close()
         except Exception as exc:
             report["close_error"] = str(exc)
+        finally:
+            store.save_settings(prev_settings)
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline and dcs_runtime.running_dcs():
             time.sleep(1.0)
         report["dcs_exited_cleanly"] = not bool(dcs_runtime.running_dcs())
+        if "close_error" in report or not report["dcs_exited_cleanly"]:
+            report["ok"] = False
         (out_dir / "live_combat_report.json").write_text(
             json.dumps(report, indent=2), encoding="utf-8"
         )

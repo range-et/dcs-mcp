@@ -517,8 +517,10 @@ def test_multisim_highlight_power_and_adversarial_regression_guards(
         return f"sent {cid}"
 
     monkeypatch.setattr(sim_registry, "execute_sim_control", _rec_bms)
-    assert "MAX AB" in flight_engineer.execute_power_mode(bms_settings, "combat power", stop)
-    assert "cruise" in flight_engineer.execute_power_mode(bms_settings, "cruise power", stop)
+    combat_out = flight_engineer.execute_power_mode(bms_settings, "combat power", stop)
+    assert "coarse throttle step up" in combat_out
+    cruise_out = flight_engineer.execute_power_mode(bms_settings, "cruise power", stop)
+    assert "coarse throttle step down" in cruise_out
     assert bms_sent == ["sim:bms:AFCoarseThrottleUp", "sim:bms:AFCoarseThrottleDown"]
 
 
@@ -670,3 +672,162 @@ def test_reply_enforces_turn_tools_allowlist(
     assert offered == [["execute_command", "escalate"]]
     assert "invalid tool request" in out.lower()
     assert store.settings().auto_countermeasures is False
+
+
+def test_greptile_assistant_and_trace_edge_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    from dcsctl.adapters import cockpit_ops, highlight, sim_registry, trace_store  # noqa: PLC0415
+    from dcsctl.core.clickable import ClickableSwitch  # noqa: PLC0415
+    from dcsctl.core.errors import InvalidInputError  # noqa: PLC0415
+
+    # #01: highlight_switch with allow_send=False reports switch without sending hook command
+    store = ChatStore(tmp_path)
+    store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False))
+    monkeypatch.setattr(dcs_tools, "identity", lambda _p: {"aircraft": "F-16C_50", "session": "s1"})
+    monkeypatch.setattr(
+        highlight,
+        "load_aircraft_clickable",
+        lambda *_a: (ClickableSwitch(element_name="PNT_1", hint="HMCS Knob"),),
+    )
+    monkeypatch.setattr(dcs_tools, "search_bindings", lambda *_a, **_k: {"controls": []})
+    hl_sent: list[Any] = []
+    monkeypatch.setattr(highlight, "send_highlight", lambda *a: hl_sent.append(a))
+    ro_msg = cockpit_ops.highlight_switch(tmp_path, "HMCS", allow_send=False)
+    assert "enable cockpit commands" in ro_msg
+    assert hl_sent == []
+
+    # #05: _complete rejects non-dict JSON body with ValueError (not AttributeError)
+    class _NullResp:
+        def __enter__(self) -> _NullResp:
+            return self
+
+        def __exit__(self, *_a: Any) -> None:
+            pass
+
+        def read(self, _n: int) -> bytes:
+            return b"null"
+
+    class _NullOpener:
+        def open(self, *_a: Any, **_k: Any) -> _NullResp:
+            return _NullResp()
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_h: _NullOpener())
+    with pytest.raises(ValueError, match="Invalid provider payload"):
+        agent._complete("m", "k", [])
+
+    # #06/#09: record_llm_usage clamps huge tokens and suppresses sqlite3 errors
+    trace_store.record_llm_usage(
+        store,
+        "openrouter",
+        "openai/gpt-4.1-mini",
+        {"prompt_tokens": 10**25, "completion_tokens": 5},
+    )
+    monkeypatch.setattr(
+        store, "connect", MagicMock(side_effect=sqlite3.OperationalError("database is locked"))
+    )
+    trace_store.record_llm_usage(store, "lfm", "lfm", {"prompt_tokens": 10})
+
+    # #30: _exec_command stops more_steps on unconfirmed/cancelled output
+    store2 = ChatStore(tmp_path / "s2")
+    s_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    store2.save_settings(s_on)
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Gear down: timed out; confirmed=False")
+    done, payload = agent._exec_command(
+        store2,
+        s_on,
+        {"command_id": "g1", "value": None, "more_steps": True},
+        {"g1": ("F-16C_50", "s1", "Landing Gear Down", "bind")},
+        threading.Event(),
+        "gear down",
+        "c1",
+    )
+    assert done is not None
+    assert "confirmed=False" in done
+    assert payload == {}
+
+    # #31: _search_or_call exception fallback respects explicit other aircraft
+    monkeypatch.setattr(
+        agent, "call", lambda *_a: (_ for _ in ()).throw(InvalidInputError("offline"))
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {"aircraft": "F-16C_50", "session": "bms-1", "commands": []},
+    )
+    with pytest.raises(InvalidInputError, match="offline"):
+        agent._search_or_call(
+            ChatSettings(dcs_dir=str(tmp_path), enabled_sims=("dcs", "bms")),
+            "search_commands",
+            {"query": "start", "aircraft": "P-51D"},
+            "P-51D startup",
+        )
+
+
+def test_greptile_hybrid_more_steps_and_malformed_after_executed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ChatStore(tmp_path)
+    store.save_settings(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, local_interpreter="lfm")
+    )
+    cid = store.new_chat()
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "s1",
+            "commands": [
+                {"id": "g1", "label": "Landing Gear Down", "category": "Gear", "interface": "bind"}
+            ],
+        },
+    )
+    monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Landing Gear Down: sent.")
+
+    seen_tool_counts: list[int] = []
+    turns = iter(
+        [
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "t0",
+                        "type": "function",
+                        "function": {
+                            "name": "execute_command",
+                            "arguments": '{"command_id": "g1", "value": null, "more_steps": true}',
+                        },
+                    }
+                ],
+            },
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "t1",
+                        "type": "function",
+                        "function": {"name": "nonexistent_tool", "arguments": "{}"},
+                    }
+                ],
+            },
+        ]
+    )
+
+    def _step_complete(
+        _m: str, _k: str, _msgs: Any, _loc: bool, turn_tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        seen_tool_counts.append(len(turn_tools))
+        return next(turns)
+
+    monkeypatch.setattr(agent, "_complete", _step_complete)
+    out = agent.reply(store, cid, "gear down", "sk-key", threading.Event())
+    # Turn 0 got slim local tools (2); Turn 1 unlocked full tools (>2) and reported prior action.
+    assert seen_tool_counts[0] == 2
+    assert seen_tool_counts[1] > 2
+    assert "Executed Landing Gear Down: sent." in out
+    assert "later tool request was invalid" in out

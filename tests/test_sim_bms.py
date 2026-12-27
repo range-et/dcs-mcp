@@ -349,6 +349,37 @@ def test_parse_keyfile_text_and_load_keybindings(tmp_path: Path) -> None:
     # Missing keyfiles cleanly yield empty dict
     empty_root = _make_bms_dir(tmp_path / "empty", {})
     assert load_keybindings(empty_root) == {}
+    assert load_keybindings(tmp_path / "nonexistent_dir") == {}
+
+    # #43: Active pilot .pop selects its exact .key file without merging BMS - Auto over Full.
+    pop_root = _make_bms_dir(
+        tmp_path / "pop_case",
+        {
+            "BMS - Full.key": 'SimSlapSwitch -1 0 0x1F 0 0 0 1 "LEFT WALL: SLAP"\n',
+            "BMS - Auto.key": 'SimSlapSwitch 314 0 0x20 2 0 0 1 "LEFT WALL: SLAP Auto"\n',
+        },
+    )
+    (pop_root / "User" / "Config" / "Pilot.pop").write_bytes(b"\x00\x00\x80?BMS - Full\x00\x00")
+    pop_loaded = load_keybindings(pop_root)
+    assert pop_loaded["SimSlapSwitch"].combo_label == "S"
+
+    # .pop with no matching keyfile (and unreadable .pop) falls back cleanly to standard merge.
+    fallback_root = _make_bms_dir(
+        tmp_path / "pop_fallback",
+        {"BMS - Full.key": 'SimSlapSwitch -1 0 0x1F 0 0 0 1 "LEFT WALL: SLAP"\n'},
+    )
+    (fallback_root / "User" / "Config" / "Unknown.pop").write_bytes(b"OtherKeyfile\x00")
+    assert load_keybindings(fallback_root)["SimSlapSwitch"].combo_label == "S"
+    orig_read_bytes = Path.read_bytes
+
+    def _fail_pop(self: Path) -> bytes:
+        if self.suffix == ".pop":
+            raise OSError("locked")
+        return orig_read_bytes(self)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "read_bytes", _fail_pop)
+        assert load_keybindings(pop_root)["SimSlapSwitch"].combo_label == "Ctrl+D"
 
 
 def test_real_bms_full_keyfile_if_present() -> None:

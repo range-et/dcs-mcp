@@ -1101,6 +1101,41 @@ def test_chat_ui_auto_cms_echo_guard_and_settings_voice_change(
     win._close()
 
 
+def test_chat_ui_wake_echo_timestamp_and_stop_error_resilience(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    win, _cap = _mock_tk_window(tmp_path, monkeypatch)
+    win.wake.running = True
+    win._tts_echo_until = time.monotonic() + 5.0
+    prev_seg = win.wake.segmenter
+    win._poll_wake()
+    assert win.wake.segmenter is not prev_seg
+
+    win._tts_echo_until = 0.0
+    base = time.monotonic() - 10.0  # Simulate slow transcription after follow-up window ended
+    win.follow_up_since = base
+    win.follow_up_until = base + 6.0
+    seen_follow: list[bool] = []
+
+    def _fake_submit(_fn: Any, _pcm: bytes, _m: Any, fu: bool) -> Any:
+        seen_follow.append(fu)
+        return MagicMock(done=lambda: False)
+
+    monkeypatch.setattr(win.pool, "submit", _fake_submit)
+    win.wake_pending.append((b"\x01\x00" * 480, base - 1.0))
+    win._poll_wake()
+    assert seen_follow == [False]
+    win.wake_job = None
+    win.wake_pending.append((b"\x01\x00" * 480, base + 2.0))
+    win._poll_wake()
+    assert seen_follow == [False, True]
+    monkeypatch.setattr(win.wake, "stop", MagicMock(side_effect=RuntimeError("portaudio")))
+    win._drop_wake()
+    assert win.wake_job is None
+    assert not win.wake_pending
+    win._close()
+
+
 def test_chat_ui_settings_voice_change_and_unchanged_backend(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

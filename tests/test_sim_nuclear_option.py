@@ -158,6 +158,19 @@ def test_load_bindings_merges_overrides_and_falls_back_to_defaults(
     monkeypatch.setattr(no_mod, "_read_registry_keyboard_xmls", lambda: ())
     defaults = load_bindings()
     assert defaults["Countermeasures"].key == "X"
+
+    # #42: Explicitly disabled or unbound XML actions remove stale default bindings.
+    disabled_xml = (
+        "<KeyboardMap><buttonMaps>"
+        "<ActionElementMap><actionId>10</actionId><keyboardKeyCode>118</keyboardKeyCode>"
+        "<enabled>false</enabled></ActionElementMap>"
+        "<ActionElementMap><actionId>bad</actionId><keyboardKeyCode>0</keyboardKeyCode>"
+        "</ActionElementMap>"
+        "</buttonMaps></KeyboardMap>"
+    )
+    pruned = load_bindings(xml_sources=[disabled_xml, "<bad xml"])
+    assert "Next Countermeasure" not in pruned
+    assert pruned["Countermeasures"].key == "X"
     assert len(defaults) == len(DEFAULT_BINDINGS)
 
 

@@ -28,7 +28,7 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
       - `F-14BU` (Stennis, hands-off): `Catapult Salute` → **88.3 m/s (172 kt)**, `33.1 m` AGL, **+13.7 m/s (+2,697 fpm)**, `Gears Up` retracting (`0.891`).
       - `A-4E-C` (Stennis, with transparent simulated-pilot `+0.22` bow-clearance stick pull for the 1950s hydraulic jet): `Flap Handle - DOWN` + `Pilot Salute` → **91.9 m/s (179 kt)**, `28.1 m` AGL, **+4.6 m/s (+906 fpm)**, `Landing Gear Handle - UP` retracting (`0.824`).
       - `Su-33` (Kuznetsov ski-jump, hands-off): `Flaps Landing Position` + `Throttle Both -1.0` + `Special Afterburner Mode` → **61.6 m/s (120 kt)**, `29.1 m` AGL, **+6.0 m/s (+1,181 fpm)** (note: live voice `"gear up"` also verified `confirmed=True` on prior Su-33 pass).
-  - **Automated gates:** `scripts/build.py all` passed (**1,377 tests at 100.00% statement/branch coverage**, **499 Slate nodes / 21 flows**, Ruff, strict Mypy `145/145`, isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, **29/29 mutants killed**, and full multi-pass adversarial PR audit PASS).
+  - **Automated gates:** `scripts/build.py all` passed (**1,381 tests at 100.00% statement/branch coverage**, **499 Slate nodes / 21 flows**, Ruff, strict Mypy `145/145`, isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, **29/29 mutants killed**, and full multi-pass adversarial PR audit PASS).
 - **Open limits:** Stage B launched from DCS `From Runway` Catapult 1 / Ski-Jump Spot 1 (already positioned on the shuttle); autonomous moving-deck taxi from cold parking to the 1–2 m catapult shuttle hookup and carrier Case I recovery remain open under `#64` (now unblocked with live `flight.carrier.*` body-frame telemetry).
 
 ---

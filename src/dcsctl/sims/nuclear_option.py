@@ -232,15 +232,21 @@ def _parse_action_element(elem: ET.Element) -> NuclearOptionBinding | None:
     )
 
 
-def parse_rewired_xml(xml_text: str) -> dict[str, NuclearOptionBinding]:
-    """Safely parse Rewired KeyboardMap XML into known Nuclear Option action bindings."""
+def _parse_rewired_root(xml_text: str) -> ET.Element | None:
     cleaned = xml_text.strip().lstrip("\ufeff")
     if not cleaned or _UNSAFE_XML_RE.search(cleaned):
-        return {}
+        return None
     cleaned = _XML_DECL_RE.sub("", cleaned, count=1).strip()
     try:
-        root = ET.fromstring(cleaned)  # noqa: S314
+        return ET.fromstring(cleaned)  # noqa: S314
     except ET.ParseError:
+        return None
+
+
+def parse_rewired_xml(xml_text: str) -> dict[str, NuclearOptionBinding]:
+    """Safely parse Rewired KeyboardMap XML into known Nuclear Option action bindings."""
+    root = _parse_rewired_root(xml_text)
+    if root is None:
         return {}
     result: dict[str, NuclearOptionBinding] = {}
     for elem in root.iter():
@@ -250,6 +256,22 @@ def parse_rewired_xml(xml_text: str) -> dict[str, NuclearOptionBinding]:
         if binding is not None and binding.name not in result:
             result[binding.name] = binding
     return result
+
+
+def _disabled_rewired_actions(xml_text: str) -> set[str]:
+    root = _parse_rewired_root(xml_text)
+    if root is None:
+        return set()
+    disabled: set[str] = set()
+    for elem in root.iter():
+        if elem.tag.rsplit("}", 1)[-1] != "ActionElementMap":
+            continue
+        action_id = _parse_int_text(_child_text(elem, "actionId"))
+        if action_id is None or action_id not in _DEFAULT_BY_ACTION_ID:
+            continue
+        if _parse_action_element(elem) is None:
+            disabled.add(_DEFAULT_BY_ACTION_ID[action_id].name)
+    return disabled
 
 
 def _read_registry_keyboard_xmls() -> tuple[str, ...]:  # pragma: no cover
@@ -290,7 +312,10 @@ def load_bindings(
     bindings: dict[str, NuclearOptionBinding] = {b.name: b for b in DEFAULT_BINDINGS}
     sources = _read_registry_keyboard_xmls() if xml_sources is None else xml_sources
     for xml_text in sources:
-        bindings.update(parse_rewired_xml(xml_text))
+        parsed = parse_rewired_xml(xml_text)
+        for disabled_name in _disabled_rewired_actions(xml_text) - set(parsed):
+            bindings.pop(disabled_name, None)
+        bindings.update(parsed)
     return bindings
 
 

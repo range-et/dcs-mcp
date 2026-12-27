@@ -26,7 +26,7 @@ def _search_or_call(
         result = call(Path(settings.dcs_dir), name, arguments)
     except (DcsctlError, OSError):
         opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=eager)
-        if opt is None:
+        if opt is None or (mentioned and dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) != req_ac):
             raise
         result = opt
     if result.get('session') in (None, '', 'offline'):

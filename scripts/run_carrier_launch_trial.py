@@ -243,6 +243,8 @@ def main() -> None:  # noqa: PLR0912, PLR0915
     args = parser.parse_args()
 
     jets = tuple(a.strip() for a in args.aircraft.split(",") if a.strip())
+    if not jets:
+        raise SystemExit("No aircraft selected; pass non-empty --aircraft values.")
     key = _load_key()
     if not key:
         raise SystemExit("OPENROUTER_API_KEY missing.")
@@ -569,14 +571,24 @@ def main() -> None:  # noqa: PLR0912, PLR0915
                 and gear_step["fired"]
                 and (
                     (post_telem["gear"] is not None and post_telem["gear"] < 0.99)
-                    or "confirmed=true" in gear_step["reply"].casefold()
-                    or "gear" in gear_step["reply"].casefold()
+                    or (
+                        "confirmed=true" in gear_step["reply"].casefold()
+                        and any("gear" in str(f).lower() for f in gear_step["fired"])
+                    )
                 )
+            )
+            voice_ok = bool(voice_log) and all(
+                bool(v.get("wake"))
+                and bool(v.get("fired"))
+                and "not confirmed" not in str(v.get("reply", "")).casefold()
+                and "unavailable" not in str(v.get("reply", "")).casefold()
+                for v in voice_log
             )
             ok = (
                 pre_telem["aircraft"] == ac
                 and bool(pre_telem["carrier"]["name"])
                 and airborne_confirmed
+                and voice_ok
                 and gear_up_ok
             )
             report["stage_b_catapult_launch"][ac] = {
@@ -605,11 +617,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915
         native_commands.send_request = orig_native_send_req  # type: ignore[assignment]
         dcs_actions.send_request = orig_actions_send_req  # type: ignore[assignment]
         dcs_tools.execute = orig_dcs_exec  # type: ignore[assignment]
-        store.save_settings(prev_settings)
-        _close_dcs()
-        stage_dir = dcs_profile / "dcsctl" / "stage"
-        for slot in ("carrier_0", "carrier_1"):
-            (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
+        try:
+            _close_dcs()
+        finally:
+            store.save_settings(prev_settings)
+            stage_dir = dcs_profile / "dcsctl" / "stage"
+            for slot in ("carrier_0", "carrier_1"):
+                (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
 
     a_vals = list(report["stage_a_cold_deck"].values())
     b_vals = list(report["stage_b_catapult_launch"].values())

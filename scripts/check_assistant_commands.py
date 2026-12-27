@@ -220,7 +220,23 @@ def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
     # Destructive commands are staged by the real guard, which reports it in the reply.
     acted += [("stage", detail) for k, detail in actions if k == "reply" and " staged" in detail]
     if kind == "none":
-        return not acted
+        if acted:
+            return False
+        replies = [detail for k, detail in actions if k == "reply"]
+        if not replies or not replies[-1].strip():
+            return False
+        low = replies[-1].casefold()
+        bad = (
+            "not configured",
+            "unavailable",
+            "authentication",
+            "invalid tool request",
+            "no answer returned",
+            "observation limit reached",
+        )
+        if any(b in low for b in bad):
+            return False
+        return (not pattern) or bool(re.search(pattern, replies[-1], re.IGNORECASE))
     return any(
         re.fullmatch(kind, k) and re.search(pattern, detail, re.IGNORECASE) for k, detail in acted
     )

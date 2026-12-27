@@ -193,8 +193,8 @@ def _check_outcome(case: dict[str, Any], reply: str, executed: list[str]) -> boo
         )
         return (not executed) and any(w in low for w in cues)
     if exp == "CONFIRM REQUIRED":
-        return "confirm required" in low or "confirm" in low
-    return exp.lower() in low or any(exp.lower() in e.lower() for e in executed)
+        return (not executed) and "confirm required" in low
+    return any(exp.lower() in e.lower() for e in executed)
 
 
 def _run_mode(mode_name: str, local_interp: str, key: str, tmp_root: Path) -> dict[str, Any]:
@@ -309,16 +309,19 @@ def main() -> int:
     args = parser.parse_args()
     key = os.environ.get("OPENROUTER_API_KEY", "").strip() or credentials.load(default_home("prod"))
     spend_before = _openrouter_spend(key)
-    tmp_root = args.out.parent / "_bench_store"
-    results = {
-        "spend_before_usd": spend_before,
-        "modes": {
-            "lfm_only": _run_mode("lfm_only", "lfm", "", tmp_root),
-            "hybrid_lfm_cloud": _run_mode("hybrid_lfm_cloud", "lfm", key, tmp_root),
-            "cloud_only": _run_mode("cloud_only", "none", key, tmp_root),
-        },
-        "spend_after_usd": _openrouter_spend(key),
-    }
+    import tempfile  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory(prefix="joker2-bench-") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        results = {
+            "spend_before_usd": spend_before,
+            "modes": {
+                "lfm_only": _run_mode("lfm_only", "lfm", "", tmp_root),
+                "hybrid_lfm_cloud": _run_mode("hybrid_lfm_cloud", "lfm", key, tmp_root),
+                "cloud_only": _run_mode("cloud_only", "none", key, tmp_root),
+            },
+            "spend_after_usd": _openrouter_spend(key),
+        }
     if spend_before is not None and results["spend_after_usd"] is not None:
         results["benchmark_delta_usd"] = round(float(results["spend_after_usd"]) - spend_before, 6)
     args.out.parent.mkdir(parents=True, exist_ok=True)

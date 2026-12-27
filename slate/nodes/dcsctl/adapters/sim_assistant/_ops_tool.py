@@ -32,7 +32,7 @@ def _ops_tool(
         q = arguments.get('query')
         if not isinstance(q, str) or not q.strip():
             raise ValueError('highlight_switch requires a query string.')
-        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)))
+        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)), allow_send=bool(getattr(settings, 'commands_enabled', False)))
         return (None, {'executed': out}) if more else (out, {})
     if name in ('send_radio_menu', 'trigger_view', 'command_jester'):
         key, fn = {'send_radio_menu': ('steps', cockpit_ops.send_radio), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]
@@ -47,11 +47,14 @@ def _ops_tool(
         if not has_yes:
             raise ValueError('Pilot must explicitly confirm before executing a pending destructive command.')
         return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}
-    ac = arguments.get('aircraft')
-    if not isinstance(ac, str) or not ac.strip():
-        raise ValueError(f'{name} requires an aircraft string.')
     if name == 'spawn_aircraft':
         if not settings.commands_enabled:
             raise ValueError('Enable cockpit commands in Settings first.')
+        ac = arguments.get('aircraft')
+        if not isinstance(ac, str) or not ac.strip():
+            raise ValueError(f'{name} requires an aircraft string.')
         return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}
+    ac = arguments.get('aircraft')
+    if not isinstance(ac, str) or not ac.strip():
+        raise ValueError(f'{name} requires an aircraft string.')
     return None, _scenario_tool(settings, ac, arguments)

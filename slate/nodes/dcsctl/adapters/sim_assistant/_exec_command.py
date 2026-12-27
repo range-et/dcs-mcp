@@ -39,6 +39,6 @@ def _exec_command(
     except (DcsctlError, OSError) as exc:
         return f'Command not confirmed: {exc}. No automatic retry.', {}
     discovered.pop(cid, None)
-    if more:
+    if more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')):
         return None, {'executed': out}
     return out, {}

@@ -288,8 +288,12 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
     @server.tool()
     def highlight_switch(query: str) -> str:
         """Highlight/box a clickable 3D cockpit switch or report its physical keybind."""
+        settings = store.settings()
         return cockpit_ops.highlight_switch(
-            profile(), query, enabled_sims=store.settings().enabled_sims
+            profile(),
+            query,
+            enabled_sims=settings.enabled_sims,
+            allow_send=settings.commands_enabled,
         )
 
     @server.tool()

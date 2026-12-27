@@ -95,7 +95,7 @@ def _stop_process_cleanly(proc: subprocess.Popen[bytes], image_name: str) -> boo
     return proc.poll() is not None
 
 
-def run_dcs_trial(  # noqa: PLR0913
+def run_dcs_trial(  # noqa: PLR0913, PLR0915
     dcs_profile: Path,
     out_dir: Path,
     key: str,
@@ -118,8 +118,9 @@ def run_dcs_trial(  # noqa: PLR0913
     miz_path = write_scenario_miz(spec, miz_dir, filename=f"{tag}.miz", overwrite=True)
 
     store = ChatStore(default_home("dev"))
+    prev_settings = store.settings()
     store.save_settings(
-        store.settings().model_copy(
+        prev_settings.model_copy(
             update={
                 "dcs_dir": str(dcs_profile),
                 "cockpit_commands": True,
@@ -179,21 +180,37 @@ def run_dcs_trial(  # noqa: PLR0913
             time.sleep(0.8)
         result["command_runs"] = runs
         result["shot_after"] = _capture_screen(out_dir / f"{tag}_after.png")
+        bad_markers = (
+            "unavailable",
+            "command not confirmed",
+            "invalid tool request",
+            "no answer returned",
+            "no matching",
+            "observation limit reached",
+        )
+        prompts_ok = all(
+            bool(r["reply"].strip()) and not any(m in r["reply"].casefold() for m in bad_markers)
+            for r in runs
+        )
         result["ok"] = (
             status.get("aircraft") == aircraft
             and bool(result["flow_context"])
             and bool(result["flow_evasion"])
-            and all("Unavailable:" not in r["reply"] for r in runs)
+            and prompts_ok
         )
     finally:
         try:
             missions.close()
         except Exception as exc:
             result["close_error"] = str(exc)
+        finally:
+            store.save_settings(prev_settings)
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline and dcs_runtime.running_dcs():
             time.sleep(1.0)
         result["dcs_exited_cleanly"] = not bool(dcs_runtime.running_dcs())
+        if "close_error" in result or not result["dcs_exited_cleanly"]:
+            result["ok"] = False
     return result
 
 

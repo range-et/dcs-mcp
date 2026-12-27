@@ -14,7 +14,7 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,377 unit/property/Lua tests at **100.00% statement and branch
+- **Automated CI:** 1,381 unit/property/Lua tests at **100.00% statement and branch
   coverage**, **499 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
   production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
   300-cell multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live),
@@ -199,10 +199,10 @@ call/token/USD totals.
 One unified CLI (`scripts/build.py`, also wrapped by `Makefile`) runs every gate:
 
 ```powershell
-# Default verification (tokens, Slate CI, Ruff, strict Mypy, 100%-cov pytest, Pages):
+# Default verification (tokens, Slate CI, Ruff, strict Mypy, 100%-cov pytest, Pages; also `make check`):
 uv run python scripts/build.py
 
-# Full release gate (adds wheel smoke, all 4 mutation campaigns, C# plugin build):
+# Full release gate (adds wheel smoke, all 4 mutation campaigns, C# plugin build; also `make all`):
 uv run python scripts/build.py all
 
 # Preview GitHub Pages locally:

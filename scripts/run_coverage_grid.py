@@ -303,17 +303,25 @@ def _evaluate_dcs_prompt(  # noqa: PLR0911, PLR0912, PLR0913, PLR0917
 
     # 5. Auto-CMS toggle.
     if "auto countermeasures" in p_low:
-        if "auto countermeasures enabled" in low or "enabled" in low:
+        if "auto countermeasures enabled" in low:
             return True, "ok_auto_cms"
         return False, "auto_cms_not_enabled"
 
     # 6. Power presets (combat / cruise / radiators auto).
     if any(k in p_low for k in ("combat power", "cruise power", "radiators auto")):
         if "radiators auto" in p_low:
-            if mutated or "applied:" in low or "no manual radiator" in low or "wing sweep" in low:
+            if "no manual radiator" in low:
+                return True, "ok_radiators"
+            if mutated and (
+                not fired_dcs
+                or any(k in f.lower() for f in fired_dcs for k in ("rad", "coolant", "oil", "flap"))
+            ):
                 return True, "ok_radiators"
             return False, "radiators_unexpected_reply"
-        if mutated or "applied:" in low:
+        if mutated and (
+            not fired_dcs
+            or any(k in f.lower() for f in fired_dcs for k in ("throttle", "rpm", "prop", "power"))
+        ):
             return True, "ok_power"
         return False, "power_unexpected_reply"
 
@@ -382,7 +390,7 @@ def run_dcs_grid(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if aircraft_filter and cell.aircraft not in aircraft_filter:
             continue
         prev = state["cells"].get(cell.cell_id)
-        if only_failed and prev is not None and prev.get("ok"):
+        if only_failed and (prev is None or prev.get("ok")):
             continue
         if only_unrun and prev is not None:
             continue
@@ -458,7 +466,7 @@ def run_dcs_grid(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
                     "dcs_dir": str(dcs_profile),
                     "cockpit_commands": True,
                     "confirm_destructive": True,
-                    "auto_countermeasures": True,
+                    "auto_countermeasures": False,
                     "auto_engine_management": False,
                     "enabled_sims": ("dcs",),
                     "cloud_model": model,
@@ -655,10 +663,12 @@ def run_dcs_grid(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         native_commands.send_request = orig_native_send_req  # type: ignore[assignment]
         dcs_actions.send_request = orig_actions_send_req  # type: ignore[assignment]
         dcs_tools.execute = orig_dcs_exec  # type: ignore[assignment]
-        store.save_settings(prev_settings)
-        _close_dcs()
-        for slot in ("active", "slot_0", "slot_1"):
-            (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
+        try:
+            _close_dcs()
+        finally:
+            store.save_settings(prev_settings)
+            for slot in ("active", "slot_0", "slot_1"):
+                (stage_dir / f"{slot}.miz").unlink(missing_ok=True)
 
 
 def _evaluate_optional_sim_prompt(  # noqa: PLR0911, PLR0912
@@ -738,7 +748,10 @@ def run_nuclear_option_grid(  # noqa: PLR0912, PLR0913, PLR0915
         for c in cells
         if c.sim == "nuclear_option"
         and c.applicable
-        and not (only_failed and state["cells"].get(c.cell_id, {}).get("ok"))
+        and not (
+            only_failed
+            and (state["cells"].get(c.cell_id) is None or state["cells"][c.cell_id].get("ok"))
+        )
         and not (only_unrun and c.cell_id in state["cells"])
     ]
     if not target:
@@ -830,7 +843,7 @@ def run_nuclear_option_grid(  # noqa: PLR0912, PLR0913, PLR0915
                             "dcs_dir": "",
                             "cockpit_commands": True,
                             "confirm_destructive": True,
-                            "auto_countermeasures": True,
+                            "auto_countermeasures": False,
                             "enabled_sims": ("nuclear_option",),
                             "cloud_model": model,
                             "local_interpreter": "lfm" if mode == "hybrid" else "none",
@@ -938,7 +951,10 @@ def run_bms_grid(  # noqa: PLR0913, PLR0915
         for c in cells
         if c.sim == "bms"
         and c.applicable
-        and not (only_failed and state["cells"].get(c.cell_id, {}).get("ok"))
+        and not (
+            only_failed
+            and (state["cells"].get(c.cell_id) is None or state["cells"][c.cell_id].get("ok"))
+        )
         and not (only_unrun and c.cell_id in state["cells"])
     ]
     if not target:
@@ -1014,7 +1030,7 @@ def run_bms_grid(  # noqa: PLR0913, PLR0915
                             "dcs_dir": "",
                             "cockpit_commands": True,
                             "confirm_destructive": True,
-                            "auto_countermeasures": True,
+                            "auto_countermeasures": False,
                             "enabled_sims": ("bms",),
                             "cloud_model": model,
                             "local_interpreter": "lfm" if mode == "hybrid" else "none",
@@ -1199,7 +1215,13 @@ def main() -> int:
             only_unrun=args.only_unrun,
         )
 
-    summary = _summarize(cells, state)
+    selected_cells = tuple(
+        c
+        for c in cells
+        if args.sim in ("all", c.sim)
+        and (not ac_filter or c.sim != "dcs" or c.aircraft in ac_filter)
+    )
+    summary = _summarize(selected_cells, state)
     print("\n=== 300-CELL MULTI-SIM COVERAGE GRID SUMMARY ===")
     print(json.dumps(summary, indent=2))
     return 0 if summary["failed_count"] == 0 and summary["unrun_count"] == 0 else 1

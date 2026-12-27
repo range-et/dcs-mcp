@@ -1,19 +1,29 @@
-def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
+def evaluate_debug_delta(
+    probe: PilotProbe,
+    heard_transcript: str,
+    wake_command: str | None,
+    joker_reply: str,
+    before_status: dict[str, str],
+    after_status: dict[str, str],
+) -> DebugDelta:
     wk = '' if wake_command is None else wake_command.strip()
     low = joker_reply.casefold()
     last_a = after_status.get('last', '')
     diffs: list[str] = []
     for key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')):
         vb, va = before_status.get(key, ''), after_status.get(key, '')
-        moved = va not in (vb, '')
-        if moved and lbl != 'seq' and vb != '':
-            try:
-                moved = abs(float(va) - float(vb)) >= 0.05
-            except ValueError:
-                moved = True
-        if moved:
-            diffs.append(f'{lbl}:{vb}->{va}')
-    if last_a and last_a != before_status.get('last', ''):
+        moved = True
+        if va not in (vb, ''):
+            if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')):
+                moved = False
+            elif lbl != 'seq' and vb != '':
+                try:
+                    moved = abs(float(va) - float(vb)) >= 0.05
+                except ValueError:
+                    moved = True
+            if moved:
+                diffs.append(f'{lbl}:{vb}->{va}')
+    if last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')):
         diffs.append(f'last:{last_a}')
     sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
     wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
@@ -24,7 +34,7 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
     bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you')
     hit_bad = next((b for b in bad if b in low), '')
     info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch')
-    acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'keybind', 'switch', 'bios', 'dcs', 'confirmed=true'))
+    acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true'))
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'
     elif asr_drift:
