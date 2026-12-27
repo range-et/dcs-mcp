@@ -716,25 +716,19 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_debug_delta
-# intent: Compare an expected PilotProbe outcome against Whisper STT transcript, wake-word extraction, Joker reply, and live DCS before/after telemetry (filtering sub-0.05 aerodynamic jitter and flagging ASR garble) to emit one DebugDelta.
-# contract: STRICT JPL-60 <= 48 lines, ZERO blank lines, SINGLE return statement at end, ZERO imports, NO lambda! Signature: def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:. wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''). diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')): vb, va = before_status.get(key, ''), after_status.get(key, ''); (if va not in (vb, ''): moved = True; (if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')): moved = False); (if lbl != 'seq' and vb != '': try: moved = abs(float(va) - float(vb)) >= 0.05; except ValueError: moved = True); (if moved: diffs.append(f'{lbl}:{vb}->{va}'))). If last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')): diffs.append(f'last:{last_a}'). sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' '); wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' '); sp_toks = {t for t in sp_clean.split() if len(t) >= 4}; hd_toks = set(wk_clean.split()); asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks)). left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0'). wf_intents = ('ag_workflow', 'sead_workflow', 'aar_workflow'); bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you enter'); hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf_intents and b in ('unavailable:', 'currently unavailable'))), ''). info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch', 'ag_workflow', 'sead_workflow', 'aar_workflow', 'divert_advice', 'fuel_check'); acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). In Unit Check, write ONLY: def test_edd(): p = PilotProbe(tier='simple', spoken_text='Hey Joker, brakes', expected_intent='speedbrake_extend'); assert evaluate_debug_delta(p, 'Hey Joker breaks.', 'breaks.', 'Speed brake extended.', {'request_seq': '1'}, {'request_seq': '2'}).matched_expectation
-def evaluate_debug_delta(
-    probe: PilotProbe,
-    heard_transcript: str,
-    wake_command: str | None,
-    joker_reply: str,
-    before_status: dict[str, str],
-    after_status: dict[str, str],
-) -> DebugDelta:
+# intent: Compare a PilotProbe against Whisper STT, wake command, Joker reply, and DCS before/after telemetry to emit a DebugDelta.
+# contract: STRICT JPL-60 <= 52 lines, ZERO blank lines, SINGLE return at end, ZERO imports, NO lambda. Put def, tuples, and DebugDelta(...) each on ONE single line (NO multi-line wrapping!). wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''); diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb, va = before_status.get(key,''), after_status.get(key,''); ONLY IF va not in (vb,''): set moved=True; if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False; if lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True; if moved: diffs.append(f'{lbl}:{vb}->{va}'). If last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; hd_toks=set(wk_clean.split()); asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks)*2 < len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')): matched, reason = False, 'wrong_system_power_switch'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). Unit Check ONLY: def test_edd(): p=PilotProbe(tier='simple',spoken_text='Hey Joker, brakes',expected_intent='speedbrake_extend'); r=evaluate_debug_delta(p,'Hey Joker breaks.','breaks.','Speed brake extended.',{'request_seq':'1'},{'request_seq':'2'}); assert r.matched_expectation and r.telemetry_changed==('seq:1->2',)
+def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
     wk = '' if wake_command is None else wake_command.strip()
     low = joker_reply.casefold()
     last_a = after_status.get('last', '')
     diffs: list[str] = []
-    for key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')):
-        vb, va = before_status.get(key, ''), after_status.get(key, '')
-        moved = True
-        if va not in (vb, ''):
-            if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')):
+    moved = False
+    for key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')):
+        vb, va = before_status.get(key,''), after_status.get(key,'')
+        if va not in (vb,''):
+            moved = True
+            if lbl == 'seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')):
                 moved = False
             if lbl != 'seq' and vb != '':
                 try:
@@ -743,19 +737,19 @@ def evaluate_debug_delta(
                     moved = True
             if moved:
                 diffs.append(f'{lbl}:{vb}->{va}')
-    if last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')):
+    if last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')):
         diffs.append(f'last:{last_a}')
-    sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
-    wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
+    sp_clean = probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
+    wk_clean = wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
     sp_toks = {t for t in sp_clean.split() if len(t) >= 4}
     hd_toks = set(wk_clean.split())
     asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks))
-    left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0')
-    wf_intents = ('ag_workflow', 'sead_workflow', 'aar_workflow')
-    bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you')
-    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf_intents and b in ('unavailable:', 'currently unavailable'))), '')
-    info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch', 'ag_workflow', 'sead_workflow', 'aar_workflow', 'divert_advice', 'fuel_check')
-    acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true'))
+    left_cockpit = after_status.get('request_seq','') == '0' and before_status.get('request_seq','') not in ('','0')
+    wf = ('ag_workflow','sead_workflow','aar_workflow')
+    bad = ('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you')
+    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))), '')
+    info = ('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check')
+    acted = bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true'))
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'
     elif asr_drift:
@@ -764,10 +758,12 @@ def evaluate_debug_delta(
         matched, reason = False, 'left_cockpit'
     elif hit_bad or not joker_reply.strip():
         matched, reason = False, f'error_reply:{hit_bad or "empty"}'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')):
+    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')):
         matched, reason = False, 'airborne_wheel_brake'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')):
+    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')):
         matched, reason = False, 'wrong_speedbrake_direction'
+    elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')):
+        matched, reason = False, 'wrong_system_power_switch'
     elif probe.expected_intent not in info and not acted:
         matched, reason = False, 'no_dcs_effect'
     else:

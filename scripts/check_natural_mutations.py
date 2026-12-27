@@ -52,6 +52,12 @@ MUTATIONS = [
         "\n        return ''",
     ),
     (
+        "semantic-electrical-power-guard",
+        SEMANTIC_GUARD,
+        "\n        return 'electrical_power_mismatch'",
+        "\n        return ''",
+    ),
+    (
         "throttle-percent-range",
         SEMANTIC_GUARD,
         "\n    if percent < 0.0 or percent > 100.0:",

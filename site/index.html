@@ -86,18 +86,18 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">499 nodes · 21 flows</div>
+          <div class="specs__value">504 nodes · 21 flows</div>
           <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
-          <div class="specs__label">Live coverage &amp; carrier</div>
-          <div class="specs__value">300/300 · 6/6 CV</div>
-          <div class="specs__note">228 DCS · 11 BMS · 7 NO · 6/6 live cat/ski-jump launches</div>
+          <div class="specs__label">Live coverage &amp; tactical</div>
+          <div class="specs__value">300/300 · 32/32 DCS</div>
+          <div class="specs__note">16 DCS situations · 36 multi-sim archetypes · 6/6 CV launches</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,383 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,405 tests · 30/30 mutants · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -495,7 +495,12 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,383 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,405 tests at 100.00% statement/branch coverage, 504 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, 16 DCS tactical situations / 36 multi-sim archetypes, Ruff, dual-platform strict Mypy (146/146), 30/30 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Expanded 16-situation DCS tactical trials &amp; power-switch guard</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>32/32</strong> live DCS World tactical missions passed across all <strong>16 situations</strong> (A/A BVR, WVR Fox-2, guns BFM, Tu-95MS bomber intercept, A/G CAS armor convoy, SEAD vs live Kub/Osa SAMs, anti-ship vs frigate, Stennis/Kuznetsov launch, Case I &amp; Case III night/IMC carrier approaches, KC-135/KC135MPRS AAR, low-fuel divert, land approach, cold start, airshow, free flight; 241 unique <code>.miz</code> generated under <code>%LOCALAPPDATA%\dcsctl\tactical_corpus_v2</code>, 2,238 pruned). Live trial audit caught and fixed airborne <code>Electric Power Switch</code> actuation under ASR garble via a holistic pre-filter + semantic guard + <code>semantic-electrical-power-guard</code> mutant (30/30 killed).</td>
               </tr>
               <tr>
                 <td>Live DCS carrier catapult/ski-jump launches &amp; deck telemetry</td>

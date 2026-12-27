@@ -140,6 +140,45 @@ def test_semantic_guard_and_throttle_percent() -> None:
     assert check_command_semantics("flaps copmbat", "Flaps Up", "bind")
     assert check_command_semantics("gear up", "Landing Gear Down", "bind")
 
+    # Blocks unintended main electrical power / battery / generator switches on non-power
+    # commands (including Whisper ASR garbles like "Avadice and lights"), while allowing
+    # explicit electrical/battery/main-power/cold-start requests across all aircraft.
+    assert (
+        check_command_semantics(
+            "turn on Avadice and lights and check status",
+            "Electric Power Switch",
+            "bind",
+            None,
+            "Su-33",
+        )
+        == "electrical_power_mismatch"
+    )
+    assert (
+        check_command_semantics(
+            "turn on navigation lights", "Battery Switch", "set_state", 1, "FA-18C_hornet"
+        )
+        == "electrical_power_mismatch"
+    )
+    assert (
+        check_command_semantics(
+            "turn on navigation lights", "MAIN PWR Switch", "set_state", 1, "F-16C_50"
+        )
+        == "electrical_power_mismatch"
+    )
+    assert (
+        check_command_semantics(
+            "turn on electric power", "Electric Power Switch", "bind", None, "Su-33"
+        )
+        == ""
+    )
+    assert (
+        check_command_semantics("main power", "MAIN PWR Switch", "set_state", 1, "F-16C_50") == ""
+    )
+    assert (
+        check_command_semantics("battery on", "Battery Switch", "set_state", 1, "FA-18C_hornet")
+        == ""
+    )
+
     # Allows matching modes and toggle-only controls (#52).
     assert check_command_semantics("flaps up", "Flaps Up", "bind") == ""
     assert check_command_semantics("nav lights on", "Toggle navigation lights", "bind") == ""

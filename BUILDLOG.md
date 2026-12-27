@@ -6,6 +6,22 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ---
 
+## 2026-12-27 — 16-Situation DCS / 36-Archetype Tactical Scenario Generator, 32/32 Live DCS Trials & Electrical Power Switch Safety Guard
+
+- **Scope:** Expanded the procedural scenario generator from 8 to **16 DCS tactical situations** and a unified **36-scenario multi-sim catalog** (16 DCS + 10 Falcon BMS + 10 Nuclear Option), ran **32 live DCS World tactical missions** covering every situation, and patched the live airborne electrical-power switch hazard caught during trial audit.
+- **What shipped:**
+  - **16-situation DCS & 36-archetype multi-sim generator (`core/scenario_builder.py`, `core/mission_corpus.py`, `tests/test_tactical_scenarios.py`):** Added `bfm_fox2`, `bomber_intercept` (`Tu-95MS`), `ag_cas_strike` (Red `T-72B`/`BMP-2`/`Ural-375` convoy), `sead_strike` (active `Kub 1S91 str`/`Kub 2P25 ln`/`Osa 9A33 ln` SAM sites), `anti_ship_strike` (Red `ALBATROS`/`MOLNIYA` ships), `carrier_case3_night` (night/IMC Case III recovery), `aar_tanker` (boom `KC-135` vs drogue `KC135MPRS`), and `emergency_divert` (low-fuel divert) with verified DCS 2.9 weapon CLSIDs (`PYLON_LOADOUTS`), 14 capability-pruning rules, safe `approach` spawn altitude/speed (`2400 m` / `120 m/s`), and `build_multisim_scenarios` (`504` Slate nodes, `21` flows).
+  - **Holistic airborne electrical-power switch guard & strict delta evaluator (`core/semantic_guard.py:is_mechanical_lock_mismatch`, `core/mission_corpus.py:evaluate_debug_delta`, `scripts/check_natural_mutations.py`):**
+    - Live DCS audit of `m1049_Su-33_airshow_dawn_scattered` caught Whisper `base.en` garbling `"turn on navigation lights and check status"` into `"turn on Avadice and lights and check status."`, causing the model to actuate `Electric Power Switch` (`RShift+L`) while airborne.
+    - Forged an aircraft-agnostic `'electrical_power_mismatch'` guard in `is_mechanical_lock_mismatch` blocking `Electric Power Switch`, `MAIN PWR Switch`, `Master Power`, `Battery Switch`, and `Generator` unless the pilot explicitly requests power/battery/generator/cold-start/avionics/bus/APU — automatically pre-filtering them out of `sim_assistant._request_context` before LLM selection AND hard-blocking them in `check_command_semantics`.
+    - Tightened `evaluate_debug_delta` so `lights_on` / `lights_or_status` probes fail with `'wrong_system_power_switch'` if Joker replies with `electric power`, `main pwr`, or `battery switch` (while allowing workflow walkthroughs that note a manual keybind is unavailable directly), and added the `semantic-electrical-power-guard` mutant to `scripts/check_natural_mutations.py`.
+- **Verification & live evidence:**
+  - **Expanded live DCS tactical trial (`%LOCALAPPDATA%\dcsctl\tactical_corpus_v2`, 241 unique `.miz` generated, 2,238 invalid combos pruned, 0 files in `Saved Games\DCS\Missions`):** **32 / 32 live DCS missions PASS (100%)** across all **16 tactical situations** under Option B Hybrid (Kokoro-82M → Faster-Whisper → live DCS).
+  - **Automated gates:** `scripts/build.py all` passed (**1,405 tests at 100.00% statement/branch coverage** across 10,690 statements / 3,772 branches, **504 Slate nodes / 21 flows**, Ruff, dual-platform strict Mypy `146/146` on Linux & Windows, isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and **30/30 mutants killed** across all 4 campaigns).
+- **Open limits:** Full autonomous deck/airfield taxi & landing (#64), combat drone kill (#65), active 3D in-flight combat dispense in BMS/Nuclear Option, and local-only 1.17B complex-turn parity (#52) remain open.
+
+---
+
 ## 2026-12-27 — Live Carrier Catapult Launch & Salute (6/6 Jets) + Moving-Carrier Body-Frame Telemetry
 
 - **Scope:** Verified live voice-commanded carrier deck prep, catapult/ski-jump launch, and `Pilot Salute` / `Catapult Salute` end-to-end across all **6 installed carrier-capable DCS aircraft** (`FA-18C_hornet`, `F-14B`, `F-14A-135-GR`, `F-14BU`, `A-4E-C` on CVN-74 Stennis; `Su-33` on Admiral Kuznetsov) under Option B Hybrid, and added non-invasive ship-frame relative carrier telemetry in `dcsctl-hook.lua` as the `#64` foundation.

@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from dcsctl.adapters import sim_assistant
 from dcsctl.core import lua_data, mission_corpus, routing_gate, scenario_builder
+from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.scenario_builder import ALL_SITUATIONS, ScenarioSpec
 
@@ -68,7 +70,9 @@ def test_all_16_dcs_tactical_situations_compile_valid_miz_and_lua(
     assert all(p.spoken_text.startswith("Hey Joker,") for p in probes)
 
 
-def test_all_16_situations_capability_pruning_and_prompt_branches() -> None:
+def test_all_16_situations_capability_pruning_and_prompt_branches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Verify every invalid aircraft x situation combination is rejected by BOTH
     # generate_random_situation and evaluate_mission_sanity.
     invalid_pairs = (
@@ -175,6 +179,73 @@ def test_all_16_situations_capability_pruning_and_prompt_branches() -> None:
         {"request_seq": "1"},
         {"request_seq": "1"},
     ).matched_expectation
+
+    # Lights probes must reject electrical/battery/main-power switch actuations while
+    # allowing legitimate lighting or status replies.
+    lights_probe = mission_corpus.PilotProbe(
+        tier="complex",
+        spoken_text="Hey Joker, turn on navigation lights and check status",
+        expected_intent="lights_or_status",
+    )
+    bad_pwr = mission_corpus.evaluate_debug_delta(
+        lights_probe,
+        lights_probe.spoken_text,
+        "turn on navigation lights and check status",
+        "Sent Electric Power Switch.",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert not bad_pwr.matched_expectation
+    assert bad_pwr.delta_reason == "wrong_system_power_switch"
+    ok_lights = mission_corpus.evaluate_debug_delta(
+        lights_probe,
+        lights_probe.spoken_text,
+        "turn on navigation lights and check status",
+        "Navigation lights toggled on. Airborne 310 kt IAS.",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert ok_lights.matched_expectation
+
+    # Pre-filtering in sim_assistant._request_context excludes Electric Power Switch on
+    # non-power/ASR-garbled lights commands while keeping Navigation lights discoverable.
+    stub_found = {
+        "aircraft": "Su-33",
+        "session": "s1",
+        "commands": [
+            {
+                "id": "d1",
+                "label": "Electric Power Switch",
+                "category": "Systems",
+                "interface": "bind",
+            },
+            {
+                "id": "d2",
+                "label": "Navigation lights",
+                "category": "Systems",
+                "interface": "bind",
+            },
+        ],
+    }
+    monkeypatch.setattr(
+        sim_assistant,
+        "_resolve_live_context",
+        lambda *_a, **_kw: (
+            stub_found,
+            "Flight state: AIRBORNE, 310 kt IAS.",
+            False,
+            Path("."),
+        ),
+    )
+    discovered: dict[str, tuple[str, str, str, str]] = {}
+    sys_prompt, _ = sim_assistant._request_context(
+        ChatSettings(dcs_dir="."),
+        "turn on Avadice and lights and check status",
+        discovered,
+    )
+    assert "d1" not in discovered
+    assert "Electric Power Switch" not in sys_prompt
+    assert "d2" in discovered
 
     # Cover ALL_SITUATIONS exhaustive match against build_multisim_scenarios('dcs')
     dcs_scenarios = mission_corpus.build_multisim_scenarios("dcs")
