@@ -1,12 +1,12 @@
 -- BEGIN GENERATED MONAD (scripts/generate_ui_tokens.py)
 local strata = {
-  ['strata-bg'] = '0x0F1113ff',
-  ['strata-layer-01'] = '0x171A1Eff',
-  ['strata-text-primary'] = '0xEEF2F6ff',
-  ['strata-text-secondary'] = '0xB6BFCCff',
-  ['strata-info'] = '0x2B9ED1ff',
-  ['strata-success'] = '0x6EAD45ff',
-  ['strata-warning'] = '0xD7A12Aff',
+  ['strata-bg'] = '0x0D0D0Cff',
+  ['strata-layer-01'] = '0x151514ff',
+  ['strata-text-primary'] = '0xF2F0E8ff',
+  ['strata-text-secondary'] = '0xA6A49Dff',
+  ['strata-info'] = '0x3586E8ff',
+  ['strata-success'] = '0x2FA35Eff',
+  ['strata-warning'] = '0xE0A419ff',
 }
 -- END GENERATED MONAD
 -- SPDX-License-Identifier: GPL-3.0-or-later
