@@ -7,6 +7,7 @@ import ctypes
 import math
 import re
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry, search_entries
 from dcsctl.core.models import StrictModel
-from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_destructive_request
 from dcsctl.sims import (
     SIM_INSTALL_SPECS,
     _win32_input,
@@ -70,6 +71,12 @@ CMDS_MODE_LABELS: dict[int, str] = {
 DEFAULT_BMS_DIRS: tuple[Path, ...] = tuple(Path(cand) for cand, _ in SIM_INSTALL_SPECS["bms"])
 _BMS_INSTALL_MARKER: str = SIM_INSTALL_SPECS["bms"][0][1]
 
+_BMS_AIRCRAFT_BY_ACD: dict[int, str] = {
+    30: "FA-18C_hornet",
+    32: "FA-18C_hornet",
+    33: "FA-18C_hornet",
+}
+
 _KEYFILE_NAMES: tuple[str, ...] = (
     "BMS - Full.key",
     "BMS - Flightdeck.key",
@@ -81,6 +88,7 @@ _BLOCKED_CALLBACKS: frozenset[str] = frozenset(
         "simeject",
         "simejectnodelay",
         "simemergencyjettison",
+        "simewsjett",
         "simtogglemasterfuel",
         "simmasterfueloff",
         "simfuelpumpoff",
@@ -685,9 +693,12 @@ def parse_shared_memory_bytes(
     chaff = _nonneg_int(fd.ChaffCount)
     flare = _nonneg_int(fd.FlareCount)
 
+    aircraft = (
+        _BMS_AIRCRAFT_BY_ACD.get(fd2.vehicleACD, "F-16C_50") if fd2 is not None else "F-16C_50"
+    )
     ctx = FlightContext(
         sim="bms",
-        aircraft="F-16C_50",
+        aircraft=aircraft,
         session="bms-3d" if in_3d else "",
         airborne=airborne,
         paused=paused,
@@ -796,7 +807,7 @@ def load_keybindings(bms_root: Path) -> dict[str, BmsKeyBinding]:
     if active is not None:
         return parse_keyfile_text(active.read_text(encoding="utf-8", errors="replace"))
     merged: dict[str, BmsKeyBinding] = {}
-    for filename in _KEYFILE_NAMES:
+    for filename in reversed(_KEYFILE_NAMES):
         key_path = config_dir / filename
         if key_path.is_file():
             merged.update(
@@ -909,11 +920,32 @@ _CALLBACK_HINTS: dict[str, str] = {
     "SimSelectSRMOverride": "Weapons Dogfight Guns Cannon EEGS Select Override",
     "SimSelectMRMOverride": "Weapons BVR AMRAAM Missile Select Override",
     "SimDeselectOverride": "Weapons Cancel Deselect Dogfight MRM Override",
-    "SimTMSUp": "Sensors Radar Target Lock Acquire STT",
-    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear",
+    "SimTMSUp": "Sensors Radar Target Lock Acquire STT Point Track",
+    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear Cancel",
+    "SimTMSLeft": "Sensors Radar TGP Polarity WHOT BHOT",
+    "SimTMSRight": "Sensors Radar TGP Area Track",
+    "SimDMSUp": "Sensors Display Management HUD SOI",
+    "SimDMSDown": "Sensors Display Management Swap MFD SOI TGP HAD",
+    "SimRightHptPower": "Sensors Targeting Pod TGP Litening Sniper Right Hardpoint Power",
+    "SimLeftHptPower": "Sensors SEAD HTS HARM Pod Left Hardpoint Power",
+    "SimLaserArmToggle": "Sensors TGP Laser Arm Designator Toggle",
+    "SimTriggerFirstDetent": "Sensors TGP Laser Fire Lase First Detent",
+    "SimTriggerSecondDetent": "Weapons Gun Trigger Fire Cannon Second Detent",
+    "SimPickle": "Weapons Release Bomb Missile LGB JDAM Maverick HARM Pickle Rifle Magnum",
+    "SimPinkySwitch": "Sensors TGP HARM Expand FOV Zoom",
+    "SimToggleMissileCage": "Weapons Maverick Sidewinder Uncage Slave",
+    "SimMissileStep": "Weapons Missile Step HARM HAS POS HAD",
+    "SimICPAG": "Master Mode Air to Ground AG A/G Strike",
+    "SimICPAA": "Master Mode Air to Air AA A/A Combat",
+    "SimICPNav": "Master Mode Navigation Nav Steerpoint",
+    "SimFCRPower": "Sensors Fire Control Radar FCR Power",
     "AFBrakesOut": "Flight Controls Airbrake Speedbrake Boards Open Extend",
     "AFBrakesIn": "Flight Controls Airbrake Speedbrake Boards Close Retract",
     "AFBrakesToggle": "Flight Controls Airbrake Speedbrake Boards Toggle",
+    "AFGearToggle": "Landing Gear Handle Up Down Toggle",
+    "SimFuelDoorToggle": "Air Refuel AAR Door Slipway Open Close",
+    "SimCATSwitch": "Stores Config CAT I CAT III Switch",
+    "SimMainPowerInc": "Electrical Main Power Battery Switch",
     "SimDropFlare": "Countermeasures Drop Dispense Flares IR",
     "SimDropChaff": "Countermeasures Drop Dispense Chaff Radar",
     "SimSlapSwitch": "Countermeasures Emergency Dispense Chaff Flares",
@@ -981,14 +1013,16 @@ class BmsSimPlugin:
         )
         self._reader: ShmReader = reader if reader is not None else read_shared_memory_win32
         self._sender: KeySender = sender if sender is not None else send_key_events
+        self._lock = threading.Lock()
         self._bindings_cache: dict[str, BmsKeyBinding] | None = None
         self._in_3d: bool = False
         self._session_seq: int = 0
         self._last_sim_time: int | None = None
 
     def _reset_session(self) -> None:
-        self._in_3d = False
-        self._last_sim_time = None
+        with self._lock:
+            self._in_3d = False
+            self._last_sim_time = None
 
     def detect_install(self) -> Path | None:
         """Return the active Falcon BMS installation root if found on disk."""
@@ -1032,26 +1066,33 @@ class BmsSimPlugin:
             if fd2_bytes is not None and len(fd2_bytes) >= ctypes.sizeof(BmsFlightData2)
             else None
         )
-        time_dropped = (
-            sim_time is not None
-            and self._last_sim_time is not None
-            and sim_time < self._last_sim_time
-        )
-        if not self._in_3d or time_dropped:
-            self._session_seq += 1
-        self._in_3d = True
-        self._last_sim_time = sim_time
-        return ctx.model_copy(update={"session": f"bms-3d-{self._session_seq}"}), threat
+        with self._lock:
+            time_dropped = (
+                sim_time is not None
+                and self._last_sim_time is not None
+                and sim_time < self._last_sim_time
+            )
+            if not self._in_3d or time_dropped:
+                self._session_seq += 1
+            self._in_3d = True
+            self._last_sim_time = sim_time
+            seq = self._session_seq
+        return ctx.model_copy(update={"session": f"bms-3d-{seq}"}), threat
 
     def _guard_not_multiplayer(self) -> None:
         guard_singleplayer_unpaused(self.read_state(), "Falcon BMS")
 
     def bindings(self) -> dict[str, BmsKeyBinding]:
         """Return cached BMS keyboard bindings loaded from the detected installation."""
-        if self._bindings_cache is None:
-            root = self.detect_install()
-            self._bindings_cache = load_keybindings(root) if root is not None else {}
-        return self._bindings_cache
+        with self._lock:
+            cached = self._bindings_cache
+        if cached is not None:
+            return cached
+        root = self.detect_install()
+        loaded = load_keybindings(root) if root is not None else {}
+        with self._lock:
+            self._bindings_cache = loaded
+        return loaded
 
     def list_controls(
         self, query: str = "", limit: int = 25, *, allow_destructive: bool = False
@@ -1079,7 +1120,11 @@ class BmsSimPlugin:
         binding = self._find_binding(key)
         callback = binding.callback if binding is not None else key
         description = binding.description if binding is not None else ""
-        if not allow_destructive and _is_blocked_control(callback, description):
+        g_label = f"{description} ({callback})" if description else callback
+        if not allow_destructive and (
+            _is_blocked_control(callback, description)
+            or evaluate_repeat_guard("", g_label)[0] != "none"
+        ):
             raise ValueError(f"Blocked destructive BMS control: {key}")
         self._guard_not_multiplayer()
         if binding is None:

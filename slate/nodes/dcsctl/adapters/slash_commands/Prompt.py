@@ -5,3 +5,4 @@ class Prompt:
     tools: tuple[Tool, ...]
     expires: float
     value: bool = False
+    user_text: str = ""

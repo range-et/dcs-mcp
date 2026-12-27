@@ -461,21 +461,6 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
 
     store = ChatStore(default_home("dev"))
     prev_settings = store.settings()
-    for ch in store.chats():
-        if str(ch.get("title", "")).startswith("Corpus "):
-            store.delete(str(ch["id"]))
-    store.save_settings(
-        prev_settings.model_copy(
-            update={
-                "dcs_dir": str(dcs_profile),
-                "cockpit_commands": True,
-                "auto_countermeasures": True,
-                "cloud_model": args.model,
-                "local_interpreter": "none",
-                "voice_tts_enabled": False,
-            }
-        )
-    )
     stop = threading.Event()
     missions = mission_tools.MissionTools(store, stop)
     runs_log = corpus_dir / "runs.jsonl"
@@ -500,6 +485,21 @@ def cmd_play(args: argparse.Namespace) -> int:  # noqa: PLR0912, PLR0915
             time.sleep(2.0)
 
     try:
+        for ch in store.chats():
+            if str(ch.get("title", "")).startswith("Corpus "):
+                store.delete(str(ch["id"]))
+        store.save_settings(
+            prev_settings.model_copy(
+                update={
+                    "dcs_dir": str(dcs_profile),
+                    "cockpit_commands": True,
+                    "auto_countermeasures": True,
+                    "cloud_model": args.model,
+                    "local_interpreter": "none",
+                    "voice_tts_enabled": False,
+                }
+            )
+        )
         for idx, item in enumerate(batch, start=1):
             miz_path = Path(item["miz"])
             print(

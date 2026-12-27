@@ -34,7 +34,7 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
     assert family_for_aircraft("") == ""
 
     all_specs = list_workflow_specs()
-    assert len(all_specs) == 56
+    assert len(all_specs) == 74
     assert {w.workflow_id for w in list_workflow_specs("A-4E-C")} == {
         "cold_start",
         "takeoff",
@@ -43,14 +43,19 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
         "air_to_ground",
         "weapons_attack",
         "aar_refuel",
+        "navigation_ils",
+        "emergency_eject",
     }
     assert {w.workflow_id for w in list_workflow_specs("F-22A")} == {
         "cold_start",
         "takeoff",
         "landing",
         "radar_lock",
+        "air_to_ground",
         "aar_refuel",
         "engine_power",
+        "navigation_ils",
+        "emergency_eject",
     }
     assert {w.workflow_id for w in list_workflow_specs("F-15C")} == {
         "cold_start",
@@ -60,6 +65,7 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
         "waypoint_flight",
         "aar_refuel",
         "engine_power",
+        "defensive_ecm",
         "emergency_eject",
     }
     assert {w.workflow_id for w in list_workflow_specs("F-14B")} == {
@@ -70,6 +76,9 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
         "takeoff",
         "engine_power",
         "air_to_ground",
+        "tgp_lgb",
+        "defensive_ecm",
+        "navigation_ils",
         "aar_refuel",
         "emergency_eject",
     }
@@ -80,6 +89,9 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
         "landing",
         "radar_lock",
         "air_to_ground",
+        "tgp_lgb",
+        "sead_antiship",
+        "defensive_ecm",
         "aar_refuel",
         "navigation_ils",
         "emergency_eject",
@@ -91,6 +103,7 @@ def test_workflow_registry_covers_flight_and_combat_protocols() -> None:
         "weapons_attack",
         "engine_power",
         "air_to_ground",
+        "navigation_ils",
         "emergency_eject",
     }
 
@@ -130,7 +143,7 @@ def test_workflow_hydration_slash_mission_and_single_turn_assistant_discovery(
     # Offline workflow listing and hydrated lookup.
     listed = dcs_tools.list_workflows(dcs_dir, "F-15C")
     assert listed["aircraft"] == "F-15C"
-    assert listed["total"] == 8
+    assert listed["total"] == 9
 
     hydrated = dcs_tools.get_workflow(dcs_dir, "lock on an enemy", "F-15C")
     assert hydrated["workflow_id"] == "radar_lock"
@@ -169,7 +182,7 @@ def test_workflow_hydration_slash_mission_and_single_turn_assistant_discovery(
     assert "/workflow" in command_completion.suggest(store, cid, "/wo")
 
     mt = mission_tools.MissionTools(store)
-    assert mt.call("get_workflow", {"aircraft": "F-15C"})["total"] == 8
+    assert mt.call("get_workflow", {"aircraft": "F-15C"})["total"] == 9
     live_wf = mt.call("get_workflow", {"workflow": "radar_lock", "aircraft": "F-15C"})
     radar_cmd_id = next(c["id"] for c in live_wf["commands"] if c["label"] == "Radar On/Off")
 

@@ -231,7 +231,7 @@ def test_jester_complete_proxy_domain_is_restricted_by_variant(
     source = tmp_path / "Mods/aircraft/F14/Cockpit/command_defs.lua"
     source.parent.mkdir(parents=True)
     source.write_text("\n".join(f"PROXY_Test_{n} = {n}," for n in range(10000, 10101)))
-    allowed = [*range(10000, 10036), *range(10080, 10089)]
+    allowed = [n for n in (*range(10000, 10036), *range(10080, 10089)) if n != 10023]
     if aircraft == "F-14BU":
         allowed.extend(range(10036, 10048))
     assert {int(b.identifier) for b in native.jester_catalogue(aircraft, tmp_path)} == set(allowed)

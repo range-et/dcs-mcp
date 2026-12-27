@@ -1,18 +1,18 @@
 {
   "slate": 3,
   "name": "format_gci_picture",
-  "intent": "Format radar-detected hostile contacts (strictly opposing belligerent coalitions 1 vs 2, excluding neutral 0) into brevity GCI calls.",
-  "contract": "Keep <22 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_gci_picture(contacts: tuple[TacticalContact, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float) -> str:. hostiles = [c for c in contacts if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition]. If not hostiles: return 'Picture clean; no radar-detected hostiles.'. ranked = [(compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles]; ranked.sort(key=lambda pair: float(pair[0]['range_nm'])). lines: list[str] = []. For idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)]): call = GROUP_CALLSIGNS[idx]; rng = float(bra['range_nm']); (if rng <= 5.0: lines.append(f\"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft.\")); (else: lines.append(f\"{call} ({c.type_name}): BRA {round(float(bra['bearing_deg'])):03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft.\")). Return ' '.join(lines). ZERO imports! In Unit Check, write ONLY: def test_fgp(): neutral = (TacticalContact(name='n1', type_name='Yak-40', coalition=0, x=1000.0, y=1000.0, z=0.0),); assert 'clean' in format_gci_picture(neutral, 2, 0.0, 0.0, 0.0).lower()",
+  "intent": "Format radar-detected hostile contacts (strictly opposing belligerent coalitions 1 vs 2, excluding neutral 0) into brevity GCI calls with normalized 000-359 bearings.",
+  "contract": "Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_gci_picture(contacts: tuple[TacticalContact, ...], own_coalition: int, own_x: float, own_z: float, own_heading_deg: float) -> str:. hostiles = [c for c in contacts if own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != own_coalition]. If not hostiles: return 'Picture clean; no radar-detected hostiles.'. ranked = [(compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in hostiles]; ranked.sort(key=lambda pair: float(pair[0]['range_nm'])). lines: list[str] = []. For idx, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)]): call = GROUP_CALLSIGNS[idx]; rng = float(bra['range_nm']); brg = round(float(bra['bearing_deg'])) % 360; (if rng <= 5.0: lines.append(f\"{call} ({c.type_name}): {bra['clock']} o'clock, {rng:.1f} NM, {int(bra['altitude_ft'])} ft.\")); (else: lines.append(f\"{call} ({c.type_name}): BRA {brg:03d} for {rng:.1f} NM, {int(bra['altitude_ft'])} ft.\")). Return ' '.join(lines). Unit Check ONLY: def test_fgp(): c = (TacticalContact(name='h', type_name='Su-27', coalition=1, x=20000.0, y=5000.0, z=-10.0),); assert 'BRA 000' in format_gci_picture(c, 2, 0.0, 0.0, 0.0)",
   "check": [
     "def test_format_gci_picture():",
-    "    neutral = (TacticalContact(name='n1', type_name='Yak-40', coalition=0, x=1000.0, y=1000.0, z=0.0),)",
-    "    assert 'clean' in format_gci_picture(neutral, 2, 0.0, 0.0, 0.0).lower()"
+    "    c = (TacticalContact(name='h', type_name='Su-27', coalition=1, x=20000.0, y=5000.0, z=-10.0),)",
+    "    assert 'BRA 000' in format_gci_picture(c, 2, 0.0, 0.0, 0.0)"
   ],
   "verification": {
     "nodeId": "dcsctl/core/tactical/format_gci_picture",
     "state": "passed",
-    "timestamp": 1798193190317,
-    "sourceHash": "sha256:ac3b7e3fdeb6e5f99b75490b0da838424b6958fc31600bc6527dfc428db03c3b",
+    "timestamp": 1798367783871,
+    "sourceHash": "sha256:009544f2bf450910e18359eb45728d5e02bfd7507d9fe3c7f790163fd985734f",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +29,5 @@
     "dcsctl/core/tactical/compute_bra"
   ],
   "codeFile": "format_gci_picture.py",
-  "codeHash": "sha256:ac3b7e3fdeb6e5f99b75490b0da838424b6958fc31600bc6527dfc428db03c3b"
+  "codeHash": "sha256:009544f2bf450910e18359eb45728d5e02bfd7507d9fe3c7f790163fd985734f"
 }

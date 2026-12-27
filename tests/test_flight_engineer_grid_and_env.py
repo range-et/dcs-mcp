@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import threading
 from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -284,7 +286,10 @@ def test_flight_engineer_core_presets_and_flow() -> None:
     assert plan_power_mode("F-16C_50", "radiators auto").steps == ()
     assert plan_power_mode("A-4E-C", "approach").steps[0].control_query == "APC"
     assert plan_power_mode("Su-33", "approach").steps[0].control_query == "Autothrust"
-    assert plan_power_mode("FA-18C_hornet", "approach").steps[0].control_query == "Auto Throttle"
+    assert plan_power_mode("FA-18C_hornet", "approach").steps[0].control_query == (
+        "ATC Engage/Disengage"
+    )
+    assert plan_power_mode("F-14B", "approach").steps[0].control_query == "Auto Throttle"
     assert plan_power_mode("A-10A", "combat power").steps[0].value == -1.0
 
     no_ctx = FlightContext(sim="nuclear_option", airborne=True, coolant_temp_c=130.0)
@@ -431,6 +436,14 @@ def test_flight_engineer_controller_loop(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(auto_cms, "read_dcs_state", lambda *_a, **_k: (hot_ctx, MagicMock()))
     monkeypatch.setattr(
         flight_engineer, "execute_power_mode", MagicMock(side_effect=DcsctlError("err"))
+    )
+    adv_err = ctrl.step(settings, stop, now=50.0)
+    assert adv_err is not None
+    assert adv_err.action == "advisory"
+    assert "open radiators manually" in adv_err.callout
+    ctrl.reset()
+    monkeypatch.setattr(
+        flight_engineer, "execute_power_mode", MagicMock(side_effect=InterruptedError("cancelled"))
     )
     assert ctrl.step(settings, stop, now=50.0) is None
     monkeypatch.setattr(
@@ -618,7 +631,7 @@ def test_paused_multisim_guards(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_chucks_workflows_and_300_cell_multisim_grid() -> None:
     all_wf = list_workflow_specs()
-    assert len(all_wf) == 56
+    assert len(all_wf) == 74
     f15_land = find_workflow_spec("landing", "F-15C")
     assert f15_land is not None
     assert f15_land.tool_protocol == PROTOCOL_NOTE
@@ -904,7 +917,7 @@ def test_build_script_node_dir_cross_platform_and_resolved_game_dir(
     monkeypatch.setattr(mod, "_run", lambda cmd, **_k: captured.append(list(cmd)))
     mod.cmd_plugin(mod.BuildOptions(game_dir=Path("no_game")))
     assert captured
-    assert f"-p:GameDir={rel_game.resolve()}" in captured[0]
+    assert any(f"-p:GameDir={rel_game.resolve()}" in cmd for cmd in captured)
 
 
 def test_greptile_flight_engineer_bms_warbird_and_dotenv_guards(
@@ -1043,3 +1056,110 @@ def test_greptile_flight_engineer_bms_warbird_and_dotenv_guards(
     )
     assert delta.matched_expectation is False
     assert delta.delta_reason == "no_dcs_effect"
+
+
+def test_pr74_greptile_followup_build_script_branches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cover scripts/build.py _docker_daemon_ready, _dotnet_test_tfm, and cmd_all skip."""
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("joker_build_cov_test", repo / "scripts/build.py")
+    assert spec is not None
+    assert spec.loader is not None
+    build_mod: Any = importlib.util.module_from_spec(spec)
+    sys.modules["joker_build_cov_test"] = build_mod
+    spec.loader.exec_module(build_mod)
+
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: None)
+    assert build_mod._docker_daemon_ready() is False
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: "docker")
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=0)
+    )
+    assert build_mod._docker_daemon_ready() is True
+    monkeypatch.setattr(
+        build_mod.subprocess,
+        "run",
+        lambda *_a, **_k: (_ for _ in ()).throw(subprocess.TimeoutExpired("docker", 5)),
+    )
+    assert build_mod._docker_daemon_ready() is False
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout="10.0.301\n")
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net10.0"
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout="dev\n")
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net8.0"
+    monkeypatch.setattr(
+        build_mod.subprocess, "run", lambda *_a, **_k: (_ for _ in ()).throw(OSError("missing"))
+    )
+    assert build_mod._dotnet_test_tfm("dotnet") == "net8.0"
+    ran_steps: list[str] = []
+
+    def _rec(name: str) -> Any:
+        def _fn(_o: object) -> None:
+            ran_steps.append(name)
+
+        return _fn
+
+    monkeypatch.setattr(build_mod, "cmd_check", _rec("check"))
+    monkeypatch.setattr(build_mod, "cmd_lua_lint", _rec("lua"))
+    monkeypatch.setattr(build_mod, "cmd_wheel", _rec("wheel"))
+    monkeypatch.setattr(build_mod, "cmd_mutations", _rec("mut"))
+    monkeypatch.setattr(build_mod, "cmd_plugin", _rec("plugin"))
+    monkeypatch.setattr(build_mod.shutil, "which", lambda _x: None)
+    monkeypatch.setattr(build_mod, "_docker_daemon_ready", lambda: False)
+    build_mod.cmd_all(build_mod.BuildOptions())
+    assert ran_steps == ["check", "wheel", "mut", "plugin"]
+
+
+def test_pr74_greptile_followup_bench_check_and_lfm_script() -> None:
+    """Cover benchmark_lfm_vs_cloud, check_assistant_commands, and start_lfm.ps1 guards."""
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    repo = Path(__file__).resolve().parents[1]
+
+    def _load(name: str, rel: str) -> Any:
+        spec = importlib.util.spec_from_file_location(name, repo / rel)
+        assert spec is not None
+        assert spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    bench = _load("joker_bench_cov_test", "scripts/benchmark_lfm_vs_cloud.py")
+    cms_case = {"id": "compound_cms_msl", "expect": "Auto countermeasures"}
+    assert not bench._check_outcome(
+        cms_case,
+        "Auto countermeasures enabled, but I couldn't read your missiles.",
+        [],
+        auto_cms_on=True,
+    )
+    assert not bench._check_outcome(
+        cms_case, "Auto countermeasures enabled. No missiles remaining.", [], auto_cms_on=True
+    )
+    assert bench._check_outcome(
+        cms_case, "Auto countermeasures enabled. 2xAIM-9X ready.", [], auto_cms_on=True
+    )
+
+    chk = _load("joker_chk_cov_test", "scripts/check_assistant_commands.py")
+    assert not chk.verdict(
+        "none",
+        r"fuel|lb|kg|%|internal|tank",
+        [("reply", "Repeat call required: say 'fuel' twice.")],
+    )
+    assert not chk.verdict(
+        "none",
+        r"fuel|lb|kg|%|internal|tank",
+        [("reply", "Command not confirmed.")],
+    )
+    assert chk.verdict("none", r"fuel|lb|kg|%|internal|tank", [("reply", "Internal fuel 3200 lb.")])
+
+    ps1 = (repo / "scripts" / "start_lfm.ps1").read_text(encoding="utf-8")
+    assert "LFM2.5-1.2B-Instruct-Q4_K_M.gguf" in ps1
+    assert "mmproj*" in ps1
+    assert "*lfm*" in ps1

@@ -86,18 +86,18 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">499 nodes · 21 flows</div>
-          <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
+          <div class="specs__value">505 nodes · 22 flows</div>
+          <div class="specs__note">JPL-60 atoms, 74 Chuck's workflows &amp; 180-case matrix flow in <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Live coverage &amp; voice</div>
-          <div class="specs__value">300/300 · 32/32 · 16/16</div>
-          <div class="specs__note">16 DCS situations · Repeat-Call Guard · 6/6 CV launches</div>
+          <div class="specs__value">300/300 · 33/33 · 6/6 CVN</div>
+          <div class="specs__note">180/180 catalog · 16/16 Repeat Guard · BMS &amp; Nuclear Option live</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,405 tests · 32/32 mutants · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,429 Python + 65 C# tests · 44/44 mutants · Slate CI</div>
         </div>
       </div>
     </section>
@@ -341,10 +341,10 @@
           </div>
           <div class="entry">
             <div class="entry__n">4.2</div>
-            <h3 class="entry__title">21 Deterministic Slate v3 flows</h3>
+            <h3 class="entry__title">22 Deterministic Slate v3 flows</h3>
             <div class="entry__code">slate/flows/dcsctl/**/*.json</div>
             <p class="entry__text">
-              21 compiled flows (including 9 wired directly into production:
+              22 compiled flows (including <code>chucks_matrix_flow</code> and 9 wired into production:
               <code>route_turn_flow</code>, <code>dcs_flight_context_flow</code>,
               <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>,
               <code>grid_matrix_flow</code>, <code>answer_grounding_flow</code>,
@@ -495,7 +495,12 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,405 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, 16 DCS tactical situations / 36 multi-sim archetypes, Ruff, dual-platform strict Mypy (146/146), 32/32 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,429 Python tests at 100.00% statement/branch coverage (10,805 stmts / 3,836 branches) + 65 compiled C# plugin unit tests, 505 Slate nodes &amp; 22 flows, 74 Chuck's Guide workflows, 180/180 live-catalog subsystem matrix across all 27 profiles &amp; 18 subsystems, 17 DCS tactical situations / 37 multi-sim archetypes, Ruff, dual-platform strict Mypy (147/147), 5-round whole-repo adversarial audit + all 22 PR #74 Greptile review fixes, 44/44 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Exhaustive Chuck's Guide LANTIRN / TGP / ATFLIR / Shkval / SEAD trials</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>33/33</strong> live DCS World voice trials passed via Kokoro-82M → Faster-Whisper → Option B Hybrid: <code>F-14B</code> LANTIRN (<code>{F14-LANTIRN-TP}</code> + 4× <code>{BRU-32 GBU-12}</code>, <strong>10/10</strong>: <code>RIO LANTIRN Power</code>, <code>Laser Arm</code>, Jester <code>10035_0.66</code> narrow &amp; <code>10014_1.0</code> designate, <code>Wing Sweep Bomb Mode</code>, native PDCP <code>Display mode air to ground</code>, <code>Master Arm</code>, 0.00 s single-<code>pickle</code> refusal, <code>pickle, pickle</code> → <code>Store Release</code>), <code>F-16C_50</code> Litening/HTS (<strong>6/6</strong>: <code>RIGHT HDPT</code>, <code>ICP A-G</code>, <code>WPN REL</code>, <code>AP ALT HOLD</code>), <code>FA-18C_hornet</code> ATFLIR/Harpoon/ATC (<strong>7/7</strong>: <code>FLIR ON</code>, <code>LTD/R ARM</code>, <code>Master Mode A/G</code>, <code>Weapon Release</code>, <code>Probe EXTEND</code>, <code>ATC Engage/Disengage</code>), <code>Su-25T</code> Shkval/SEAD (<strong>6/6</strong>: A/G <code>Target Lock</code> allowed, A/A bandit lock refused), and <code>A-4E-C</code> Shrike SEAD (<strong>4/4</strong>: <code>Master Armament</code>, <code>Flap Handle - DOWN</code>, <code>"lock him up"</code> refused, <code>Bomb Release Button</code>).</td>
               </tr>
               <tr>
                 <td>Aviation-native Repeat-Call Safety Guard (eject ×3, Fox/weapons ×2)</td>

@@ -75,12 +75,14 @@ def commands(profile: Path, aircraft: str) -> tuple[catalog_tools.Tool, ...]:
 
 # slate: nodes/dcsctl/adapters/dcs_tools/words
 # intent: Atomic helper words in dcsctl/adapters/dcs_tools.
-# contract: Deterministic typed unit for words.
+# contract: Keep <10 lines, ZERO blank lines, ZERO imports (re is already imported). Normalize s = text.lower(); s = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', s); s = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', s); s = re.sub(r'\ba/p\b', ' ap ', s); s = re.sub(r'\bltd/r\b', ' ltdr ', s). Return [w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', s)]. Unit Check ONLY: def test_w(): assert 'ag' in words('(7) Air-to-Ground Mode') and 'ag' in words('Master Mode Button - A/G') and 'ltdr' in words('LTD/R Switch - ARM')
 def words(text: str) -> list[str]:
-    return [
-        w[:-1] if len(w) > 3 and w.endswith("s") else w
-        for w in re.findall(r"[a-z0-9]+", text.lower())
-    ]
+    s = text.lower()
+    s = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', s)
+    s = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', s)
+    s = re.sub(r'\ba/p\b', ' ap ', s)
+    s = re.sub(r'\bltd/r\b', ' ltdr ', s)
+    return [w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', s)]
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/matches
@@ -232,9 +234,9 @@ def _hydrate_workflow_steps(entries: tuple[ControlEntry, ...], steps: tuple[Any,
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/check_trackir
-# intent: Read TrackIR 5 profile hotkeys (read-only) and report modifier-aware DCS binding conflicts for an aircraft (#16).
-# contract: FORBIDDEN: Do NOT write ANY 'import ' or 'from ... import ' statement inside def check_trackir or test_ct (os, re, Path, DcsctlError, TrackIRHotkey, parse_trackir_profile_xml, find_trackir_conflicts are ALREADY imported at module top level!). Keep <40 lines. Try: ctx = resolve_aircraft(profile, aircraft); ac = ctx['aircraft']; except (DcsctlError, OSError): ac = normalize_aircraft(aircraft) or 'F-15C'. root = trackir_dir if trackir_dir is not None else (Path(os.environ.get('APPDATA', '')) / 'NaturalPoint' / 'TrackIR 5'). prof_name = 'defaults'; hotkeys: tuple[TrackIRHotkey, ...] = (TrackIRHotkey(action='Center', combo='F12', enabled=True, trap=True), TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True), TrackIRHotkey(action='Precision', combo='F7', enabled=True, trap=True)). settings_xml = root / 'Settings.xml'. If root.is_dir() and settings_xml.is_file(): raw_s = settings_xml.read_bytes(); txt_s = raw_s.decode('utf-16', errors='ignore') if raw_s[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_s.decode('utf-8', errors='ignore'); m = re.search(r'<ExclusiveProfile>\s*([^<]+?)\s*</ExclusiveProfile>', txt_s) or re.search(r'<LastProfile>\s*([^<]+?)\s*</LastProfile>', txt_s); cand = m.group(1).strip() if m else 'default.xml'; pfile = root / 'Profiles' / cand; (if pfile.is_file(): raw_p = pfile.read_bytes(); txt_p = raw_p.decode('utf-16', errors='ignore') if raw_p[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_p.decode('utf-8', errors='ignore'); parsed = parse_trackir_profile_xml(txt_p); (if parsed: prof_name = cand; hotkeys = parsed)). entries = control_entries(profile, ac); conflicts = find_trackir_conflicts(entries, hotkeys). Return {'aircraft': ac, 'trackir_profile': prof_name, 'hotkeys': [h.model_dump(mode='json') for h in hotkeys], 'conflicts': [c.model_dump(mode='json') for c in conflicts]}. In Unit Check, write ONLY: def test_ct(tmp_path): res = check_trackir(tmp_path, 'F-15C', tmp_path / 'none'); assert res['trackir_profile'] == 'defaults' and len(res['hotkeys']) == 3
-def check_trackir(profile: Path, aircraft: str = "", trackir_dir: Path | None = None) -> dict[str, Any]:
+# intent: Read TrackIR 5 profile hotkeys (read-only, safely handling profile names with or without .xml suffix and blocking path traversal) and report modifier-aware DCS binding conflicts for an aircraft.
+# contract: FORBIDDEN: Do NOT write ANY 'import ' or 'from ... import ' statement inside def check_trackir or test_ct (os, re, Path, DcsctlError, TrackIRHotkey, parse_trackir_profile_xml, find_trackir_conflicts are ALREADY imported!). Keep <42 lines, ZERO blank lines. Try: ctx = resolve_aircraft(profile, aircraft); ac = ctx['aircraft']; except (DcsctlError, OSError): ac = normalize_aircraft(aircraft) or 'F-15C'. root = trackir_dir if trackir_dir is not None else (Path(os.environ.get('APPDATA', '')) / 'NaturalPoint' / 'TrackIR 5'). prof_name = 'defaults'; hotkeys: tuple[TrackIRHotkey, ...] = (TrackIRHotkey(action='Center', combo='F12', enabled=True, trap=True), TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True), TrackIRHotkey(action='Precision', combo='F7', enabled=True, trap=True)). settings_xml = root / 'Settings.xml'. If root.is_dir() and settings_xml.is_file(): raw_s = settings_xml.read_bytes(); txt_s = raw_s.decode('utf-16', errors='ignore') if raw_s[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_s.decode('utf-8', errors='ignore'); m = re.search(r'<ExclusiveProfile>\s*([^<]+?)\s*</ExclusiveProfile>', txt_s) or re.search(r'<LastProfile>\s*([^<]+?)\s*</LastProfile>', txt_s); cand = m.group(1).strip() if m else 'default.xml'; safe = bool(cand) and Path(cand).name == cand and '..' not in cand; pdir = root / 'Profiles'; pfile = (pdir / cand) if safe else None; (if pfile is not None and not pfile.is_file() and not cand.lower().endswith('.xml'): pfile = pdir / f'{cand}.xml'); (if pfile is not None and pfile.is_file(): raw_p = pfile.read_bytes(); txt_p = raw_p.decode('utf-16', errors='ignore') if raw_p[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_p.decode('utf-8', errors='ignore'); parsed = parse_trackir_profile_xml(txt_p); (if parsed: prof_name = pfile.name; hotkeys = parsed)). entries = control_entries(profile, ac); conflicts = find_trackir_conflicts(entries, hotkeys). Return {'aircraft': ac, 'trackir_profile': prof_name, 'hotkeys': [h.model_dump(mode='json') for h in hotkeys], 'conflicts': [c.model_dump(mode='json') for c in conflicts]}. Unit Check ONLY: def test_ct(tmp_path): res = check_trackir(tmp_path, 'F-15C', tmp_path / 'none'); assert res['trackir_profile'] == 'defaults' and len(res['hotkeys']) == 3
+def check_trackir(profile: Path, aircraft: str = '', trackir_dir: Path | None = None) -> dict[str, Any]:
     try:
         ctx = resolve_aircraft(profile, aircraft)
         ac = ctx['aircraft']
@@ -245,7 +247,7 @@ def check_trackir(profile: Path, aircraft: str = "", trackir_dir: Path | None = 
     hotkeys: tuple[TrackIRHotkey, ...] = (
         TrackIRHotkey(action='Center', combo='F12', enabled=True, trap=True),
         TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True),
-        TrackIRHotkey(action='Precision', combo='F7', enabled=True, trap=True),
+        TrackIRHotkey(action='Precision', combo='F7', enabled=True, trap=True)
     )
     settings_xml = root / 'Settings.xml'
     if root.is_dir() and settings_xml.is_file():
@@ -253,13 +255,17 @@ def check_trackir(profile: Path, aircraft: str = "", trackir_dir: Path | None = 
         txt_s = raw_s.decode('utf-16', errors='ignore') if raw_s[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_s.decode('utf-8', errors='ignore')
         m = re.search(r'<ExclusiveProfile>\s*([^<]+?)\s*</ExclusiveProfile>', txt_s) or re.search(r'<LastProfile>\s*([^<]+?)\s*</LastProfile>', txt_s)
         cand = m.group(1).strip() if m else 'default.xml'
-        pfile = root / 'Profiles' / cand
-        if pfile.is_file():
+        safe = bool(cand) and Path(cand).name == cand and '..' not in cand
+        pdir = root / 'Profiles'
+        pfile = (pdir / cand) if safe else None
+        if pfile is not None and not pfile.is_file() and not cand.lower().endswith('.xml'):
+            pfile = pdir / f'{cand}.xml'
+        if pfile is not None and pfile.is_file():
             raw_p = pfile.read_bytes()
             txt_p = raw_p.decode('utf-16', errors='ignore') if raw_p[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_p.decode('utf-8', errors='ignore')
             parsed = parse_trackir_profile_xml(txt_p)
             if parsed:
-                prof_name = cand
+                prof_name = pfile.name
                 hotkeys = parsed
     entries = control_entries(profile, ac)
     conflicts = find_trackir_conflicts(entries, hotkeys)
@@ -342,8 +348,8 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
-# intent: Validate permissions, live session, semantic & repeat-call guard, and throttle percentage conversion, execute the control, and include keybind feedback.
-# contract: Keep <54 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'. allow_g = eager or g_st == 'satisfied'. If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err == 'repeat_call_required': (if not eager: raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1]))); (elif err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. Unit Check ONLY: def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+# intent: Validate permissions, live session, value stripping on no-schema controls, semantic & repeat-call guard (including empty user_text in Repeat mode), throttle percentage conversion, and execute control.
+# contract: Keep <54 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err == 'repeat_call_required': (if not eager: raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1]))); (elif err: raise InvalidInputError(err)). Elif not eager: g_st, g_msg = evaluate_repeat_guard('', tool.label, value); (if g_st == 'repeat_required': raise InvalidInputError(g_msg)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. Unit Check ONLY: def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
 def execute(
     settings: ChatSettings,
     identifier: str,
@@ -352,17 +358,19 @@ def execute(
     session: str,
     stop: threading.Event,
     *,
-    user_text: str = "",
+    user_text: str = '',
 ) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
     eager = not getattr(settings, 'confirm_destructive', True)
-    g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'
-    allow_g = eager or g_st == 'satisfied'
     if identifier.startswith('sim:'):
-        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g)
+        return sim_registry.execute_sim_control(
+            identifier, settings.enabled_sims,
+            aircraft=aircraft, session=session,
+            user_text=user_text, allow_destructive=eager
+        )
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -380,6 +388,10 @@ def execute(
                 raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1])
         elif err:
             raise InvalidInputError(err)
+    elif not eager:
+        g_st, g_msg = evaluate_repeat_guard('', tool.label, value)
+        if g_st == 'repeat_required':
+            raise InvalidInputError(g_msg)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))
     gear = gear_state(tool)
@@ -433,40 +445,25 @@ def get_workflow(profile: Path, workflow: str, aircraft: str = "") -> dict[str, 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_commands
 # intent: List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.
-# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
-def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
+# contract: Keep <24 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). CRITICAL for strict Mypy: pass `list(all_tools)` to `rank_commands`: `selected = rank_commands(list(all_tools), query) if query.strip() else list(all_tools)`. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check. Keep Unit Check to 2 simple assertions.
+def list_commands(profile: Path, query: str = '', offset: int = 0, aircraft: str = '') -> dict[str, Any]:
     if not (0 <= offset <= 20000):
         raise InvalidInputError('Invalid catalogue offset.')
-
     if aircraft.strip():
         ctx = resolve_aircraft(profile, aircraft)
         ac, sess = ctx['aircraft'], ctx['session']
     else:
         state = identity(profile)
         ac, sess = state['aircraft'], state['session']
-
     all_tools = commands(profile, ac)
     keymap = load_keybind_map(profile, ac)
-
-    selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]
-
-    if not selected and query.strip():
-        selected = rank_commands(list(all_tools), query)
-
+    selected = rank_commands(list(all_tools), query) if query.strip() else list(all_tools)
     items = []
     for t in selected:
-        tokens = ' '.join(t.label.lower().split())
-        alt_tokens = tokens.removeprefix('toggle ').removeprefix('cycle ')
-        bindings = keymap.get(tokens) or keymap.get(alt_tokens) or ()
+        label = ' '.join(t.label.lower().split())
+        bindings = keymap.get(label) or keymap.get(label.removeprefix('toggle ').removeprefix('cycle ')) or ()
         items.append(describe(t, bindings))
-
-    return {
-        'aircraft': ac,
-        'session': sess,
-        'total': len(selected),
-        'offset': offset,
-        'commands': items[offset : offset + 30]
-    }
+    return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_workflows
@@ -596,34 +593,53 @@ def normalize_aircraft(aircraft: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
-# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, and fixed_step.
-# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary. scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] for tok in tokens if hits[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low): s *= 0.2; if not want_emg and 'emergency' in lbl_l: s *= 0.4; if ' else ' in lbl_l: s *= 0.75; if getattr(t, 'interface', '') == 'fixed_step': s *= 0.85; scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. CRITICAL: ties keep catalogue order; one-letter fragments such as s in what's never match.
+# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, boosting true weapon release triggers over selectors on pickle/brevity calls, and demoting circuit breakers, emergency controls, else-hold binds, fixed_step, and opposing on/off/paddle/release labels.
+# contract: <46 lines. FORBIDDEN: NEVER write ANY `import` or `from ... import` statement inside the function! math, re, Any, expand_query_tokens, words are ALREADY in scope! ZERO blank lines/lambda-vars, MAX 2 returns, <=8 branches (use ternary `s *= ...`). primary, expanded = expand_query_tokens(query); prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}; tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary). If not tokens: return list(tools). q_raw = set(re.findall(r'[a-z0-9]+', query.lower())); lbl_ws = [words(t.label) for t in tools]; cat_ws = [words(t.category) for t in tools]; lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}; ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}; n = len(tools); weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary; pos_q = {'on', 'arm', 'enable', 'engage', 'down', 'dn', 'extend', 'open'}; neg_q = {'off', 'safe', 'disable', 'disengage', 'up', 'retract', 'close'}; want_on = bool(q_raw & pos_q) and not (q_raw & neg_q); want_off = bool(q_raw & neg_q) and not (q_raw & pos_q); want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'}); want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'}); want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'}); want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'}); want_hts = bool(primary & {'hts', 'harm', 'sead'}). on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend', '- down', '- dn'); off_sfx = ('- off', '- safe', '- close', '- retract', '- up'); rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent'). scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); iface = getattr(t, 'interface', ''); s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0; s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0; s *= 0.35 if ' else ' in lbl_l else 1.0; s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0)); s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0; s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0)); s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0; s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0); s *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0; s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0); scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))].
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
     primary, expanded = expand_query_tokens(query)
-    tokens = {t for t in expanded if len(t) >= 2}
+    prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}
+    tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary)
     if not tokens:
         return list(tools)
-    texts = [words(t.label + ' ' + t.category) for t in tools]
-    hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}
+    q_raw = set(re.findall(r'[a-z0-9]+', query.lower()))
+    lbl_ws = [words(t.label) for t in tools]
+    cat_ws = [words(t.category) for t in tools]
+    lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}
+    ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}
     n = len(tools)
-    weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}
+    weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}
     want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
     want_emg = 'emergency' in primary
+    pos_q = {'on', 'arm', 'enable', 'engage', 'down', 'dn', 'extend', 'open'}
+    neg_q = {'off', 'safe', 'disable', 'disengage', 'up', 'retract', 'close'}
+    want_on = bool(q_raw & pos_q) and not (q_raw & neg_q)
+    want_off = bool(q_raw & neg_q) and not (q_raw & pos_q)
+    want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
+    want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'})
+    want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'})
+    want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
+    want_hts = bool(primary & {'hts', 'harm', 'sead'})
+    on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend', '- down', '- dn')
+    off_sfx = ('- off', '- safe', '- close', '- retract', '- up')
+    rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent')
     scored: list[tuple[float, int]] = []
     for i, t in enumerate(tools):
-        s = sum(weight[tok] for tok in tokens if hits[tok][i])
+        s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i])
         if s <= 0:
             continue
         lbl_l = t.label.lower()
         low = lbl_l + ' ' + t.category.lower()
-        if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low):
-            s *= 0.2
-        if not want_emg and 'emergency' in lbl_l:
-            s *= 0.4
-        if ' else ' in lbl_l:
-            s *= 0.75
-        if getattr(t, 'interface', '') == 'fixed_step':
-            s *= 0.85
+        iface = getattr(t, 'interface', '')
+        s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
+        s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
+        s *= 0.35 if ' else ' in lbl_l else 1.0
+        s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
+        s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
+        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0))
+        s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
+        s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
+        s *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0
+        s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0)
         scored.append((s, i))
     return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]
 

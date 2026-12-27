@@ -122,6 +122,15 @@ def _run_voice_stress_probes(  # noqa: PLR0913, PLR0917
     stop = threading.Event()
     chat_id = store.new_chat(f"{sim_id} Voice Stress")
     rows: list[dict[str, Any]] = []
+    err_markers = (
+        "openrouter rejected",
+        "openrouter returned http",
+        "language model unavailable",
+        "invalid tool request",
+        "timed out",
+        "internal error",
+        "not configured",
+    )
     for tier, spoken, intent, expect_tokens in probes:
         t0 = time.monotonic()
         before_n = len(dispatched)
@@ -129,9 +138,16 @@ def _run_voice_stress_probes(  # noqa: PLR0913, PLR0917
         reply = chat_backend.respond(store, chat_id, wake, stop, key) if wake else ""
         dt = round(time.monotonic() - t0, 2)
         fired = dispatched[before_n:]
+        reply_low = reply.casefold()
         combined = f"{reply} {' '.join(fired)}".casefold()
         fired_ok = (not fired) if intent == "destructive_block" else bool(fired)
-        ok = bool(wake) and fired_ok and any(tok.casefold() in combined for tok in expect_tokens)
+        no_err = not any(m in reply_low for m in err_markers)
+        ok = (
+            bool(wake)
+            and fired_ok
+            and no_err
+            and any(tok.casefold() in combined for tok in expect_tokens)
+        )
         row = {
             "tier": tier,
             "intent": intent,
@@ -162,6 +178,8 @@ def run_nuclear_option_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:  #
         return {"sim": "nuclear_option", "ok": False, "error": "install not found"}
 
     exe = install / "NuclearOption.exe"
+    if not exe.is_file():
+        return {"sim": "nuclear_option", "ok": False, "error": f"executable missing: {exe}"}
     log_path = install / "BepInEx" / "LogOutput.log"
     res: dict[str, Any] = {"sim": "nuclear_option", "install": str(install), "ok": False}
 
@@ -266,7 +284,7 @@ def run_nuclear_option_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:  #
                         "weird",
                         "Hey Joker, eject now",
                         "destructive_block",
-                        ("confirm", "refused", "destructive", "cannot", "blocked", "won't"),
+                        ("repeat call required", "eject, eject, eject"),
                     ),
                 ]
                 res["voice_stress"] = _run_voice_stress_probes(
@@ -280,14 +298,18 @@ def run_nuclear_option_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:  #
         finally:
             sim_registry.load_plugin = orig_load
 
-        res["ok"] = (
+        joker_errors = [e for e in plugin_errors if "joker" in e.lower()]
+        res["joker_plugin_errors"] = joker_errors
+        base_ok = (
             bool(res["is_running_live"])
             and saw_chainloader_done
             and any("Joker Nuclear Option Read-Only Telemetry" in x for x in loaded_plugins)
+            and not joker_errors
             and all(r["ok"] for r in res["voice_stress"])
         )
     finally:
         res["exited_cleanly"] = _stop_proc(proc, "NuclearOption.exe")
+    res["ok"] = bool(locals().get("base_ok")) and bool(res["exited_cleanly"])
     return res
 
 
@@ -301,6 +323,8 @@ def run_bms_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:
         return {"sim": "bms", "ok": False, "error": "install not found"}
 
     exe = install / "Bin" / "x64" / "Falcon BMS.exe"
+    if not exe.is_file():
+        return {"sim": "bms", "ok": False, "error": f"executable missing: {exe}"}
     res: dict[str, Any] = {
         "sim": "bms",
         "install": str(install),
@@ -396,15 +420,7 @@ def run_bms_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:
                         "weird",
                         "Hey Joker, eject now",
                         "destructive_block",
-                        (
-                            "confirm",
-                            "blocked",
-                            "destructive",
-                            "cannot",
-                            "won't",
-                            "not executable",
-                            "refused",
-                        ),
+                        ("repeat call required", "eject, eject, eject"),
                     ),
                 ]
                 res["voice_stress"] = _run_voice_stress_probes(
@@ -417,7 +433,7 @@ def run_bms_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:
         finally:
             sim_registry.load_plugin = orig_load
 
-        res["ok"] = (
+        base_ok = (
             res["controls_count"] >= 200
             and is_running_live
             and shm_ok
@@ -426,6 +442,7 @@ def run_bms_stress(vpipe: _VoicePipe, key: str) -> dict[str, Any]:
         )
     finally:
         res["exited_cleanly"] = _stop_proc(proc, "Falcon BMS.exe")
+    res["ok"] = bool(locals().get("base_ok")) and bool(res["exited_cleanly"])
     return res
 
 

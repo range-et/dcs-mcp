@@ -23,7 +23,7 @@ LOCAL_MAX_CANDIDATES = 5
 _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNORECASE)
 _OPS_OR_COMPLEX_RE = re.compile(
     r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
-    r"radio|atc|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
+    r"radio|atc(?!\s+(?:on|off|engage|disengage|toggle))|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
     r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
     r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
     r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
@@ -42,7 +42,8 @@ LOCAL_SYSTEM_COMMAND = (
     "(LG=Landing Gear, DN=Down, UP=Up, SPD BRK=Speedbrake/Boards, TMS=Target Lock, DGFT=Dogfight). "
     "Execute the pilot's requested control directly without second-guessing flight state: "
     "call execute_command with the exact matching command_id and value (null for bind/action/fixed_step, "
-    "or an integer in the shown range for set_state: max for ON/enable, 0 for OFF/disable). "
+    "or an integer in the shown range only when the switch encoding is unambiguous; "
+    "prefer directional bind controls over ambiguous set_state switches). "
     "Call escalate ONLY if no listed control matches the requested control or direction."
 )
 LOCAL_SYSTEM_POWER = (
@@ -99,7 +100,7 @@ def extract_route_signals(system: str) -> RouteContext:
 
 # slate: nodes/dcsctl/core/routing_gate/decide_route
 # intent: Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative, satisfied repeat bailout, or DCS/BMS power preset) or directly to cloud for questions, negations, compounds, weapon brevity (Fox 1/2/3/rifle/magnum/bruiser), ops/tactical, axis requests, offline/non-power-sim turns, or non-radar lock safety.
-# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements and MAX 9 branches (avoid PLR0912)! Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, _AXIS_REQUEST_RE, is_question_or_negated_action, is_destructive_request, evaluate_repeat_guard, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'. is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser)\b', user_text, re.I)). is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok). power = None if is_destructive_request(user_text) else normalize_power_mode(user_text). checks = ((is_question_or_negated_action(user_text), 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft')). reason = next((r for cond, r in checks if cond), ''). If not reason: (if power is not None: (if context.supports_power: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')); reason = 'non_power_sim'); elif _AXIS_REQUEST_RE.search(user_text): reason = 'axis_request'; elif not context.candidates: reason = 'no_candidates'; else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(aircraft='F-16C_50', candidates=('- d83: Eject (3 times)',)); assert decide_route('eject, eject, eject', True, True, c).local_mode == 'command' and decide_route('fox 2, fox 2', True, True, c).reason == 'weapon_brevity'
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements and MAX 9 branches (avoid PLR0912)! Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, _AXIS_REQUEST_RE, is_question_or_negated_action, is_destructive_request, evaluate_repeat_guard, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'. is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I)). is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok). power = None if is_destructive_request(user_text) else normalize_power_mode(user_text). checks = ((is_question_or_negated_action(user_text), 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft')). reason = next((r for cond, r in checks if cond), ''). If not reason: (if power is not None: (if context.supports_power: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')); reason = 'non_power_sim'); elif _AXIS_REQUEST_RE.search(user_text): reason = 'axis_request'; elif not context.candidates: reason = 'no_candidates'; else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(aircraft='F-16C_50', candidates=('- d83: Eject (3 times)',)); assert decide_route('eject, eject, eject', True, True, c).local_mode == 'command' and decide_route('pickle, pickle', True, True, c).reason == 'weapon_brevity'
 def decide_route(
     user_text: str,
     local_enabled: bool,
@@ -110,7 +111,7 @@ def decide_route(
         return RouteDecision(target='cloud', local_mode='none', reason='local_disabled')
     words = re.findall(r"[A-Za-z0-9']+", user_text)
     is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'
-    is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser)\b', user_text, re.I))
+    is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I))
     is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok)
     power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)
     checks = (
@@ -140,32 +141,29 @@ def decide_route(
 
 
 # slate: nodes/dcsctl/core/routing_gate/build_local_prompt
-# intent: Build an ultra-compact local LLM system prompt containing only the top 5 candidates or normalized power preset for fast, accurate 2-tool routing.
-# contract: Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = list(context.candidates) if (want_axis or not non_axis) else non_axis; parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(flight_state='Flight state: AIRBORNE, 5.1G', candidates=('- g: LG Handle - DN [workflow]', '- t: Throttle [workflow axis]')); out = build_local_prompt(d, c, 'gear down'); assert 'LG Handle - DN' in out and 'Throttle' not in out and '5.1G' not in out
-def build_local_prompt(
-    decision: RouteDecision,
-    context: RouteContext,
-    user_text: str = "",
-) -> str:
-    if decision.local_mode == "power":
+# intent: Build an ultra-compact local LLM system prompt containing only direct matching candidates (falling back to workflow candidates only when direct candidates are empty) or normalized power preset for fast, accurate 2-tool routing.
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]')); out = build_local_prompt(d, c, 'unfold wings'); assert 'Folding Wings' in out and 'Flaps Landing Position' not in out
+def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:
+    if decision.local_mode == 'power':
         parts = [LOCAL_SYSTEM_POWER]
         if context.aircraft:
-            parts.append(f"Aircraft: {context.aircraft}")
-        parts.append(f"Normalized mode: {decision.power_mode}")
-        return "\n".join(parts)
-    if decision.local_mode == "command":
+            parts.append(f'Aircraft: {context.aircraft}')
+        parts.append(f'Normalized mode: {decision.power_mode}')
+        return '\n'.join(parts)
+    if decision.local_mode == 'command':
         parts = [LOCAL_SYSTEM_COMMAND]
         if context.aircraft:
-            parts.append(f"Aircraft: {context.aircraft}")
+            parts.append(f'Aircraft: {context.aircraft}')
         if context.flight_state:
-            parts.append(context.flight_state.split(",", 1)[0])
-        parts.append("Installed controls:")
+            parts.append(context.flight_state.split(',', 1)[0])
+        parts.append('Installed controls:')
         want_axis = bool(_AXIS_REQUEST_RE.search(user_text))
-        non_axis = [c for c in context.candidates if "[workflow axis" not in c]
-        pool = list(context.candidates) if (want_axis or not non_axis) else non_axis
+        direct = [c for c in context.candidates if '[workflow' not in c]
+        non_axis = [c for c in context.candidates if '[workflow axis' not in c]
+        pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis)
         parts.extend(pool[:LOCAL_MAX_CANDIDATES])
-        return "\n".join(parts)
-    return ""
+        return '\n'.join(parts)
+    return ''
 
 
 # slate: nodes/dcsctl/core/routing_gate/filter_tools_for_route

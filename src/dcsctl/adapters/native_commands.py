@@ -139,7 +139,7 @@ def jester_catalogue(aircraft: str, install: Path | None = None) -> list[Binding
     result = []
     for name, number in re.findall(r"\b(PROXY_[A-Za-z0-9_]+)\s*=\s*(100[0-9]{2})\s*,", source):
         n = int(number)
-        if n == 10099 or not (10000 <= n <= 10047 or 10080 <= n <= 10088):
+        if n in (10023, 10099) or not (10000 <= n <= 10047 or 10080 <= n <= 10088):
             continue
         if 10036 <= n <= 10047 and aircraft != "F-14BU":
             continue

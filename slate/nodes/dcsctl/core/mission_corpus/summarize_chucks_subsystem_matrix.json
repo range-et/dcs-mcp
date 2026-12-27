@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "summarize_chucks_subsystem_matrix",
+  "intent": "Aggregate total, per-sim, per-kind, per-subsystem, and distinct (sim, aircraft) profile counts from the exhaustive Chuck's Guide subsystem matrix.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Signature: def summarize_chucks_subsystem_matrix(cases: tuple[SubsystemTestCase, ...]) -> dict[str, Any]:. Compute by_sim, by_kind, by_subsystem dicts counting occurrences in cases, and profiles = len({(c.sim, c.aircraft) for c in cases}). Return {'total': len(cases), 'profiles': profiles, 'subsystems': len(by_subsystem), 'by_sim': by_sim, 'by_kind': by_kind, 'by_subsystem': by_subsystem}. In Unit Check, write ONLY: def test_scsm(): s = summarize_chucks_subsystem_matrix(build_chucks_subsystem_matrix()); assert s['total'] == 180 and s['profiles'] == 27 and s['by_sim']['dcs'] == 158",
+  "check": [
+    "def test_scsm():",
+    "    s = summarize_chucks_subsystem_matrix(build_chucks_subsystem_matrix())",
+    "    assert s['total'] == 180 and s['profiles'] == 27 and s['subsystems'] == 18",
+    "    assert s['by_sim'] == {'dcs': 158, 'bms': 13, 'nuclear_option': 9}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/summarize_chucks_subsystem_matrix",
+    "state": "passed",
+    "timestamp": 1798361743045,
+    "sourceHash": "sha256:e7d329d6ccbab6c8a7b2e92294df15c6f1f41fcc1e5a7a239f4f220a51e9ee8f",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "imports": [
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/mission_corpus/SubsystemTestCase",
+    "dcsctl/core/mission_corpus/build_chucks_subsystem_matrix"
+  ],
+  "codeFile": "summarize_chucks_subsystem_matrix.py",
+  "codeHash": "sha256:e7d329d6ccbab6c8a7b2e92294df15c6f1f41fcc1e5a7a239f4f220a51e9ee8f"
+}

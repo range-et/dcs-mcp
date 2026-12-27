@@ -17,8 +17,10 @@ import struct
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+import importlib
 from importlib import resources
 from pathlib import Path
 
@@ -287,6 +289,66 @@ def fresh_bridge_status(
     return status or None
 
 
+@contextmanager
+def _action_lock(dcs_dir: Path) -> Iterator[None]:
+    folder = dcs_dir / "dcsctl"
+    if folder.resolve() != dcs_dir.resolve() / "dcsctl":
+        raise InvalidInputError("Linked action directories are refused.")
+    folder.mkdir(exist_ok=True)
+    path = folder / "action.lock"
+    if path.is_symlink() or path.is_junction():
+        raise InvalidInputError("Linked action locks are refused.")
+    with path.open("a+b") as handle:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+        handle.seek(0)
+        module = importlib.import_module("msvcrt" if sys.platform == "win32" else "fcntl")
+        try:
+            if sys.platform == "win32":
+                module.locking(handle.fileno(), module.LK_NBLCK, 1)
+            else:
+                module.flock(handle.fileno(), module.LOCK_EX | module.LOCK_NB)
+        except OSError as exc:
+            raise IoError("Another cockpit action is active; no action sent.") from exc
+        yield  # Closing releases the OS lock, including on exceptions or process exit.
+
+
+def send_locked_request(
+    dcs_dir: Path,
+    line: str,
+    *,
+    expected_session: str | None = None,
+    wait_timeout: float = 0.0,
+    wait_interval: float = 0.1,
+) -> tuple[int, dict[str, str]]:
+    """Serialize ``send_request`` (and optional ack wait) under ``_action_lock``."""
+    with _action_lock(dcs_dir):
+        seq = (
+            send_request(dcs_dir, line)
+            if expected_session is None
+            else send_request(dcs_dir, line, expected_session=expected_session)
+        )
+        if wait_timeout <= 0.0:
+            return seq, {}
+        matched: dict[str, str] = {}
+
+        def _acked() -> bool:
+            st = bridge_status(dcs_dir)
+            if expected_session is not None and st.get("session") != expected_session:
+                return False
+            raw = st.get("request_seq", "0")
+            if raw.isdigit() and int(raw) >= seq:
+                matched.clear()
+                matched.update(st)
+                return True
+            return False
+
+        ready = wait_for(_acked, timeout=wait_timeout, interval=wait_interval)
+        return seq, (matched or bridge_status(dcs_dir)) if ready else {}
+
+
 def stage_and_load_mission(
     dcs_dir: Path,
     mission: Path,
@@ -318,7 +380,8 @@ def stage_and_load_mission(
             break
         time.sleep(0.05)
     prev_marker = (before.get("seq", ""), before.get("real_time", ""), before.get("last", ""))
-    seq = send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
+    with _action_lock(dcs_dir):
+        seq = send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
     req_path = dcs_dir / "dcsctl" / "request.txt"
 
     def _loaded() -> bool:

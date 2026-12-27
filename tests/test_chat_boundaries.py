@@ -54,8 +54,11 @@ def test_native_empty_oversized_and_old_response(tmp_path: Path) -> None:
     with closing(sqlite3.connect(mailbox.folder / "native-consumed.sqlite3")) as db, db:
         db.executemany("INSERT INTO consumed VALUES(?)", [(f"99-{i}",) for i in range(9998)])
     request.write_bytes(b"100-3\noverflow")
-    with pytest.raises(ValueError, match="limit reached"):
-        mailbox.read()
+    assert mailbox.read() == ("100-3", "overflow")
+    # Pruning retains newest entries (100-3 still cannot be replayed) and keeps table bounded.
+    assert mailbox.read() is None
+    with closing(sqlite3.connect(mailbox.folder / "native-consumed.sqlite3")) as db:
+        assert db.execute("SELECT count(*) FROM consumed").fetchone()[0] == 5001
 
 
 def test_history_limit_is_enforced(tmp_path: Path) -> None:

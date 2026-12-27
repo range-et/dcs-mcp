@@ -7,6 +7,7 @@ def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
         (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'),
         (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'),
         (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'),
+        (sit == 'tgp_lgb_strike' and ac not in TGP_LGB_CAPABLE, f'no_tgp_lgb_capability: {ac} lacks targeting pod or laser designator'),
         (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'),
         (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'),
         (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'),

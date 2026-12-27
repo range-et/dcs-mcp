@@ -3,7 +3,7 @@
   "name": "speak",
   "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
   "intent": "Invoke Windows System.Speech via _run_powershell directly or through pure-stdlib VHF radio bandpass PCM filtering when radio_effect is enabled.",
-  "contract": "Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; _run_powershell(_SAPI_WAV_SCRIPT, env); (if Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True",
+  "contract": "Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True",
   "check": [
     "def test_speak():",
     "    b = WindowsSapiBackend(radio_effect=True)",
@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/speak",
     "state": "passed",
-    "timestamp": 1798278894809,
-    "sourceHash": "sha256:a51f1d8c26cd651b9ff32d7948b2e7b991d97ed913b5059afc54aa3cc639b637",
+    "timestamp": 1798389321538,
+    "sourceHash": "sha256:7325e5489e3abc94b9761c6deb1bd4d56d3398356560d9a7bc9caaed3369b81a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -36,5 +36,5 @@
     "dcsctl/adapters/tts/_run_powershell"
   ],
   "codeFile": "speak.py",
-  "codeHash": "sha256:a51f1d8c26cd651b9ff32d7948b2e7b991d97ed913b5059afc54aa3cc639b637"
+  "codeHash": "sha256:7325e5489e3abc94b9761c6deb1bd4d56d3398356560d9a7bc9caaed3369b81a"
 }

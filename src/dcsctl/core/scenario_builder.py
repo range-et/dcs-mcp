@@ -33,6 +33,7 @@ SituationKind = Literal[
     "bvr_intercept",
     "bomber_intercept",
     "ag_cas_strike",
+    "tgp_lgb_strike",
     "sead_strike",
     "anti_ship_strike",
     "aar_tanker",
@@ -51,6 +52,7 @@ ALL_SITUATIONS: tuple[SituationKind, ...] = (
     "bvr_intercept",
     "bomber_intercept",
     "ag_cas_strike",
+    "tgp_lgb_strike",
     "sead_strike",
     "anti_ship_strike",
     "aar_tanker",
@@ -153,9 +155,12 @@ BVR_CAPABLE: frozenset[str] = frozenset(
     }
 )
 WVR_MISSILE_CAPABLE: frozenset[str] = BVR_CAPABLE | frozenset(
-    {"F-5E-3_FC", "A-10A", "Su-25", "Su-25T"}
+    {"F-5E-3_FC", "F-86F_FC", "A-4E-C", "A-10A", "Su-25", "Su-25T"}
 )
 AG_CAPABLE: frozenset[str] = SUPPORTED - frozenset({"F-15C", "TF-51D"})
+TGP_LGB_CAPABLE: frozenset[str] = frozenset(
+    {"F-14A-135-GR", "F-14B", "F-14BU", "F-16C_50", "FA-18C_hornet", "Su-25T", "Su-25"}
+)
 SEAD_CAPABLE: frozenset[str] = frozenset(
     {"F-16C_50", "FA-18C_hornet", "Su-25T", "A-4E-C", "A-10A"}
 )
@@ -296,14 +301,16 @@ COMBAT_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
     ),
     "J-11A": (
         (2, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
-        (3, "{E8069896-8435-4B90-95C0-01A03AE6E400}"),
-        (8, "{E8069896-8435-4B90-95C0-01A03AE6E400}"),
+        (3, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
+        (8, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
         (9, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "Su-33": (
         (2, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
-        (4, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
-        (9, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
+        (3, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
+        (4, "{E8069896-8435-4B90-95C0-01A03AE6E400}"),
+        (9, "{E8069896-8435-4B90-95C0-01A03AE6E400}"),
+        (10, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
         (11, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "MiG-29A": (
@@ -319,10 +326,10 @@ COMBAT_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
         (6, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "MiG-29S": (
-        (2, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
-        (3, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
-        (5, "{9B25D316-0434-4954-868F-D51DB1A38DF0}"),
-        (6, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
+        (2, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
+        (3, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
+        (5, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
+        (6, "{B4C01D60-A8A3-4237-BD72-CA7655BC0FE9}"),
     ),
     "F-22A": (
         (3, "{AIM-120C-7}"),
@@ -391,6 +398,8 @@ WVR_MISSILE_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
         (6, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "F-5E-3_FC": ((1, "{AIM-9P5}"), (7, "{AIM-9P5}")),
+    "F-86F_FC": ((5, "{GAR-8}"), (6, "{GAR-8}")),
+    "A-4E-C": ((1, "{AIM-9P5-ON-ADAPTER}"), (5, "{AIM-9P5-ON-ADAPTER}")),
     "A-10A": ((11, "{DB434044-F5D0-4F1F-9BA9-B73027E18DD3}"),),
     "Su-25T": (
         (2, "{CBC29BFE-3D24-4C64-B81D-941239D12249}"),
@@ -422,29 +431,42 @@ AG_STRIKE_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
     ),
     "F-14B": (
         (1, "{LAU-138 wtip - AIM-9M}"),
-        (4, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (5, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (6, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (7, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
+        (2, "{SHOULDER AIM-7M}"),
+        (3, "{F14-300gal}"),
+        (4, "{BRU-32 GBU-12}"),
+        (5, "{BRU-32 GBU-12}"),
+        (6, "{BRU-32 GBU-12}"),
+        (7, "{BRU-32 GBU-12}"),
+        (8, "{F14-300gal}"),
+        (9, "{F14-LANTIRN-TP}"),
         (10, "{LAU-138 wtip - AIM-9M}"),
     ),
     "F-14A-135-GR": (
         (1, "{LAU-138 wtip - AIM-9M}"),
-        (4, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (5, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (6, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (7, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
+        (2, "{SHOULDER AIM-7M}"),
+        (3, "{F14-300gal}"),
+        (4, "{BRU-32 GBU-12}"),
+        (5, "{BRU-32 GBU-12}"),
+        (6, "{BRU-32 GBU-12}"),
+        (7, "{BRU-32 GBU-12}"),
+        (8, "{F14-300gal}"),
+        (9, "{F14-LANTIRN-TP}"),
         (10, "{LAU-138 wtip - AIM-9M}"),
     ),
     "F-14BU": (
         (1, "{LAU-138 wtip - AIM-9M}"),
-        (4, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (5, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (6, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
-        (7, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
+        (2, "{SHOULDER AIM-7M}"),
+        (3, "{F14-300gal}"),
+        (4, "{BRU-32 GBU-38}"),
+        (5, "{BRU-32 GBU-12}"),
+        (6, "{BRU-32 GBU-38}"),
+        (7, "{BRU-32 GBU-12}"),
+        (8, "{F14-300gal}"),
+        (9, "{F14-LANTIRN-TP}"),
         (10, "{LAU-138 wtip - AIM-9M}"),
     ),
     "A-10A": (
+        (1, "{6D21ECEA-F85B-4E8D-9D51-31DC9B8AA4EF}"),
         (3, "{69DC8AE7-8F77-427B-B8AA-B19D3F478B66}"),
         (4, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
         (8, "{BCE4E030-38E9-423E-98ED-24BE3DA87C32}"),
@@ -454,17 +476,18 @@ AG_STRIKE_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
     "Su-25T": (
         (2, "{CBC29BFE-3D24-4C64-B81D-941239D12249}"),
         (3, "{79D73885-0801-45a9-917F-C90FE1CE3DFC}"),
-        (5, "{601C99F7-9AF3-4ed7-A565-F8B8EC0D7AAC}"),
-        (7, "{601C99F7-9AF3-4ed7-A565-F8B8EC0D7AAC}"),
+        (4, "{F789E86A-EE2E-4E6B-B81E-D5E5F903B6ED}"),
+        (6, "{B1EF6B0E-3D91-4047-A7A5-A99E7D8B4A8B}"),
+        (8, "{F789E86A-EE2E-4E6B-B81E-D5E5F903B6ED}"),
         (9, "{79D73885-0801-45a9-917F-C90FE1CE3DFC}"),
         (10, "{CBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "Su-25": (
         (1, "{682A481F-0CB5-4693-A382-D00DD4A156D7}"),
-        (2, "{F72F47E5-C83A-4B85-96ED-D3E46671EE9A}"),
         (3, "{3C612111-C7AD-476E-8A8E-2485812F4E5C}"),
+        (4, "{79D73885-0801-45a9-917F-C90FE1CE3DFC}"),
+        (7, "{79D73885-0801-45a9-917F-C90FE1CE3DFC}"),
         (8, "{3C612111-C7AD-476E-8A8E-2485812F4E5C}"),
-        (9, "{F72F47E5-C83A-4B85-96ED-D3E46671EE9A}"),
         (10, "{682A481F-0CB5-4693-A382-D00DD4A156D7}"),
     ),
     "Su-33": (
@@ -475,8 +498,8 @@ AG_STRIKE_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
     ),
     "Su-27": (
         (2, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
-        (4, "{3C612111-C7AD-476E-8A8E-2485812F4E5C}"),
-        (7, "{3C612111-C7AD-476E-8A8E-2485812F4E5C}"),
+        (4, "{37DCC01E-9E02-432F-B61D-10C166CA2798}"),
+        (7, "{37DCC01E-9E02-432F-B61D-10C166CA2798}"),
         (9, "{FBC29BFE-3D24-4C64-B81D-941239D12249}"),
     ),
     "J-11A": (
@@ -520,6 +543,10 @@ AG_STRIKE_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
         (7, "{GBU32_JDAM}"),
         (11, "{AIM9X-BLKII}"),
     ),
+    "P-51D": ((2, "{HVAR}"), (4, "{AN-M64}"), (7, "{AN-M64}"), (9, "{HVAR}")),
+    "P-51D-30-NA": ((2, "{HVAR}"), (4, "{AN-M64}"), (7, "{AN-M64}"), (9, "{HVAR}")),
+    "F-86F_FC": ((2, "{HVARx2}"), (4, "{F86ANM64}"), (7, "{F86ANM64}"), (9, "{HVARx2}")),
+    "MiG-15bis_FC": ((1, "FAB_100M"), (2, "FAB_100M")),
 }
 
 SEAD_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
@@ -549,11 +576,12 @@ SEAD_PYLONS: dict[str, tuple[tuple[int, str], ...]] = {
     ),
     "A-4E-C": (
         (1, "{F3EFE0AB-E91A-42D8-9CA2-B63C91ED570A}"),
-        (2, "{AGM_45A}"),
-        (4, "{AGM_45A}"),
+        (2, "{LAU_34_AGM_45A}"),
+        (4, "{LAU_34_AGM_45A}"),
         (5, "{F3EFE0AB-E91A-42D8-9CA2-B63C91ED570A}"),
     ),
     "A-10A": (
+        (1, "{6D21ECEA-F85B-4E8D-9D51-31DC9B8AA4EF}"),
         (3, "{69DC8AE7-8F77-427B-B8AA-B19D3F478B66}"),
         (9, "{69DC8AE7-8F77-427B-B8AA-B19D3F478B66}"),
         (11, "{DB434044-F5D0-4F1F-9BA9-B73027E18DD3}"),
@@ -628,6 +656,12 @@ SITUATION_DEFAULTS: dict[str, dict[str, Any]] = {
         "weapons_mode": "ag_strike",
         "ground_target": "armor_convoy",
         "target_distance_nm": 10.0,
+    },
+    "tgp_lgb_strike": {
+        "airfield": "vaziani",
+        "weapons_mode": "ag_strike",
+        "ground_target": "armor_convoy",
+        "target_distance_nm": 12.0,
     },
     "sead_strike": {
         "airfield": "vaziani",
@@ -958,35 +992,72 @@ def build_situation_spec(
 
 
 # slate: nodes/dcsctl/core/scenario_builder/_lua_aux_groups
-# intent: Build optional Blue AWACS/tanker groups (boom KC-135 vs drogue KC135MPRS) and Red bandit/bomber plus ground/SAM/naval threat Lua fragments.
-# contract: Keep <30 lines, ZERO blank lines, ZERO imports. CRITICAL: Put EVERY statement on its own line — NEVER use semicolons `;` (NO Ruff E702!). Signature: def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:. extra: list[str] = []; gid, uid = 2, 2. If spec.include_awacs: append _lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0)), then gid, uid = gid + 1, uid + 1. If spec.include_tanker: t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'; tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0); append _lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, _lua_wp(1, 'Turning Point', 'Turning Point', ta, 170.0, tx, ty), _lua_unit(1, uid, 'Texaco-1-1', t_type, 'High', ta, 170.0, tx, ty, th)), then gid, uid = gid + 1, uid + 1. red_lua = ''. If spec.bandit_aircraft: bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT; b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1)); red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, sy, b_pts, b_u)} }} }}, '; gid, uid = gid + 1, uid + spec.bandit_count. If spec.ground_target: gx, gy = (px, py) if spec.ground_target == 'naval_ship' else (sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM); red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg). Return extra, red_lua. In Unit Check, write ONLY: def test_lag(): ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', situation='aar_tanker', include_tanker=True, ground_target='sam_site'), 0.0, 0.0, 0.0, 0.0, 0.0, 4500.0, False); assert any('KC135MPRS' in g for g in ex) and 'Kub 1S91 str' in red
-def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:
-    extra: list[str] = []
+# intent: Build properly wrapped Blue AWACS/tanker _lua_group fragments (boom KC-135 vs drogue KC135MPRS), Red bandit/bomber groups, and Red ground/SAM/naval threat fragments (placing Red ships at MARITIME_TARGET_POS when Blue carrier is present).
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Put EVERY statement on its own line (NO E702 semicolons!). Use math, METERS_PER_NM, METERS_PER_FOOT, DROGUE_AAR_AIRCRAFT, PROP_WARBIRDS, MARITIME_TARGET_POS, ScenarioSpec, _lua_group, _lua_unit, _lua_wp, _lua_red_threats (all in scope). CRITICAL: Overlord-AWACS and Texaco-Tanker MUST be wrapped in `_lua_group(...)` with `_lua_wp(...)` and `_lua_unit(...)` (NEVER append bare `_lua_unit`!). Signature: def _lua_aux_groups(spec: ScenarioSpec, sx: float, sy: float, px: float, py: float, hdg: float, p_alt: float, armed: bool) -> tuple[list[str], str]:. extra: list[str] = []; gid, uid = 2, 2. If spec.include_awacs: ax, ay = px - 35000.0, py; a_pts = _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay + 40000.0, None, 300); a_u = _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'Average', 8000.0, 180.0, ax, ay, 0.0, 0, False); extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', ax, ay, a_pts, a_u)); gid, uid = gid + 1, uid + 1. If spec.include_tanker: t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'; tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0); t_pts = _lua_wp(1, 'Turning Point', 'Turning Point', ta, 180.0, tx, ty) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', ta, 180.0, tx + math.cos(th) * 40000.0, ty + math.sin(th) * 40000.0, None, 300); t_u = _lua_unit(1, uid, 'Texaco-1-1', t_type, 'Average', ta, 180.0, tx, ty, th, 0, False); extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, t_pts, t_u)); gid, uid = gid + 1, uid + 1. red_lua = ''. If spec.bandit_aircraft: dist_m = spec.bandit_distance_nm * METERS_PER_NM; bx = sx + math.cos(hdg) * dist_m; by = sy + math.sin(hdg) * dist_m; balt = spec.bandit_altitude_ft * METERS_PER_FOOT; b_hdg = (hdg + math.pi) % (2.0 * math.pi); b_spd = 125.0 if spec.bandit_aircraft in PROP_WARBIRDS else 220.0; b_armed = armed or spec.weapons_mode == 'wvr_missile'; b_mode = spec.weapons_mode if spec.weapons_mode in ('combat', 'wvr_missile') else ('combat' if armed else 'guns_only'); b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, b_spd, bx, by) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, b_spd, sx, sy, None, 300); b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, b_spd, bx + (i - 1) * 150.0, by + (i - 1) * 150.0, b_hdg, 100, b_armed, '', b_mode) for i in range(1, spec.bandit_count + 1)); red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, by, b_pts, b_u)} }} }}, '; gid, uid = gid + 1, uid + spec.bandit_count. If spec.ground_target: (if spec.ground_target == 'naval_ship' and spec.use_carrier: gx, gy = MARITIME_TARGET_POS['x'], MARITIME_TARGET_POS['y']; elif spec.ground_target == 'naval_ship': gx, gy = px, py; else: gx, gy = sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM) (NEVER write else: if — use elif to avoid Ruff PLR5501!); red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg). Return extra, red_lua. Unit Check ONLY: def test_lag(): ex, red = _lua_aux_groups(ScenarioSpec(aircraft='FA-18C_hornet', include_awacs=True, include_tanker=True, use_carrier=True, ground_target='naval_ship'), 0.0, 0.0, 0.0, 0.0, 0.0, 4000.0, False); assert '["groupId"]' in ex[0] and 'AWACS' in ex[0] and '["groupId"]' in ex[1] and '-332000' in red
+def _lua_aux_groups(
+    spec: ScenarioSpec,
+    sx: float,
+    sy: float,
+    px: float,
+    py: float,
+    hdg: float,
+    p_alt: float,
+    armed: bool,
+) -> tuple[list[str], str]:
+    extra = []
     gid, uid = 2, 2
     if spec.include_awacs:
-        extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', px - 35000.0, py, _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, px - 35000.0, py), _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'High', 8000.0, 180.0, px - 35000.0, py, 0.0)))
+        ax, ay = px - 35000.0, py
+        a_pts = _lua_wp(1, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', 8000.0, 180.0, ax, ay + 40000.0, None, 300)
+        a_u = _lua_unit(1, uid, 'Overlord-1-1', 'E-3A', 'Average', 8000.0, 180.0, ax, ay, 0.0, 0, False)
+        extra.append(_lua_group(gid, gid, 'Overlord-AWACS', 'AWACS', ax, ay, a_pts, a_u))
         gid, uid = gid + 1, uid + 1
     if spec.include_tanker:
         t_type = 'KC135MPRS' if spec.aircraft in DROGUE_AAR_AIRCRAFT else 'KC-135'
-        tx, ty, ta, th = (sx + math.cos(hdg) * 3.0 * METERS_PER_NM, sy + math.sin(hdg) * 3.0 * METERS_PER_NM, p_alt, hdg) if spec.situation == 'aar_tanker' else (px - 20000.0, py + 15000.0, 6000.0, 0.0)
-        extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, _lua_wp(1, 'Turning Point', 'Turning Point', ta, 170.0, tx, ty), _lua_unit(1, uid, 'Texaco-1-1', t_type, 'High', ta, 170.0, tx, ty, th)))
+        if spec.situation == 'aar_tanker':
+            tx = sx + math.cos(hdg) * 3.0 * METERS_PER_NM
+            ty = sy + math.sin(hdg) * 3.0 * METERS_PER_NM
+            ta = p_alt
+            th = hdg
+        else:
+            tx = px - 20000.0
+            ty = py + 15000.0
+            ta = 6000.0
+            th = 0.0
+        t_pts = _lua_wp(1, 'Turning Point', 'Turning Point', ta, 180.0, tx, ty) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', ta, 180.0, tx + math.cos(th) * 40000.0, ty + math.sin(th) * 40000.0, None, 300)
+        t_u = _lua_unit(1, uid, 'Texaco-1-1', t_type, 'Average', ta, 180.0, tx, ty, th, 0, False)
+        extra.append(_lua_group(gid, gid, 'Texaco-Tanker', 'Refueling', tx, ty, t_pts, t_u))
         gid, uid = gid + 1, uid + 1
     red_lua = ''
     if spec.bandit_aircraft:
-        bx, balt = sx + spec.bandit_distance_nm * METERS_PER_NM, spec.bandit_altitude_ft * METERS_PER_FOOT
-        b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, 220.0, bx, sy) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, 220.0, sx, sy, None, 300)
-        b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, 220.0, bx + (i - 1) * 150.0, sy + (i - 1) * 150.0, 3.1416, 100, armed) for i in range(1, spec.bandit_count + 1))
-        red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, sy, b_pts, b_u)} }} }}, '
+        dist_m = spec.bandit_distance_nm * METERS_PER_NM
+        bx = sx + math.cos(hdg) * dist_m
+        by = sy + math.sin(hdg) * dist_m
+        balt = spec.bandit_altitude_ft * METERS_PER_FOOT
+        b_hdg = (hdg + math.pi) % (2.0 * math.pi)
+        b_spd = 125.0 if spec.bandit_aircraft in PROP_WARBIRDS else 220.0
+        b_armed = armed or spec.weapons_mode == 'wvr_missile'
+        b_mode = spec.weapons_mode if spec.weapons_mode in ('combat', 'wvr_missile') else ('combat' if armed else 'guns_only')
+        b_pts = _lua_wp(1, 'Turning Point', 'Turning Point', balt, b_spd, bx, by) + ', ' + _lua_wp(2, 'Turning Point', 'Turning Point', balt, b_spd, sx, sy, None, 300)
+        b_u = ', '.join(_lua_unit(i, uid + i - 1, f'Bandit-1-{i}', spec.bandit_aircraft, 'Average', balt, b_spd, bx + (i - 1) * 150.0, by + (i - 1) * 150.0, b_hdg, 100, b_armed, '', b_mode) for i in range(1, spec.bandit_count + 1))
+        red_lua = f'["plane"] = {{ ["group"] = {{ {_lua_group(1, gid, "Bandit-1", "CAP", bx, by, b_pts, b_u)} }} }}, '
         gid, uid = gid + 1, uid + spec.bandit_count
     if spec.ground_target:
-        gx, gy = (px, py) if spec.ground_target == 'naval_ship' else (sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM, sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM)
+        gx, gy = 0.0, 0.0
+        if spec.ground_target == 'naval_ship' and spec.use_carrier:
+            gx, gy = MARITIME_TARGET_POS['x'], MARITIME_TARGET_POS['y']
+        elif spec.ground_target == 'naval_ship':
+            gx, gy = px, py
+        else:
+            gx = sx + math.cos(hdg) * spec.target_distance_nm * METERS_PER_NM
+            gy = sy + math.sin(hdg) * spec.target_distance_nm * METERS_PER_NM
         red_lua += _lua_red_threats(spec.ground_target, gid, uid, gx, gy, hdg)
     return extra, red_lua
 
 
 # slate: nodes/dcsctl/core/scenario_builder/generate_random_situation
-# intent: Deterministically generate a seeded random flight situation across all 16 DCS tactical mission families, enforcing aircraft capability constraints and delegating spec construction to build_situation_spec.
-# contract: STRICT JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). caps: dict[SituationKind, tuple[bool, str]] = {'carrier_deck': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_approach': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_case3_night': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'guns_dogfight': (aircraft not in UNARMED_AIRCRAFT, f'{aircraft} is unarmed.'), 'bfm_fox2': (aircraft in WVR_MISSILE_CAPABLE, f'{aircraft} lacks WVR missiles.'), 'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'), 'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'), 'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'), 'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'), 'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'), 'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')}. rng = random.Random(seed). pool: list[SituationKind] = [s for s in ALL_SITUATIONS if caps.get(s, (True, ''))[0]]. If situation in ('', 'any', 'random'): sit: SituationKind = rng.choice(pool). Else: if situation not in ALL_SITUATIONS: raise InvalidInputError(f'Unsupported situation: {situation!r}.'); sit = situation; ok, msg = caps.get(sit, (True, '')); (if not ok: raise InvalidInputError(msg)). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). Return build_situation_spec(aircraft, sit, seed, af, tod, wx, wdir, unconstrained=False). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('FA-18C_hornet', 42, 'anti_ship_strike'); assert s.ground_target == 'naval_ship' and s.weapons_mode == 'anti_ship'
+# intent: Deterministically generate a seeded random flight situation across all 17 DCS tactical mission families, enforcing aircraft capability constraints and delegating spec construction to build_situation_spec.
+# contract: STRICT JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). caps: dict[SituationKind, tuple[bool, str]] = {'carrier_deck': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_approach': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_case3_night': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'guns_dogfight': (aircraft not in UNARMED_AIRCRAFT, f'{aircraft} is unarmed.'), 'bfm_fox2': (aircraft in WVR_MISSILE_CAPABLE, f'{aircraft} lacks WVR missiles.'), 'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'), 'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'), 'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'), 'tgp_lgb_strike': (aircraft in TGP_LGB_CAPABLE, f'{aircraft} lacks targeting pod or laser designator.'), 'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'), 'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'), 'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')}. rng = random.Random(seed). pool: list[SituationKind] = [s for s in ALL_SITUATIONS if caps.get(s, (True, ''))[0]]. If situation in ('', 'any', 'random'): sit: SituationKind = rng.choice(pool). Else: if situation not in ALL_SITUATIONS: raise InvalidInputError(f'Unsupported situation: {situation!r}.'); sit = situation; ok, msg = caps.get(sit, (True, '')); (if not ok: raise InvalidInputError(msg)). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). Return build_situation_spec(aircraft, sit, seed, af, tod, wx, wdir, unconstrained=False). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('F-14B', 42, 'tgp_lgb_strike'); assert s.ground_target == 'armor_convoy' and s.weapons_mode == 'ag_strike'
 def generate_random_situation(
     aircraft: str,
     seed: int,
@@ -1003,6 +1074,7 @@ def generate_random_situation(
         'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'),
         'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'),
         'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'),
+        'tgp_lgb_strike': (aircraft in TGP_LGB_CAPABLE, f'{aircraft} lacks targeting pod or laser designator.'),
         'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'),
         'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'),
         'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')

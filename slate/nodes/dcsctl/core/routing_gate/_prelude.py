@@ -10,7 +10,7 @@ LOCAL_MAX_CANDIDATES = 5
 _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNORECASE)
 _OPS_OR_COMPLEX_RE = re.compile(
     r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
-    r"radio|atc|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
+    r"radio|atc(?!\s+(?:on|off|engage|disengage|toggle))|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
     r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
     r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
     r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
@@ -29,7 +29,8 @@ LOCAL_SYSTEM_COMMAND = (
     "(LG=Landing Gear, DN=Down, UP=Up, SPD BRK=Speedbrake/Boards, TMS=Target Lock, DGFT=Dogfight). "
     "Execute the pilot's requested control directly without second-guessing flight state: "
     "call execute_command with the exact matching command_id and value (null for bind/action/fixed_step, "
-    "or an integer in the shown range for set_state: max for ON/enable, 0 for OFF/disable). "
+    "or an integer in the shown range only when the switch encoding is unambiguous; "
+    "prefer directional bind controls over ambiguous set_state switches). "
     "Call escalate ONLY if no listed control matches the requested control or direction."
 )
 LOCAL_SYSTEM_POWER = (

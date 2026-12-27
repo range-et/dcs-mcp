@@ -15,24 +15,54 @@ JESTER_ACTIONS: dict[str, tuple[str, float, str]] = {
     "carrier_landing": ("10001", 1.0, "Jester carrier landing"),
     "ground_landing": ("10002", 1.0, "Jester ground landing"),
     "case1": ("10003", 1.0, "Jester Case I recovery"),
+    "pilot_vsl": ("10004", 1.0, "Jester pilot VSL low"),
     "a2g": ("10006", 1.0, "Jester air-to-ground mode"),
+    "lantirn_inhibit_auto": ("10009", 1.0, "Jester LANTIRN inhibit auto designate"),
+    "lantirn_allow_auto": ("10009", 0.0, "Jester LANTIRN enable auto designate"),
     "silent": ("10010", 1.0, "Jester silent"),
     "quiet": ("10010", 1.0, "Jester silent"),
     "talk": ("10010", 0.0, "Jester active comms"),
     "pause": ("10011", 1.0, "Jester pause"),
     "resume": ("10011", 0.0, "Jester resume"),
+    "lantirn_stop_track": ("10012", 0.0, "Jester LANTIRN stop tracking"),
     "lantirn_designate": ("10014", 1.0, "Jester LANTIRN designate"),
-    "wcs_standby": ("10020", 0.0, "Jester WCS standby"),
-    "wcs_tws": ("10020", 0.5, "Jester WCS TWS"),
-    "wcs_rws": ("10020", 0.25, "Jester WCS RWS"),
+    "dest_wp1": ("10017", 0.1, "Jester DEST waypoint 1"),
+    "dest_wp2": ("10017", 0.2, "Jester DEST waypoint 2"),
+    "dest_wp3": ("10017", 0.3, "Jester DEST waypoint 3"),
+    "dest_st": ("10017", 0.6, "Jester DEST surface target"),
+    "dest_hb": ("10017", 0.7, "Jester DEST home base"),
+    "wcs_auto": ("10020", 0.0, "Jester WCS power auto"),
+    "wcs_off": ("10020", 0.1, "Jester WCS power off"),
+    "wcs_standby": ("10020", 0.2, "Jester WCS power standby"),
+    "wcs_on": ("10020", 0.3, "Jester WCS power on (xmit)"),
+    "wcs_xmit": ("10020", 0.3, "Jester WCS power on (xmit)"),
     "rwr_bit": ("10021", 1.0, "Jester RWR BIT"),
-    "tid_25": ("10022", 0.0, "Jester TID range 25 NM"),
-    "tid_50": ("10022", 0.25, "Jester TID range 50 NM"),
-    "tid_100": ("10022", 0.5, "Jester TID range 100 NM"),
-    "tid_200": ("10022", 0.75, "Jester TID range 200 NM"),
-    "tid_400": ("10022", 1.0, "Jester TID range 400 NM"),
+    "tid_auto": ("10022", 0.0, "Jester TID range auto"),
+    "tid_25": ("10022", 0.1, "Jester TID range 25 NM"),
+    "tid_50": ("10022", 0.2, "Jester TID range 50 NM"),
+    "tid_100": ("10022", 0.3, "Jester TID range 100 NM"),
+    "tid_200": ("10022", 0.4, "Jester TID range 200 NM"),
+    "tid_400": ("10022", 0.5, "Jester TID range 400 NM"),
     "break_lock": ("10025", 1.0, "Jester drop radar track"),
     "drop_track": ("10025", 1.0, "Jester drop radar track"),
+    "wpn_sta_3_on": ("10026", 0.31, "Jester weapon station 3 select"),
+    "wpn_sta_4_on": ("10026", 0.41, "Jester weapon station 4 select"),
+    "wpn_sta_5_on": ("10026", 0.51, "Jester weapon station 5 select"),
+    "wpn_sta_6_on": ("10026", 0.61, "Jester weapon station 6 select"),
+    "wpn_mk82": ("10027", 0.13, "Jester bomb type Mk-82 low drag"),
+    "wpn_zuni": ("10027", 0.17, "Jester weapon type LAU-10 Zuni"),
+    "wpn_gbu10": ("10027", 0.26, "Jester bomb type GBU-10"),
+    "wpn_gbu12": ("10027", 0.27, "Jester bomb type GBU-12"),
+    "wpn_gbu16": ("10027", 0.28, "Jester bomb type GBU-16"),
+    "wpn_gbu24": ("10027", 0.29, "Jester bomb type GBU-24"),
+    "wpn_attk_tgt": ("10028", 0.0, "Jester attack mode CMPTR TGT"),
+    "wpn_attk_ccip": ("10028", 0.2, "Jester attack mode CMPTR PLT (CCIP)"),
+    "wpn_attk_man": ("10028", 0.3, "Jester attack mode MAN (LGB/LANTIRN)"),
+    "wpn_single_step": ("10029", 0.0, "Jester delivery mode step single"),
+    "wpn_ripple_pairs": ("10029", 0.11, "Jester delivery mode ripple pairs"),
+    "wpn_qty_1": ("10031", 0.01, "Jester weapon quantity 1"),
+    "wpn_qty_2": ("10031", 0.02, "Jester weapon quantity 2"),
+    "wpn_qty_4": ("10031", 0.04, "Jester weapon quantity 4"),
     "radar_left": ("10033", -0.5, "Jester radar azimuth left"),
     "radar_center": ("10033", 0.0, "Jester radar azimuth center"),
     "radar_right": ("10033", 0.5, "Jester radar azimuth right"),
@@ -43,6 +73,9 @@ JESTER_ACTIONS: dict[str, tuple[str, float, str]] = {
     "lantirn_wide": ("10035", 0.33, "Jester LANTIRN zoom wide"),
     "lantirn_narrow": ("10035", 0.66, "Jester LANTIRN zoom narrow"),
     "lantirn_expanded": ("10035", 1.0, "Jester LANTIRN zoom expanded"),
+    "bu_jdam_next": ("10039", 0.0, "Jester BU transfer JDAM next station"),
+    "bu_lts_on": ("10040", 1.0, "Jester BU set LANTIRN targeting flag"),
+    "bu_direct_to": ("10042", 1.0, "Jester BU direct to selected waypoint"),
     "iceman_steerpoint": ("10086", 1.0, "Iceman fly to steerpoint"),
     "iceman_orbit": ("10087", 1.0, "Iceman orbit steerpoint"),
     "iceman_hold": ("10088", 1.0, "Iceman hold current heading/altitude"),
@@ -50,15 +83,16 @@ JESTER_ACTIONS: dict[str, tuple[str, float, str]] = {
 
 
 # slate: nodes/dcsctl/core/crew_ai/resolve_jester_action
-# intent: Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). Return JESTER_ACTIONS[key]. ZERO imports! In Unit Check, write ONLY: def test_rja(): assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track') and resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'
+# intent: Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label, rejecting F-14BU-only actions on non-BU Tomcat variants.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). cmd_id, val, lbl = JESTER_ACTIONS[key]. If (key.startswith('bu_') or 10036 <= int(cmd_id) <= 10047) and aircraft != 'F-14BU': raise InvalidInputError(f'Action {key!r} is only available on F-14BU (active: {aircraft}).'). Return (cmd_id, val, lbl). Unit Check ONLY: def test_rja(): assert resolve_jester_action('F-14BU', 'bu_jdam_next')[0] == '10039' and resolve_jester_action('F-14B', 'break-lock')[0] == '10025'
 def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:
     if aircraft not in F14:
-        raise InvalidInputError(
-            f"Jester/Iceman requires an F-14 variant (active: {aircraft or 'none'})."
-        )
-    key = "_".join(action.strip().lower().replace("-", " ").split())
+        raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or "none"}).')
+    key = '_'.join(action.strip().lower().replace('-', ' ').split())
     if key not in JESTER_ACTIONS:
-        avail = ", ".join(sorted(JESTER_ACTIONS))
-        raise InvalidInputError(f"Unknown Jester/Iceman action: {action!r}. Available: {avail}.")
-    return JESTER_ACTIONS[key]
+        avail = ', '.join(sorted(JESTER_ACTIONS))
+        raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.')
+    cmd_id, val, lbl = JESTER_ACTIONS[key]
+    if (key.startswith('bu_') or 10036 <= int(cmd_id) <= 10047) and aircraft != 'F-14BU':
+        raise InvalidInputError(f'Action {key!r} is only available on F-14BU (active: {aircraft}).')
+    return (cmd_id, val, lbl)

@@ -125,6 +125,7 @@ local function valid_action(n)
 end
 local f14_safe_categories = {
   ['Jester AI']=true, ['ACM Panel']=true, ['AFCS Control Panel']=true,
+  ['DFCS Control Panel']=true, ['PDCP']=true,
   ['Stick']=true, ['Throttle']=true, ['Left sidewall']=true, ['Right Sidewall']=true,
   ['Gears, brakes, and hook']=true, ['Flight Control']=true, ['Lights']=true,
   ['Radio']=true, ['TACAN']=true, ['HSD']=true, ['ILS']=true, ['RWR']=true,
@@ -167,10 +168,18 @@ local a4e_safe_categories = {
   ['AN/ARN-52 TACAN']=true, ['AN/ASN-41 Navigation Computer']=true,
   ['AN/ALE-29A Chaff Dispensing System']=true, ['APC Control Panel']=true,
   ['Armament Panel']=true, ['AWE-1 Aircraft Weapons Release System']=true,
-  ['Exterior Lights Panel']=true, ['Flight Control']=true,
-  ['Gunsight Panel']=true, ['Interior Lights Panel']=true,
-  ['Miscellaneous Switches Panel']=true, ['Sensors']=true,
-  ['Systems']=true, ['Throttle Grip']=true,
+  ['Control Stick']=true, ['Exterior Lights Panel']=true, ['Flight Control']=true,
+  ['Gunsight Panel']=true, ['HOTAS']=true, ['Instrument Panel']=true,
+  ['Interior Lights Panel']=true, ['Landing Gear']=true,
+  ['Miscellaneous Switches Panel']=true, ['Sensors']=true, ['Stick']=true,
+  ['Systems']=true, ['Throttle Grip']=true, ['Throttle Panel']=true,
+  ['Weapons']=true,
+}
+local p51_safe_categories = {
+  ['Electrical System']=true, ['Engine Control']=true, ['Exterior Lights']=true,
+  ['Flight Control']=true, ['Front Dash']=true, ['Fuel System']=true,
+  ['Interior Lights']=true, ['Landing Gear']=true, ['Left Switch Panel']=true,
+  ['Right Switch Panel']=true, ['Systems']=true,
 }
 local f22_safe_categories = {
   ['F-22A HOTAS']=true, ['F-22A ICP']=true, ['F-22A MFD Center']=true,
@@ -197,11 +206,21 @@ end
 local function is_destructive_name(name)
   if type(name) ~= 'string' then return true end
   local low = name:lower()
-  return low:find('eject', 1, true) ~= nil
-    or low:find('jettison', 1, true) ~= nil
-    or low:find('shutoff', 1, true) ~= nil
+  -- Clickable device binds matching destructive keywords remain permanently gated at the hook
+  -- (requiring DCS-BIOS or global LoSetCommand + Repeat-Call Guard in Python) as defense-in-depth.
+  local is_eject = low:find('%f[%a]eject') ~= nil
+    and low:find('safety', 1, true) == nil
+    and low:find('safe/armed', 1, true) == nil
+    and low:find('arm ejection', 1, true) == nil
+  local is_shut = low:find('shutoff', 1, true) ~= nil
     or low:find('shut off', 1, true) ~= nil
     or low:find('shut-off', 1, true) ~= nil
+  if is_shut and low:find('valve', 1, true) ~= nil and low:find('open', 1, true) ~= nil then
+    is_shut = false
+  end
+  return is_eject
+    or is_shut
+    or low:find('jettison', 1, true) ~= nil
     or low:find('cutoff', 1, true) ~= nil
     or low:find('cut off', 1, true) ~= nil
     or low:find('cut-off', 1, true) ~= nil
@@ -294,6 +313,7 @@ local function reviewed_device_binding(c, aircraft)
     or (f16 and has_safe_category(c, f16_safe_categories))
     or (a4e and has_safe_category(c, a4e_safe_categories))
     or (f22 and has_safe_category(c, f22_safe_categories))
+    or (p51 and has_safe_category(c, p51_safe_categories))
   return in_family and (oneshot_ok or momentary_ok)
 end
 local function binding_reason(c, aircraft)
@@ -641,17 +661,19 @@ local function write_flight(f)
     end
   end
   local sources = {
-    self='LoGetSelfData', engine='LoGetEngineInfo', mechanical='LoGetMechInfo',
-    navigation='LoGetNavigationInfo', route='LoGetRoute', velocity_mps='LoGetVectorVelocity',
-    angular_velocity_radps='LoGetAngularVelocity', ias_mps='LoGetIndicatedAirSpeed',
-    tas_mps='LoGetTrueAirSpeed', altitude_msl_m='LoGetAltitudeAboveSeaLevel',
-    altitude_agl_m='LoGetAltitudeAboveGroundLevel', vertical_speed_mps='LoGetVerticalVelocity',
-    aoa_raw='LoGetAngleOfAttack', sideslip_raw='LoGetAngleOfSideSlip',
-    mach='LoGetMachNumber', accel='LoGetAccelerationUnits'
+    {'self', 'LoGetSelfData'}, {'ias_mps', 'LoGetIndicatedAirSpeed'},
+    {'tas_mps', 'LoGetTrueAirSpeed'}, {'altitude_agl_m', 'LoGetAltitudeAboveGroundLevel'},
+    {'altitude_msl_m', 'LoGetAltitudeAboveSeaLevel'}, {'vertical_speed_mps', 'LoGetVerticalVelocity'},
+    {'mach', 'LoGetMachNumber'}, {'aoa_raw', 'LoGetAngleOfAttack'},
+    {'sideslip_raw', 'LoGetAngleOfSideSlip'}, {'accel', 'LoGetAccelerationUnits'},
+    {'velocity_mps', 'LoGetVectorVelocity'}, {'angular_velocity_radps', 'LoGetAngularVelocity'},
+    {'mechanical', 'LoGetMechInfo'}, {'engine', 'LoGetEngineInfo'},
+    {'navigation', 'LoGetNavigationInfo'},
   }
   flatten('step', {active=flight_step ~= nil,
     remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
-  for name, function_name in pairs(sources) do
+  for _, pair in ipairs(sources) do
+    local name, function_name = pair[1], pair[2]
     if type(Export[function_name]) == 'function' then
       local ok, value = pcall(Export[function_name])
       if ok then flatten(name, value, 0) end
@@ -732,6 +754,10 @@ local function write_flight(f)
         f:write('flight.threat.bearing_frame=relative\n'); count = count + 1
       end
     end
+  end
+  if type(Export.LoGetRoute) == 'function' then
+    local okr, route = pcall(Export.LoGetRoute)
+    if okr then flatten('route', route, 0) end
   end
   if count > 0 then
     f:write('flight.sample_model_time_s=', api.getModelTime(), '\n')
@@ -836,7 +862,7 @@ local function poll()
     number, value = tonumber(number), tonumber(value)
     local data = Export and Export.LoGetSelfData and Export.LoGetSelfData()
     local f14 = data and (data.Name == 'F-14B' or data.Name == 'F-14A-135-GR' or data.Name == 'F-14BU')
-    local known = number and ((number >= 10000 and number <= 10035)
+    local known = number and number ~= 10023 and ((number >= 10000 and number <= 10035)
       or (number >= 10080 and number <= 10088)
       or (data and data.Name == 'F-14BU' and number >= 10036 and number <= 10047))
     if state.phase ~= 'simulation' or api.isMultiplayer() or api.getPause() or not f14
@@ -1185,9 +1211,15 @@ end
 function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); write_status() end
 function cb.onSimulationStart() state.phase = "simulation"; write_status() end
 function cb.onSimulationStop()
+  binding_catalogues = {}
+  release = nil
+  flight_step = nil
   radio_queue = nil
   eject_queue = nil
   carrier_track = nil
+  generation = generation + 1
+  state.session = boot .. "-" .. tostring(generation)
+  state.request_seq = 0
   state.phase = "menu"
   state.aircraft = ""
   write_status()

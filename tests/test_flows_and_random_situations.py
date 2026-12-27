@@ -334,7 +334,7 @@ def test_mission_corpus_pruner_prompts_and_flow_full_coverage() -> None:
     for seed in range(1, 400):
         spec = mission_corpus.propose_corpus_candidate(seed)
         seen_sits.add(spec.situation)
-    assert len(seen_sits) == 16
+    assert len(seen_sits) == 17
     assert (
         mission_corpus.propose_corpus_candidate(1, ",").aircraft
         in mission_corpus.DEFAULT_CORPUS_AIRCRAFT
@@ -688,7 +688,7 @@ def test_multisim_fail_closed_multiplayer_and_staleness(
     assert "Gear" in plug.execute_control("nuclear_option:11")
     with pytest.raises(InvalidInputError, match="Aircraft/session changed"):
         sim_registry.execute_sim_control(cid, ("nuclear_option",), aircraft="Other", session="no-1")
-    with pytest.raises(InvalidInputError, match="Refused destructive"):
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
         sim_registry.execute_sim_control("sim:nuclear_option:16", ("nuclear_option",))
     with pytest.raises(InvalidInputError, match="Unknown Nuclear Option"):
         sim_registry.execute_sim_control(
@@ -830,13 +830,14 @@ def test_step_tool_multisim_search_fallback_and_ops_more_steps(
     assert sig_empty.is_dcs is False
     assert sig_empty.supports_power is False
 
+    dcs_and_no = store.settings().model_copy(update={"enabled_sims": ("dcs", "nuclear_option")})
     disc: dict[str, tuple[str, str, str, str]] = {}
     search_item = {"function": {"name": "search_commands", "arguments": '{"query": "lock"}'}}
     monkeypatch.setattr(
         sim_assistant, "call", lambda *_a: (_ for _ in ()).throw(InvalidInputError("offline"))
     )
     done_s, _, res_s = sim_assistant._step_tool(
-        store, store.settings(), search_item, "k", False, disc, threading.Event()
+        store, dcs_and_no, search_item, "k", False, disc, threading.Event()
     )
     assert done_s is None
     assert res_s["sim"] == "nuclear_option"
@@ -844,7 +845,7 @@ def test_step_tool_multisim_search_fallback_and_ops_more_steps(
 
     monkeypatch.setattr(sim_assistant, "call", lambda *_a: {"session": "offline", "commands": []})
     done_o, _, res_o = sim_assistant._step_tool(
-        store, store.settings(), search_item, "k", False, {}, threading.Event()
+        store, dcs_and_no, search_item, "k", False, {}, threading.Event()
     )
     assert done_o is None
     assert res_o["sim"] == "nuclear_option"
@@ -854,7 +855,7 @@ def test_step_tool_multisim_search_fallback_and_ops_more_steps(
         sim_assistant, "call", lambda *_a: (_ for _ in ()).throw(InvalidInputError("dcs down"))
     )
     _, _, err_res = sim_assistant._step_tool(
-        store, store.settings(), search_item, "k", False, {}, threading.Event()
+        store, dcs_and_no, search_item, "k", False, {}, threading.Event()
     )
     assert "dcs down" in err_res["unavailable"]
 

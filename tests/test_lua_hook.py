@@ -47,7 +47,9 @@ def lua() -> Any:
         return files['test/dcsctl\\status.txt']
       end
     """)
-    source = Path("src/dcsctl/lua/dcsctl-hook.lua").read_text(encoding="utf-8")
+    source = (Path(__file__).resolve().parents[1] / "src/dcsctl/lua/dcsctl-hook.lua").read_text(
+        encoding="utf-8"
+    )
     runtime.execute(source)
     assert runtime.lua_version == (5, 1)
     return runtime
@@ -731,7 +733,8 @@ def test_view_sends_allowlisted_desktop_view(lua: Any) -> None:
 def test_view_rejections_send_nothing(lua: Any, arg: str, change: str) -> None:
     radio_view_ready(lua)
     lua.execute(change)
-    status = lua.globals().request(f"1 1234-10000-0 1 10 view {arg}\n")
+    sess = "1234-10000-1" if "onSimulationStop" in change else "1234-10000-0"
+    status = lua.globals().request(f"1 {sess} 1 10 view {arg}\n")
     assert "rejected: view command unavailable" in status
     assert sent_commands(lua) == []
 
@@ -751,7 +754,8 @@ def test_view_rejections_send_nothing(lua: Any, arg: str, change: str) -> None:
 def test_radio_rejections_send_and_queue_nothing(lua: Any, arg: str, change: str) -> None:
     radio_view_ready(lua)
     lua.execute(change)
-    status = lua.globals().request(f"1 1234-10000-0 1 10 radio {arg}\n")
+    sess = "1234-10000-1" if "onSimulationStop" in change else "1234-10000-0"
+    status = lua.globals().request(f"1 {sess} 1 10 radio {arg}\n")
     assert "rejected: radio command unavailable" in status
     lua.execute("paused = false; multiplayer = false; callbacks.onSimulationStart()")
     run_frames(lua)

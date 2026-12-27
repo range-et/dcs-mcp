@@ -119,21 +119,9 @@ def run_dcs_trial(  # noqa: PLR0913, PLR0915
 
     store = ChatStore(default_home("dev"))
     prev_settings = store.settings()
-    store.save_settings(
-        prev_settings.model_copy(
-            update={
-                "dcs_dir": str(dcs_profile),
-                "cockpit_commands": True,
-                "auto_countermeasures": True,
-                "cloud_model": "openai/gpt-4.1-mini",
-                "local_interpreter": "none",
-                "voice_tts_enabled": False,
-            }
-        )
-    )
-    chat_id = store.new_chat(f"Random Situation: {tag}")
     stop = threading.Event()
     missions = mission_tools.MissionTools(store, stop)
+    chat_id = ""
     result: dict[str, Any] = {
         "tag": tag,
         "spec": spec.model_dump(),
@@ -141,6 +129,19 @@ def run_dcs_trial(  # noqa: PLR0913, PLR0915
         "ok": False,
     }
     try:
+        store.save_settings(
+            prev_settings.model_copy(
+                update={
+                    "dcs_dir": str(dcs_profile),
+                    "cockpit_commands": True,
+                    "auto_countermeasures": True,
+                    "cloud_model": "openai/gpt-4.1-mini",
+                    "local_interpreter": "none",
+                    "voice_tts_enabled": False,
+                }
+            )
+        )
+        chat_id = store.new_chat(f"Random Situation: {tag}")
         started = missions.start(str(miz_path))
         result["mission_start"] = {
             "aircraft": started.get("aircraft"),
@@ -183,10 +184,17 @@ def run_dcs_trial(  # noqa: PLR0913, PLR0915
         bad_markers = (
             "unavailable",
             "command not confirmed",
+            "no cockpit command was sent",
+            "repeat call required",
             "invalid tool request",
             "no answer returned",
             "no matching",
             "observation limit reached",
+            "openrouter rejected",
+            "openrouter returned http",
+            "language model unavailable",
+            "internal error",
+            "timed out",
         )
         prompts_ok = all(
             bool(r["reply"].strip()) and not any(m in r["reply"].casefold() for m in bad_markers)
@@ -204,6 +212,8 @@ def run_dcs_trial(  # noqa: PLR0913, PLR0915
         except Exception as exc:
             result["close_error"] = str(exc)
         finally:
+            if chat_id:
+                store.delete(chat_id)
             store.save_settings(prev_settings)
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline and dcs_runtime.running_dcs():
@@ -232,20 +242,26 @@ def run_nuclear_option_trial(out_dir: Path) -> dict[str, Any]:
     res: dict[str, Any] = {
         "sim": "nuclear_option",
         "install": str(install),
+        "exe_exists": exe.is_file(),
         "dll_installed": dll.is_file(),
         "controls_count": len(plug.list_controls(limit=50)),
         "cms_controls": [c.label for c in plug.list_controls("countermeasure", limit=10)],
         "ok": False,
     }
+    if not exe.is_file():
+        return res
+    launch_ts = time.time()
     proc = subprocess.Popen([str(exe)], cwd=str(install))  # noqa: S603
+    base_ok = False
     try:
         loaded = False
         is_running_seen = False
+        joker_errors: list[str] = []
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline:
             if plug.is_running():
                 is_running_seen = True
-            if log_path.is_file():
+            if log_path.is_file() and log_path.stat().st_mtime >= launch_ts:
                 text = log_path.read_text(encoding="utf-8", errors="replace")
                 if (
                     "Joker Nuclear Option Read-Only Telemetry" in text
@@ -253,6 +269,11 @@ def run_nuclear_option_trial(out_dir: Path) -> dict[str, Any]:
                     or "dcsctl.joker.telemetry" in text
                 ):
                     loaded = True
+                    joker_errors = [
+                        ln.strip()
+                        for ln in text.splitlines()
+                        if "[Error" in ln and "joker" in ln.lower()
+                    ]
                     res["bepinex_lines"] = [
                         ln.strip()
                         for ln in text.splitlines()
@@ -261,19 +282,32 @@ def run_nuclear_option_trial(out_dir: Path) -> dict[str, Any]:
                     break
             time.sleep(1.5)
         time.sleep(4.0)
+        if log_path.is_file() and log_path.stat().st_mtime >= launch_ts:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+            joker_errors = [
+                ln.strip() for ln in text.splitlines() if "[Error" in ln and "joker" in ln.lower()
+            ]
+            res["bepinex_lines"] = [
+                ln.strip()
+                for ln in text.splitlines()
+                if "joker" in ln.lower() or "error" in ln.lower()
+            ][-12:]
         res["is_running_seen"] = is_running_seen
         res["plugin_loaded_in_bepinex"] = loaded
+        res["joker_plugin_errors"] = joker_errors
         res["menu_state_safe_none"] = plug.read_state() is None
         res["shot"] = _capture_screen(out_dir / "nuclear_option_live.png")
-        res["ok"] = (
+        base_ok = (
             res["dll_installed"]
             and res["controls_count"] >= 10
             and is_running_seen
             and loaded
+            and not joker_errors
             and res["menu_state_safe_none"]
         )
     finally:
         res["exited_cleanly"] = _stop_process_cleanly(proc, "NuclearOption.exe")
+    res["ok"] = base_ok and bool(res["exited_cleanly"])
     return res
 
 
@@ -303,6 +337,7 @@ def run_bms_trial(out_dir: Path) -> dict[str, Any]:
     if not exe.is_file():
         return res
     proc = subprocess.Popen([str(exe), "-window"], cwd=str(install / "Bin" / "x64"))  # noqa: S603
+    base_ok = False
     try:
         from dcsctl.sims import bms as bms_mod  # noqa: PLC0415
 
@@ -323,9 +358,15 @@ def run_bms_trial(out_dir: Path) -> dict[str, Any]:
         # In 2D UI, HSIBIT_FLYING is 0 so read_state() must safely return None (no misfires).
         res["ui_2d_safe_none"] = plug.read_state() is None
         res["shot"] = _capture_screen(out_dir / "bms_live.png")
-        res["ok"] = res["controls_count"] >= 200 and is_running_seen and res["ui_2d_safe_none"]
+        base_ok = (
+            res["controls_count"] >= 200
+            and is_running_seen
+            and shm_opened
+            and res["ui_2d_safe_none"]
+        )
     finally:
         res["exited_cleanly"] = _stop_process_cleanly(proc, "Falcon BMS.exe")
+    res["ok"] = base_ok and bool(res["exited_cleanly"])
     return res
 
 
@@ -396,7 +437,15 @@ def main() -> int:
         report["trials"].append(run_bms_trial(out_dir))
 
     # Exercise Combat Brain threat decision on normalized BMS/NO threat object too.
-    report["combat_brain_sample"] = ThreatState(missile_launch=True, bearing_deg=60.0).model_dump()
+    from dcsctl.core.assists import FlightContext, decide_auto_cms  # noqa: PLC0415
+
+    sample_ctx = FlightContext(
+        sim="bms", aircraft="F-16C_50", airborne=True, ias_kt=380.0, chaff=60, flare=30
+    )
+    sample_thr = ThreatState(missile_launch=True, bearing_deg=60.0, chaff_count=60, flare_count=30)
+    report["combat_brain_sample"] = decide_auto_cms(
+        sample_ctx, sample_thr, last_dispense_at=0.0, now=10.0
+    ).model_dump()
     report["ok"] = all(bool(t.get("ok")) for t in report["trials"])
     (out_dir / "multi_sim_live_report.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"

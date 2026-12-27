@@ -60,10 +60,20 @@ class SpeechBackend(Protocol):
 
 
 # slate: nodes/dcsctl/adapters/tts/_run_powershell
-# intent: Run a bounded non-interactive PowerShell TTS command with an explicit environment mapping.
-# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def _run_powershell(script: str, env: dict[str, str]) -> None:. Call subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL). In Unit Check, write ONLY: def test_rp(monkeypatch): called = []; monkeypatch.setattr(subprocess, 'run', lambda *a, **k: called.append(a[0])); _run_powershell('exit 0', {}); assert called
-def _run_powershell(script: str, env: dict[str, str]) -> None:
-    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# intent: Run a bounded non-interactive hidden PowerShell TTS command (CREATE_NO_WINDOW) while catching timeout and OS errors safely.
+# contract: Keep <12 lines, ZERO blank lines, ZERO imports. Signature: def _run_powershell(script: str, env: dict[str, str]) -> bool:. flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)). Try: proc = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags). Except (subprocess.TimeoutExpired, OSError): return False. Return proc.returncode == 0. Unit Check ONLY: def test_rp(monkeypatch): from types import SimpleNamespace; monkeypatch.setattr(subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0)); assert _run_powershell('exit 0', {}) is True
+def _run_powershell(script: str, env: dict[str, str]) -> bool:
+    flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        proc = subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
+            env=env, check=False, timeout=15,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags
+        )
+        return proc.returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
 
 
 # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend
@@ -80,7 +90,7 @@ class WindowsSapiBackend:
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/speak
     # intent: Invoke Windows System.Speech via _run_powershell directly or through pure-stdlib VHF radio bandpass PCM filtering when radio_effect is enabled.
-    # contract: Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; _run_powershell(_SAPI_WAV_SCRIPT, env); (if Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
+    # contract: Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
     def speak(self, text: str) -> None:
         platform = sys.platform
         if platform != 'win32' or not text.strip():
@@ -91,8 +101,7 @@ class WindowsSapiBackend:
         with tempfile.TemporaryDirectory() as td:
             wav_path = str(Path(td) / 'radio.wav')
             env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}
-            _run_powershell(_SAPI_WAV_SCRIPT, env)
-            if Path(wav_path).exists():
+            if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists():
                 with wave.open(wav_path, 'rb') as wf:
                     params = wf.getparams()
                     raw = wf.readframes(wf.getnframes())

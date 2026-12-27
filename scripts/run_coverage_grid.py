@@ -451,7 +451,7 @@ def run_dcs_grid(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     def _spy_dcs_exec(*args: Any, **kwargs: Any) -> str:
         out = orig_dcs_exec(*args, **kwargs)
         cid = args[1] if len(args) > 1 else kwargs.get("command_id", "exec")
-        mutating_dispatches.append(f"exec:{cid}")
+        mutating_dispatches.append(f"exec:{cid}:{str(out)[:80]}")
         return out
 
     try:

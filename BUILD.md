@@ -21,7 +21,7 @@ where GNU Make is installed:
 | Target | Command | Description |
 | --- | --- | --- |
 | `check` *(default)* | `uv run python scripts/build.py` | Runs `tokens --check`, `slate --check`, `lint`, `typecheck`, `test`, and `pages --check`. |
-| `all` | `uv run python scripts/build.py all` | Runs `check`, `wheel`, `mutations`, and `plugin` (skips plugin gracefully if prerequisites are absent unless `--strict-plugin` is passed). |
+| `all` | `uv run python scripts/build.py all` | Runs `check`, `lua-lint` (when `luacheck` or Docker daemon is available), `wheel`, `mutations --campaign all`, and `plugin` (skips plugin gracefully if prerequisites are absent unless `--strict-plugin` is passed). |
 | `tokens` | `uv run python scripts/build.py tokens [--check]` | Regenerates or verifies `ui_tokens.py` and `dcsctl-chat-hook.lua` from `design-tokens/build/monad.css`. |
 | `slate-setup` | `uv run python scripts/build.py slate-setup` | Installs `slate-tool` npm packages and compiles `slate-tool/vscode-extension`. |
 | `slate` | `uv run python scripts/build.py slate [--check]` | Compiles `slate/` to `src/` (or checks zero drift in a temp directory with `--check`) and runs `slate_verify_ci.js`. |

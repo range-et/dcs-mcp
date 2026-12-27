@@ -17,7 +17,9 @@ from pathlib import Path
 
 SIM_ASSISTANT = "src/dcsctl/adapters/sim_assistant.py"
 SEMANTIC_GUARD = "src/dcsctl/core/semantic_guard.py"
-TRACKIR = "src/dcsctl/core/trackir.py"
+SIM_REGISTRY = "src/dcsctl/adapters/sim_registry.py"
+DCS_TOOLS = "src/dcsctl/adapters/dcs_tools.py"
+NUCLEAR_OPTION = "src/dcsctl/sims/nuclear_option.py"
 TRACE_RECORD = "src/dcsctl/core/trace_record.py"
 CATALOGUE = "src/dcsctl/adapters/catalog_tools.py"
 MUTATIONS = [
@@ -72,6 +74,87 @@ MUTATIONS = [
         "\n            ok = any(fox.count(tok) >= 1 for tok in set(fox))",
     ),
     (
+        "semantic-single-utterance-cutoff-bypass",
+        SEMANTIC_GUARD,
+        "\n        ok = any(cuts.count(tok) >= 2 for tok in set(cuts))",
+        "\n        ok = len(cuts) >= 1",
+    ),
+    (
+        "semantic-pickle-selector-mismatch",
+        SEMANTIC_GUARD,
+        "\n    if (ck and user_text.strip() and uk != ck) "
+        "or (lbl_l and uk and not ck and not fox_sel_ok and not fuel_ok):",
+        "\n    if ck and user_text.strip() and uk != ck:",
+    ),
+    (
+        "sim-registry-numeric-id-bypass",
+        SIM_REGISTRY,
+        'or ident_l in (needle, f"action_{needle}")',
+        "or ident_l == needle",
+    ),
+    (
+        "semantic-canopy-jettison-pull-stow",
+        SEMANTIC_GUARD,
+        "\n    stow_safe = ('stow' in lbl and 'pull' not in lbl and 'release' not in lbl) "
+        "or ('stow' in lbl and is_zero)",
+        "\n    stow_safe = 'stow' in lbl",
+    ),
+    (
+        "semantic-negation-hard-override",
+        SEMANTIC_GUARD,
+        "\n    if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\\b', text)) "
+        "or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|abort|"
+        'negative|belay|disregard|hold\\s+off|cancel\\s+that|stop\\s+that)\\b", text)):',
+        "\n    if False:",
+    ),
+    (
+        "semantic-engine-feed-knob-off",
+        SEMANTIC_GUARD,
+        "\n    lbl_cut = bool(re.search("
+        r"r'\b(?:fuel|engine|throttle)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b"
+        r"|\bthrottle\s*(?:\([^)]+\)\s*)?-\s*(?:cut[\s-]*)?off\b"
+        r"|\bengines?\s+(?:(?:left|right)\s+)?stop\b"
+        r"|\bfuel\s*:\s*master\b|\bidle\s*/\s*off\b|\bidle\s+cut[\s-]*off\b(?!\s*/)"
+        r"|\b(?:engine|eng)\s+feed\b[^\n]*\b(?:off|cut|shut)\b(?!\s*/)|\bsimengfeedoff\b', lbl))",
+        "\n    lbl_cut = bool(re.search("
+        r"r'\b(?:fuel|engine|throttle)\s+(?:shut[\s-]*off|cut[\s-]*off|shut\s*down|shutdown)\b"
+        r"|\bthrottle\s*(?:\([^)]+\)\s*)?-\s*off\b"
+        r"|\bengines?\s+(?:(?:left|right)\s+)?stop\b"
+        r"|\bfuel\s*:\s*master\b|\bidle\s*/\s*off\b', lbl))",
+    ),
+    (
+        "dcs-tools-empty-user-text-guard",
+        DCS_TOOLS,
+        "\n    elif not eager:",
+        "\n    elif False:",
+    ),
+    (
+        "sim-assistant-ops-tool-guarded-bypass",
+        SIM_ASSISTANT,
+        "\n    if mut_ops and evaluate_repeat_guard(user_text)[0] != 'none':",
+        "\n    if False:",
+    ),
+    (
+        "no-chaff-zero-no-flare",
+        NUCLEAR_OPTION,
+        'if action == "chaff" and threat.chaff_count == 0 and station != "jammer":',
+        "if False:",
+    ),
+    (
+        "semantic-fuel-master-polarity",
+        SEMANTIC_GUARD,
+        "\n    if ('engine feed' in lbl and is_zero) or ('fuel master' in combined "
+        "and (is_one or bool(re.search(r'\\b(?:off|cut|shut)\\b', combined)))):",
+        "\n    if ('engine feed' in lbl and is_zero):",
+    ),
+    (
+        "semantic-ag-lock-su25t",
+        SEMANTIC_GUARD,
+        "\n        if combat_lock and caps is not None "
+        "and caps.aa_radar == 'none' and not ag_lock_ok:",
+        "\n        if combat_lock and caps is not None and caps.aa_radar == 'none':",
+    ),
+    (
         "throttle-percent-range",
         SEMANTIC_GUARD,
         "\n    if percent < 0.0 or percent > 100.0:",
@@ -91,6 +174,12 @@ CATALOGUE_MUTATIONS = [
         CATALOGUE,
         "if checked != action:",
         "if False:",
+    ),
+    (
+        "catalogue-unavailable-tool",
+        CATALOGUE,
+        "if set(arguments) != expected or self.unavailable:",
+        "if set(arguments) != expected:",
     ),
 ]
 
@@ -235,6 +324,7 @@ def main() -> int:
     test_files = [
         "tests/test_aircraft_modules.py",
         "tests/test_chat.py",
+        "tests/test_chucks_exhaustive_matrix.py",
         "tests/test_controls_and_semantics.py",
         "tests/test_sim_assistant.py",
         "tests/test_catalog_tools.py",

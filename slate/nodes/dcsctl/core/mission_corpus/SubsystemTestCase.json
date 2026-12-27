@@ -1,0 +1,19 @@
+{
+  "slate": 3,
+  "name": "SubsystemTestCase",
+  "kind": "class",
+  "intent": "Strict immutable specification for one exhaustive Chuck's Guide subsystem verification case across DCS World, Falcon BMS, and Nuclear Option.",
+  "contract": "Immutable StrictModel for SubsystemTestCase.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 1,
+  "imports": [
+    "from typing import Literal",
+    "from dcsctl.core.assists import SimId"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "SubsystemTestCase.py",
+  "codeHash": "sha256:e74daf2d56f64df6ac1ca358683ddfcb2aab6dc04e7b504b22ab15195eb72fdf"
+}

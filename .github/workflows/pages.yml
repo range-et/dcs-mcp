@@ -31,7 +31,7 @@ jobs:
           enable-cache: true
 
       - name: Assemble and verify Pages bundle
-        run: uv run python scripts/build.py pages --check
+        run: uv run --no-project python scripts/build.py pages --check
 
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5

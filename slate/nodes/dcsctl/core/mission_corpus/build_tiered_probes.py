@@ -9,6 +9,8 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
         key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack')
     elif sit == 'guns_dogfight':
         key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other')))
+    elif sit == 'tgp_lgb_strike':
+        key = 'tgp_lgb_f14' if ac in F14 else ('tgp_lgb_click' if is_click else ('tgp_lgb_su25' if ac == 'Su-25' else 'tgp_lgb_fc3'))
     elif sit == 'ag_cas_strike':
         key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3')
     elif sit == 'sead_strike':

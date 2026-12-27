@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from dcsctl.core.clickable import ClickableSwitch, find_clickable_switch
+from dcsctl.core.errors import DcsctlError
 from dcsctl.core.workflows import WorkflowStep
 from dcsctl.adapters.highlight import send_highlight, clear_highlight
 
@@ -17,16 +18,19 @@ COACH_HIGHLIGHT_ID = 1
 
 # slate: nodes/dcsctl/adapters/coach/highlight_for_step
 # intent: Box the best-matching 3D cockpit switch for a WorkflowStep, or clear the box if non-clickable.
-# contract: Deterministic typed unit for highlight_for_step.
+# contract: Keep <=16 lines, ZERO blank lines, ZERO imports. Format EVERY if/return/except across 2 lines (NO E701!). Signature: def highlight_for_step(profile: Path, step: WorkflowStep, switches: tuple[ClickableSwitch, ...]) -> str:. Wrap the body in try ... except (DcsctlError, OSError): return ''. Inside try: for query in step.control_queries: matches = find_clickable_switch(switches, query, limit=1); (if matches: send_highlight(profile, COACH_HIGHLIGHT_ID, matches[0].element_name); return matches[0].element_name); clear_highlight(profile, COACH_HIGHLIGHT_ID); return ''. Unit Check ONLY: def test_hfs(tmp_path, monkeypatch): monkeypatch.setattr('dcsctl.adapters.highlight.clear_highlight', lambda *a: 1); assert highlight_for_step(tmp_path, WorkflowStep(phase='p', instruction='i'), ()) == ''
 def highlight_for_step(
     profile: Path,
     step: WorkflowStep,
     switches: tuple[ClickableSwitch, ...],
 ) -> str:
-    for query in step.control_queries:
-        matches = find_clickable_switch(switches, query, limit=1)
-        if matches:
-            send_highlight(profile, COACH_HIGHLIGHT_ID, matches[0].element_name)
-            return matches[0].element_name
-    clear_highlight(profile, COACH_HIGHLIGHT_ID)
-    return ""
+    try:
+        for query in step.control_queries:
+            matches = find_clickable_switch(switches, query, limit=1)
+            if matches:
+                send_highlight(profile, COACH_HIGHLIGHT_ID, matches[0].element_name)
+                return matches[0].element_name
+        clear_highlight(profile, COACH_HIGHLIGHT_ID)
+        return ''
+    except (DcsctlError, OSError):
+        return ''

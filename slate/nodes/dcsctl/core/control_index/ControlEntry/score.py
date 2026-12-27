@@ -1,7 +1,8 @@
 def score(self, primary: set[str], expanded: set[str]) -> float:
     if not primary and not expanded:
         return 1.0
-    label_w = set(re.findall(r'[a-z0-9]+', self.label.lower()))
+    norm_lbl = re.sub(r'\bltd/r\b', ' ltdr ', re.sub(r'\ba/p\b', ' ap ', re.sub(r'\ba[-/]a\b', ' aa ', re.sub(r'\ba[-/]g\b', ' ag ', self.label.lower()))))
+    label_w = set(re.findall(r'[a-z0-9]+', norm_lbl))
     meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower()))
     pts = 0.0
     for tok in primary:

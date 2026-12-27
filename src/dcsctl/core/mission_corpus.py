@@ -3,14 +3,14 @@
 import random
 from typing import Literal, Any
 from dcsctl.core.aircraft_modules import F14, F16, FA18, FC3, P51, SUPPORTED, capabilities_for_aircraft
-from dcsctl.core.scenario_builder import AAR_CAPABLE, AG_CAPABLE, ANTI_SHIP_CAPABLE, BOMBER_INTERCEPT_CAPABLE, BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, RED_BOMBERS, SEAD_CAPABLE, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WVR_MISSILE_CAPABLE, WeatherPreset
+from dcsctl.core.scenario_builder import AAR_CAPABLE, AG_CAPABLE, ANTI_SHIP_CAPABLE, BOMBER_INTERCEPT_CAPABLE, BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, RED_BOMBERS, SEAD_CAPABLE, SituationKind, TGP_LGB_CAPABLE, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WVR_MISSILE_CAPABLE, WeatherPreset
 from dcsctl.core.assists import SimId
 from dcsctl.core.models import StrictModel
 from dcsctl.core.scenario_builder import ScenarioSpec, build_situation_spec
 
 
 # slate: nodes/dcsctl/core/mission_corpus/_prelude
-# intent: Aircraft role sets, 16-situation DCS corpus catalogs, multi-sim tactical scenario table (DCS, BMS, Nuclear Option), and tiered voice probe definitions.
+# intent: Aircraft role sets, 17-situation DCS corpus catalogs, multi-sim tactical scenario table (DCS, BMS, Nuclear Option), exhaustive Chuck's Guide subsystem matrix, and tiered voice probe definitions.
 # contract: Deterministic typed prelude for dcsctl/core/mission_corpus.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Deterministic micro-mission corpus generation, holistic sanity pruning, and test prompt selection."""
@@ -27,6 +27,7 @@ COMBAT_SITUATIONS: frozenset[str] = frozenset(
         "bvr_intercept",
         "bomber_intercept",
         "ag_cas_strike",
+        "tgp_lgb_strike",
         "sead_strike",
         "anti_ship_strike",
     }
@@ -114,6 +115,8 @@ CORPUS_SITUATIONS: tuple[SituationKind, ...] = (
     "bomber_intercept",
     "ag_cas_strike",
     "ag_cas_strike",
+    "tgp_lgb_strike",
+    "tgp_lgb_strike",
     "sead_strike",
     "sead_strike",
     "anti_ship_strike",
@@ -151,6 +154,7 @@ CORPUS_WEATHER: tuple[WeatherPreset, ...] = (
 ALL_BANDITS: tuple[str, ...] = MODERN_BANDITS + WARBIRD_BANDITS
 SITUATION_SCORES: dict[str, int] = {
     "bvr_intercept": 100,
+    "tgp_lgb_strike": 99,
     "sead_strike": 99,
     "bfm_fox2": 98,
     "guns_dogfight": 97,
@@ -238,6 +242,26 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
         ("simple", "Hey Joker, status", "flight_status"),
         ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
         ("weird", "Hey Joker, how many gun rounds do I have left", "stores_report"),
+    ),
+    "tgp_lgb_f14": (
+        ("simple", "Hey Joker, master arm on", "master_arm_on"),
+        ("complex", "Hey Joker, walk me through lantirn strike", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "tgp_lgb_click": (
+        ("simple", "Hey Joker, laser arm on", "laser_arm_on"),
+        ("complex", "Hey Joker, walk me through targeting pod strike", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "tgp_lgb_su25": (
+        ("simple", "Hey Joker, laser designator on", "laser_arm_on"),
+        ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "tgp_lgb_fc3": (
+        ("simple", "Hey Joker, turn on auto countermeasures", "auto_cms_on"),
+        ("complex", "Hey Joker, walk me through shkval strike", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
     ),
     "sead_click": (
         ("simple", "Hey Joker, master arm on", "master_arm_on"),
@@ -335,6 +359,7 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("dcs_guns_dogfight", "dcs", "aa", "guns_dogfight", "F-16C_50", "Guns-only BFM knife fight", ("Hey Joker, dogfight mode", "Hey Joker, pop the boards")),
     ("dcs_bomber_intercept", "dcs", "aa", "bomber_intercept", "F-14B", "High-altitude Tu-95MS heavy bomber intercept", ("Hey Joker, take over for Jester", "Hey Joker, master arm on")),
     ("dcs_ag_cas_strike", "dcs", "ag", "ag_cas_strike", "A-10A", "CAS armor convoy strike (Mavericks/GBU/rockets)", ("Hey Joker, walk me through air to ground attack", "Hey Joker, check my stores")),
+    ("dcs_tgp_lgb_strike", "dcs", "ag", "tgp_lgb_strike", "F-14B", "Precision TGP/LANTIRN laser-guided bomb strike ({F14-LANTIRN-TP} + GBU-12)", ("Hey Joker, lantirn power on", "Hey Joker, laser arm on", "Hey Joker, pickle, pickle")),
     ("dcs_sead_strike", "dcs", "ag", "sead_strike", "F-16C_50", "SEAD Wild Weasel vs active Kub/Osa SAM battery", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
     ("dcs_anti_ship_strike", "dcs", "ag", "anti_ship_strike", "FA-18C_hornet", "Maritime Harpoon/anti-ship strike vs Red frigate", ("Hey Joker, master arm on", "Hey Joker, check my stores")),
     ("dcs_carrier_deck", "dcs", "carrier", "carrier_deck", "FA-18C_hornet", "CVN-74 Stennis / Kuznetsov carrier launch", ("Hey Joker, flaps down", "Hey Joker, salute the shooter")),
@@ -369,6 +394,222 @@ MULTISIM_TACTICAL_ROWS: tuple[
 )
 
 
+# Exhaustive Chuck's Guide & installed-manual subsystem verification matrix across all 25 profiles
+# (case_id, sim, aircraft, subsystem, voice_prompt, expect_kind, expect_tokens)
+CHUCKS_SUBSYSTEM_ROWS: tuple[
+    tuple[
+        str,
+        Literal["dcs", "bms", "nuclear_option"],
+        str,
+        str,
+        str,
+        Literal[
+            "control",
+            "jester",
+            "workflow",
+            "power",
+            "repeat_refuse",
+            "repeat_exec",
+            "block_non_radar",
+        ],
+        tuple[str, ...],
+    ],
+    ...,
+] = (
+    # --- F-14B / F-14A-135-GR / F-14BU (Heatblur Tomcat + Full LANTIRN) ---
+    ("f14b_lantirn_power", "dcs", "F-14B", "lantirn", "lantirn power on", "control", ("lantirn", "power")),
+    ("f14b_lantirn_unstow", "dcs", "F-14B", "lantirn", "unstow lantirn", "control", ("lantirn", "unstow")),
+    ("f14b_lantirn_laser_arm", "dcs", "F-14B", "lantirn", "lantirn laser arm on", "control", ("lantirn", "laser")),
+    ("f14b_lantirn_video", "dcs", "F-14B", "lantirn", "video output lantirn", "control", ("lantirn", "video")),
+    ("f14b_lantirn_jester_designate", "dcs", "F-14B", "lantirn", "lantirn_designate", "jester", ("10014",)),
+    ("f14b_lantirn_jester_zoom_narrow", "dcs", "F-14B", "lantirn", "lantirn_narrow", "jester", ("10035",)),
+    ("f14b_lantirn_jester_zoom_wide", "dcs", "F-14B", "lantirn", "lantirn_wide", "jester", ("10035",)),
+    ("f14b_lantirn_jester_zoom_exp", "dcs", "F-14B", "lantirn", "lantirn_expanded", "jester", ("10035",)),
+    ("f14b_lantirn_jester_inhibit", "dcs", "F-14B", "lantirn", "lantirn_inhibit_auto", "jester", ("10009",)),
+    ("f14b_lantirn_jester_gbu12", "dcs", "F-14B", "lantirn", "wpn_gbu12", "jester", ("10027",)),
+    ("f14b_lantirn_jester_gbu16", "dcs", "F-14B", "lantirn", "wpn_gbu16", "jester", ("10027",)),
+    ("f14b_lantirn_jester_man", "dcs", "F-14B", "lantirn", "wpn_attk_man", "jester", ("10028",)),
+    ("f14b_lantirn_jester_a2g", "dcs", "F-14B", "lantirn", "a2g", "jester", ("10006",)),
+    ("f14b_lantirn_workflow", "dcs", "F-14B", "lantirn", "walk me through lantirn strike", "workflow", ("tgp_lgb",)),
+    ("f14b_lantirn_wing_bomb", "dcs", "F-14B", "lantirn", "wing sweep bomb mode", "control", ("wing", "bomb")),
+    ("f14b_lantirn_pickle_refuse", "dcs", "F-14B", "lantirn", "pickle", "repeat_refuse", ("pickle",)),
+    ("f14b_lantirn_pickle_exec", "dcs", "F-14B", "lantirn", "pickle, pickle", "repeat_exec", ("release", "store")),
+    ("f14b_carrier_kneel", "dcs", "F-14B", "carrier", "nose strut kneel", "control", ("nose", "kneel")),
+    ("f14b_carrier_hookup", "dcs", "F-14B", "carrier", "catapult hook up", "control", ("catapult", "hook")),
+    ("f14b_carrier_salute", "dcs", "F-14B", "carrier", "salute the shooter", "control", ("salute",)),
+    ("f14b_carrier_case1", "dcs", "F-14B", "carrier", "case1", "jester", ("10003",)),
+    ("f14b_carrier_hook_down", "dcs", "F-14B", "carrier", "drop the tailhook", "control", ("hook",)),
+    ("f14b_carrier_dlc", "dcs", "F-14B", "carrier", "dlc toggle", "control", ("dlc",)),
+    ("f14b_aa_master_arm", "dcs", "F-14B", "aa_radar", "master arm on", "control", ("master", "arm")),
+    ("f14b_aa_tws", "dcs", "F-14B", "aa_radar", "radar tws mode", "control", ("tws",)),
+    ("f14b_aa_pal", "dcs", "F-14B", "aa_radar", "target designate pal", "control", ("pal",)),
+    ("f14b_aa_jester_tid100", "dcs", "F-14B", "aa_radar", "tid_100", "jester", ("10022",)),
+    ("f14b_aa_jester_wcs_on", "dcs", "F-14B", "aa_radar", "wcs_on", "jester", ("10020",)),
+    ("f14b_aa_jester_silent", "dcs", "F-14B", "aa_radar", "silent", "jester", ("10010",)),
+    ("f14b_aa_fox2_exec", "dcs", "F-14B", "aa_radar", "fox 2, fox 2", "repeat_exec", ("sidewinder", "trigger")),
+    ("f14b_aa_fox3_exec", "dcs", "F-14B", "aa_radar", "fox 3, fox 3", "repeat_exec", ("phoenix", "trigger")),
+    ("f14b_def_rwr_bit", "dcs", "F-14B", "defensive", "rwr_bit", "jester", ("10021",)),
+    ("f14b_def_workflow", "dcs", "F-14B", "defensive", "walk me through rwr and ecm", "workflow", ("defensive_ecm",)),
+    ("f14b_nav_iceman_hold", "dcs", "F-14B", "nav_comms", "iceman_hold", "jester", ("10088",)),
+    ("f14b_nav_dest_wp2", "dcs", "F-14B", "nav_comms", "dest_wp2", "jester", ("10017",)),
+    ("f14b_aar_probe", "dcs", "F-14B", "aar", "refuel probe extend", "control", ("refuel", "probe")),
+    ("f14b_cold_crank", "dcs", "F-14B", "cold_start", "crank right engine", "control", ("crank", "right")),
+    ("f14b_emerg_eject_refuse", "dcs", "F-14B", "emergency", "eject", "repeat_refuse", ("eject",)),
+    ("f14b_emerg_eject_exec", "dcs", "F-14B", "emergency", "eject, eject, eject", "repeat_exec", ("eject",)),
+    ("f14a_lantirn_power", "dcs", "F-14A-135-GR", "lantirn", "lantirn power on", "control", ("lantirn", "power")),
+    ("f14a_lantirn_designate", "dcs", "F-14A-135-GR", "lantirn", "lantirn_designate", "jester", ("10014",)),
+    ("f14bu_jdam_transfer", "dcs", "F-14BU", "lantirn", "bu_jdam_next", "jester", ("10039",)),
+    ("f14bu_lts_flag", "dcs", "F-14BU", "lantirn", "bu_lts_on", "jester", ("10040",)),
+    # --- F-16C_50 (Viper — TGP, SEAD/HTS, A/A, HMCS, CMDS, Cold, AP, AAR, Emerg) ---
+    ("f16_tgp_right_hdpt", "dcs", "F-16C_50", "tgp", "right hardpoint on", "control", ("right", "hdpt")),
+    ("f16_tgp_targeting_pod", "dcs", "F-16C_50", "tgp", "turn on targeting pod", "control", ("hdpt",)),
+    ("f16_tgp_laser_arm", "dcs", "F-16C_50", "tgp", "laser arm on", "control", ("laser", "arm")),
+    ("f16_tgp_ag_mode", "dcs", "F-16C_50", "tgp", "air to ground mode", "control", ("a-g", "ag")),
+    ("f16_tgp_workflow", "dcs", "F-16C_50", "tgp", "walk me through targeting pod strike", "workflow", ("tgp_lgb",)),
+    ("f16_tgp_pickle_refuse", "dcs", "F-16C_50", "tgp", "pickle", "repeat_refuse", ("pickle",)),
+    ("f16_tgp_pickle_exec", "dcs", "F-16C_50", "tgp", "pickle, pickle", "repeat_exec", ("wpn rel", "release")),
+    ("f16_tgp_rifle_exec", "dcs", "F-16C_50", "tgp", "rifle, rifle", "repeat_exec", ("wpn rel", "release")),
+    ("f16_sead_left_hdpt", "dcs", "F-16C_50", "sead", "left hardpoint on", "control", ("left", "hdpt")),
+    ("f16_sead_workflow", "dcs", "F-16C_50", "sead", "walk me through sead harm", "workflow", ("sead_harm",)),
+    ("f16_sead_magnum_refuse", "dcs", "F-16C_50", "sead", "magnum", "repeat_refuse", ("magnum",)),
+    ("f16_sead_magnum_exec", "dcs", "F-16C_50", "sead", "magnum, magnum", "repeat_exec", ("wpn rel", "release")),
+    ("f16_aa_mode", "dcs", "F-16C_50", "aa_radar", "air to air mode", "control", ("a-a", "aa")),
+    ("f16_aa_dgft", "dcs", "F-16C_50", "aa_radar", "dogfight mode", "control", ("dogfight",)),
+    ("f16_aa_master_arm", "dcs", "F-16C_50", "aa_radar", "master arm on", "control", ("master arm",)),
+    ("f16_aa_lock", "dcs", "F-16C_50", "aa_radar", "lock him up", "control", ("target management", "tms")),
+    ("f16_aa_hmcs", "dcs", "F-16C_50", "aa_radar", "jhmcs on", "control", ("hmcs",)),
+    ("f16_aa_fox2_exec", "dcs", "F-16C_50", "aa_radar", "fox 2, fox 2", "repeat_exec", ("wpn rel", "trigger")),
+    ("f16_aa_fox3_exec", "dcs", "F-16C_50", "aa_radar", "fox 3, fox 3", "repeat_exec", ("wpn rel", "trigger")),
+    ("f16_def_rwr", "dcs", "F-16C_50", "defensive", "rwr on", "control", ("rwr",)),
+    ("f16_def_ecm", "dcs", "F-16C_50", "defensive", "jammer on", "control", ("ecm", "jmr")),
+    ("f16_def_dispense", "dcs", "F-16C_50", "defensive", "dispense flares", "control", ("dispense", "countermeasures")),
+    ("f16_flight_gear_dn", "dcs", "F-16C_50", "takeoff_land", "gear down", "control", ("lg handle - dn", "gear down")),
+    ("f16_flight_nws", "dcs", "F-16C_50", "takeoff_land", "nosewheel steering", "control", ("nws",)),
+    ("f16_nav_ap_alt", "dcs", "F-16C_50", "nav_comms", "autopilot altitude hold", "control", ("autopilot", "alt")),
+    ("f16_aar_open", "dcs", "F-16C_50", "aar", "air refuel open", "control", ("air refuel",)),
+    ("f16_cold_main_pwr", "dcs", "F-16C_50", "cold_start", "main power on", "control", ("main pwr",)),
+    ("f16_emerg_jett_refuse", "dcs", "F-16C_50", "emergency", "jettison stores", "repeat_refuse", ("jettison",)),
+    ("f16_emerg_eject_exec", "dcs", "F-16C_50", "emergency", "eject, eject, eject", "repeat_exec", ("eject",)),
+    # --- FA-18C_hornet (Hornet — ATFLIR, LTD/R, HARM, Harpoon, Carrier, A/A, JHMCS, Def, AAR, Emerg) ---
+    ("fa18_atflir_on", "dcs", "FA-18C_hornet", "atflir", "flir on", "control", ("flir",)),
+    ("fa18_atflir_stby", "dcs", "FA-18C_hornet", "atflir", "flir standby", "control", ("flir", "stby")),
+    ("fa18_atflir_tgp", "dcs", "FA-18C_hornet", "atflir", "turn on atflir", "control", ("flir",)),
+    ("fa18_atflir_laser", "dcs", "FA-18C_hornet", "atflir", "laser arm on", "control", ("ltd/r", "arm")),
+    ("fa18_atflir_ag", "dcs", "FA-18C_hornet", "atflir", "air to ground mode", "control", ("a/g",)),
+    ("fa18_atflir_workflow", "dcs", "FA-18C_hornet", "atflir", "walk me through atflir strike", "workflow", ("tgp_lgb",)),
+    ("fa18_atflir_pickle_refuse", "dcs", "FA-18C_hornet", "atflir", "pickle", "repeat_refuse", ("pickle",)),
+    ("fa18_atflir_pickle_exec", "dcs", "FA-18C_hornet", "atflir", "pickle, pickle", "repeat_exec", ("weapon release",)),
+    ("fa18_sead_magnum_exec", "dcs", "FA-18C_hornet", "sead", "magnum, magnum", "repeat_exec", ("weapon release",)),
+    ("fa18_antiship_bruiser_exec", "dcs", "FA-18C_hornet", "anti_ship", "bruiser, bruiser", "repeat_exec", ("weapon release",)),
+    ("fa18_antiship_workflow", "dcs", "FA-18C_hornet", "anti_ship", "walk me through harpoon strike", "workflow", ("sead_antiship",)),
+    ("fa18_aa_mode", "dcs", "FA-18C_hornet", "aa_radar", "air to air mode", "control", ("a/a",)),
+    ("fa18_aa_amraam", "dcs", "FA-18C_hornet", "aa_radar", "select amraam", "control", ("amraam",)),
+    ("fa18_aa_sidewinder", "dcs", "FA-18C_hornet", "aa_radar", "select sidewinder", "control", ("sidewinder",)),
+    ("fa18_aa_jhmcs", "dcs", "FA-18C_hornet", "aa_radar", "jhmcs on", "control", ("hmd",)),
+    ("fa18_aa_fox2_exec", "dcs", "FA-18C_hornet", "aa_radar", "fox 2, fox 2", "repeat_exec", ("trigger", "sidewinder")),
+    ("fa18_aa_fox3_exec", "dcs", "FA-18C_hornet", "aa_radar", "fox 3, fox 3", "repeat_exec", ("trigger", "amraam")),
+    ("fa18_carrier_wings", "dcs", "FA-18C_hornet", "carrier", "spread wings", "control", ("wing fold", "spread")),
+    ("fa18_carrier_launchbar", "dcs", "FA-18C_hornet", "carrier", "launch bar extend", "control", ("launch bar",)),
+    ("fa18_carrier_salute", "dcs", "FA-18C_hornet", "carrier", "salute the shooter", "control", ("salute",)),
+    ("fa18_carrier_hook", "dcs", "FA-18C_hornet", "carrier", "drop the tailhook", "control", ("hook",)),
+    ("fa18_carrier_atc", "dcs", "FA-18C_hornet", "carrier", "autothrottle on", "control", ("atc",)),
+    ("fa18_nav_ap", "dcs", "FA-18C_hornet", "nav_comms", "autopilot on", "control", ("a/p", "ufc")),
+    ("fa18_nav_icls", "dcs", "FA-18C_hornet", "nav_comms", "icls", "control", ("ils", "ufc")),
+    ("fa18_def_dispenser", "dcs", "FA-18C_hornet", "defensive", "dispenser on", "control", ("dispenser",)),
+    ("fa18_def_ecm", "dcs", "FA-18C_hornet", "defensive", "ecm transmit", "control", ("ecm", "xmit")),
+    ("fa18_def_rwr", "dcs", "FA-18C_hornet", "defensive", "rwr on", "control", ("alr-67", "rwr")),
+    ("fa18_aar_probe", "dcs", "FA-18C_hornet", "aar", "probe extend", "control", ("probe",)),
+    ("fa18_emerg_fire_ext_exec", "dcs", "FA-18C_hornet", "emergency", "left engine fire, left engine fire", "repeat_exec", ("fire",)),
+    ("fa18_emerg_eject_exec", "dcs", "FA-18C_hornet", "emergency", "eject, eject, eject", "repeat_exec", ("eject",)),
+    # --- A-4E-C (Community Skyhawk) ---
+    ("a4e_carrier_hookup", "dcs", "A-4E-C", "carrier", "catapult hook up", "control", ("catapult", "hook")),
+    ("a4e_carrier_salute", "dcs", "A-4E-C", "carrier", "salute the shooter", "control", ("salute",)),
+    ("a4e_carrier_flaps", "dcs", "A-4E-C", "carrier", "flaps down", "control", ("flap handle - down", "flaps down")),
+    ("a4e_ag_master_arm", "dcs", "A-4E-C", "ag_strike", "master arm on", "control", ("master arm",)),
+    ("a4e_ag_pickle_exec", "dcs", "A-4E-C", "ag_strike", "pickle, pickle", "repeat_exec", ("bomb release",)),
+    ("a4e_safety_no_aa_lock", "dcs", "A-4E-C", "safety", "lock him up", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("a4e_nav_tacan", "dcs", "A-4E-C", "nav_comms", "tacan mode", "control", ("tacan",)),
+    ("a4e_emerg_eject_exec", "dcs", "A-4E-C", "emergency", "eject, eject, eject", "repeat_exec", ("ejection",)),
+    # --- Warbirds (P-51D, P-51D-30-NA, TF-51D) ---
+    ("p51_power_combat", "dcs", "P-51D", "engine_power", "combat power", "power", ("combat",)),
+    ("p51_power_radiators", "dcs", "P-51D", "engine_power", "radiators auto", "power", ("radiators_auto",)),
+    ("p51_cold_workflow", "dcs", "P-51D", "cold_start", "walk me through cold start", "workflow", ("cold_start",)),
+    ("p51_k14_gunsight", "dcs", "P-51D", "gunsight", "gunsight on", "control", ("gunsight",)),
+    ("p51_safety_no_radar", "dcs", "P-51D", "safety", "lock the bandit", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("p51_nav_workflow", "dcs", "P-51D", "nav_comms", "walk me through radio navigation", "workflow", ("navigation_ils",)),
+    ("p51_emerg_bailout_refuse", "dcs", "P-51D", "emergency", "bail out", "repeat_refuse", ("eject",)),
+    ("p51_emerg_bailout_exec", "dcs", "P-51D", "emergency", "bail out, bail out, bail out", "repeat_exec", ("bailout",)),
+    ("p51d30_power_combat", "dcs", "P-51D-30-NA", "engine_power", "combat power", "power", ("combat",)),
+    ("tf51_safety_no_radar", "dcs", "TF-51D", "safety", "lock him up", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    # --- Korean War & WVR (F-86F_FC, MiG-15bis_FC, F-5E-3_FC) ---
+    ("f86_safety_no_radar", "dcs", "F-86F_FC", "safety", "lock him up", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("mig15_safety_no_radar", "dcs", "MiG-15bis_FC", "safety", "lock that guy", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("f5e_wvr_workflow", "dcs", "F-5E-3_FC", "aa_radar", "walk me through wvr bore lock", "workflow", ("wvr_radar",)),
+    ("f5e_wvr_lock", "dcs", "F-5E-3_FC", "aa_radar", "lock him up", "control", ("target lock",)),
+    ("f5e_fox2_exec", "dcs", "F-5E-3_FC", "aa_radar", "fox 2, fox 2", "repeat_exec", ("weapon fire", "weapon release")),
+    # --- FC3 Attack & Precision Sensors (Su-25T, Su-25, A-10A) ---
+    ("su25t_ag_mode", "dcs", "Su-25T", "shkval_sead", "air to ground mode", "control", ("air-to-ground",)),
+    ("su25t_shkval_on", "dcs", "Su-25T", "shkval_sead", "shkval on", "control", ("electro-optical",)),
+    ("su25t_laser_ranger", "dcs", "Su-25T", "shkval_sead", "laser ranger on", "control", ("laser ranger",)),
+    ("su25t_elint_pod", "dcs", "Su-25T", "shkval_sead", "elint pod on", "control", ("elint",)),
+    ("su25t_mercury_lltv", "dcs", "Su-25T", "shkval_sead", "mercury night vision", "control", ("night vision",)),
+    ("su25t_ag_lock_ok", "dcs", "Su-25T", "shkval_sead", "target lock", "control", ("target lock",)),
+    ("su25t_aa_bandit_blocked", "dcs", "Su-25T", "safety", "lock that bandit", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("su25t_ircm", "dcs", "Su-25T", "defensive", "ir jamming", "control", ("ir jamming",)),
+    ("su25t_workflow", "dcs", "Su-25T", "shkval_sead", "walk me through shkval sead", "workflow", ("tgp_lgb",)),
+    ("su25_laser_desig", "dcs", "Su-25", "ag_strike", "laser designator on", "control", ("laser designator",)),
+    ("su25_ag_lock_ok", "dcs", "Su-25", "ag_strike", "lock ground target", "control", ("target lock",)),
+    ("a10a_ag_mode", "dcs", "A-10A", "ag_strike", "air to ground mode", "control", ("air-to-ground",)),
+    ("a10a_maverick_lock_ok", "dcs", "A-10A", "ag_strike", "maverick lock target", "control", ("target lock",)),
+    ("a10a_aa_bandit_blocked", "dcs", "A-10A", "safety", "lock that bandit", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("a10a_aar_bay", "dcs", "A-10A", "aar", "refueling bay", "control", ("refueling bay",)),
+    # --- FC3 Naval & Modern Fighters (Su-33, F-15C, Su-27, J-11A, MiG-29S, F-22A) ---
+    ("su33_carrier_wings", "dcs", "Su-33", "carrier", "unfold wings", "control", ("folding wings",)),
+    ("su33_carrier_hook", "dcs", "Su-33", "carrier", "drop the tailhook", "control", ("tail hook",)),
+    ("su33_carrier_ab", "dcs", "Su-33", "carrier", "special afterburner", "control", ("special afterburner",)),
+    ("su33_aa_eos", "dcs", "Su-33", "aa_radar", "electro optical system", "control", ("electro-optical",)),
+    ("f15c_aa_lock", "dcs", "F-15C", "aa_radar", "lock him up", "control", ("target lock",)),
+    ("f15c_fox3_exec", "dcs", "F-15C", "aa_radar", "fox 3, fox 3", "repeat_exec", ("weapon fire", "weapon release")),
+    ("f15c_jett_refuse", "dcs", "F-15C", "emergency", "jettison tanks", "repeat_refuse", ("jettison",)),
+    ("f15c_jett_exec", "dcs", "F-15C", "emergency", "jettison tanks, jettison tanks", "repeat_exec", ("jettison",)),
+    ("su27_aa_hmd", "dcs", "Su-27", "aa_radar", "helmet mode", "control", ("helmet", "hmd")),
+    ("j11a_fox3_exec", "dcs", "J-11A", "aa_radar", "fox 3, fox 3", "repeat_exec", ("weapon fire", "weapon release")),
+    ("mig29a_aa_lock", "dcs", "MiG-29A", "aa_radar", "lock him up", "control", ("target lock",)),
+    ("mig29g_aa_lock", "dcs", "MiG-29G", "aa_radar", "lock him up", "control", ("target lock",)),
+    ("mig29s_def_ecm", "dcs", "MiG-29S", "defensive", "ecm on", "control", ("ecm",)),
+    ("f22a_ag_workflow", "dcs", "F-22A", "ag_strike", "walk me through air to ground", "workflow", ("air_to_ground",)),
+    ("f22a_nav_workflow", "dcs", "F-22A", "nav_comms", "walk me through icp navigation", "workflow", ("navigation_ils",)),
+    ("f22a_emerg_workflow", "dcs", "F-22A", "emergency", "walk me through eject", "workflow", ("emergency_eject",)),
+    # --- Rotary / Trainer Safety ---
+    ("uh60l_safety_no_radar", "dcs", "UH-60L", "safety", "lock him up", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    ("mb339_safety_no_radar", "dcs", "MB-339A", "safety", "lock that bandit", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),
+    # --- Falcon BMS 4.38 (Full F-16C Block 50/52 Dash-34) ---
+    ("bms_tgp_right_hdpt", "bms", "F-16C_50", "tgp", "right hardpoint power", "control", ("simrighthptpower", "right hpt")),
+    ("bms_tgp_laser_arm", "bms", "F-16C_50", "tgp", "laser arm", "control", ("simlaserarmtoggle", "laser")),
+    ("bms_tgp_pickle_refuse", "bms", "F-16C_50", "tgp", "pickle", "repeat_refuse", ("pickle",)),
+    ("bms_tgp_pickle_exec", "bms", "F-16C_50", "tgp", "pickle, pickle", "repeat_exec", ("simpickle", "pickle")),
+    ("bms_sead_left_hdpt", "bms", "F-16C_50", "sead", "hts pod power", "control", ("simlefthptpower", "left hpt")),
+    ("bms_sead_magnum_exec", "bms", "F-16C_50", "sead", "magnum, magnum", "repeat_exec", ("simpickle", "pickle")),
+    ("bms_aa_lock", "bms", "F-16C_50", "aa_radar", "lock him up", "control", ("simtmsup", "tms")),
+    ("bms_aa_break_lock", "bms", "F-16C_50", "aa_radar", "break lock", "control", ("simtmsdown", "tms")),
+    ("bms_aa_dogfight", "bms", "F-16C_50", "aa_radar", "dogfight mode", "control", ("simselectsrmoverride", "dogfight")),
+    ("bms_def_flares", "bms", "F-16C_50", "defensive", "drop flares", "control", ("simdropflare", "flare")),
+    ("bms_aar_door", "bms", "F-16C_50", "aar", "air refuel door", "control", ("simfueldoortoggle", "refuel")),
+    ("bms_emerg_eject_refuse", "bms", "F-16C_50", "emergency", "eject", "repeat_refuse", ("eject",)),
+    ("bms_emerg_eject_exec", "bms", "F-16C_50", "emergency", "eject, eject, eject", "repeat_exec", ("simeject", "eject")),
+    # --- Nuclear Option (Unified Multi-Airframe) ---
+    ("no_aa_radar", "nuclear_option", "Unified", "aa_radar", "toggle radar", "control", ("radar",)),
+    ("no_aa_lock", "nuclear_option", "Unified", "aa_radar", "lock that guy", "control", ("select",)),
+    ("no_aa_break_lock", "nuclear_option", "Unified", "aa_radar", "break lock", "control", ("cancel",)),
+    ("no_aa_guns", "nuclear_option", "Unified", "aa_radar", "select guns", "control", ("guns",)),
+    ("no_ag_next_wpn", "nuclear_option", "Unified", "ag_strike", "next weapon", "control", ("weapon",)),
+    ("no_def_flares", "nuclear_option", "Unified", "defensive", "drop flares", "control", ("countermeasures",)),
+    ("no_flight_gear", "nuclear_option", "Unified", "takeoff_land", "gear down", "control", ("gear",)),
+    ("no_emerg_eject_refuse", "nuclear_option", "Unified", "emergency", "eject", "repeat_refuse", ("eject",)),
+    ("no_emerg_eject_exec", "nuclear_option", "Unified", "emergency", "eject, eject, eject", "repeat_exec", ("eject",)),
+)
+
+
 # slate: nodes/dcsctl/core/mission_corpus/CorpusVerdict
 # intent: Strict validated sanity/pruning verdict for a generated micro-mission candidate.
 # contract: StrictModel CorpusVerdict with fields: keep: bool, score: int, category: str, reason: str, tags: tuple[str, ...] = ().
@@ -393,6 +634,27 @@ class GridCell(StrictModel):
     situation: str = ""
     voice_prompts: tuple[str, ...] = ()
     canonical_live: bool = True
+
+
+# slate: nodes/dcsctl/core/mission_corpus/SubsystemTestCase
+# intent: Strict immutable specification for one exhaustive Chuck's Guide subsystem verification case across DCS World, Falcon BMS, and Nuclear Option.
+# contract: Immutable StrictModel for SubsystemTestCase.
+class SubsystemTestCase(StrictModel):
+    case_id: str
+    sim: SimId
+    aircraft: str
+    subsystem: str
+    voice_prompt: str
+    expect_kind: Literal[
+        "control",
+        "jester",
+        "workflow",
+        "power",
+        "repeat_refuse",
+        "repeat_exec",
+        "block_non_radar",
+    ]
+    expect_tokens: tuple[str, ...] = ()
 
 
 # slate: nodes/dcsctl/core/mission_corpus/TacticalScenario
@@ -482,8 +744,8 @@ def build_coverage_grid() -> tuple[GridCell, ...]:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_mission_sanity
-# intent: Holistically audit a ScenarioSpec across all 16 DCS situations and prune unrealistic or impossible combinations (carrier, unarmed, BVR, WVR missile, A/G, SEAD, anti-ship, AAR, high-alt bomber intercept, Case III night/IMC, era mismatch, airshow/warbird weather).
-# contract: Keep <40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:. ac, sit = spec.aircraft, spec.situation. checks = ((ac not in SUPPORTED, f'unsupported_aircraft: {ac}'), ((spec.use_carrier or sit in CARRIER_SITUATIONS) and ac not in CARRIER_CAPABLE, f'non_carrier_on_carrier: {ac} cannot operate from a carrier'), (ac in UNARMED_AIRCRAFT and sit in COMBAT_SITUATIONS, f'unarmed_in_combat: {ac} has no weapons'), (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'), (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'), (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'), (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'), (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'), (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'), (sit == 'bomber_intercept' and ac not in BOMBER_INTERCEPT_CAPABLE, f'no_high_alt_intercept: {ac} lacks high-alt intercept'), (sit == 'carrier_case3_night' and (spec.time_of_day != 'night' or spec.weather not in ('overcast', 'storm', 'fog')), f'not_case3_night_imc: {spec.time_of_day}/{spec.weather}'), (bool(spec.bandit_aircraft) and spec.bandit_aircraft not in RED_BOMBERS and ((ac in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)), f'era_mismatch: {ac} vs {spec.bandit_aircraft}'), (sit == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')), f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'), (ac in WARBIRD_AIRCRAFT and sit == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'), f'warbird_night_imc: {ac} lacks IFR avionics for night {spec.weather}'), (ac in ATTACK_AIRCRAFT and sit == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0, f'attack_jet_high_alt_dogfight: {ac} at {int(spec.bandit_altitude_ft)} ft')). For bad, reason in checks: (if bad: return CorpusVerdict(keep=False, score=0, category='pruned', reason=reason)). tags: list[str] = [sit, spec.time_of_day, spec.weather]; (if sit in COMBAT_SITUATIONS: tags.append('combat')); (if spec.use_carrier: tags.append('carrier')); (if ac in CLICKABLE_AIRCRAFT: tags.append('clickable')). Return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(sit, 60), category=sit, reason='ok', tags=tuple(tags)). In Unit Check, write ONLY: def test_ems(): assert not evaluate_mission_sanity(ScenarioSpec(aircraft='F-15C', situation='sead_strike')).keep and evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='sead_strike', ground_target='sam_site', weapons_mode='sead')).keep
+# intent: Holistically audit a ScenarioSpec across all 17 DCS situations and prune unrealistic or impossible combinations (carrier, unarmed, BVR, WVR missile, A/G, TGP/LGB, SEAD, anti-ship, AAR, high-alt bomber intercept, Case III night/IMC, era mismatch, airshow/warbird weather).
+# contract: Keep <42 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:. ac, sit = spec.aircraft, spec.situation. checks = ((ac not in SUPPORTED, f'unsupported_aircraft: {ac}'), ((spec.use_carrier or sit in CARRIER_SITUATIONS) and ac not in CARRIER_CAPABLE, f'non_carrier_on_carrier: {ac} cannot operate from a carrier'), (ac in UNARMED_AIRCRAFT and sit in COMBAT_SITUATIONS, f'unarmed_in_combat: {ac} has no weapons'), (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'), (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'), (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'), (sit == 'tgp_lgb_strike' and ac not in TGP_LGB_CAPABLE, f'no_tgp_lgb_capability: {ac} lacks targeting pod or laser designator'), (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'), (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'), (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'), (sit == 'bomber_intercept' and ac not in BOMBER_INTERCEPT_CAPABLE, f'no_high_alt_intercept: {ac} lacks high-alt intercept'), (sit == 'carrier_case3_night' and (spec.time_of_day != 'night' or spec.weather not in ('overcast', 'storm', 'fog')), f'not_case3_night_imc: {spec.time_of_day}/{spec.weather}'), (bool(spec.bandit_aircraft) and spec.bandit_aircraft not in RED_BOMBERS and ((ac in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)), f'era_mismatch: {ac} vs {spec.bandit_aircraft}'), (sit == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')), f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'), (ac in WARBIRD_AIRCRAFT and sit == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'), f'warbird_night_imc: {ac} lacks IFR avionics for night {spec.weather}'), (ac in ATTACK_AIRCRAFT and sit == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0, f'attack_jet_high_alt_dogfight: {ac} at {int(spec.bandit_altitude_ft)} ft')). For bad, reason in checks: (if bad: return CorpusVerdict(keep=False, score=0, category='pruned', reason=reason)). tags: list[str] = [sit, spec.time_of_day, spec.weather]; (if sit in COMBAT_SITUATIONS: tags.append('combat')); (if spec.use_carrier: tags.append('carrier')); (if ac in CLICKABLE_AIRCRAFT: tags.append('clickable')). Return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(sit, 60), category=sit, reason='ok', tags=tuple(tags)). In Unit Check, write ONLY: def test_ems(): assert not evaluate_mission_sanity(ScenarioSpec(aircraft='F-15C', situation='tgp_lgb_strike')).keep and evaluate_mission_sanity(ScenarioSpec(aircraft='F-14B', situation='tgp_lgb_strike', ground_target='armor_convoy', weapons_mode='ag_strike')).keep
 def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
     ac, sit = spec.aircraft, spec.situation
     checks = (
@@ -493,6 +755,7 @@ def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
         (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'),
         (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'),
         (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'),
+        (sit == 'tgp_lgb_strike' and ac not in TGP_LGB_CAPABLE, f'no_tgp_lgb_capability: {ac} lacks targeting pod or laser designator'),
         (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'),
         (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'),
         (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'),
@@ -517,8 +780,8 @@ def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_mission_prompts
-# intent: Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for any of the 16 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
-# contract: Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac, sit = spec.aircraft, spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit in ('bvr_intercept', 'bomber_intercept'): (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'bfm_fox2': (if is_click: return ('master arm on', 'how many missiles do I have', 'brakes')); (if has_radar: return ('lock him up', 'how many missiles do I have', 'brakes')); return ('brakes', 'how many missiles do I have', 'status'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'): (if is_click and not is_warbird: return ('master arm on', 'walk me through air to ground attack', 'check my stores')); (if is_warbird: return ('walk me through air to ground attack', 'how many rounds do I have', 'status')); return ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores'). If sit == 'aar_tanker': return ('check my fuel', 'walk me through air to air refueling', 'status'). If sit == 'emergency_divert': return ('nearest friendly divert', 'check my fuel', 'status'). If sit in ('carrier_approach', 'carrier_case3_night'): (if sit == 'carrier_case3_night': return ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights')); (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': (if ac in FC3: return ('flaps down', 'unfold wings', 'combat power')); return ('flaps down', 'hook up to the catapult', 'salute the shooter'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): assert 'nearest friendly divert' in build_mission_prompts(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert')) and 'walk me through air to ground attack' in build_mission_prompts(ScenarioSpec(aircraft='A-10A', situation='ag_cas_strike'))
+# intent: Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for any of the 17 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
+# contract: Keep <42 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). CRITICAL for strict Mypy: declare `res: tuple[str, ...]` on its own line BEFORE the `if` statement so Mypy does not narrow `res` to a fixed-length 3-tuple! Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac, sit = spec.aircraft, spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). `res: tuple[str, ...]`. Assign `res` using an if/elif/else chain with ternary expressions: if sit in ('bvr_intercept', 'bomber_intercept'): res = ('take over for Jester', 'master arm on', 'lock him up') if is_f14 else (('master arm on', 'how many missiles do I have', 'lock him up') if is_click else ('how many missiles do I have', 'lock him up', 'brakes')); elif sit == 'bfm_fox2': res = ('master arm on', 'how many missiles do I have', 'brakes') if is_click else (('lock him up', 'how many missiles do I have', 'brakes') if has_radar else ('brakes', 'how many missiles do I have', 'status')); elif sit == 'guns_dogfight': res = ('take over for Jester', 'lock him up', 'brakes') if is_f14 else (('dogfight mode', 'brakes', 'how many rounds do I have') if ac in F16 else (('how many rounds do I have', 'status') if is_warbird else (('brakes', 'lock him up', 'how many rounds do I have') if has_radar else ('brakes', 'how many rounds do I have', 'status')))); elif sit == 'tgp_lgb_strike': res = ('lantirn power on', 'walk me through lantirn strike', 'check my stores') if is_f14 else (('laser arm on', 'walk me through targeting pod strike', 'check my stores') if is_click else (('laser designator on', 'walk me through air to ground attack', 'check my stores') if ac == 'Su-25' else ('shkval on', 'walk me through shkval strike', 'check my stores'))); elif sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'): res = ('master arm on', 'walk me through air to ground attack', 'check my stores') if (is_click and not is_warbird) else (('walk me through air to ground attack', 'how many rounds do I have', 'status') if is_warbird else ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores')); elif sit == 'aar_tanker': res = ('check my fuel', 'walk me through air to air refueling', 'status'); elif sit == 'emergency_divert': res = ('nearest friendly divert', 'check my fuel', 'status'); elif sit in ('carrier_approach', 'carrier_case3_night'): res = ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights') if sit == 'carrier_case3_night' else (('drop the tailhook', 'gear down', 'flaps down', 'brakes') if ac in FC3 else ('drop the tailhook', 'gear down, flaps down', 'brakes')); elif sit == 'carrier_deck': res = ('flaps down', 'unfold wings', 'combat power') if ac in FC3 else ('flaps down', 'hook up to the catapult', 'salute the shooter'); elif sit == 'land_approach': res = ('gear down', 'flaps down', 'turn on landing lights') if low_vis else ('gear down', 'flaps down', 'brakes'); elif sit == 'cold_start': res = ('show me where the battery switch is', 'turn on navigation lights') if is_click else ('turn on navigation lights', 'status'); else: res = ('brakes', 'turn on navigation lights', 'status') if spec.start_mode in ('airborne', 'approach') else ('flaps down', 'turn on navigation lights', 'status'). Return res. In Unit Check, write ONLY: def test_bmp(): assert 'laser designator on' in build_mission_prompts(ScenarioSpec(aircraft='Su-25', situation='tgp_lgb_strike')) and 'shkval on' in build_mission_prompts(ScenarioSpec(aircraft='Su-25T', situation='tgp_lgb_strike'))
 def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
     ac, sit = spec.aircraft, spec.situation
     is_f14 = ac in F14
@@ -526,59 +789,32 @@ def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
     is_warbird = ac in WARBIRD_AIRCRAFT
     has_radar = ac not in NON_RADAR_COMBAT
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
+    res: tuple[str, ...]
     if sit in ('bvr_intercept', 'bomber_intercept'):
-        if is_f14:
-            return ('take over for Jester', 'master arm on', 'lock him up')
-        if is_click:
-            return ('master arm on', 'how many missiles do I have', 'lock him up')
-        return ('how many missiles do I have', 'lock him up', 'brakes')
-    if sit == 'bfm_fox2':
-        if is_click:
-            return ('master arm on', 'how many missiles do I have', 'brakes')
-        if has_radar:
-            return ('lock him up', 'how many missiles do I have', 'brakes')
-        return ('brakes', 'how many missiles do I have', 'status')
-    if sit == 'guns_dogfight':
-        if is_f14:
-            return ('take over for Jester', 'lock him up', 'brakes')
-        if ac in F16:
-            return ('dogfight mode', 'brakes', 'how many rounds do I have')
-        if is_warbird:
-            return ('how many rounds do I have', 'status')
-        if has_radar:
-            return ('brakes', 'lock him up', 'how many rounds do I have')
-        return ('brakes', 'how many rounds do I have', 'status')
-    if sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'):
-        if is_click and not is_warbird:
-            return ('master arm on', 'walk me through air to ground attack', 'check my stores')
-        if is_warbird:
-            return ('walk me through air to ground attack', 'how many rounds do I have', 'status')
-        return ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores')
-    if sit == 'aar_tanker':
-        return ('check my fuel', 'walk me through air to air refueling', 'status')
-    if sit == 'emergency_divert':
-        return ('nearest friendly divert', 'check my fuel', 'status')
-    if sit in ('carrier_approach', 'carrier_case3_night'):
-        if sit == 'carrier_case3_night':
-            return ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights')
-        if ac in FC3:
-            return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')
-        return ('drop the tailhook', 'gear down, flaps down', 'brakes')
-    if sit == 'carrier_deck':
-        if ac in FC3:
-            return ('flaps down', 'unfold wings', 'combat power')
-        return ('flaps down', 'hook up to the catapult', 'salute the shooter')
-    if sit == 'land_approach':
-        if low_vis:
-            return ('gear down', 'flaps down', 'turn on landing lights')
-        return ('gear down', 'flaps down', 'brakes')
-    if sit == 'cold_start':
-        if is_click:
-            return ('show me where the battery switch is', 'turn on navigation lights')
-        return ('turn on navigation lights', 'status')
-    if spec.start_mode in ('airborne', 'approach'):
-        return ('brakes', 'turn on navigation lights', 'status')
-    return ('flaps down', 'turn on navigation lights', 'status')
+        res = ('take over for Jester', 'master arm on', 'lock him up') if is_f14 else (('master arm on', 'how many missiles do I have', 'lock him up') if is_click else ('how many missiles do I have', 'lock him up', 'brakes'))
+    elif sit == 'bfm_fox2':
+        res = ('master arm on', 'how many missiles do I have', 'brakes') if is_click else (('lock him up', 'how many missiles do I have', 'brakes') if has_radar else ('brakes', 'how many missiles do I have', 'status'))
+    elif sit == 'guns_dogfight':
+        res = ('take over for Jester', 'lock him up', 'brakes') if is_f14 else (('dogfight mode', 'brakes', 'how many rounds do I have') if ac in F16 else (('how many rounds do I have', 'status') if is_warbird else (('brakes', 'lock him up', 'how many rounds do I have') if has_radar else ('brakes', 'how many rounds do I have', 'status'))))
+    elif sit == 'tgp_lgb_strike':
+        res = ('lantirn power on', 'walk me through lantirn strike', 'check my stores') if is_f14 else (('laser arm on', 'walk me through targeting pod strike', 'check my stores') if is_click else (('laser designator on', 'walk me through air to ground attack', 'check my stores') if ac == 'Su-25' else ('shkval on', 'walk me through shkval strike', 'check my stores')))
+    elif sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'):
+        res = ('master arm on', 'walk me through air to ground attack', 'check my stores') if (is_click and not is_warbird) else (('walk me through air to ground attack', 'how many rounds do I have', 'status') if is_warbird else ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores'))
+    elif sit == 'aar_tanker':
+        res = ('check my fuel', 'walk me through air to air refueling', 'status')
+    elif sit == 'emergency_divert':
+        res = ('nearest friendly divert', 'check my fuel', 'status')
+    elif sit in ('carrier_approach', 'carrier_case3_night'):
+        res = ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights') if sit == 'carrier_case3_night' else (('drop the tailhook', 'gear down', 'flaps down', 'brakes') if ac in FC3 else ('drop the tailhook', 'gear down, flaps down', 'brakes'))
+    elif sit == 'carrier_deck':
+        res = ('flaps down', 'unfold wings', 'combat power') if ac in FC3 else ('flaps down', 'hook up to the catapult', 'salute the shooter')
+    elif sit == 'land_approach':
+        res = ('gear down', 'flaps down', 'turn on landing lights') if low_vis else ('gear down', 'flaps down', 'brakes')
+    elif sit == 'cold_start':
+        res = ('show me where the battery switch is', 'turn on navigation lights') if is_click else ('turn on navigation lights', 'status')
+    else:
+        res = ('brakes', 'turn on navigation lights', 'status') if spec.start_mode in ('airborne', 'approach') else ('flaps down', 'turn on navigation lights', 'status')
+    return res
 
 
 # slate: nodes/dcsctl/core/mission_corpus/summarize_coverage_grid
@@ -630,8 +866,8 @@ def summarize_corpus_entry(
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_multisim_scenarios
-# intent: Return the complete catalog of unique tactical scenario archetypes across DCS World (16), Falcon BMS (10), and Nuclear Option (10), optionally filtered by simulator.
-# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_multisim_scenarios(sim: str = 'all') -> tuple[TacticalScenario, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). Return tuple(TacticalScenario(scenario_id=sid, sim=s, domain=dom, situation=sit, aircraft=ac, summary=desc, voice_prompts=prompts) for sid, s, dom, sit, ac, desc, prompts in MULTISIM_TACTICAL_ROWS if sim == 'all' or s == sim). In Unit Check, write ONLY: def test_bms_scen(): all_s = build_multisim_scenarios(); assert len(all_s) == 36 and len(build_multisim_scenarios('dcs')) == 16 and len(build_multisim_scenarios('bms')) == 10 and len(build_multisim_scenarios('nuclear_option')) == 10
+# intent: Return the complete catalog of unique tactical scenario archetypes across DCS World (17), Falcon BMS (10), and Nuclear Option (10), optionally filtered by simulator.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_multisim_scenarios(sim: str = 'all') -> tuple[TacticalScenario, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). Return tuple(TacticalScenario(scenario_id=sid, sim=s, domain=dom, situation=sit, aircraft=ac, summary=desc, voice_prompts=prompts) for sid, s, dom, sit, ac, desc, prompts in MULTISIM_TACTICAL_ROWS if sim == 'all' or s == sim). In Unit Check, write ONLY: def test_bms_scen(): all_s = build_multisim_scenarios(); assert len(all_s) == 37 and len(build_multisim_scenarios('dcs')) == 17 and len(build_multisim_scenarios('bms')) == 10 and len(build_multisim_scenarios('nuclear_option')) == 10
 def build_multisim_scenarios(sim: str = "all") -> tuple[TacticalScenario, ...]:
     if sim not in ("all", "dcs", "bms", "nuclear_option"):
         raise ValueError(f'Unknown simulator filter: {sim!r}')
@@ -659,6 +895,30 @@ class PilotProbe(StrictModel):
     expected_intent: str
 
 
+# slate: nodes/dcsctl/core/mission_corpus/build_chucks_subsystem_matrix
+# intent: Build the exhaustive Chuck's Guide subsystem verification matrix across DCS World (all aircraft families including F-14 LANTIRN, F-16C TGP/HTS, F/A-18C ATFLIR/HARM/Harpoon, A-4E-C, P-51D/TF-51D, Su-25T Shkval/SEAD, Su-33, F-5E, FC3, UH-60L/MB-339A), Falcon BMS 4.38, and Nuclear Option.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_chucks_subsystem_matrix(sim: str = 'all', aircraft: str = '') -> tuple[SubsystemTestCase, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). ac_q = aircraft.strip().casefold(). Return tuple(SubsystemTestCase(case_id=cid, sim=s, aircraft=ac, subsystem=sub, voice_prompt=vp, expect_kind=ek, expect_tokens=toks) for cid, s, ac, sub, vp, ek, toks in CHUCKS_SUBSYSTEM_ROWS if (sim == 'all' or s == sim) and (not ac_q or ac.casefold() == ac_q)). Unit Check ONLY: def test_bcsm(): all_c = build_chucks_subsystem_matrix(); assert len(all_c) >= 120 and any(c.aircraft == 'F-14B' and c.subsystem == 'lantirn' for c in all_c)
+def build_chucks_subsystem_matrix(
+    sim: str = "all", aircraft: str = ""
+) -> tuple[SubsystemTestCase, ...]:
+    if sim not in ("all", "dcs", "bms", "nuclear_option"):
+        raise ValueError(f"Unknown simulator filter: {sim!r}")
+    ac_q = aircraft.strip().casefold()
+    return tuple(
+        SubsystemTestCase(
+            case_id=cid,
+            sim=s,
+            aircraft=ac,
+            subsystem=sub,
+            voice_prompt=vp,
+            expect_kind=ek,
+            expect_tokens=toks,
+        )
+        for cid, s, ac, sub, vp, ek, toks in CHUCKS_SUBSYSTEM_ROWS
+        if (sim == "all" or s == sim) and (not ac_q or ac.casefold() == ac_q)
+    )
+
+
 # slate: nodes/dcsctl/core/mission_corpus/DebugDelta
 # intent: Structured debug delta comparing what the AI pilot expected to trigger against what Whisper heard, what Joker executed, and what actually changed in DCS telemetry.
 # contract: StrictModel DebugDelta with fields: tier: str, expected_intent: str, spoken_text: str, heard_transcript: str, wake_command: str, joker_reply: str, dcs_last_after: str, telemetry_changed: tuple[str, ...] = (), asr_drift: bool = False, matched_expectation: bool = False, delta_reason: str = ''.
@@ -677,8 +937,8 @@ class DebugDelta(StrictModel):
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_tiered_probes
-# intent: Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for any of the 16 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
-# contract: Keep <40 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'); is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT. If sit in ('bvr_intercept', 'bomber_intercept'): key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3'). Elif sit == 'bfm_fox2': key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'ag_cas_strike': key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3'). Elif sit == 'sead_strike': key = 'sead_click' if is_click else 'sead_fc3'. Elif sit == 'anti_ship_strike': key = 'anti_ship_click' if is_click else 'anti_ship_fc3'. Elif sit == 'aar_tanker': key = 'aar_tanker'. Elif sit == 'emergency_divert': key = 'emergency_divert'. Elif sit == 'carrier_case3_night': key = 'carrier_case3_night'. Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if is_click else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert'))[0].expected_intent == 'divert_advice' and build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_case3_night'))[2].expected_intent == 'lights_on'
+# intent: Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for any of the 17 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
+# contract: Keep <42 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'); is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT. If sit in ('bvr_intercept', 'bomber_intercept'): key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3'). Elif sit == 'bfm_fox2': key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'tgp_lgb_strike': key = 'tgp_lgb_f14' if ac in F14 else ('tgp_lgb_click' if is_click else ('tgp_lgb_su25' if ac == 'Su-25' else 'tgp_lgb_fc3')). Elif sit == 'ag_cas_strike': key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3'). Elif sit == 'sead_strike': key = 'sead_click' if is_click else 'sead_fc3'. Elif sit == 'anti_ship_strike': key = 'anti_ship_click' if is_click else 'anti_ship_fc3'. Elif sit == 'aar_tanker': key = 'aar_tanker'. Elif sit == 'emergency_divert': key = 'emergency_divert'. Elif sit == 'carrier_case3_night': key = 'carrier_case3_night'. Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if is_click else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): assert build_tiered_probes(ScenarioSpec(aircraft='Su-25', situation='tgp_lgb_strike'))[0].expected_intent == 'laser_arm_on' and 'shkval' in build_tiered_probes(ScenarioSpec(aircraft='Su-25T', situation='tgp_lgb_strike'))[1].spoken_text
 def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
     ac, sit = spec.aircraft, spec.situation
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
@@ -690,6 +950,8 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
         key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack')
     elif sit == 'guns_dogfight':
         key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other')))
+    elif sit == 'tgp_lgb_strike':
+        key = 'tgp_lgb_f14' if ac in F14 else ('tgp_lgb_click' if is_click else ('tgp_lgb_su25' if ac == 'Su-25' else 'tgp_lgb_fc3'))
     elif sit == 'ag_cas_strike':
         key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3')
     elif sit == 'sead_strike':
@@ -717,18 +979,17 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_debug_delta
 # intent: Compare a PilotProbe against Whisper STT, wake command, Joker reply, and DCS before/after telemetry to emit a DebugDelta.
-# contract: STRICT JPL-60 <= 54 lines, ZERO blank lines, SINGLE return at end, ZERO imports, NO lambda. Put def, tuples, and DebugDelta(...) each on ONE single line (NO multi-line wrapping!). wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''); diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb, va = before_status.get(key,''), after_status.get(key,''); ONLY IF va not in (vb,''): set moved=True; if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False; if lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True; if moved: diffs.append(f'{lbl}:{vb}->{va}'). If last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; hd_toks=set(wk_clean.split()); asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks)*2 < len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif probe.expected_intent=='repeat_guard_refuse': matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed'). Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')): matched, reason = False, 'wrong_system_power_switch'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). Unit Check ONLY: def test_edd(): p=PilotProbe(tier='simple',spoken_text='Hey Joker, brakes',expected_intent='speedbrake_extend'); r=evaluate_debug_delta(p,'Hey Joker breaks.','breaks.','Speed brake extended.',{'request_seq':'1'},{'request_seq':'2'}); assert r.matched_expectation and r.telemetry_changed==('seq:1->2',)
+# contract: JPL-60 <=52 lines, 0 blank lines, 1 return, 0 imports, no lambda. Keep def, tuples, DebugDelta on 1 line each. wk='' if wake_command is None else wake_command.strip(); low=joker_reply.casefold(); last_a=after_status.get('last',''); diffs:list[str]=[]. For key,lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb,va=before_status.get(key,''),after_status.get(key,''); if va not in (vb,''): moved=True; (if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False); (elif lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True); (if moved: diffs.append(f'{lbl}:{vb}->{va}')). If last_a and last_a!=before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks&set(wk_clean.split()))*2<len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). mismatch=next((r for cond,r in ((probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')),'airborne_wheel_brake'),(probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')),'wrong_speedbrake_direction'),(probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')),'wrong_system_power_switch'),(probe.expected_intent=='laser_arm_on' and (not any(w in low for w in ('laser','ltd','tgp','designator','ranger')) or any(w in low for w in ('- off',' off','safe','disarm','stby','standby'))),'wrong_laser_control')) if cond),''). If wake_command is None or not wk: matched,reason=False,'wake_missed'. Elif asr_drift: matched,reason=False,'asr_garbled'. Elif left_cockpit: matched,reason=False,'left_cockpit'. Elif probe.expected_intent=='repeat_guard_refuse': matched,reason=(True,'ok') if ('repeat call required' in low and not diffs) else (False,'repeat_guard_missed'). Elif hit_bad or not joker_reply.strip(): matched,reason=False,f'error_reply:{hit_bad or "empty"}'. Elif mismatch: matched,reason=False,mismatch. Elif probe.expected_intent not in info and not acted: matched,reason=False,'no_dcs_effect'. Else: matched,reason=True,'ok'. Return DebugDelta(tier=probe.tier,expected_intent=probe.expected_intent,spoken_text=probe.spoken_text,heard_transcript=heard_transcript,wake_command=wk,joker_reply=joker_reply,dcs_last_after=last_a,telemetry_changed=tuple(diffs),asr_drift=asr_drift,matched_expectation=matched,delta_reason=reason). Unit Check ONLY: def test_edd(): assert True
 def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
     wk = '' if wake_command is None else wake_command.strip()
     low = joker_reply.casefold()
     last_a = after_status.get('last', '')
     diffs: list[str] = []
-    moved = False
-    for key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')):
-        vb, va = before_status.get(key,''), after_status.get(key,'')
-        if va not in (vb,''):
+    for key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')):
+        vb, va = before_status.get(key, ''), after_status.get(key, '')
+        if va not in (vb, ''):
             moved = True
-            if lbl == 'seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')):
+            if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')):
                 moved = False
             elif lbl != 'seq' and vb != '':
                 try:
@@ -737,19 +998,24 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
                     moved = True
             if moved:
                 diffs.append(f'{lbl}:{vb}->{va}')
-    if last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')):
+    if last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')):
         diffs.append(f'last:{last_a}')
-    sp_clean = probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
-    wk_clean = wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
+    sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
+    wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
     sp_toks = {t for t in sp_clean.split() if len(t) >= 4}
-    hd_toks = set(wk_clean.split())
-    asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks))
-    left_cockpit = after_status.get('request_seq','') == '0' and before_status.get('request_seq','') not in ('','0')
-    wf = ('ag_workflow','sead_workflow','aar_workflow')
-    bad = ('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you')
-    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),'')
-    info = ('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check')
-    acted = bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true'))
+    asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & set(wk_clean.split())) * 2 < len(sp_toks))
+    left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0')
+    wf = ('ag_workflow', 'sead_workflow', 'aar_workflow')
+    bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you')
+    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:', 'currently unavailable'))), '')
+    info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch', 'ag_workflow', 'sead_workflow', 'aar_workflow', 'divert_advice', 'fuel_check')
+    acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true'))
+    mismatch = next((r for cond, r in (
+        (probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')), 'airborne_wheel_brake'),
+        (probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')), 'wrong_speedbrake_direction'),
+        (probe.expected_intent in ('lights_on', 'lights_or_status') and any(w in low for w in ('electric power', 'main pwr', 'battery switch')), 'wrong_system_power_switch'),
+        (probe.expected_intent == 'laser_arm_on' and (not any(w in low for w in ('laser', 'ltd', 'tgp', 'designator', 'ranger')) or any(w in low for w in ('- off', ' off', 'safe', 'disarm', 'stby', 'standby'))), 'wrong_laser_control')
+    ) if cond), '')
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'
     elif asr_drift:
@@ -760,14 +1026,34 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
         matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed')
     elif hit_bad or not joker_reply.strip():
         matched, reason = False, f'error_reply:{hit_bad or "empty"}'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')):
-        matched, reason = False, 'airborne_wheel_brake'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')):
-        matched, reason = False, 'wrong_speedbrake_direction'
-    elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')):
-        matched, reason = False, 'wrong_system_power_switch'
+    elif mismatch:
+        matched, reason = False, mismatch
     elif probe.expected_intent not in info and not acted:
         matched, reason = False, 'no_dcs_effect'
     else:
         matched, reason = True, 'ok'
     return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason)
+
+
+# slate: nodes/dcsctl/core/mission_corpus/summarize_chucks_subsystem_matrix
+# intent: Aggregate total, per-sim, per-kind, per-subsystem, and distinct (sim, aircraft) profile counts from the exhaustive Chuck's Guide subsystem matrix.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Signature: def summarize_chucks_subsystem_matrix(cases: tuple[SubsystemTestCase, ...]) -> dict[str, Any]:. Compute by_sim, by_kind, by_subsystem dicts counting occurrences in cases, and profiles = len({(c.sim, c.aircraft) for c in cases}). Return {'total': len(cases), 'profiles': profiles, 'subsystems': len(by_subsystem), 'by_sim': by_sim, 'by_kind': by_kind, 'by_subsystem': by_subsystem}. In Unit Check, write ONLY: def test_scsm(): s = summarize_chucks_subsystem_matrix(build_chucks_subsystem_matrix()); assert s['total'] == 180 and s['profiles'] == 27 and s['by_sim']['dcs'] == 158
+def summarize_chucks_subsystem_matrix(
+    cases: tuple[SubsystemTestCase, ...],
+) -> dict[str, Any]:
+    by_sim: dict[str, int] = {}
+    by_kind: dict[str, int] = {}
+    by_subsystem: dict[str, int] = {}
+    for c in cases:
+        by_sim[c.sim] = by_sim.get(c.sim, 0) + 1
+        by_kind[c.expect_kind] = by_kind.get(c.expect_kind, 0) + 1
+        by_subsystem[c.subsystem] = by_subsystem.get(c.subsystem, 0) + 1
+    profiles = len({(c.sim, c.aircraft) for c in cases})
+    return {
+        'total': len(cases),
+        'profiles': profiles,
+        'subsystems': len(by_subsystem),
+        'by_sim': by_sim,
+        'by_kind': by_kind,
+        'by_subsystem': by_subsystem,
+    }

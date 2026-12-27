@@ -204,14 +204,14 @@ def dispatch_key_events(
     wait = time.sleep if sleep is None else sleep
     pressed: list[tuple[int, bool]] = []
     try:
-        for scancode, extended, keyup in events:
+        for idx, (scancode, extended, keyup) in enumerate(events):
             emit(scancode, extended, keyup)
             key = (scancode, extended)
             if not keyup:
                 pressed.append(key)
             elif key in pressed:
                 pressed.remove(key)
-            if not keyup and hold_s > 0.0:
+            if hold_s > 0.0 and (not keyup or (not pressed and idx + 1 < len(events))):
                 wait(hold_s)
     finally:
         for key_sc, key_ext in reversed(pressed):

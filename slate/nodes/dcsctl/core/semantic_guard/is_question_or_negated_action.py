@@ -6,6 +6,9 @@ def is_question_or_negated_action(user_text: str) -> str:
     if text.endswith('?') or any(text.startswith(p) for p in question_prefixes):
         return 'question'
     bare = text.rstrip('.! ')
-    if bare in ('no', 'nope', 'stop', 'wait', 'hold') or text.startswith(('no ', 'no,', 'nope ', 'stop ', 'stop,')) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|cancel|abort|negative|belay|disregard|hold\s+off)\b", text)):
+    if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\b', text)) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\s+off|cancel\s+that|stop\s+that)\b", text)):
+        return 'negated'
+    rest = ' '.join(re.sub(r'\b(?:stop\s+(?:the\s+)?(?:left\s+|right\s+)?(?:engines?|fuel|track(?:ing)?)|cancel\s+(?:master\s+caution|caution|warning|override|lock|target))\b', ' ', text).split())
+    if rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\s*stop\b|\bcancel\b)', rest)):
         return 'negated'
     return ''

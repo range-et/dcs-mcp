@@ -27,7 +27,6 @@ from dcsctl.sims import SimPlugin
 _BINGO_REPEAT_S = 15.0
 _DCS_FRESH_S = 3.0
 _NON_DISPENSE_WORDS = (
-    "off",
     "power",
     "mode",
     "select",
@@ -36,8 +35,6 @@ _NON_DISPENSE_WORDS = (
     "decrease",
     "increase",
     "interval",
-    "salvo",
-    "burst",
     "program",
     "knob",
     "cover",
@@ -52,22 +49,45 @@ _CMS_QUERIES: dict[CmsActionKind, tuple[str, ...]] = {
     "flare": (
         "countermeasures flares dispense",
         "dispense switch - aft",
+        "countermeasures management switch - fwd",
         "chaff/flare dispense button",
         "countermeasures release",
         "countermeasure dispense",
+        "cm auto pushbutton",
+        "chaff auto pushbutton",
+        "cm bank",
     ),
     "chaff": (
         "countermeasures chaff dispense",
+        "chaff dispense",
         "dispense switch - forward",
+        "countermeasures management switch - fwd",
         "chaff/flare dispense button",
         "countermeasures release",
         "countermeasure dispense",
+        "cm auto pushbutton",
+        "chaff auto pushbutton",
+        "cm bank",
     ),
     "both": (
         "chaff/flare dispense button",
+        "countermeasures management switch - fwd",
         "countermeasures release",
+        "cm auto pushbutton",
+        "chaff auto pushbutton",
+        "cm bank",
     ),
 }
+
+
+def _is_non_dispense_label(label: str) -> bool:
+    low = label.lower()
+    if any(bad in low for bad in _NON_DISPENSE_WORDS):
+        return True
+    if any(w in low for w in ("salvo", "burst")) and "ale-29a" not in low:
+        return True
+    cleaned = re.sub(r"center\s*\(\s*off\s*\)|/\s*\(\s*off\s*\)", "", low)
+    return bool(re.search(r"\boff\b", cleaned))
 
 
 def _eligible_cms_tools(profile: Path, aircraft: str) -> list[Tool]:
@@ -77,7 +97,7 @@ def _eligible_cms_tools(profile: Path, aircraft: str) -> list[Tool]:
         if not t.unavailable
         and not t.value_schema
         and not is_destructive_request("", t.label)
-        and not any(bad in t.label.lower() for bad in _NON_DISPENSE_WORDS)
+        and not _is_non_dispense_label(t.label)
     ]
 
 
@@ -152,14 +172,16 @@ class AutoCmsController:
 
     def _has_dcs_cms(self, dcs_dir: str, aircraft: str) -> bool:
         key = (dcs_dir, aircraft)
-        cached = self._cms_cap_cache.get(key)
+        with self._lock:
+            cached = self._cms_cap_cache.get(key)
         if cached is not None:
             return cached
         try:
             capable = bool(pick_dcs_cms_commands(Path(dcs_dir), aircraft, "both"))
         except (DcsctlError, OSError, ValueError):
-            capable = False
-        self._cms_cap_cache[key] = capable
+            return False
+        with self._lock:
+            self._cms_cap_cache[key] = capable
         return capable
 
     def _active_state(
@@ -186,6 +208,13 @@ class AutoCmsController:
         if active is None:
             return None
         plugin, ctx, threat = active
+        with self._lock:
+            if ctx.session != self._session:
+                self._session = ctx.session
+                self._cms_cap_cache.clear()
+                self.last_dispense_at = float("-inf")
+                self.last_launch_at = float("-inf")
+                self.last_bingo_alert_at = float("-inf")
         eff_profile = profile if profile is not None else CombatBrainProfile()
         if (
             plugin is None
@@ -194,11 +223,6 @@ class AutoCmsController:
         ):
             eff_profile = eff_profile.model_copy(update={"auto_dispense": False})
         with self._lock:
-            if ctx.session != self._session:
-                self._session = ctx.session
-                self.last_dispense_at = float("-inf")
-                self.last_launch_at = float("-inf")
-                self.last_bingo_alert_at = float("-inf")
             decision = decide_auto_cms(
                 ctx,
                 threat,
@@ -261,6 +285,7 @@ class AutoCmsController:
         action: CmsActionKind,
         stop: threading.Event,
     ) -> bool:
+        sent_any = False
         try:
             if plugin is not None:
                 plugin.dispense_cms(action, threat)
@@ -270,6 +295,7 @@ class AutoCmsController:
                 return False
             for cid, _label in picks:
                 dcs_tools.execute(settings, cid, None, ctx.aircraft, ctx.session, stop)
-            return True
+                sent_any = True
+            return sent_any
         except (DcsctlError, OSError, ValueError):
-            return False
+            return sent_any

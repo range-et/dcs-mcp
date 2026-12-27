@@ -3,7 +3,7 @@
   "name": "score",
   "classOwner": "dcsctl/core/control_index/ControlEntry",
   "intent": "Compute deterministic relevance score for this ControlEntry against primary and synonym-expanded query tokens.",
-  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If not primary and not expanded: return 1.0. Build label_w = set(re.findall(r'[a-z0-9]+', self.label.lower())) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. If pts == 0.0: return 0.0. Demote camera/view controls (excluding real gun/trigger/sight switches like CAMERA/GUN Trigger) when the user did NOT ask for a view/camera: view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}; cat_low = self.category.lower(); is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'}); if is_view and not (primary & view_words): pts *= 0.25. Return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0).",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If not primary and not expanded: return 1.0. Normalize norm_lbl = re.sub(r'\\bltd/r\\b', ' ltdr ', re.sub(r'\\ba/p\\b', ' ap ', re.sub(r'\\ba[-/]a\\b', ' aa ', re.sub(r'\\ba[-/]g\\b', ' ag ', self.label.lower())))). Build label_w = set(re.findall(r'[a-z0-9]+', norm_lbl)) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. If pts == 0.0: return 0.0. Demote camera/view controls (excluding real gun/trigger/sight switches like CAMERA/GUN Trigger) when the user did NOT ask for a view/camera: view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}; cat_low = self.category.lower(); is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'}); if is_view and not (primary & view_words): pts *= 0.25. Return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0).",
   "check": [
     "def test_score():",
     "    # Test case 1: no primary or expanded tokens -> return 1.0",
@@ -71,13 +71,15 @@
     "    assert hook.score({\"catapult\"}, {\"catapult\", \"cat\"}) > cam.score({\"catapult\"}, {\"catapult\", \"cat\"})",
     "    assert cam.score({\"catapult\", \"camera\"}, {\"catapult\", \"camera\"}) > cam.score({\"catapult\"}, {\"catapult\"})",
     "    trig = ControlEntry(control_id=\"tr\", aircraft=\"F-16C_50\", source=\"native\", identifier=\"t\", interface=\"bind\", label=\"CAMERA/GUN Trigger - SECOND DETENT\", category=\"HOTAS\", bindings=())",
-    "    assert trig.score({\"gun\", \"trigger\"}, {\"gun\", \"trigger\"}) >= 8.0"
+    "    assert trig.score({\"gun\", \"trigger\"}, {\"gun\", \"trigger\"}) >= 8.0",
+    "    ag_btn = ControlEntry(control_id=\"ag\", aircraft=\"FA-18C_hornet\", source=\"native\", identifier=\"a\", interface=\"bind\", label=\"Master Mode Button - A/G\", category=\"Instrument Panel\", bindings=(\"2\",))",
+    "    assert ag_btn.score({\"ag\", \"mode\"}, {\"ag\", \"mode\"}) >= 8.0"
   ],
   "verification": {
     "nodeId": "dcsctl/core/control_index/ControlEntry/score",
     "state": "passed",
-    "timestamp": 1798334145709,
-    "sourceHash": "sha256:658bdb70cd3d6b6d788aa33adc6193a3d466dabb6c1f0ba6d5764e43f579b53b",
+    "timestamp": 1798361473284,
+    "sourceHash": "sha256:e22ad4e62cb6d7253c4471dbff47c50deaaa7dac25f265e8abfb68370edd4600",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -91,5 +93,5 @@
     "import re"
   ],
   "codeFile": "score.py",
-  "codeHash": "sha256:658bdb70cd3d6b6d788aa33adc6193a3d466dabb6c1f0ba6d5764e43f579b53b"
+  "codeHash": "sha256:e22ad4e62cb6d7253c4471dbff47c50deaaa7dac25f265e8abfb68370edd4600"
 }

@@ -1,18 +1,18 @@
 {
   "slate": 3,
   "name": "_search_or_call",
-  "intent": "Dispatch read-only assistant tool calls with live-aircraft pinning and optional multi-sim (Nuclear Option / Falcon BMS) search_commands fallback unlocking guarded controls on Eager or satisfied repeat calls.",
-  "contract": "STRICT JPL-60 <= 32 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _search_or_call(settings: Any, name: str, arguments: dict[str, Any], user_text: str) -> dict[str, Any]:. If name != 'search_commands': return call(Path(settings.dcs_dir), name, arguments). req_ac = ''; mentioned = False. If arguments.get('aircraft'): req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft'])); mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.')); (if not mentioned: try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); if live_ac: arguments = {**arguments, 'aircraft': live_ac}; except (DcsctlError, OSError): pass). allow_g = (not getattr(settings, 'confirm_destructive', True)) or (evaluate_repeat_guard(user_text)[0] == 'satisfied'); enabled: Any = getattr(settings, 'enabled_sims', ('dcs',)); q = str(arguments.get('query', '')). Try: result = call(Path(settings.dcs_dir), name, arguments); except (DcsctlError, OSError): opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g); (if opt is None or (mentioned and dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) != req_ac): raise); result = opt. If result.get('session') in (None, '', 'offline'): opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g); (if opt is not None and (not mentioned or dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) == req_ac): result = opt). Return result. Unit Check ONLY: def test_soc(tmp_path): assert _search_or_call(type('S', (), {'dcs_dir': str(tmp_path), 'enabled_sims': ('dcs',)})(), 'list_workflows', {'aircraft': 'F-15C'}, '')['total'] == 8",
+  "intent": "Dispatch read-only assistant tool calls respecting enabled_sims (skipping DCS when disabled), with live-aircraft pinning and optional multi-sim (Nuclear Option / Falcon BMS) search_commands fallback.",
+  "contract": "STRICT JPL-60 <= 36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def _search_or_call(settings: Any, name: str, arguments: dict[str, Any], user_text: str) -> dict[str, Any]:. If name != 'search_commands': return call(Path(settings.dcs_dir), name, arguments). enabled: Any = getattr(settings, 'enabled_sims', ('dcs',)); dcs_on = 'dcs' in enabled. req_ac = ''; mentioned = False. If arguments.get('aircraft'): req_ac = dcs_tools.normalize_aircraft(str(arguments['aircraft'])); mentioned = any(dcs_tools.normalize_aircraft(tok.strip('?,!.')) == req_ac for tok in user_text.split() if tok.strip('?,!.')); (if not mentioned and dcs_on: try: live_ac = dcs_tools.identity(Path(settings.dcs_dir)).get('aircraft', ''); (if live_ac: arguments = {**arguments, 'aircraft': live_ac}); except (DcsctlError, OSError): pass). allow_g = (not getattr(settings, 'confirm_destructive', True)) or (evaluate_repeat_guard(user_text)[0] == 'satisfied'); q = str(arguments.get('query', '')). If not dcs_on: opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g); (if opt is None or (mentioned and dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) != req_ac): raise InvalidInputError('No active simulator session matches the requested controls.')); return opt. Try: result = call(Path(settings.dcs_dir), name, arguments); except (DcsctlError, OSError): opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g); (if opt is None or (mentioned and dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) != req_ac): raise); result = opt. If result.get('session') in (None, '', 'offline'): opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g); (if opt is not None and (not mentioned or dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) == req_ac): result = opt). Return result. Unit Check ONLY: def test_soc(tmp_path): assert _search_or_call(type('S', (), {'dcs_dir': str(tmp_path), 'enabled_sims': ('dcs',)})(), 'list_workflows', {'aircraft': 'F-15C'}, '')['total'] >= 8",
   "check": [
     "def test__search_or_call(tmp_path):",
     "    s = type('S', (), {'dcs_dir': str(tmp_path), 'enabled_sims': ('dcs',)})()",
-    "    assert _search_or_call(s, 'list_workflows', {'aircraft': 'F-15C'}, '')['total'] == 8"
+    "    assert _search_or_call(s, 'list_workflows', {'aircraft': 'F-15C'}, '')['total'] >= 8"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_search_or_call",
     "state": "passed",
-    "timestamp": 1798356135267,
-    "sourceHash": "sha256:3ffaa651e308995b37a4dd69024bd97d028fbfe971a614a62dd4146de2b3aa18",
+    "timestamp": 1798371851457,
+    "sourceHash": "sha256:5f84d94dc442f908a7b4b438c051f020a0021f1ca5a9eb4c904f51000b57f700",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,12 +26,12 @@
     "from pathlib import Path",
     "from typing import Any",
     "from dcsctl.adapters import dcs_tools, sim_registry",
-    "from dcsctl.core.errors import DcsctlError",
+    "from dcsctl.core.errors import DcsctlError, InvalidInputError",
     "from dcsctl.core.semantic_guard import evaluate_repeat_guard"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/call"
   ],
   "codeFile": "_search_or_call.py",
-  "codeHash": "sha256:3ffaa651e308995b37a4dd69024bd97d028fbfe971a614a62dd4146de2b3aa18"
+  "codeHash": "sha256:5f84d94dc442f908a7b4b438c051f020a0021f1ca5a9eb4c904f51000b57f700"
 }

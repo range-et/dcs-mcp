@@ -1,34 +1,24 @@
 {
   "slate": 3,
   "name": "rank_commands",
-  "intent": "Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, and fixed_step.",
-  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary. scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] for tok in tokens if hits[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low): s *= 0.2; if not want_emg and 'emergency' in lbl_l: s *= 0.4; if ' else ' in lbl_l: s *= 0.75; if getattr(t, 'interface', '') == 'fixed_step': s *= 0.85; scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. CRITICAL: ties keep catalogue order; one-letter fragments such as s in what's never match.",
+  "intent": "Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, boosting true weapon release triggers over selectors on pickle/brevity calls, and demoting circuit breakers, emergency controls, else-hold binds, fixed_step, and opposing on/off/paddle/release labels.",
+  "contract": "<46 lines. FORBIDDEN: NEVER write ANY `import` or `from ... import` statement inside the function! math, re, Any, expand_query_tokens, words are ALREADY in scope! ZERO blank lines/lambda-vars, MAX 2 returns, <=8 branches (use ternary `s *= ...`). primary, expanded = expand_query_tokens(query); prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}; tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary). If not tokens: return list(tools). q_raw = set(re.findall(r'[a-z0-9]+', query.lower())); lbl_ws = [words(t.label) for t in tools]; cat_ws = [words(t.category) for t in tools]; lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}; ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}; n = len(tools); weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary; pos_q = {'on', 'arm', 'enable', 'engage', 'down', 'dn', 'extend', 'open'}; neg_q = {'off', 'safe', 'disable', 'disengage', 'up', 'retract', 'close'}; want_on = bool(q_raw & pos_q) and not (q_raw & neg_q); want_off = bool(q_raw & neg_q) and not (q_raw & pos_q); want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'}); want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'}); want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'}); want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'}); want_hts = bool(primary & {'hts', 'harm', 'sead'}). on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend', '- down', '- dn'); off_sfx = ('- off', '- safe', '- close', '- retract', '- up'); rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent'). scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); iface = getattr(t, 'interface', ''); s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0; s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0; s *= 0.35 if ' else ' in lbl_l else 1.0; s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0)); s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0; s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0)); s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0; s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0); s *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0; s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0); scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))].",
   "check": [
     "def test_rank_commands():",
     "    from types import SimpleNamespace as T",
-    "    tools = [T(label='r.2 Volume up', category='Radio'), T(label='Landing Gear Up', category='Systems'),",
-    "             T(label='Target Lock', category='Sensors'), T(label='View up', category='View'),",
-    "             T(label='Lock View (cycle padlock)', category='View Padlock'),",
-    "             T(label='Fuel Quantity Test', category='Systems')]",
-    "    ranked = [t.label for t in rank_commands(tools, 'lock him up')]",
-    "    assert ranked[:2] == ['Target Lock', 'Lock View (cycle padlock)']",
-    "    assert ranked.index('r.2 Volume up') > 1 and 'Fuel Quantity Test' not in ranked",
-    "    assert [t.label for t in rank_commands(tools, \"what's my fuel\")] == ['Fuel Quantity Test']",
-    "    assert rank_commands(tools, 'the') == tools",
-    "    assert rank_commands(tools, 'spawn bandit') == []",
-    "    assert [t.label for t in rank_commands(tools[2:3], 'target')] == ['Target Lock']",
-    "    cb_tools = [T(label='Increase CB LAUNCH BAR, ON/OFF', category='Circuit Breakers', interface='fixed_step'), T(label='Catapult Hook-Up', category='General', interface='bind')]",
-    "    assert rank_commands(cb_tools, 'hook up to the catapult')[0].label == 'Catapult Hook-Up'",
-    "    flap_tools = [T(label='Increase FLAP Switch, AUTO/HALF/FULL', category='Flaps', interface='fixed_step'), T(label='FLAP Switch - HALF', category='Left Vertical Panel', interface='bind')]",
-    "    assert rank_commands(flap_tools, 'flaps half')[0].label == 'FLAP Switch - HALF'",
-    "    emg_tools = [T(label='Emergency Flaps Down', category='Flight Control', interface='bind'), T(label='Flap Handle - DOWN else STOP', category='Flight Control', interface='bind'), T(label='Flap Handle - DOWN', category='Flight Control', interface='bind')]",
-    "    assert rank_commands(emg_tools, 'flaps down')[0].label == 'Flap Handle - DOWN'"
+    "    assert rank_commands([T(label='Weapon Function Selector - BOMBS & GM ARM', category='Armament', interface='bind'), T(label='Bomb Release Button', category='Stick', interface='bind')], 'pickle, pickle')[0].label == 'Bomb Release Button'",
+    "    assert rank_commands([T(label='LEFT HDPT Switch - ON', category='SNSR PWR', interface='bind'), T(label='RIGHT HDPT Switch - ON', category='SNSR PWR', interface='bind')], 'turn on targeting pod')[0].label == 'RIGHT HDPT Switch - ON'",
+    "    items = [T(label='Navigation lights', category='Lights', interface='bind'), T(label='Landing Gear', category='Gear', interface='bind')]",
+    "    assert [x.label for x in rank_commands(items, 'N')] == ['Navigation lights']",
+    "    assert len(rank_commands(items, 'a')) == 2",
+    "    gear_items = [T(label='LG Handle, UP/DN', category='Gear', interface='set_state'), T(label='LG Handle - DN', category='Gear', interface='bind')]",
+    "    assert rank_commands(gear_items, 'gear down')[0].label == 'LG Handle - DN'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/rank_commands",
     "state": "passed",
-    "timestamp": 1798332004777,
-    "sourceHash": "sha256:3c1102bfd46c64f999d0b07ea5490f4bacc2b5886be952bd733cb59fc4a2c481",
+    "timestamp": 1798389830834,
+    "sourceHash": "sha256:c29e79b797c2f0526720bd8addc7447789703bf344fd9d00e976cb19034fda00",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,6 +30,7 @@
   "locked": false,
   "imports": [
     "import math",
+    "import re",
     "from typing import Any",
     "from dcsctl.core.control_index import expand_query_tokens"
   ],
@@ -47,5 +38,5 @@
     "dcsctl/adapters/dcs_tools/words"
   ],
   "codeFile": "rank_commands.py",
-  "codeHash": "sha256:3c1102bfd46c64f999d0b07ea5490f4bacc2b5886be952bd733cb59fc4a2c481"
+  "codeHash": "sha256:c29e79b797c2f0526720bd8addc7447789703bf344fd9d00e976cb19034fda00"
 }

@@ -1,20 +1,23 @@
 {
   "slate": 3,
   "name": "build_local_prompt",
-  "intent": "Build an ultra-compact local LLM system prompt containing only the top 5 candidates or normalized power preset for fast, accurate 2-tool routing.",
-  "contract": "Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = list(context.candidates) if (want_axis or not non_axis) else non_axis; parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(flight_state='Flight state: AIRBORNE, 5.1G', candidates=('- g: LG Handle - DN [workflow]', '- t: Throttle [workflow axis]')); out = build_local_prompt(d, c, 'gear down'); assert 'LG Handle - DN' in out and 'Throttle' not in out and '5.1G' not in out",
+  "intent": "Build an ultra-compact local LLM system prompt containing only direct matching candidates (falling back to workflow candidates only when direct candidates are empty) or normalized power preset for fast, accurate 2-tool routing.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]')); out = build_local_prompt(d, c, 'unfold wings'); assert 'Folding Wings' in out and 'Flaps Landing Position' not in out",
   "check": [
     "def test_build_local_prompt():",
-    "    d = RouteDecision(target=\"local\", local_mode=\"command\", reason=\"ok\")",
-    "    c = RouteContext(flight_state=\"Flight state: AIRBORNE, 5.1G\", candidates=(\"- g: LG Handle - DN [workflow]\", \"- t: Throttle [workflow axis]\"))",
-    "    out = build_local_prompt(d, c, \"gear down\")",
-    "    assert \"LG Handle - DN\" in out and \"Throttle\" not in out and \"5.1G\" not in out"
+    "    d = RouteDecision(target='local', local_mode='command', reason='ok')",
+    "    c = RouteContext(flight_state='Flight state: ON GROUND', candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]'))",
+    "    out = build_local_prompt(d, c, 'unfold wings')",
+    "    assert 'Folding Wings' in out and 'Flaps Landing Position' not in out",
+    "    c2 = RouteContext(candidates=('- g: LG Handle - DN [workflow]', '- t: Throttle [workflow axis]'))",
+    "    out2 = build_local_prompt(d, c2, 'gear down')",
+    "    assert 'LG Handle - DN' in out2 and 'Throttle' not in out2"
   ],
   "verification": {
     "nodeId": "dcsctl/core/routing_gate/build_local_prompt",
     "state": "passed",
-    "timestamp": 1798315942362,
-    "sourceHash": "sha256:37a53460d7744ffb808a264be8c74a9116ca0e3f4118c93fbc8035d7f2464155",
+    "timestamp": 1798367778959,
+    "sourceHash": "sha256:42a5474bfbecf87e5fd7487a3c125c4e182d06f9332ad382fc285a0a6fec529e",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +34,5 @@
     "dcsctl/core/routing_gate/RouteDecision"
   ],
   "codeFile": "build_local_prompt.py",
-  "codeHash": "sha256:37a53460d7744ffb808a264be8c74a9116ca0e3f4118c93fbc8035d7f2464155"
+  "codeHash": "sha256:42a5474bfbecf87e5fd7487a3c125c4e182d06f9332ad382fc285a0a6fec529e"
 }

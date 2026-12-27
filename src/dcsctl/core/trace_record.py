@@ -12,11 +12,11 @@ import re
 
 
 # slate: nodes/dcsctl/core/trace_record/classify_trace_outcome
-# intent: Classify a Joker reply string into 'blocked', 'unavailable', 'clarification', or 'ok' for request-linked tracing (#60).
-# contract: Keep <22 lines. low = reply_text.strip().lower(). If low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low: return 'blocked'. If 'not observed' in low or 'not configured' in low or 'unavailable' in low or 'http 401' in low or 'http 402' in low: return 'unavailable'. If 'please choose' in low or 'reply with' in low or 'available:' in low: return 'clarification'. Return 'ok'. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_cto(): assert classify_trace_outcome('Blocked: stale') == 'blocked' and classify_trace_outcome('Gear down sent') == 'ok'
+# intent: Classify an assistant reply string into a coarse trace outcome bucket ('ok', 'blocked', 'unavailable', or 'clarification'), classifying repeat-call guard refusals as 'blocked'.
+# contract: Keep <10 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def classify_trace_outcome(reply_text: str) -> str:. low = reply_text.strip().lower(). If low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low or 'repeat call required' in low: return 'blocked'. If 'not observed' in low or 'not configured' in low or 'unavailable' in low or 'http 401' in low or 'http 402' in low: return 'unavailable'. If 'please choose' in low or 'reply with' in low or 'available:' in low: return 'clarification'. Return 'ok'. Unit Check ONLY: def test_cto(): assert classify_trace_outcome("Repeat call required: say 'fox 2, fox 2' to fire.") == 'blocked' and classify_trace_outcome('Sent.') == 'ok'
 def classify_trace_outcome(reply_text: str) -> str:
     low = reply_text.strip().lower()
-    if low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low:
+    if low.startswith('blocked:') or 'command not confirmed:' in low or 'not enabled' in low or 'no command sent' in low or 'repeat call required' in low:
         return 'blocked'
     if 'not observed' in low or 'not configured' in low or 'unavailable' in low or 'http 401' in low or 'http 402' in low:
         return 'unavailable'

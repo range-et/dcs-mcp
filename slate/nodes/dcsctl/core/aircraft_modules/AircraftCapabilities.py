@@ -9,4 +9,6 @@ class AircraftCapabilities:
     is_warbird: bool = False
     armed: bool = True
     ag_capable: bool = True
+    has_ag_lock: bool = False
+    has_tgp: bool = False
     sensor_note: str = ""

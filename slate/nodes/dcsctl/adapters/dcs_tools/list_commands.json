@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "list_commands",
   "intent": "List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.",
-  "contract": "Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.",
+  "contract": "Keep <24 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). CRITICAL for strict Mypy: pass `list(all_tools)` to `rank_commands`: `selected = rank_commands(list(all_tools), query) if query.strip() else list(all_tools)`. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check. Keep Unit Check to 2 simple assertions.",
   "context": [
     "dcsctl/adapters/dcs_tools/identity",
     "dcsctl/adapters/dcs_tools/resolve_aircraft",
@@ -26,9 +26,9 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/list_commands",
-    "state": "stale",
-    "timestamp": 1798264731209,
-    "sourceHash": "sha256:0aaa2fc9c5b0e5fe108329c174a629f20d2310f88586c168e902f6d2370e5395",
+    "state": "passed",
+    "timestamp": 1798362263613,
+    "sourceHash": "sha256:f1d93b2f9191eae5ccaf3508df3b3af4baff572703b68a97110b012841738428",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -46,5 +46,5 @@
     "dcsctl/adapters/dcs_tools/rank_commands"
   ],
   "codeFile": "list_commands.py",
-  "codeHash": "sha256:b97325eaa683c947533f8364e6cf6c38ff2de48039a78aa2fa172e2f4929d1d6"
+  "codeHash": "sha256:f1d93b2f9191eae5ccaf3508df3b3af4baff572703b68a97110b012841738428"
 }

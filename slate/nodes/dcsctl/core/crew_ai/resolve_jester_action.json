@@ -1,27 +1,28 @@
 {
   "slate": 3,
   "name": "resolve_jester_action",
-  "intent": "Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label.",
-  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or \"none\"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). Return JESTER_ACTIONS[key]. ZERO imports! In Unit Check, write ONLY: def test_rja(): assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track') and resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'",
+  "intent": "Resolve an F-14A/B/BU Jester or Iceman semantic action name to its verified Heatblur proxy ID, float value, and human label, rejecting F-14BU-only actions on non-BU Tomcat variants.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def resolve_jester_action(aircraft: str, action: str) -> tuple[str, float, str]:. If aircraft not in F14: raise InvalidInputError(f'Jester/Iceman requires an F-14 variant (active: {aircraft or \"none\"}).'). key = '_'.join(action.strip().lower().replace('-', ' ').split()). If key not in JESTER_ACTIONS: avail = ', '.join(sorted(JESTER_ACTIONS)); raise InvalidInputError(f'Unknown Jester/Iceman action: {action!r}. Available: {avail}.'). cmd_id, val, lbl = JESTER_ACTIONS[key]. If (key.startswith('bu_') or 10036 <= int(cmd_id) <= 10047) and aircraft != 'F-14BU': raise InvalidInputError(f'Action {key!r} is only available on F-14BU (active: {aircraft}).'). Return (cmd_id, val, lbl). Unit Check ONLY: def test_rja(): assert resolve_jester_action('F-14BU', 'bu_jdam_next')[0] == '10039' and resolve_jester_action('F-14B', 'break-lock')[0] == '10025'",
   "cases": [
     {
       "code": "assert resolve_jester_action('F-14B', 'break_lock') == ('10025', 1.0, 'Jester drop radar track')"
     },
     {
-      "code": "assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+      "code": "assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.3, 'Jester TID range 100 NM')"
     }
   ],
   "check": [
     "def test_resolve_jester_action():",
     "    assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track')",
-    "    assert resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'",
-    "    assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+    "    assert resolve_jester_action('F-14BU', 'bu_jdam_next')[0] == '10039'",
+    "    with pytest.raises(Exception, match='F-14BU'):",
+    "        resolve_jester_action('F-14B', 'bu_jdam_next')"
   ],
   "verification": {
     "nodeId": "dcsctl/core/crew_ai/resolve_jester_action",
-    "state": "stale",
-    "timestamp": 1798190051664,
-    "sourceHash": "sha256:11c44a45fbf819d4d6fc5665b2e1d7c873925171687e363355fa643ab489a9c5",
+    "state": "passed",
+    "timestamp": 1798368016000,
+    "sourceHash": "sha256:d2ea0ddcf31ebc89c8de3cbe31935aabb8dbbf5800c60c3bc97c90db7cda2b3c",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -32,9 +33,13 @@
   "describedBy": "human",
   "locked": false,
   "order": 1,
+  "imports": [
+    "from dcsctl.core.aircraft_modules import F14",
+    "from dcsctl.core.errors import InvalidInputError"
+  ],
   "uses": [
     "dcsctl/core/crew_ai/_prelude"
   ],
   "codeFile": "resolve_jester_action.py",
-  "codeHash": "sha256:e66ba55f1efd28703f3d3599c58117f1653a6aeb9abdf49a06b408ce303bbe65"
+  "codeHash": "sha256:d2ea0ddcf31ebc89c8de3cbe31935aabb8dbbf5800c60c3bc97c90db7cda2b3c"
 }

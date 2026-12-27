@@ -2,11 +2,11 @@
   "slate": 3,
   "name": "_build_workflows_from_rows",
   "intent": "Materialize declarative WorkflowRow tuples into validated WorkflowSpec models with PROTOCOL_NOTE fallback.",
-  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use PROTOCOL_NOTE, WorkflowRow, WorkflowSpec, WorkflowStep (already in scope). Signature: def _build_workflows_from_rows(rows: tuple[WorkflowRow, ...]) -> tuple[WorkflowSpec, ...]:. For each (wid, fam, title, summary, tags, raw_steps, proto) in rows, construct WorkflowSpec(workflow_id=wid, aircraft_family=fam, title=title, summary=summary, tags=tags, steps=tuple(WorkflowStep(phase=ph, instruction=ins, control_queries=q, telemetry_checks=chk) for ph, ins, q, chk in raw_steps), tool_protocol=proto or PROTOCOL_NOTE). Return tuple of specs. Unit Check ONLY: def test_bwfr(): specs = _build_workflows_from_rows(WORKFLOW_ROWS); assert len(specs) == 56 and specs[0].workflow_id == 'cold_start'",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use PROTOCOL_NOTE, WorkflowRow, WorkflowSpec, WorkflowStep (already in scope). Signature: def _build_workflows_from_rows(rows: tuple[WorkflowRow, ...]) -> tuple[WorkflowSpec, ...]:. For each (wid, fam, title, summary, tags, raw_steps, proto) in rows, construct WorkflowSpec(workflow_id=wid, aircraft_family=fam, title=title, summary=summary, tags=tags, steps=tuple(WorkflowStep(phase=ph, instruction=ins, control_queries=q, telemetry_checks=chk) for ph, ins, q, chk in raw_steps), tool_protocol=proto or PROTOCOL_NOTE). Return tuple of specs. Unit Check ONLY: def test_bwfr(): specs = _build_workflows_from_rows(WORKFLOW_ROWS); assert len(specs) == 74 and specs[0].workflow_id == 'cold_start'",
   "check": [
     "def test_bwfr():",
     "    specs = _build_workflows_from_rows(WORKFLOW_ROWS)",
-    "    assert len(specs) == 56 and specs[0].workflow_id == 'cold_start'"
+    "    assert len(specs) == 74 and specs[0].workflow_id == 'cold_start'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/_build_workflows_from_rows",

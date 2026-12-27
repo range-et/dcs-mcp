@@ -29,7 +29,7 @@ The separate core CI gate still requires all 260 generated mutants to be killed.
   source/test SHA-256 hashes. Mutation IDs are valid only for this source revision.
 - No final mutant is timed out, unchecked, skipped, or unclassified. All reviewed
   behavioral test gaps are killed. Older BIOS/parser/writer campaigns documented in
-  `../mutation-review-2026-11-17.md` are outside this review.
+  `../history/mutation-review-2026-11-17.md` are outside this review.
 
 ## What the additional tests establish
 

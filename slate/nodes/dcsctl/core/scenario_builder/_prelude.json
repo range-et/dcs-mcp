@@ -20,5 +20,5 @@
     "from dcsctl.core.aircraft_modules import SUPPORTED"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:04a39ae1a7e6b7309953a8f07aea84152a126f4b64becf53c93e90153dc0b711"
+  "codeHash": "sha256:e5dfaf4d78a3b520f617cd8364809569625980162146f31f8537b9a9758990f5"
 }

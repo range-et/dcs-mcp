@@ -90,10 +90,10 @@ MODULES = (
         (
             ("gear.up", "Landing Gear Handle - UP"),
             ("gear.down", "Landing Gear Handle - DOWN"),
-            ("flaps.up", "Flaps - UP"),
-            ("flaps.landing", "Flaps - FULL"),
+            ("flaps.up", "Flap Handle - UP"),
+            ("flaps.landing", "Flap Handle - DOWN"),
         ),
-        (("anti_collision", "ANTI_COLLISION_SW", 0, 1),),
+        (("anti_collision", "LIGHT_EXT_ANTICOLL", 0, 1),),
     ),
     AircraftModule(
         "F-22A",
@@ -104,7 +104,7 @@ MODULES = (
             ("airbrake.extend", "Airbrake On"),
             ("airbrake.retract", "Airbrake Off"),
         ),
-        (("navigation", "NAV_LIGHTS", 0, 1),),
+        (("navigation", "NAV_LIGHTS_SW", 0, 1),),
     ),
 )
 SUPPORTED = frozenset(aircraft for module in MODULES for aircraft in module.aircraft)

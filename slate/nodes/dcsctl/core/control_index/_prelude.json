@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Shared query stop words and aviation synonym groups for DCS, BMS, and Nuclear Option control lookup.",
+  "contract": "Deterministic constant prelude for dcsctl/core/control_index.",
+  "describedBy": "human",
+  "locked": false,
+  "order": 0,
+  "imports": [],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:59738a27b60f2c6cc645b166f77739dfc0d39c533f0c169f4b856c597e512535"
+}

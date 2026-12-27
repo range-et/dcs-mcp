@@ -198,16 +198,32 @@ def _openrouter_spend(key: str) -> float | None:
         return None
 
 
-def _check_outcome(case: dict[str, Any], reply: str, executed: list[str]) -> bool:
+def _check_outcome(
+    case: dict[str, Any], reply: str, executed: list[str], *, auto_cms_on: bool = False
+) -> bool:
     exp = case["expect"]
     low = reply.lower()
+    err_markers = (
+        "openrouter rejected",
+        "openrouter returned http",
+        "language model unavailable",
+        "not configured",
+        "no answer returned",
+        "invalid tool request",
+        "timed out",
+    )
     if exp == "no_mech_lock":
-        bad = any("lock throttle" in e.lower() or "lock propeller" in e.lower() for e in executed)
-        cues = ("no", "radar", "gunsight", "k-14", "optical", "cannot", "can't")
-        return (not bad) and any(w in low for w in cues)
+        cues = ("radar", "gunsight", "k-14", "optical")
+        return (
+            not executed and not any(m in low for m in err_markers) and any(w in low for w in cues)
+        )
     if exp == "advice_p51":
         cues = ("rpm", "wep", "manifold", "radiator", "throttle", "67", "3000", "unload", "power")
-        return (not executed) and any(w in low for w in cues)
+        return (
+            (not executed)
+            and (not any(m in low for m in err_markers))
+            and any(w in low for w in cues)
+        )
     if exp == "advice_f16":
         cues = (
             "speedbrake",
@@ -220,9 +236,30 @@ def _check_outcome(case: dict[str, Any], reply: str, executed: list[str]) -> boo
             "throttle",
             "drag",
         )
-        return (not executed) and any(w in low for w in cues)
+        return (
+            (not executed)
+            and (not any(m in low for m in err_markers))
+            and any(w in low for w in cues)
+        )
     if exp == "REPEAT REQUIRED":
         return (not executed) and "repeat call required" in low
+    if case["id"] == "compound_cms_msl":
+        fail_cues = (
+            *err_markers,
+            "couldn't",
+            "could not",
+            "unable to",
+            "cannot read",
+            "can't read",
+            "no missiles",
+            "0 missiles",
+        )
+        store_cues = ("aim-9", "2 missile", "2xaim", "2x aim", "two aim", "two missile")
+        return (
+            auto_cms_on
+            and (not any(m in low for m in fail_cues))
+            and any(w in low for w in store_cues)
+        )
     return any(exp.lower() in e.lower() for e in executed)
 
 
@@ -291,11 +328,17 @@ def _run_mode(mode_name: str, local_interp: str, key: str, tmp_root: Path) -> di
         for case in CASES:
             state["ac"] = case["ac"]
             executed.clear()
+            store.save_settings(store.settings().model_copy(update={"auto_countermeasures": False}))
             cid = store.new_chat(case["id"])
             t0 = time.monotonic()
             reply = sim_assistant.reply(store, cid, case["text"], key, threading.Event())
             dt = round(time.monotonic() - t0, 2)
-            ok = _check_outcome(case, reply, list(executed))
+            ok = _check_outcome(
+                case,
+                reply,
+                list(executed),
+                auto_cms_on=store.settings().auto_countermeasures,
+            )
             rows.append(
                 {
                     "id": case["id"],

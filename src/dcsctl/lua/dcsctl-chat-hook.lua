@@ -80,6 +80,7 @@ local function inferHudTone(text)
     local warnTerms = {
         'cancelled', 'no matching', 'not configured', 'unavailable',
         'expired', 'timed out', 'did not accept', 'no speech',
+        'repeat call required',
     }
     for _, term in ipairs(warnTerms) do
         if low:find(term, 1, true) then return 'warn' end

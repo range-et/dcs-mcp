@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from dcsctl.adapters import auto_cms, dcs_tools, sim_registry
 from dcsctl.core.aircraft_modules import capabilities_for_aircraft
@@ -21,6 +22,25 @@ from dcsctl.core.flight_engineer import (
 from dcsctl.core.semantic_guard import is_destructive_request
 
 _GENERIC_QUERY_TOKENS = frozenset({"control", "mode", "switch", "both", "auto"})
+_power_lock = threading.Lock()
+_toggled_autothrottle: set[tuple[str, str]] = set()
+
+
+def _is_autothrottle_toggled(key: tuple[str, str]) -> bool:
+    with _power_lock:
+        return key in _toggled_autothrottle
+
+
+def _mark_autothrottle_toggled(key: tuple[str, str]) -> None:
+    with _power_lock:
+        if len(_toggled_autothrottle) >= 64:
+            _toggled_autothrottle.clear()
+        _toggled_autothrottle.add(key)
+
+
+def _clear_autothrottle_toggle(key: tuple[str, str]) -> None:
+    with _power_lock:
+        _toggled_autothrottle.discard(key)
 
 
 def _match_step_tool(profile: Path, aircraft: str, step: PowerStep) -> tuple[str, str] | None:
@@ -53,10 +73,40 @@ def _match_step_tool(profile: Path, aircraft: str, step: PowerStep) -> tuple[str
     return None
 
 
+def _select_bms_control(
+    mode: str, ac: str, bound_ids: set[str], bms_key: tuple[str, str]
+) -> tuple[str, bool, str]:
+    res: tuple[str, bool, str]
+    if mode == "approach":
+        if "18" not in ac or "simf18throttleatc" not in bound_ids:
+            res = (
+                "",
+                False,
+                f"Falcon BMS {ac} has no bound approach auto-throttle control; "
+                "adjust throttle manually.",
+            )
+        elif _is_autothrottle_toggled(bms_key):
+            res = (
+                "",
+                False,
+                f"Falcon BMS {ac} approach auto-throttle toggle was already sent this session "
+                "(state unobservable; verify HUD/cockpit cue or change throttle mode first).",
+            )
+        else:
+            res = ("SimF18ThrottleATC", True, "")
+    elif mode == "combat" and "afabfull" in bound_ids:
+        res = ("AFABFull", True, "")
+    elif mode == "idle" and "afidle" in bound_ids:
+        res = ("AFIdle", True, "")
+    elif mode in ("combat", "takeoff", "climb", "max_continuous"):
+        res = ("AFCoarseThrottleUp", False, "")
+    else:
+        res = ("AFCoarseThrottleDown", False, "")
+    return res
+
+
 def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
-    if "bms" not in settings.enabled_sims:
-        return None
-    active = sim_registry.active_optional_sim(("bms",))
+    active = sim_registry.active_optional_sim(("bms",)) if "bms" in settings.enabled_sims else None
     if active is None:
         return None
     plugin, ctx, _ = active
@@ -65,29 +115,25 @@ def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
     if not plan.steps:
         return plan.summary
     bound_ids = {c.identifier.lower() for c in plugin.list_controls("", limit=2000) if c.bindings}
-    if plan.mode == "approach":
-        if "18" in ac and "simf18throttleatc" in bound_ids:
-            cb, exact = "SimF18ThrottleATC", True
-        else:
-            return (
-                f"Falcon BMS {ac} has no bound approach auto-throttle control; "
-                "adjust throttle manually."
-            )
-    elif plan.mode == "combat" and "afabfull" in bound_ids:
-        cb, exact = "AFABFull", True
-    elif plan.mode == "idle" and "afidle" in bound_ids:
-        cb, exact = "AFIdle", True
-    elif plan.mode in ("combat", "takeoff", "climb", "max_continuous"):
-        cb, exact = "AFCoarseThrottleUp", False
-    else:
-        cb, exact = "AFCoarseThrottleDown", False
+    bms_session = ctx.session or "bms-live"
+    bms_key = ("bms", f"{ac}:{bms_session}")
+    cb, exact, early_msg = _select_bms_control(plan.mode, ac, bound_ids, bms_key)
+    if early_msg:
+        return early_msg
     out = sim_registry.execute_sim_control(
         f"sim:bms:{cb}",
         settings.enabled_sims,
         aircraft=ctx.aircraft or plugin.display_name,
-        session=ctx.session or "bms-live",
+        session=bms_session,
         user_text="",
     )
+    if cb == "SimF18ThrottleATC":
+        _mark_autothrottle_toggled(bms_key)
+        return (
+            f"Falcon BMS {ac} approach auto-throttle toggled "
+            f"(toggle-only; verify HUD/cockpit cue). Applied: {out}."
+        )
+    _clear_autothrottle_toggle(bms_key)
     if exact:
         return f"{plan.summary} Applied: {out}."
     direction = "up" if cb == "AFCoarseThrottleUp" else "down"
@@ -97,7 +143,57 @@ def _execute_bms_power_mode(settings: ChatSettings, mode: str) -> str | None:
     )
 
 
-def execute_power_mode(  # noqa: PLR0912 - ordered multi-sim and warbird safety dispatch
+def _apply_dcs_power_steps(
+    settings: ChatSettings,
+    profile: Path,
+    state: dict[str, str],
+    plan: Any,
+    stop: threading.Event,
+) -> str:
+    aircraft, session = state["aircraft"], state["session"]
+    ordered = len(plan.steps) > 1 and capabilities_for_aircraft(aircraft).is_warbird
+    toggle_key = ("dcs", f"{aircraft}:{session}")
+    applied: list[str] = []
+    aborted_at = ""
+    for step in plan.steps:
+        if stop.is_set():
+            raise InterruptedError("Command cancelled.")
+        if step.note == "toggle_autothrottle" and _is_autothrottle_toggled(toggle_key):
+            return (
+                f"{aircraft} approach auto-throttle toggle was already sent this session "
+                "(state unobservable; verify HUD/cockpit cue or change throttle mode first)."
+            )
+        matched = _match_step_tool(profile, aircraft, step)
+        if matched is None:
+            if ordered:
+                aborted_at = step.control_query
+                break
+            continue
+        cid, label = matched
+        try:
+            dcs_tools.execute(settings, cid, step.value, aircraft, session, stop, user_text="")
+            applied.append(label)
+            if step.note == "toggle_autothrottle":
+                _mark_autothrottle_toggled(toggle_key)
+        except (DcsctlError, OSError, ValueError):
+            if ordered:
+                aborted_at = label
+                break
+            continue
+    if aborted_at:
+        done = f" Applied before stopping: {', '.join(applied)}." if applied else ""
+        return (
+            f"{plan.summary} Incomplete: stopped at '{aborted_at}' to preserve engine-safe "
+            f"order.{done}"
+        )
+    if not applied:
+        return f"{plan.summary} (No matching writable controls in live catalogue.)"
+    if plan.mode in ("combat", "takeoff", "climb", "max_continuous", "cruise", "idle"):
+        _clear_autothrottle_toggle(toggle_key)
+    return f"{plan.summary} Applied: {', '.join(applied)}."
+
+
+def execute_power_mode(
     settings: ChatSettings,
     mode: str,
     stop: threading.Event,
@@ -120,51 +216,25 @@ def execute_power_mode(  # noqa: PLR0912 - ordered multi-sim and warbird safety 
         if bms_out is not None:
             return bms_out
         raise
-    aircraft, session = state["aircraft"], state["session"]
-    plan = plan_power_mode(aircraft, mode)
+    plan = plan_power_mode(state["aircraft"], mode)
     if not plan.steps:
         return plan.summary
-    ordered = len(plan.steps) > 1 and capabilities_for_aircraft(aircraft).is_warbird
-    applied: list[str] = []
-    aborted_at = ""
-    for step in plan.steps:
-        if stop.is_set():
-            raise InterruptedError("Command cancelled.")
-        matched = _match_step_tool(profile, aircraft, step)
-        if matched is None:
-            if ordered:
-                aborted_at = step.control_query
-                break
-            continue
-        cid, label = matched
-        try:
-            dcs_tools.execute(settings, cid, step.value, aircraft, session, stop, user_text="")
-            applied.append(label)
-        except (DcsctlError, OSError, ValueError):
-            if ordered:
-                aborted_at = label
-                break
-            continue
-    if aborted_at:
-        done = f" Applied before stopping: {', '.join(applied)}." if applied else ""
-        return (
-            f"{plan.summary} Incomplete: stopped at '{aborted_at}' to preserve engine-safe "
-            f"order.{done}"
-        )
-    if not applied:
-        return f"{plan.summary} (No matching writable controls in live catalogue.)"
-    return f"{plan.summary} Applied: {', '.join(applied)}."
+    return _apply_dcs_power_steps(settings, profile, state, plan, stop)
 
 
 class FlightEngineerController:
     """Modular background Flight Engineer loop (active for DCS/BMS; skipped for Nuclear Option)."""
 
     def __init__(self, profile: EngineAssistProfile | None = None) -> None:
+        self._lock = threading.Lock()
         self._profile = profile or EngineAssistProfile()
         self._last_alert_at: dict[str, float] = {}
+        self._session = ""
 
     def reset(self) -> None:
-        self._last_alert_at.clear()
+        with self._lock:
+            self._last_alert_at.clear()
+            self._session = ""
 
     def step(
         self,
@@ -185,7 +255,11 @@ class FlightEngineerController:
             return None
         ctx = active[1]
         key = f"{ctx.sim}:{ctx.session}"
-        last = self._last_alert_at.get(key, -1e9)
+        with self._lock:
+            if key != self._session:
+                self._last_alert_at.clear()
+                self._session = key
+            last = self._last_alert_at.get(key, -1e9)
         decision = decide_engine_assist(
             ctx,
             last_alert_at=last,
@@ -198,8 +272,10 @@ class FlightEngineerController:
         if decision.action == "radiators_open" and ctx.sim == "dcs":
             try:
                 out = execute_power_mode(settings, "radiators_open", stop)
-            except (DcsctlError, OSError, ValueError, InterruptedError):
+            except InterruptedError:
                 return None
+            except (DcsctlError, OSError, ValueError):
+                out = ""
             if "Applied:" not in out:
                 callout = decision.callout.replace("opening radiators", "open radiators manually")
                 decision = EngineAssistDecision(
@@ -207,5 +283,6 @@ class FlightEngineerController:
                     callout=callout,
                     reason=decision.reason,
                 )
-        self._last_alert_at[key] = ts
+        with self._lock:
+            self._last_alert_at[key] = ts
         return decision

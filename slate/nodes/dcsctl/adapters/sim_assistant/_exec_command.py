@@ -1,13 +1,4 @@
-def _exec_command(
-    store: ChatStore,
-    settings: Any,
-    arguments: dict[str, Any],
-    discovered: dict[str, tuple[str, str, str, str]],
-    stop: threading.Event,
-    user_text: str,
-    chat: str,
-    local: bool = False,
-) -> tuple[str | None, dict[str, Any]]:
+def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:
     _ = chat
     cid = arguments.get('command_id')
     more = arguments.get('more_steps', False)
@@ -36,6 +27,8 @@ def _exec_command(
             raise
         return f'Command not confirmed: {exc}. No automatic retry.', {}
     except (DcsctlError, OSError) as exc:
+        if local and any(m in str(exc).lower() for m in ('momentary', 'numeric value', 'integer argument', 'text argument', 'outside the installed')):
+            raise
         return f'Command not confirmed: {exc}. No automatic retry.', {}
     discovered.pop(cid, None)
     if more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')):
