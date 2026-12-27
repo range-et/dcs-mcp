@@ -1,28 +1,43 @@
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
     primary, expanded = expand_query_tokens(query)
-    tokens = {t for t in expanded if len(t) >= 2}
+    prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}
+    tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2}
     if not tokens:
         return list(tools)
-    texts = [words(t.label + ' ' + t.category) for t in tools]
-    hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}
+    q_raw = set(re.findall(r'[a-z0-9]+', query.lower()))
+    lbl_ws = [words(t.label) for t in tools]
+    cat_ws = [words(t.category) for t in tools]
+    lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}
+    ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}
     n = len(tools)
-    weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}
+    weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}
     want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
     want_emg = 'emergency' in primary
+    want_on = bool(q_raw & {'on', 'arm', 'enable', 'engage'}) and not (q_raw & {'off', 'safe', 'disable', 'disengage'})
+    want_off = bool(q_raw & {'off', 'safe', 'disable', 'disengage'}) and not (q_raw & {'on', 'arm', 'enable', 'engage'})
+    want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
+    want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'})
+    want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
+    want_hts = bool(primary & {'hts', 'harm', 'sead'})
+    on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend')
+    off_sfx = ('- off', '- safe', '- close', '- retract')
     scored: list[tuple[float, int]] = []
     for i, t in enumerate(tools):
-        s = sum(weight[tok] for tok in tokens if hits[tok][i])
+        s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i])
         if s <= 0:
             continue
         lbl_l = t.label.lower()
         low = lbl_l + ' ' + t.category.lower()
-        if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low):
-            s *= 0.2
-        if not want_emg and 'emergency' in lbl_l:
-            s *= 0.4
-        if ' else ' in lbl_l:
-            s *= 0.75
-        if getattr(t, 'interface', '') == 'fixed_step':
-            s *= 0.85
+        iface = getattr(t, 'interface', '')
+        s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
+        s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
+        s *= 0.75 if ' else ' in lbl_l else 1.0
+        s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
+        s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
+        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else 1.0
+        s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
+        s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
+        s *= 0.85 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off'))) else 1.0
+        s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0)
         scored.append((s, i))
     return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]

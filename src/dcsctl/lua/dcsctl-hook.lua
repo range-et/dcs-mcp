@@ -125,6 +125,7 @@ local function valid_action(n)
 end
 local f14_safe_categories = {
   ['Jester AI']=true, ['ACM Panel']=true, ['AFCS Control Panel']=true,
+  ['DFCS Control Panel']=true, ['PDCP']=true,
   ['Stick']=true, ['Throttle']=true, ['Left sidewall']=true, ['Right Sidewall']=true,
   ['Gears, brakes, and hook']=true, ['Flight Control']=true, ['Lights']=true,
   ['Radio']=true, ['TACAN']=true, ['HSD']=true, ['ILS']=true, ['RWR']=true,

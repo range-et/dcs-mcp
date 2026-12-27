@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "build_tiered_probes",
-  "intent": "Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for any of the 16 ScenarioSpec situations, aircraft families, and lighting/weather conditions.",
-  "contract": "Keep <40 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'); is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT. If sit in ('bvr_intercept', 'bomber_intercept'): key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3'). Elif sit == 'bfm_fox2': key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'ag_cas_strike': key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3'). Elif sit == 'sead_strike': key = 'sead_click' if is_click else 'sead_fc3'. Elif sit == 'anti_ship_strike': key = 'anti_ship_click' if is_click else 'anti_ship_fc3'. Elif sit == 'aar_tanker': key = 'aar_tanker'. Elif sit == 'emergency_divert': key = 'emergency_divert'. Elif sit == 'carrier_case3_night': key = 'carrier_case3_night'. Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if is_click else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert'))[0].expected_intent == 'divert_advice' and build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_case3_night'))[2].expected_intent == 'lights_on'",
+  "intent": "Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for any of the 17 ScenarioSpec situations, aircraft families, and lighting/weather conditions.",
+  "contract": "Keep <42 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'); is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT. If sit in ('bvr_intercept', 'bomber_intercept'): key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3'). Elif sit == 'bfm_fox2': key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'tgp_lgb_strike': key = 'tgp_lgb_f14' if ac in F14 else ('tgp_lgb_click' if is_click else 'tgp_lgb_fc3'). Elif sit == 'ag_cas_strike': key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3'). Elif sit == 'sead_strike': key = 'sead_click' if is_click else 'sead_fc3'. Elif sit == 'anti_ship_strike': key = 'anti_ship_click' if is_click else 'anti_ship_fc3'. Elif sit == 'aar_tanker': key = 'aar_tanker'. Elif sit == 'emergency_divert': key = 'emergency_divert'. Elif sit == 'carrier_case3_night': key = 'carrier_case3_night'. Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if is_click else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): assert build_tiered_probes(ScenarioSpec(aircraft='F-14B', situation='tgp_lgb_strike'))[1].expected_intent == 'ag_workflow' and build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_case3_night'))[2].expected_intent == 'lights_on'",
   "check": [
     "def test_build_tiered_probes():",
     "    ps = build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='guns_dogfight'))",
@@ -12,13 +12,14 @@
     "    assert build_tiered_probes(ScenarioSpec(aircraft='Su-33', situation='carrier_deck'))[1].expected_intent == 'wing_unfold'",
     "    assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='sead_strike'))[2].expected_intent == 'sead_workflow'",
     "    assert build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='aar_tanker'))[1].expected_intent == 'aar_workflow'",
-    "    assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert'))[0].expected_intent == 'divert_advice'"
+    "    assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert'))[0].expected_intent == 'divert_advice'",
+    "    assert build_tiered_probes(ScenarioSpec(aircraft='F-14B', situation='tgp_lgb_strike'))[1].expected_intent == 'ag_workflow'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/mission_corpus/build_tiered_probes",
     "state": "passed",
-    "timestamp": 1798350412287,
-    "sourceHash": "sha256:40a8287d1b9bd33432bede0c7072b4faec40d5b7280f30ccd724b791ceb3bf05",
+    "timestamp": 1798361737712,
+    "sourceHash": "sha256:99d462b5f3fc089f5a6433856da86bdb4f266c8f745761f32dde091723f90a5f",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,5 +36,5 @@
     "dcsctl/core/mission_corpus/PilotProbe"
   ],
   "codeFile": "build_tiered_probes.py",
-  "codeHash": "sha256:40a8287d1b9bd33432bede0c7072b4faec40d5b7280f30ccd724b791ceb3bf05"
+  "codeHash": "sha256:99d462b5f3fc089f5a6433856da86bdb4f266c8f745761f32dde091723f90a5f"
 }

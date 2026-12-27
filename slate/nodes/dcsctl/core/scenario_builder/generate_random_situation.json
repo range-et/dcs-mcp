@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "generate_random_situation",
-  "intent": "Deterministically generate a seeded random flight situation across all 16 DCS tactical mission families, enforcing aircraft capability constraints and delegating spec construction to build_situation_spec.",
-  "contract": "STRICT JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). caps: dict[SituationKind, tuple[bool, str]] = {'carrier_deck': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_approach': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_case3_night': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'guns_dogfight': (aircraft not in UNARMED_AIRCRAFT, f'{aircraft} is unarmed.'), 'bfm_fox2': (aircraft in WVR_MISSILE_CAPABLE, f'{aircraft} lacks WVR missiles.'), 'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'), 'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'), 'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'), 'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'), 'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'), 'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')}. rng = random.Random(seed). pool: list[SituationKind] = [s for s in ALL_SITUATIONS if caps.get(s, (True, ''))[0]]. If situation in ('', 'any', 'random'): sit: SituationKind = rng.choice(pool). Else: if situation not in ALL_SITUATIONS: raise InvalidInputError(f'Unsupported situation: {situation!r}.'); sit = situation; ok, msg = caps.get(sit, (True, '')); (if not ok: raise InvalidInputError(msg)). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). Return build_situation_spec(aircraft, sit, seed, af, tod, wx, wdir, unconstrained=False). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('FA-18C_hornet', 42, 'anti_ship_strike'); assert s.ground_target == 'naval_ship' and s.weapons_mode == 'anti_ship'",
+  "intent": "Deterministically generate a seeded random flight situation across all 17 DCS tactical mission families, enforcing aircraft capability constraints and delegating spec construction to build_situation_spec.",
+  "contract": "STRICT JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def generate_random_situation(aircraft: str, seed: int, situation: str = 'any') -> ScenarioSpec:. If aircraft not in SUPPORTED: raise InvalidInputError(f'Unsupported scenario aircraft: {aircraft!r}.'). caps: dict[SituationKind, tuple[bool, str]] = {'carrier_deck': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_approach': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'carrier_case3_night': (aircraft in CARRIER_CAPABLE, f'{aircraft} is not carrier-capable.'), 'guns_dogfight': (aircraft not in UNARMED_AIRCRAFT, f'{aircraft} is unarmed.'), 'bfm_fox2': (aircraft in WVR_MISSILE_CAPABLE, f'{aircraft} lacks WVR missiles.'), 'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'), 'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'), 'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'), 'tgp_lgb_strike': (aircraft in TGP_LGB_CAPABLE, f'{aircraft} lacks targeting pod or laser designator.'), 'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'), 'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'), 'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')}. rng = random.Random(seed). pool: list[SituationKind] = [s for s in ALL_SITUATIONS if caps.get(s, (True, ''))[0]]. If situation in ('', 'any', 'random'): sit: SituationKind = rng.choice(pool). Else: if situation not in ALL_SITUATIONS: raise InvalidInputError(f'Unsupported situation: {situation!r}.'); sit = situation; ok, msg = caps.get(sit, (True, '')); (if not ok: raise InvalidInputError(msg)). af: Literal['vaziani', 'batumi', 'kobuleti'] = rng.choice(('vaziani', 'batumi', 'kobuleti')). tod: Literal['dawn', 'morning', 'noon', 'sunset', 'dusk', 'night'] = rng.choice(('dawn', 'morning', 'noon', 'sunset', 'dusk', 'night')). wx: WeatherPreset = rng.choice(('clear', 'scattered', 'overcast', 'storm', 'windy', 'fog')). wdir = rng.randrange(0, 360, 15). Return build_situation_spec(aircraft, sit, seed, af, tod, wx, wdir, unconstrained=False). In Unit Check, write ONLY: def test_grs(): s = generate_random_situation('F-14B', 42, 'tgp_lgb_strike'); assert s.ground_target == 'armor_convoy' and s.weapons_mode == 'ag_strike'",
   "check": [
     "def test_generate_random_situation():",
     "    s1 = generate_random_situation('FA-18C_hornet', 42, 'carrier_approach')",
@@ -15,14 +15,15 @@
     "    pytest.raises(InvalidInputError, generate_random_situation, 'F-16C_50', 1, 'carrier_deck')",
     "    pytest.raises(InvalidInputError, generate_random_situation, 'A-10A', 1, 'bvr_intercept')",
     "    pytest.raises(InvalidInputError, generate_random_situation, 'F-15C', 1, 'sead_strike')",
+    "    pytest.raises(InvalidInputError, generate_random_situation, 'F-15C', 1, 'tgp_lgb_strike')",
     "    pytest.raises(InvalidInputError, generate_random_situation, 'TF-51D', 1, 'guns_dogfight')",
     "    pytest.raises(InvalidInputError, generate_random_situation, 'UnknownJet', 1)"
   ],
   "verification": {
     "nodeId": "dcsctl/core/scenario_builder/generate_random_situation",
     "state": "passed",
-    "timestamp": 1798350396103,
-    "sourceHash": "sha256:2314a7e8597816fff6e42516a24a732e220143bbfb25cc9e8c6126c44f03e9c4",
+    "timestamp": 1798362387132,
+    "sourceHash": "sha256:803f775849b0fa0c272debc419cc21591229b94dcfeecc2b2b91f80200b792bc",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,5 +41,5 @@
     "dcsctl/core/errors/InvalidInputError"
   ],
   "codeFile": "generate_random_situation.py",
-  "codeHash": "sha256:2314a7e8597816fff6e42516a24a732e220143bbfb25cc9e8c6126c44f03e9c4"
+  "codeHash": "sha256:803f775849b0fa0c272debc419cc21591229b94dcfeecc2b2b91f80200b792bc"
 }

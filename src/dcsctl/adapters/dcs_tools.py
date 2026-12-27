@@ -75,12 +75,14 @@ def commands(profile: Path, aircraft: str) -> tuple[catalog_tools.Tool, ...]:
 
 # slate: nodes/dcsctl/adapters/dcs_tools/words
 # intent: Atomic helper words in dcsctl/adapters/dcs_tools.
-# contract: Deterministic typed unit for words.
+# contract: Keep <10 lines, ZERO blank lines, ZERO imports (re is already imported). Normalize s = text.lower(); s = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', s); s = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', s); s = re.sub(r'\ba/p\b', ' ap ', s); s = re.sub(r'\bltd/r\b', ' ltdr ', s). Return [w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', s)]. Unit Check ONLY: def test_w(): assert 'ag' in words('(7) Air-to-Ground Mode') and 'ag' in words('Master Mode Button - A/G') and 'ltdr' in words('LTD/R Switch - ARM')
 def words(text: str) -> list[str]:
-    return [
-        w[:-1] if len(w) > 3 and w.endswith("s") else w
-        for w in re.findall(r"[a-z0-9]+", text.lower())
-    ]
+    s = text.lower()
+    s = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', s)
+    s = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', s)
+    s = re.sub(r'\ba/p\b', ' ap ', s)
+    s = re.sub(r'\bltd/r\b', ' ltdr ', s)
+    return [w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', s)]
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/matches
@@ -433,40 +435,25 @@ def get_workflow(profile: Path, workflow: str, aircraft: str = "") -> dict[str, 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_commands
 # intent: List installed aircraft commands live or offline (when aircraft is given) with synonym fallback and attached keybinds.
-# contract: Write ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). First filter selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]. If not selected and query.strip(): selected = rank_commands(all_tools, query). Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch) (no fake imports). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check (every stdlib and context symbol is already pre-imported in global scope). Keep Unit Check to 2 simple assertions without imports or mock.patch.
-def list_commands(profile: Path, query: str = "", offset: int = 0, aircraft: str = "") -> dict[str, Any]:
+# contract: Keep <24 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO additional import statements (all required stdlib and context symbols are already pre-imported in scope). If not 0 <= offset <= 20000: raise InvalidInputError('Invalid catalogue offset.'). If aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: state = identity(profile); ac, sess = state['aircraft'], state['session']. Load all_tools = commands(profile, ac) and keymap = load_keybind_map(profile, ac). CRITICAL for strict Mypy: pass `list(all_tools)` to `rank_commands`: `selected = rank_commands(list(all_tools), query) if query.strip() else list(all_tools)`. Build items using describe(t, keymap.get(' '.join(t.label.lower().split())) or keymap.get(' '.join(t.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')) or ()). Return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}. Keep Unit Check concise with real tmp_path files on disk (NEVER use unittest.mock.patch). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check. Keep Unit Check to 2 simple assertions.
+def list_commands(profile: Path, query: str = '', offset: int = 0, aircraft: str = '') -> dict[str, Any]:
     if not (0 <= offset <= 20000):
         raise InvalidInputError('Invalid catalogue offset.')
-
     if aircraft.strip():
         ctx = resolve_aircraft(profile, aircraft)
         ac, sess = ctx['aircraft'], ctx['session']
     else:
         state = identity(profile)
         ac, sess = state['aircraft'], state['session']
-
     all_tools = commands(profile, ac)
     keymap = load_keybind_map(profile, ac)
-
-    selected = [t for t in all_tools if matches(t.label + ' ' + t.category, query)]
-
-    if not selected and query.strip():
-        selected = rank_commands(list(all_tools), query)
-
+    selected = rank_commands(list(all_tools), query) if query.strip() else list(all_tools)
     items = []
     for t in selected:
-        tokens = ' '.join(t.label.lower().split())
-        alt_tokens = tokens.removeprefix('toggle ').removeprefix('cycle ')
-        bindings = keymap.get(tokens) or keymap.get(alt_tokens) or ()
+        label = ' '.join(t.label.lower().split())
+        bindings = keymap.get(label) or keymap.get(label.removeprefix('toggle ').removeprefix('cycle ')) or ()
         items.append(describe(t, bindings))
-
-    return {
-        'aircraft': ac,
-        'session': sess,
-        'total': len(selected),
-        'offset': offset,
-        'commands': items[offset : offset + 30]
-    }
+    return {'aircraft': ac, 'session': sess, 'total': len(selected), 'offset': offset, 'commands': items[offset : offset + 30]}
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/list_workflows
@@ -596,34 +583,49 @@ def normalize_aircraft(aircraft: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
-# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, and fixed_step.
-# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). primary, expanded = expand_query_tokens(query). tokens = {t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). texts = [words(t.label + ' ' + t.category) for t in tools]. hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary. scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] for tok in tokens if hits[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low): s *= 0.2; if not want_emg and 'emergency' in lbl_l: s *= 0.4; if ' else ' in lbl_l: s *= 0.75; if getattr(t, 'interface', '') == 'fixed_step': s *= 0.85; scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. CRITICAL: ties keep catalogue order; one-letter fragments such as s in what's never match.
+# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, demoting circuit breakers, emergency controls, two-way else-release binds, fixed_step, and opposing on/off/paddle/release labels.
+# contract: Keep <46 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace, ZERO imports (math, re, expand_query_tokens, words are in scope), ZERO lambda assignments (NO Ruff E731/F841!). Format EVERY if-return across 2 lines (NO E701!). MAX 2 returns and <= 8 branches (use ternary multipliers `s *= 0.2 if cond else 1.0`). primary, expanded = expand_query_tokens(query); prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}; tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2}. If not tokens: return list(tools). q_raw = set(re.findall(r'[a-z0-9]+', query.lower())); lbl_ws = [words(t.label) for t in tools]; cat_ws = [words(t.category) for t in tools]; lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}; ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}; n = len(tools); weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary; want_on = bool(q_raw & {'on', 'arm', 'enable', 'engage'}) and not (q_raw & {'off', 'safe', 'disable', 'disengage'}); want_off = bool(q_raw & {'off', 'safe', 'disable', 'disengage'}) and not (q_raw & {'on', 'arm', 'enable', 'engage'}); want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'}); want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'}); want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'}); want_hts = bool(primary & {'hts', 'harm', 'sead'}). on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend'); off_sfx = ('- off', '- safe', '- close', '- retract'). scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i]); (if s <= 0: continue); lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); iface = getattr(t, 'interface', ''); s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0; s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0; s *= 0.75 if ' else ' in lbl_l else 1.0; s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0)); s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0; s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else 1.0; s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0; s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0); s *= 0.85 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off'))) else 1.0; s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0); scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]. Ties keep catalogue order; one-letter fragments never match. In Unit Check, write ONLY: def test_rc(): from types import SimpleNamespace as T; assert rank_commands([T(label='LEFT HDPT Switch - ON', category='SNSR PWR', interface='bind'), T(label='RIGHT HDPT Switch - ON', category='SNSR PWR', interface='bind')], 'turn on targeting pod')[0].label == 'RIGHT HDPT Switch - ON'
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
     primary, expanded = expand_query_tokens(query)
-    tokens = {t for t in expanded if len(t) >= 2}
+    prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}
+    tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2}
     if not tokens:
         return list(tools)
-    texts = [words(t.label + ' ' + t.category) for t in tools]
-    hits = {tok: [any(w.startswith(tok) for w in ws) for ws in texts] for tok in tokens}
+    q_raw = set(re.findall(r'[a-z0-9]+', query.lower()))
+    lbl_ws = [words(t.label) for t in tools]
+    cat_ws = [words(t.category) for t in tools]
+    lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}
+    ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}
     n = len(tools)
-    weight = {tok: math.log(1 + n / max(1, sum(flags))) * (2.5 if tok in primary else 1.0) for tok, flags in hits.items()}
+    weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}
     want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
     want_emg = 'emergency' in primary
+    want_on = bool(q_raw & {'on', 'arm', 'enable', 'engage'}) and not (q_raw & {'off', 'safe', 'disable', 'disengage'})
+    want_off = bool(q_raw & {'off', 'safe', 'disable', 'disengage'}) and not (q_raw & {'on', 'arm', 'enable', 'engage'})
+    want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
+    want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'})
+    want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
+    want_hts = bool(primary & {'hts', 'harm', 'sead'})
+    on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend')
+    off_sfx = ('- off', '- safe', '- close', '- retract')
     scored: list[tuple[float, int]] = []
     for i, t in enumerate(tools):
-        s = sum(weight[tok] for tok in tokens if hits[tok][i])
+        s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i])
         if s <= 0:
             continue
         lbl_l = t.label.lower()
         low = lbl_l + ' ' + t.category.lower()
-        if not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low):
-            s *= 0.2
-        if not want_emg and 'emergency' in lbl_l:
-            s *= 0.4
-        if ' else ' in lbl_l:
-            s *= 0.75
-        if getattr(t, 'interface', '') == 'fixed_step':
-            s *= 0.85
+        iface = getattr(t, 'interface', '')
+        s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
+        s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
+        s *= 0.75 if ' else ' in lbl_l else 1.0
+        s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
+        s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
+        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else 1.0
+        s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
+        s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
+        s *= 0.85 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off'))) else 1.0
+        s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0)
         scored.append((s, i))
     return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]
 

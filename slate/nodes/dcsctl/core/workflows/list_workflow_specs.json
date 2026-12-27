@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "list_workflow_specs",
-  "intent": "Return registered Chuck's Guide aircraft WorkflowSpec definitions (56 total) filtered by aircraft family and exact aircraft capabilities (radar, carrier, AAR, A/G, armed).",
-  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def list_workflow_specs(aircraft: str = '') -> tuple[WorkflowSpec, ...]:. all_specs = _build_workflows_from_rows(WORKFLOW_ROWS). fam = family_for_aircraft(aircraft). If not fam: return all_specs. specs = tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). raw = {s.casefold(): s for s in SUPPORTED}.get(aircraft.strip().casefold()). If raw is None: return specs. caps = capabilities_for_aircraft(raw). blocked: set[str] = set(). If caps.aa_radar == 'none': blocked.add('radar_lock'). If not caps.carrier_capable: blocked.add('carrier_launch'). If caps.aar_type == 'none': blocked.add('aar_refuel'). If not caps.ag_capable: blocked.add('air_to_ground'). If not caps.armed: blocked.update({'weapons_attack', 'radar_lock', 'air_to_ground'}). Return tuple(w for w in specs if w.workflow_id not in blocked). In Unit Check, write ONLY: def test_lws(): assert len(list_workflow_specs()) == 56 and 'radar_lock' not in {w.workflow_id for w in list_workflow_specs('P-51D')} and 'weapons_attack' not in {w.workflow_id for w in list_workflow_specs('TF-51D')} and 'radar_lock' in {w.workflow_id for w in list_workflow_specs('F-22A')}",
+  "intent": "Return registered Chuck's Guide aircraft WorkflowSpec definitions (74 total) filtered by aircraft family and exact aircraft capabilities (radar, WVR, TGP, carrier, AAR, A/G, defensive, armed).",
+  "contract": "Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def list_workflow_specs(aircraft: str = '') -> tuple[WorkflowSpec, ...]:. all_specs = _build_workflows_from_rows(WORKFLOW_ROWS). fam = family_for_aircraft(aircraft). If not fam: return all_specs. specs = tuple(w for w in all_specs if w.aircraft_family.lower() == fam.lower()). raw = {s.casefold(): s for s in SUPPORTED}.get(aircraft.strip().casefold()). If raw is None: return specs. caps = capabilities_for_aircraft(raw). blocked: set[str] = set(). If caps.aa_radar == 'none': blocked.update({'radar_lock', 'wvr_radar'}). Elif caps.aa_radar == 'wvr': blocked.add('radar_lock'). Else: blocked.add('wvr_radar'). If not caps.carrier_capable: blocked.add('carrier_launch'). If caps.aar_type == 'none': blocked.add('aar_refuel'). If not caps.ag_capable: blocked.add('air_to_ground'). If not caps.has_tgp: blocked.add('tgp_lgb'). If not (caps.has_cms or caps.has_rwr): blocked.add('defensive_ecm'). If not caps.armed: blocked.update({'weapons_attack', 'radar_lock', 'wvr_radar', 'air_to_ground', 'tgp_lgb'}). Return tuple(w for w in specs if w.workflow_id not in blocked). In Unit Check, write ONLY: def test_lws(): assert len(list_workflow_specs()) == 74 and 'tgp_lgb' in {w.workflow_id for w in list_workflow_specs('F-14B')} and 'wvr_radar' in {w.workflow_id for w in list_workflow_specs('F-5E-3_FC')} and 'radar_lock' not in {w.workflow_id for w in list_workflow_specs('F-5E-3_FC')}",
   "context": [
     "dcsctl/core/workflows/_prelude",
     "dcsctl/core/workflows/WorkflowSpec",
@@ -11,16 +11,20 @@
   ],
   "check": [
     "def test_list_workflow_specs():",
-    "    assert len(list_workflow_specs()) == 56 and \\",
-    "           'radar_lock' not in {w.workflow_id for w in list_workflow_specs('P-51D')} and \\",
-    "           'weapons_attack' not in {w.workflow_id for w in list_workflow_specs('TF-51D')} and \\",
-    "           'radar_lock' in {w.workflow_id for w in list_workflow_specs('F-22A')}"
+    "    assert len(list_workflow_specs()) == 74",
+    "    assert 'radar_lock' not in {w.workflow_id for w in list_workflow_specs('P-51D')}",
+    "    assert 'weapons_attack' not in {w.workflow_id for w in list_workflow_specs('TF-51D')}",
+    "    assert 'tgp_lgb' in {w.workflow_id for w in list_workflow_specs('F-14B')}",
+    "    assert 'tgp_lgb' in {w.workflow_id for w in list_workflow_specs('Su-25T')}",
+    "    assert 'tgp_lgb' not in {w.workflow_id for w in list_workflow_specs('F-15C')}",
+    "    assert 'wvr_radar' in {w.workflow_id for w in list_workflow_specs('F-5E-3_FC')}",
+    "    assert 'radar_lock' not in {w.workflow_id for w in list_workflow_specs('F-5E-3_FC')}"
   ],
   "verification": {
     "nodeId": "dcsctl/core/workflows/list_workflow_specs",
     "state": "passed",
-    "timestamp": 1798313498199,
-    "sourceHash": "sha256:224c56b9d6ea66945b268466794bd3dec7351821b505841bd06ac1f273001840",
+    "timestamp": 1798361738684,
+    "sourceHash": "sha256:446abfda7d3e7ca09ad22c68327fadcddb63f28563c2e9e96de47cf77d1656ff",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -34,5 +38,5 @@
     "from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft"
   ],
   "codeFile": "list_workflow_specs.py",
-  "codeHash": "sha256:224c56b9d6ea66945b268466794bd3dec7351821b505841bd06ac1f273001840"
+  "codeHash": "sha256:446abfda7d3e7ca09ad22c68327fadcddb63f28563c2e9e96de47cf77d1656ff"
 }

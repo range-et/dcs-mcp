@@ -1,0 +1,78 @@
+{
+  "slate": 3,
+  "name": "chucks_matrix_flow",
+  "description": "Build the exhaustive 180-case Chuck's Guide subsystem verification matrix across all 23 DCS aircraft (+ UH-60L/MB-339A safety), Falcon BMS 4.38, and Nuclear Option and summarize simulator, subsystem, profile, and expectation totals.",
+  "inputs": [],
+  "outputs": [
+    {
+      "name": "summary",
+      "annotation": "dict[str, Any]"
+    }
+  ],
+  "instances": [
+    {
+      "id": "matrix",
+      "node": "dcsctl/core/mission_corpus/build_chucks_subsystem_matrix"
+    },
+    {
+      "id": "summarize",
+      "node": "dcsctl/core/mission_corpus/summarize_chucks_subsystem_matrix"
+    }
+  ],
+  "wires": [
+    {
+      "from": "matrix.out",
+      "to": "summarize.in:cases"
+    },
+    {
+      "from": "summarize.out",
+      "to": "output:summary"
+    }
+  ],
+  "cases": [
+    {
+      "id": "full_chucks_subsystem_matrix_totals",
+      "description": "180 Chuck's Guide subsystem cases across 27 (sim, aircraft) profiles and 18 subsystems",
+      "inputs": {},
+      "expected": {
+        "total": 180,
+        "profiles": 27,
+        "subsystems": 18,
+        "by_sim": {
+          "dcs": 158,
+          "bms": 13,
+          "nuclear_option": 9
+        },
+        "by_kind": {
+          "control": 97,
+          "jester": 19,
+          "workflow": 13,
+          "repeat_refuse": 11,
+          "repeat_exec": 28,
+          "block_non_radar": 9,
+          "power": 3
+        },
+        "by_subsystem": {
+          "lantirn": 21,
+          "carrier": 17,
+          "aa_radar": 38,
+          "defensive": 12,
+          "nav_comms": 8,
+          "aar": 5,
+          "cold_start": 3,
+          "emergency": 16,
+          "tgp": 12,
+          "sead": 7,
+          "takeoff_land": 3,
+          "atflir": 8,
+          "anti_ship": 2,
+          "ag_strike": 8,
+          "safety": 9,
+          "engine_power": 3,
+          "gunsight": 1,
+          "shkval_sead": 7
+        }
+      }
+    }
+  ]
+}

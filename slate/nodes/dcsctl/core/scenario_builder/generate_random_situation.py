@@ -14,6 +14,7 @@ def generate_random_situation(
         'bvr_intercept': (aircraft in BVR_CAPABLE, f'{aircraft} is not BVR-capable.'),
         'bomber_intercept': (aircraft in BOMBER_INTERCEPT_CAPABLE, f'{aircraft} lacks high-altitude intercept capability.'),
         'ag_cas_strike': (aircraft in AG_CAPABLE, f'{aircraft} lacks air-to-ground capability.'),
+        'tgp_lgb_strike': (aircraft in TGP_LGB_CAPABLE, f'{aircraft} lacks targeting pod or laser designator.'),
         'sead_strike': (aircraft in SEAD_CAPABLE, f'{aircraft} lacks SEAD capability.'),
         'anti_ship_strike': (aircraft in ANTI_SHIP_CAPABLE, f'{aircraft} lacks anti-ship capability.'),
         'aar_tanker': (aircraft in AAR_CAPABLE, f'{aircraft} lacks aerial refueling capability.')

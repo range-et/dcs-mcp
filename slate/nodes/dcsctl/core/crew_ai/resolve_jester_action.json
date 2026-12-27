@@ -8,14 +8,16 @@
       "code": "assert resolve_jester_action('F-14B', 'break_lock') == ('10025', 1.0, 'Jester drop radar track')"
     },
     {
-      "code": "assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+      "code": "assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.3, 'Jester TID range 100 NM')"
     }
   ],
   "check": [
     "def test_resolve_jester_action():",
     "    assert resolve_jester_action('F-14B', 'break-lock') == ('10025', 1.0, 'Jester drop radar track')",
     "    assert resolve_jester_action('F-14A-135-GR', 'iceman hold')[0] == '10088'",
-    "    assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.5, 'Jester TID range 100 NM')"
+    "    assert resolve_jester_action('F-14BU', 'tid 100') == ('10022', 0.3, 'Jester TID range 100 NM')",
+    "    assert resolve_jester_action('F-14B', 'lantirn designate') == ('10014', 1.0, 'Jester LANTIRN designate')",
+    "    assert resolve_jester_action('F-14B', 'wpn gbu12') == ('10027', 0.27, 'Jester bomb type GBU-12')"
   ],
   "verification": {
     "nodeId": "dcsctl/core/crew_ai/resolve_jester_action",

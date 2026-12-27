@@ -334,7 +334,7 @@ def test_mission_corpus_pruner_prompts_and_flow_full_coverage() -> None:
     for seed in range(1, 400):
         spec = mission_corpus.propose_corpus_candidate(seed)
         seen_sits.add(spec.situation)
-    assert len(seen_sits) == 16
+    assert len(seen_sits) == 17
     assert (
         mission_corpus.propose_corpus_candidate(1, ",").aircraft
         in mission_corpus.DEFAULT_CORPUS_AIRCRAFT

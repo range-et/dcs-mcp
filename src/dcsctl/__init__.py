@@ -3,12 +3,12 @@
 from importlib.metadata import version
 from typing import Any, NamedTuple
 from dcsctl.core.semantic_guard import check_action_grounding, check_command_semantics
+from dcsctl.core.mission_corpus import build_chucks_subsystem_matrix, summarize_chucks_subsystem_matrix, build_coverage_grid, summarize_coverage_grid, build_mission_prompts, evaluate_mission_sanity, propose_corpus_candidate, summarize_corpus_entry, evaluate_debug_delta, PilotProbe, DebugDelta
 from dcsctl.core.clickable import build_highlight_wire, find_clickable_switch, parse_clickabledata
 from dcsctl.core.assists import decide_auto_cms, parse_dcs_flight_state, parse_dcs_threat_state, AssistDecision, format_flight_context, advise_evasion
 from dcsctl.core.coach import evaluate_telemetry_check
 from dcsctl.core.tts import sanitize_for_speech
 from dcsctl.core.flight_engineer import decide_engine_assist, EngineAssistDecision
-from dcsctl.core.mission_corpus import build_coverage_grid, summarize_coverage_grid, build_mission_prompts, evaluate_mission_sanity, propose_corpus_candidate, summarize_corpus_entry, evaluate_debug_delta, PilotProbe, DebugDelta
 from dcsctl.core.scenario_builder import build_mission_lua, generate_random_situation, summarize_mission_lua
 from dcsctl.core.hud_banner import format_hud_wire, infer_hud_tone
 from dcsctl.core.tactical import nearest_friendly_divert, normalize_fuel_kg, TacticalAirbase
@@ -37,6 +37,13 @@ __version__ = version("dcsctl")
 def action_grounding_flow(user_text: str, answer_text: str, acted: bool) -> str:
     v_guard = check_action_grounding(user_text=user_text, answer_text=answer_text, acted=acted)
     return v_guard
+
+
+# slate: flows/dcsctl/chucks_matrix_flow
+def chucks_matrix_flow() -> dict[str, Any]:
+    v_matrix = build_chucks_subsystem_matrix()
+    v_summarize = summarize_chucks_subsystem_matrix(cases=v_matrix)
+    return v_summarize
 
 
 # slate: flows/dcsctl/clickable_highlight_flow

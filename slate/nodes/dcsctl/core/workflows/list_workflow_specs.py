@@ -10,13 +10,21 @@ def list_workflow_specs(aircraft: str = "") -> tuple[WorkflowSpec, ...]:
     caps = capabilities_for_aircraft(raw)
     blocked: set[str] = set()
     if caps.aa_radar == "none":
+        blocked.update({"radar_lock", "wvr_radar"})
+    elif caps.aa_radar == "wvr":
         blocked.add("radar_lock")
+    else:
+        blocked.add("wvr_radar")
     if not caps.carrier_capable:
         blocked.add("carrier_launch")
     if caps.aar_type == "none":
         blocked.add("aar_refuel")
     if not caps.ag_capable:
         blocked.add("air_to_ground")
+    if not caps.has_tgp:
+        blocked.add("tgp_lgb")
+    if not (caps.has_cms or caps.has_rwr):
+        blocked.add("defensive_ecm")
     if not caps.armed:
-        blocked.update({"weapons_attack", "radar_lock", "air_to_ground"})
+        blocked.update({"weapons_attack", "radar_lock", "wvr_radar", "air_to_ground", "tgp_lgb"})
     return tuple(w for w in specs if w.workflow_id not in blocked)

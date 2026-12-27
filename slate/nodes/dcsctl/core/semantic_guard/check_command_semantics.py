@@ -1,10 +1,4 @@
-def check_command_semantics(
-    user_text: str,
-    control_label: str,
-    control_interface: str,
-    control_value: Any = None,
-    aircraft: str = "",
-) -> str:
+def check_command_semantics(user_text: str, control_label: str, control_interface: str = '', control_value: Any = None, aircraft: str = '') -> str:
     if is_question_or_negated_action(user_text):
         return 'question_or_negated'
     mlm = is_mechanical_lock_mismatch(user_text, control_label, aircraft)
@@ -14,7 +8,8 @@ def check_command_semantics(
         return guard
     text = user_text.lower().strip()
     label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]
-    up_re, down_re = r'\b(?:up|raise|raised|retract|retracted)\b', r'\b(?:down|lower|lowered|extend|extended)\b'
+    up_re = r'\b(?:up|raise|raised|retract|retracted)\b'
+    down_re = r'\b(?:down|lower|lowered|extend|extended)\b'
     drop_down = bool(re.search(r'\bdrop(?:ped)?\b', text)) and bool(re.search(r'\b(?:gear|hook|tailhook|flaps?|boards?|brakes?|ramp|ladder)\b', text))
     has_up, has_down = bool(re.search(up_re, text)), bool(re.search(down_re, text)) or drop_down
     if has_up and has_down:
@@ -39,6 +34,6 @@ def check_command_semantics(
     req_on, req_off = has_on and not has_off, has_off and not has_on
     lbl_on, lbl_off = bool(re.search(r'\bon\b', label)), bool(re.search(r'\boff\b', label))
     is_multi = control_interface == 'set_state' or bool(re.search(r'/|\b(?:bright|brt|dim|norm|steady|flash|high|low|auto|arm-off|off-arm|inc|increase|cycle|toggle)\b', label))
-    if (req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)) or (req_on and lbl_off and not lbl_on and not is_multi) or (req_off and lbl_on and not lbl_off and not is_multi):
+    if (not is_multi and ((req_up and re.search(down_re, label)) or (req_down and re.search(up_re, label)) or (req_on and ((lbl_off and not lbl_on) or label.startswith('decrease ') or bool(re.search(r'-\s*down\b', label)))) or (req_off and lbl_on and not lbl_off))):
         return 'opposite_direction'
     return ''

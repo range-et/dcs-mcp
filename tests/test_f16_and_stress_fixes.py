@@ -147,22 +147,22 @@ def test_f16c_fc2024_and_mod_registration_and_clickable_parsing(tmp_path: Path) 
     assert module_for("F-16C_50") is not None
     assert family_for_aircraft("viper") == "F-16C_50"
     assert family_for_aircraft("F-5E-3_FC") == "F-15C"
-    assert len(list_workflow_specs("f16")) == 8
+    assert len(list_workflow_specs("f16")) == 11
     assert dcs_tools.normalize_aircraft("f-5e_fc") == "F-5E-3_FC"
     assert dcs_tools.normalize_aircraft("A-4") == "A-4E-C"
     assert dcs_tools.normalize_aircraft("F22") == "F-22A"
     assert dcs_tools.normalize_aircraft("raptor") == "F-22A"
 
-    # Single-engine FC2024 cold start & unambiguous gear checks
+    # Single-engine FC2024 cold start & verified DCS-BIOS F-16 GEAR_HANDLE polarity (1=UP, 0=DN)
     f86_cs = find_workflow_spec("cold_start", "F-86F_FC")
     assert f86_cs is not None
     assert all("RPM.right" not in c for s in f86_cs.steps for c in s.telemetry_checks)
     f16_to = find_workflow_spec("takeoff", "F-16C_50")
     f16_ld = find_workflow_spec("landing", "F-16C_50")
     assert f16_to is not None
-    assert "GEAR_HANDLE == 0" in f16_to.steps[0].telemetry_checks
+    assert "GEAR_HANDLE == 1" in f16_to.steps[0].telemetry_checks
     assert f16_ld is not None
-    assert "GEAR_HANDLE == 1" in f16_ld.steps[0].telemetry_checks
+    assert "GEAR_HANDLE == 0" in f16_ld.steps[0].telemetry_checks
     a4_to = find_workflow_spec("takeoff", "A-4E-C")
     f22_to = find_workflow_spec("takeoff", "F-22A")
     assert a4_to is not None

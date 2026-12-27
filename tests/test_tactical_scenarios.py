@@ -323,11 +323,11 @@ def test_all_16_situations_capability_pruning_and_prompt_branches(
     assert {s.situation for s in dcs_scenarios} == set(ALL_SITUATIONS)
 
 
-def test_multisim_36_tactical_scenarios_and_router_sanity() -> None:
+def test_multisim_37_tactical_scenarios_and_router_sanity() -> None:
     all_scenarios = mission_corpus.build_multisim_scenarios("all")
-    assert len(all_scenarios) == 36
-    assert len({s.scenario_id for s in all_scenarios}) == 36
-    assert len(mission_corpus.build_multisim_scenarios("dcs")) == 16
+    assert len(all_scenarios) == 37
+    assert len({s.scenario_id for s in all_scenarios}) == 37
+    assert len(mission_corpus.build_multisim_scenarios("dcs")) == 17
     assert len(mission_corpus.build_multisim_scenarios("bms")) == 10
     assert len(mission_corpus.build_multisim_scenarios("nuclear_option")) == 10
     with pytest.raises(ValueError, match="Unknown simulator filter"):

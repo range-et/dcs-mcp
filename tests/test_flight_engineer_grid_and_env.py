@@ -284,7 +284,10 @@ def test_flight_engineer_core_presets_and_flow() -> None:
     assert plan_power_mode("F-16C_50", "radiators auto").steps == ()
     assert plan_power_mode("A-4E-C", "approach").steps[0].control_query == "APC"
     assert plan_power_mode("Su-33", "approach").steps[0].control_query == "Autothrust"
-    assert plan_power_mode("FA-18C_hornet", "approach").steps[0].control_query == "Auto Throttle"
+    assert plan_power_mode("FA-18C_hornet", "approach").steps[0].control_query == (
+        "ATC Engage/Disengage"
+    )
+    assert plan_power_mode("F-14B", "approach").steps[0].control_query == "Auto Throttle"
     assert plan_power_mode("A-10A", "combat power").steps[0].value == -1.0
 
     no_ctx = FlightContext(sim="nuclear_option", airborne=True, coolant_temp_c=130.0)
@@ -618,7 +621,7 @@ def test_paused_multisim_guards(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_chucks_workflows_and_300_cell_multisim_grid() -> None:
     all_wf = list_workflow_specs()
-    assert len(all_wf) == 56
+    assert len(all_wf) == 74
     f15_land = find_workflow_spec("landing", "F-15C")
     assert f15_land is not None
     assert f15_land.tool_protocol == PROTOCOL_NOTE

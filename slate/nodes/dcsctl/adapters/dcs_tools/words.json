@@ -2,12 +2,32 @@
   "slate": 3,
   "name": "words",
   "intent": "Atomic helper words in dcsctl/adapters/dcs_tools.",
-  "contract": "Deterministic typed unit for words.",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports (re is already imported). Normalize s = text.lower(); s = re.sub(r'\\bair[\\s-]+to[\\s-]+ground\\b|\\ba[-/]g\\b', ' ag ', s); s = re.sub(r'\\bair[\\s-]+to[\\s-]+air\\b|\\ba[-/]a\\b', ' aa ', s); s = re.sub(r'\\ba/p\\b', ' ap ', s); s = re.sub(r'\\bltd/r\\b', ' ltdr ', s). Return [w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', s)]. Unit Check ONLY: def test_w(): assert 'ag' in words('(7) Air-to-Ground Mode') and 'ag' in words('Master Mode Button - A/G') and 'ltdr' in words('LTD/R Switch - ARM')",
+  "check": [
+    "def test_words():",
+    "    assert 'ag' in words('Master Mode Button - A/G')",
+    "    assert 'aa' in words('ICP Master Mode Button - A-A')",
+    "    assert 'ap' in words('UFC Function Selector Pushbutton - A/P')",
+    "    assert 'ltdr' in words('LTD/R Switch - ARM')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/words",
+    "state": "passed",
+    "timestamp": 1798362227113,
+    "sourceHash": "sha256:46dd7feaff28a2c0afe88cd6f4979868b40ebba5b195795cb2aac556784389e0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 4,
   "imports": [
     "import re"
   ],
   "codeFile": "words.py",
-  "codeHash": "sha256:225397257825641a3f83f29d77d8cdfccba1acfef1efdbc69dbb18e56edac7a2"
+  "codeHash": "sha256:46dd7feaff28a2c0afe88cd6f4979868b40ebba5b195795cb2aac556784389e0"
 }

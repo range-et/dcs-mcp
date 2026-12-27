@@ -7,7 +7,7 @@ from dcsctl.core.chat import ChatSettings
 from pathlib import Path
 from dcsctl.adapters import cockpit_ops, flight_engineer, tactical, dcs_tools, sim_registry, trace_store
 import re
-from dcsctl.core.semantic_guard import is_question_or_negated_action, check_command_semantics, evaluate_repeat_guard, answer_grounding_flow
+from dcsctl.core.semantic_guard import is_question_or_negated_action, check_command_semantics, evaluate_repeat_guard, is_mechanical_lock_mismatch, answer_grounding_flow
 import json
 import urllib.request
 from dcsctl.adapters.credentials import NoRedirect
@@ -15,7 +15,6 @@ from dcsctl.core.errors import DcsctlError
 from collections.abc import Callable
 import urllib.error
 from dcsctl.core.routing_gate import route_turn_flow
-from dcsctl.core.semantic_guard import is_mechanical_lock_mismatch
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_prelude
@@ -28,7 +27,7 @@ SYSTEM = (
     "You are Joker, the pilot's unified female Virtual RIO / backseater and cockpit assistant across all aircraft. "
     "Human and AI share the same command catalogue, live flight/stores/RWR/tactical context, workflows, keybinds, radio menu, desktop views, F-14 Jester proxy, 3D switch highlighting, Auto-CMS assist, scenario builder, and telemetry. "
     "1) Holistic, aircraft-agnostic cockpit & mission execution: interpret every command through the live aircraft's own installed catalogue, workflows, and current Flight state (AIRBORNE vs ON GROUND, IAS, AGL, gear, speedbrake, Stores, Threat/RWR, Tactical). "
-    "If a clear matching control for the current flight phase is already listed under Installed commands matching this request, call execute_command directly; otherwise call search_commands FIRST with aviation keywords/abbreviations or get_workflow for the live aircraft, then immediately call execute_command. "
+    "If a clear matching control for the current flight phase is already listed under Installed commands matching this request, call execute_command directly; otherwise call search_commands FIRST with aviation keywords/abbreviations or get_workflow for the live aircraft, then immediately call execute_command. On F-16C, targeting pod (TGP/Litening/Sniper) power is RIGHT HDPT Switch - ON and HTS/HARM pod power is LEFT HDPT Switch - ON. "
     "Never execute a ground-only control (wheel/parking brake, nosewheel steering, chocks) while AIRBORNE — deceleration in flight means aerodynamic drag (airbrake/speedbrake/spoilers); when airborne speedbrake is IN, extend/toggle it (never pick Off/Retract); on the ground, brakes means wheel/parking brakes. "
     "Issue AT MOST ONE execute_command per turn (never call two execute_command tools in the same turn). "
     "For any compound or prerequisite-dependent request on any aircraft (e.g. mode switch + radar lock, Jester takeover + radar lock, enable Auto-CMS + missile check, carrier deck setup, landing gear + flaps, airshow smoke/display config), "
@@ -36,7 +35,7 @@ SYSTEM = (
     "NEVER ask the pilot for confirmation on normal cockpit, radar, lock, unlock, combat mode, master arm, weapons, "
     "countermeasures, airbrake, carrier launch, airshow, or spawn requests — execute immediately. "
     "Answer missile/ammo/stores/flare questions directly from Stores when shown; if the pilot states a broad goal (like wanting to land or prep for a carrier shot), give brief guidance or execute only clearly requested steps rather than flipping a random switch. "
-    "2) Unified Virtual RIO & F-14 Jester delegation: on F-14 variants, seamlessly use command_jester under the hood for RIO/radar/TID/WCS/CASE I/Iceman tasks; if the pilot asks you to take over for Jester or mute Jester, call command_jester with 'silent' so only Joker's voice handles callouts while driving Jester's controls. Reply in concise radio brevity (1-2 short sentences). "
+    "2) Unified Virtual RIO & F-14 Jester delegation: on F-14 variants, ALWAYS call command_jester (never execute_command with raw Jester IDs) for RIO/radar/LANTIRN/A-G ordnance/TID/WCS/CASE I/Iceman tasks; if the pilot asks you to take over for Jester or mute Jester, call command_jester with 'silent' so only Joker's voice handles callouts while driving Jester's controls. Reply in concise radio brevity (1-2 short sentences). "
     "3) Clickable-cockpit graceful fallback (all aircraft): if a requested control cannot be actuated directly (unavailable, unbound, or requires physical HOTAS/switch interaction), call highlight_switch to box it in the 3D cockpit and tell the pilot where it is (plus any keybind). "
     "4) Radio comms menu (ATC, tanker, AWACS, wingman, ground crew, F10 menus): call send_radio_menu "
     "(e.g. 'atc,1,1' or 'open,f10,f2'). Desktop camera/utility views (cockpit, external, flyby, chase, map, "
@@ -90,7 +89,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("awacs_call", "NATO brevity AWACS/GCI call (picture, bogey_dope, declare, bullseye, divert).", {"mode": {"type": "string", "enum": ["picture", "bogey_dope", "declare", "bullseye", "divert"]}}),
     ("send_radio_menu", "Send a bounded DCS radio comms menu sequence or preset (e.g. atc,1,1 or open,f10,f2).", {"steps": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("trigger_view", "Switch desktop DCS camera view or utility (cockpit, external, flyby, chase, map, kneeboard, active_pause; no VR).", {"name": {"type": "string"}, "more_steps": {"type": "boolean"}}),
-    ("command_jester", "Issue a verified Heatblur F-14A/B/BU Jester or Iceman command (e.g. break_lock, tid_100, wcs_tws, iceman_hold, silent).", {"action": {"type": "string"}, "more_steps": {"type": "boolean"}}),
+    ("command_jester", "Issue a verified Heatblur F-14A/B/BU Jester or Iceman command (e.g. break_lock, tid_100, wcs_on, lantirn_designate, lantirn_narrow, lantirn_wide, lantirn_expanded, lantirn_inhibit_auto, wpn_gbu12, wpn_attk_man, a2g, iceman_hold, silent).", {"action": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("build_scenario", "Generate a launchable Caucasus .miz scenario (explicit or seeded random situation with weather/carrier/night) for an installed aircraft.", {"aircraft": {"type": "string"}, "airfield": {"type": "string"}, "start_mode": {"type": "string"}, "time_of_day": {"type": "string"}, "weather": {"type": "string"}, "situation": {"type": "string"}, "use_carrier": {"type": "boolean"}, "seed": {"type": "integer"}, "bandit_aircraft": {"type": "string"}, "bandit_count": {"type": "integer", "minimum": 1, "maximum": 4}, "include_awacs": {"type": "boolean"}, "include_tanker": {"type": "boolean"}}),
     ("spawn_aircraft", "Spawn one AI aircraft ahead of the player in the running mission (hostile unless the pilot says friendly) for lock or intercept practice, e.g. F-4E, MiG-29, Su-27.", {"aircraft": {"type": "string"}, "side": {"type": "string", "enum": ["hostile", "friendly"]}, "distance_nm": {"type": "number", "minimum": 0.5, "maximum": 20}}),
     ("highlight_switch", "Highlight/box a clickable 3D cockpit switch when Joker cannot actuate it directly, or report its physical keybind.", {"query": {"type": "string"}, "more_steps": {"type": "boolean"}}),
@@ -288,17 +287,8 @@ def _context_observed_live(system: str, text: str) -> bool:
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_exec_command
 # intent: Validate, semantically guard with repeat-call safety (eject x3; jettison/cutoff/weapon release x2 when Repeat-Call Guard is enabled, or single-call in Eager mode), and execute one discovered cockpit command without consuming discovered IDs before validation or local escalation.
-# contract: JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. _ = chat; cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, arguments['value'], aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'repeat_call_required': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return evaluate_repeat_guard(user_text, label, arguments['value'])[1], {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop, user_text=user_text); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: return f'Command not confirmed: {exc}. No automatic retry.', {}. discovered.pop(cid, None). If more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')): return None, {'executed': out}. Return out, {}. Unit Check ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')
-def _exec_command(
-    store: ChatStore,
-    settings: Any,
-    arguments: dict[str, Any],
-    discovered: dict[str, tuple[str, str, str, str]],
-    stop: threading.Event,
-    user_text: str,
-    chat: str,
-    local: bool = False,
-) -> tuple[str | None, dict[str, Any]]:
+# contract: JPL-60 <= 40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. _ = chat; cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, arguments['value'], aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'repeat_call_required': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return evaluate_repeat_guard(user_text, label, arguments['value'])[1], {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop, user_text=user_text); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: (if local and any(m in str(exc).lower() for m in ('momentary', 'numeric value', 'integer argument', 'text argument', 'outside the installed')): raise; return f'Command not confirmed: {exc}. No automatic retry.', {}). discovered.pop(cid, None). If more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')): return None, {'executed': out}. Return out, {}. Unit Check ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')
+def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:
     _ = chat
     cid = arguments.get('command_id')
     more = arguments.get('more_steps', False)
@@ -327,6 +317,8 @@ def _exec_command(
             raise
         return f'Command not confirmed: {exc}. No automatic retry.', {}
     except (DcsctlError, OSError) as exc:
+        if local and any(m in str(exc).lower() for m in ('momentary', 'numeric value', 'integer argument', 'text argument', 'outside the installed')):
+            raise
         return f'Command not confirmed: {exc}. No automatic retry.', {}
     discovered.pop(cid, None)
     if more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')):
@@ -404,8 +396,8 @@ def _local_payload(messages: list[dict[str, Any]], tools: list[dict[str, Any]] |
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_request_context
-# intent: Precompute what the harness already knows for this request: the live aircraft, live flight/stores/RWR/tactical state, matching workflow controls and summary, best-ranked installed commands (registered as discovered), and only the tools that apply to that aircraft.
-# contract: STRICT JPL-60 <= 52 lines and <= 46 statements (NO PLR0915!), single-line def, ZERO blank lines, ZERO import statements inside the function (dcs_tools, DcsctlError, re, SYSTEM, CONTEXT_CANDIDATES, schemas, _resolve_live_context, is_mechanical_lock_mismatch, evaluate_repeat_guard are ALREADY imported at top-level), MAX 3 returns, NO E701. tools = schemas(); found, live_ctx, air_brk, profile = _resolve_live_context(settings, text). If found is None: return SYSTEM, tools. ac, sess = str(found.get('aircraft', '')), str(found.get('session', '')). jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []. wf_note, live_note = '', ''. brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in text.lower() for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\b(?:retract|stow|close|off|in)\b', text.lower())). ONLY WHEN sess not in ('', 'offline') and ac: if live_ctx: live_note = '\n' + live_ctx; FIRST add direct hits: for row in found.get('commands', [])[:CONTEXT_CANDIDATES]: lbl, unav = str(row.get('label', '')), str(row.get('unavailable') or ''); if unav: (if 'destructive' in unav.lower() or 'blocked' in unav.lower(): lines.append(f'- [BLOCKED] {lbl}: {unav}')); continue; if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))): continue; iface = str(row.get('interface', '')); val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}; vhint = f" [set_state int {val_p.get('minimum', 0)}..{val_p.get('maximum', 1)}]" if iface == 'set_state' else ''; discovered[row['id']] = (ac, sess, lbl, iface); lines.append(f"- {row['id']}: {lbl} [{row.get('category', '')}]{vhint}"); SECOND add workflow hits: wf = None; if not air_brk and not found.get('sim'): try: wf = dcs_tools.get_workflow(profile, text, ac); except (DcsctlError, OSError, ValueError, KeyError): wf = None; if wf is not None: added = 0; for row in wf.get('commands', []): wlbl = str(row.get('label', '')); if row.get('unavailable') or row['id'] in discovered or is_mechanical_lock_mismatch(text, wlbl, ac) or evaluate_repeat_guard(text, wlbl)[0] == 'mismatch': continue; wf_if, wf_vh = str(row.get('interface', '')), str(row.get('value_hint') or ''); tag = f'workflow {wf_if} {wf_vh}'.strip() if wf_if in ('set_state', 'axis', 'jester') and wf_vh else 'workflow'; discovered[row['id']] = (ac, sess, wlbl, wf_if); lines.append(f"- {row['id']}: {wlbl} [{tag}]"); added += 1; if added: wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}". note, sim_tag = ('F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'), (f" [{found['sim']}]" if found.get('sim') else ''). head = f'\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{live_note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools. Return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\n' + '\n'.join(lines), tools. Unit Check ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())
+# intent: Precompute live aircraft, flight/stores/RWR/tactical state, filtered direct & workflow installed commands, and applicable tools for a request.
+# contract: JPL-60 <= 46 lines, <= 44 stmts, 0 blank lines, 0 imports, max 3 returns, NO E701. Single-line def. Call _skip_candidate for BOTH direct and workflow rows! tools = schemas(); found, live_ctx, air_brk, profile = _resolve_live_context(settings, text). If found is None: return SYSTEM, tools. ac, sess = str(found.get('aircraft', '')), str(found.get('session', '')); jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []; wf_note, live_note = '', ''; low_t = text.lower(); ask_jester = bool(re.search(r'\b(?:jester|iceman)\b', low_t)); brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in low_t for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\b(?:retract|stow|close|off|in)\b', low_t)). If sess not in ('', 'offline') and ac: (if live_ctx: live_note = '\n' + live_ctx); for row in found.get('commands', [])[:CONTEXT_CANDIDATES]: lbl, unav, iface = str(row.get('label', '')), str(row.get('unavailable') or ''), str(row.get('interface', '')); (if unav: (if 'destructive' in unav.lower() or 'blocked' in unav.lower(): lines.append(f'- [BLOCKED] {lbl}: {unav}')); continue); (if row['id'] in discovered or _skip_candidate(text, ac, lbl, iface, ask_jester, air_brk, brk_in): continue); val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}; vhint = f" [set_state int {val_p.get('minimum', 0)}..{val_p.get('maximum', 1)}]" if iface == 'set_state' else ''; discovered[row['id']] = (ac, sess, lbl, iface); lines.append(f"- {row['id']}: {lbl} [{row.get('category', '')}]{vhint}"); wf = None; (if not air_brk and not found.get('sim'): try: wf = dcs_tools.get_workflow(profile, text, ac); except (DcsctlError, OSError, ValueError, KeyError): wf = None); if wf is not None: added = 0; for row in wf.get('commands', []): wlbl, wf_if = str(row.get('label', '')), str(row.get('interface', '')); (if row.get('unavailable') or row['id'] in discovered or _skip_candidate(text, ac, wlbl, wf_if, ask_jester): continue); wf_vh = str(row.get('value_hint') or ''); tag = f'workflow {wf_if} {wf_vh}'.strip() if wf_if in ('set_state', 'axis', 'jester') and wf_vh else 'workflow'; discovered[row['id']] = (ac, sess, wlbl, wf_if); lines.append(f"- {row['id']}: {wlbl} [{tag}]"); added += 1; (if added: wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'; sim_tag = f" [{found['sim']}]" if found.get('sim') else ''; head = f'\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{live_note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools. Return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\n' + '\n'.join(lines), tools. Unit Check ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())
 def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, str, str, str]]) -> tuple[str, list[dict[str, Any]]]:
     tools = schemas()
     found, live_ctx, air_brk, profile = _resolve_live_context(settings, text)
@@ -417,19 +409,20 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
         tools = [t for t in tools if t['function']['name'] != 'command_jester']
     lines: list[str] = []
     wf_note, live_note = '', ''
-    brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in text.lower() for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\b(?:retract|stow|close|off|in)\b', text.lower()))
+    low_t = text.lower()
+    ask_jester = bool(re.search(r'\b(?:jester|iceman)\b', low_t))
+    brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in low_t for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\b(?:retract|stow|close|off|in)\b', low_t))
     if sess not in ('', 'offline') and ac:
         if live_ctx:
             live_note = '\n' + live_ctx
         for row in found.get('commands', [])[:CONTEXT_CANDIDATES]:
-            lbl, unav = str(row.get('label', '')), str(row.get('unavailable') or '')
+            lbl, unav, iface = str(row.get('label', '')), str(row.get('unavailable') or ''), str(row.get('interface', ''))
             if unav:
                 if 'destructive' in unav.lower() or 'blocked' in unav.lower():
                     lines.append(f'- [BLOCKED] {lbl}: {unav}')
                 continue
-            if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))):
+            if row['id'] in discovered or _skip_candidate(text, ac, lbl, iface, ask_jester, air_brk, brk_in):
                 continue
-            iface = str(row.get('interface', ''))
             val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}
             vhint = f" [set_state int {val_p.get('minimum', 0)}..{val_p.get('maximum', 1)}]" if iface == 'set_state' else ''
             discovered[row['id']] = (ac, sess, lbl, iface)
@@ -443,17 +436,18 @@ def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, 
         if wf is not None:
             added = 0
             for row in wf.get('commands', []):
-                wlbl = str(row.get('label', ''))
-                if row.get('unavailable') or row['id'] in discovered or is_mechanical_lock_mismatch(text, wlbl, ac) or evaluate_repeat_guard(text, wlbl)[0] == 'mismatch':
+                wlbl, wf_if = str(row.get('label', '')), str(row.get('interface', ''))
+                if row.get('unavailable') or row['id'] in discovered or _skip_candidate(text, ac, wlbl, wf_if, ask_jester):
                     continue
-                wf_if, wf_vh = str(row.get('interface', '')), str(row.get('value_hint') or '')
+                wf_vh = str(row.get('value_hint') or '')
                 tag = f'workflow {wf_if} {wf_vh}'.strip() if wf_if in ('set_state', 'axis', 'jester') and wf_vh else 'workflow'
                 discovered[row['id']] = (ac, sess, wlbl, wf_if)
                 lines.append(f"- {row['id']}: {wlbl} [{tag}]")
                 added += 1
             if added:
                 wf_note = f"\nRelevant procedure ({wf.get('title', '')}): {wf.get('summary', '')}"
-    note, sim_tag = ('F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'), (f" [{found['sim']}]" if found.get('sim') else '')
+    note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'
+    sim_tag = f" [{found['sim']}]" if found.get('sim') else ''
     head = f'\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{live_note}{wf_note}'
     if not lines:
         return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools
@@ -573,6 +567,28 @@ def _search_or_call(
         if opt is not None and (not mentioned or dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) == req_ac):
             result = opt
     return result
+
+
+# slate: nodes/dcsctl/adapters/sim_assistant/_skip_candidate
+# intent: Filter unsafe, redundant, momentary set_state button traps, raw Jester IDs on Jester calls, opposite-direction, and airborne ground-brake candidates before LLM prompt injection.
+# contract: JPL-60 <= 18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _skip_candidate(text: str, ac: str, lbl: str, iface: str, ask_jester: bool, air_brk: bool = False, brk_in: bool = False) -> bool:. ll = lbl.lower(). If (iface == 'set_state' and ('button' in ll or 'pushbutton' in ll)) or (iface == 'jester' and ask_jester): return True. If is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or check_command_semantics(text, lbl, iface, None, ac) == 'opposite_direction': return True. If air_brk and any(g in ll for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel')): return True. Return bool(brk_in and 'on/off' not in ll and re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', ll)) (NO SIM103 if-return-True-return-False!). Unit Check ONLY: def test_sc(): assert _skip_candidate('air to ground mode', 'F-16C_50', 'Master Mode Button, A-G', 'set_state', False) and _skip_candidate('tell Jester zoom', 'F-14B', 'Jester LANTIRN zoom', 'jester', True) and not _skip_candidate('air to ground mode', 'F-16C_50', 'Master Mode Button - A-G', 'bind', False)
+def _skip_candidate(
+    text: str,
+    ac: str,
+    lbl: str,
+    iface: str,
+    ask_jester: bool,
+    air_brk: bool = False,
+    brk_in: bool = False,
+) -> bool:
+    ll = lbl.lower()
+    if (iface == 'set_state' and ('button' in ll or 'pushbutton' in ll)) or (iface == 'jester' and ask_jester):
+        return True
+    if is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or check_command_semantics(text, lbl, iface, None, ac) == 'opposite_direction':
+        return True
+    if air_brk and any(g in ll for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel')):
+        return True
+    return bool(brk_in and 'on/off' not in ll and re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', ll))
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_step_tool

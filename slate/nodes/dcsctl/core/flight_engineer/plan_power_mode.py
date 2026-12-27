@@ -11,7 +11,7 @@ def plan_power_mode(aircraft: str, mode: str) -> PowerPlan:
     if norm in ('radiators_auto', 'radiators_open'):
         return PowerPlan(aircraft=aircraft, mode=norm, steps=(), summary=f'{aircraft} has no manual radiator flaps.')
     if norm == 'approach' and caps.has_autothrottle:
-        q = 'APC' if aircraft == 'A-4E-C' else ('Autothrust' if aircraft == 'Su-33' else 'Auto Throttle')
+        q = 'APC' if aircraft == 'A-4E-C' else ('Autothrust' if aircraft == 'Su-33' else ('ATC Engage/Disengage' if aircraft == 'FA-18C_hornet' else 'Auto Throttle'))
         v: int | float | str | None = 2 if aircraft == 'A-4E-C' else None
         return PowerPlan(aircraft=aircraft, mode=norm, steps=(PowerStep(control_query=q, value=v),), summary=f'{aircraft} approach auto-throttle/APC engaged.')
     jet_axis: dict[PowerMode, tuple[float, str]] = {

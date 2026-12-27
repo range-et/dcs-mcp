@@ -16,7 +16,7 @@ def evaluate_repeat_guard(
         ok = len(re.findall(r'\bjettison\b', u)) >= 2
         cue = "Repeat call required: say 'jettison, jettison' to jettison."
     elif kind == 'fire_ext':
-        ok = len(re.findall(r'\bfire\s*(?:ext(?:inguisher)?|agent)\b', u)) >= 2
+        ok = len(re.findall(r'\bfire\s*(?:ext(?:inguisher)?|agent)\b|\b(?:(?:left|right|apu)\s+)?engine\s+fire\b|\bapu\s+fire\b', u)) >= 2
         cue = "Repeat call required: say 'fire ext, fire ext' to discharge."
     elif kind == 'engine_cutoff':
         ok = len(re.findall(r'\b(?:shut[\s-]*off|cut[\s-]*off|shut[\s-]*down|shutdown|kill|stop|cut|throttle\s+(?:to\s+)?off)\b', u)) >= 2

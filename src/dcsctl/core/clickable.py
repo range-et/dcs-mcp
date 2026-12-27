@@ -20,7 +20,7 @@ CLICKABLE_MOD_DIRS: dict[str, str] = {
     "F-16C_50": "F-16C",
     "F-14B": "F14",
     "F-14A-135-GR": "F14",
-    "F-14BU": "F14BU",
+    "F-14BU": "F14",
     "P-51D": "P-51D",
     "P-51D-30-NA": "P-51D",
     "TF-51D": "TF-51D",

@@ -5,6 +5,95 @@ import re
 from dcsctl.core.models import StrictModel
 
 
+# slate: nodes/dcsctl/core/control_index/_prelude
+# intent: Shared query stop words and aviation synonym groups for DCS, BMS, and Nuclear Option control lookup.
+# contract: Deterministic constant prelude for dcsctl/core/control_index.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared query stop words and aviation synonym groups for control indexing."""
+
+QUERY_STOP_WORDS: frozenset[str] = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "and",
+        "or",
+        "my",
+        "for",
+        "to",
+        "in",
+        "on",
+        "of",
+        "is",
+        "what",
+        "whats",
+        "where",
+        "how",
+        "show",
+        "give",
+        "me",
+        "please",
+        "key",
+        "keys",
+        "keybind",
+        "keybinds",
+        "binding",
+        "bindings",
+        "command",
+        "commands",
+        "control",
+        "controls",
+        "mode",
+        "turn",
+    }
+)
+
+QUERY_SYNONYM_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"nav", "navigation", "position", "pos", "exterior", "outside", "external"}),
+    frozenset({"salute", "shooter"}),
+    frozenset({"cat", "catapult", "launch", "launchbar", "launchpad", "hook", "strut", "kneel"}),
+    frozenset({"unfold", "spread", "fold", "folding"}),
+    frozenset({"hook", "tailhook", "arrestor", "arrester", "bypass"}),
+    frozenset({"landing", "taxi", "strobe", "anticollision", "beacon", "flood", "console", "nvg", "night"}),
+    frozenset({"startup", "start", "crank", "apu", "battery", "power", "pwr"}),
+    frozenset({"chaff", "flare", "cms", "cmds", "countermeasure", "dispense", "dispenser"}),
+    frozenset({"airbrake", "speedbrake", "brake", "spd", "brk", "board", "boards", "drag", "slow"}),
+    frozenset({"master", "arm", "hot", "safe"}),
+    frozenset({"radar", "wcs", "awg", "tid", "ddd", "lock", "fcr", "tdc", "designator", "tms", "depress", "target"}),
+    frozenset({"unlock", "undesignate", "deselect", "break", "clear", "cancel"}),
+    frozenset({"gun", "guns", "cannon", "dogfight", "bfm", "bore", "vertical"}),
+    frozenset({"jhmcs", "hmcs", "hmd", "helmet"}),
+    frozenset({"bvr", "tws", "rws", "stt", "amraam", "sparrow", "phoenix"}),
+    frozenset({"fox", "fox1", "fox2", "fox3", "wpn", "weapon", "store", "fire", "shoot", "trigger"}),
+    frozenset({"pickle", "rifle", "magnum", "bruiser", "wpn", "weapon", "store", "release", "bomb"}),
+    frozenset({"fox2", "sidewinder", "aim", "9", "aim9", "heater"}),
+    frozenset({"fox3", "amraam", "aim", "120", "aim120", "phoenix", "aim54"}),
+    frozenset({"fox1", "sparrow", "aim", "7", "aim7"}),
+    frozenset({"lantirn", "tgp", "tpod", "atflir", "litening", "sniper", "flir", "targeting", "hdpt", "hardpoint", "shkval", "mercury", "lltv", "electro", "optical"}),
+    frozenset({"laser", "lase", "ltd", "ltdr", "lst", "ranger", "designator"}),
+    frozenset({"unstow", "operate", "oper", "stow"}),
+    frozenset({"hts", "harm", "elint", "phantasmagoria", "sead", "hdpt"}),
+    frozenset({"harpoon", "antiship", "bruiser"}),
+    frozenset({"gear", "lg", "undercarriage"}),
+    frozenset({"down", "dn"}),
+    frozenset({"nosewheel", "nws", "steering"}),
+    frozenset({"jammer", "jmr", "ecm", "decm", "ircm"}),
+    frozenset({"transmit", "xmit"}),
+    frozenset({"standby", "stby"}),
+    frozenset({"manual", "man"}),
+    frozenset({"rwr", "alr", "alr67", "spo"}),
+    frozenset({"autothrottle", "autothrust", "atc", "apc"}),
+    frozenset({"autopilot", "ap"}),
+    frozenset({"steerpoint", "waypoint", "strg", "stpt", "dest"}),
+    frozenset({"heading", "hdg"}),
+    frozenset({"attitude", "att"}),
+    frozenset({"altitude", "alt"}),
+    frozenset({"tacan", "tcn"}),
+    frozenset({"icls", "ils", "acls"}),
+    frozenset({"emergency", "emer"}),
+)
+
+
 # slate: nodes/dcsctl/core/control_index/parse_diff_lua_removals
 # intent: Extract user-removed default bindings per normalized command name from a parsed DCS .diff.lua dictionary.
 # contract: Keep 2 lines, ZERO imports. Signature: def parse_diff_lua_removals(diff_data: dict[str, Any], device_name: str = 'Keyboard') -> dict[str, tuple[str, ...]]:. Return parse_diff_lua_bindings(diff_data, device_name, field='removed'). Unit Check ONLY: def test_pdlr(): assert parse_diff_lua_removals({'keyDiffs': {'1': {'name': 'Gear', 'removed': [{'key': 'G'}]}}}) == {'gear': ('G',)}
@@ -29,11 +118,12 @@ class ControlEntry(StrictModel):
 
     # slate: nodes/dcsctl/core/control_index/ControlEntry/score
     # intent: Compute deterministic relevance score for this ControlEntry against primary and synonym-expanded query tokens.
-    # contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If not primary and not expanded: return 1.0. Build label_w = set(re.findall(r'[a-z0-9]+', self.label.lower())) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. If pts == 0.0: return 0.0. Demote camera/view controls (excluding real gun/trigger/sight switches like CAMERA/GUN Trigger) when the user did NOT ask for a view/camera: view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}; cat_low = self.category.lower(); is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'}); if is_view and not (primary & view_words): pts *= 0.25. Return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0).
+    # contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If not primary and not expanded: return 1.0. Normalize norm_lbl = re.sub(r'\bltd/r\b', ' ltdr ', re.sub(r'\ba/p\b', ' ap ', re.sub(r'\ba[-/]a\b', ' aa ', re.sub(r'\ba[-/]g\b', ' ag ', self.label.lower())))). Build label_w = set(re.findall(r'[a-z0-9]+', norm_lbl)) and meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower())). Initialize pts = 0.0. For tok in primary: if any(w.startswith(tok) for w in label_w): pts += 4.0; elif any(w.startswith(tok) for w in meta_w): pts += 2.0. For tok in (expanded - primary): if not any(tok.startswith(p) for p in primary) and any(w.startswith(tok) for w in (label_w | meta_w)): pts += 1.5. If pts == 0.0: return 0.0. Demote camera/view controls (excluding real gun/trigger/sight switches like CAMERA/GUN Trigger) when the user did NOT ask for a view/camera: view_words = {'camera', 'view', 'views', 'glance', 'look', 'zoom', 'f2', 'f9', 'f10', 'external', 'flyby', 'chase', 'cockpit'}; cat_low = self.category.lower(); is_view = ('camera' in label_w or 'glance' in label_w or cat_low == 'view' or cat_low.startswith('view ')) and not (label_w & {'gun', 'trigger', 'sight'}); if is_view and not (primary & view_words): pts *= 0.25. Return max(0.05, pts + (0.5 if self.bindings else 0.0) - (0.5 if self.unavailable else 0.0)). In Unit Check, call entry.score(...) as a method and assert relative ordering (> 0.0 vs == 0.0).
     def score(self, primary: set[str], expanded: set[str]) -> float:
         if not primary and not expanded:
             return 1.0
-        label_w = set(re.findall(r'[a-z0-9]+', self.label.lower()))
+        norm_lbl = re.sub(r'\bltd/r\b', ' ltdr ', re.sub(r'\ba/p\b', ' ap ', re.sub(r'\ba[-/]a\b', ' aa ', re.sub(r'\ba[-/]g\b', ' ag ', self.label.lower()))))
+        label_w = set(re.findall(r'[a-z0-9]+', norm_lbl))
         meta_w = set(re.findall(r'[a-z0-9]+', (self.category + ' ' + self.identifier + ' ' + ' '.join(self.bindings)).lower()))
         pts = 0.0
         for tok in primary:
@@ -55,46 +145,28 @@ class ControlEntry(StrictModel):
 
 
 # slate: nodes/dcsctl/core/control_index/expand_query_tokens
-# intent: Split a query into primary keywords and synonym-expanded tokens for DCS/BMS/Nuclear Option controls across carrier, lighting, guns/BFM, BVR, weapon release / Fox 1-3 brevity, CMS, power/pwr, brakes, and radar.
-# contract: Keep <40 lines, ZERO blank lines, ZERO trailing spaces, ZERO import lines inside the function body (re is already in global scope). First normalize Fox codes: q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', query.lower()). Find r'[a-z0-9]+' in q_norm, drop {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}. Put remaining in primary. Start seed = set(primary), add tok[:-1] for tok in primary if len(tok) > 3 and tok.endswith('s'). If 'brake' in seed and 'lock' in seed: replace 'brake' with 'break' in primary (`primary = ['break' if t == 'brake' else t for t in primary]`) and update `seed.discard('brake'); seed.add('break')`. Set expanded = set(seed). Expand groups ({'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'}, {'salute', 'shooter'}, {'cat', 'catapult', 'launch', 'launchbar', 'launchpad', 'hook', 'strut', 'kneel'}, {'unfold', 'spread', 'fold', 'folding'}, {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'}, {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'}, {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'}, {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'}, {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'}, {'master', 'arm', 'hot', 'safe'}, {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'}, {'unlock', 'deselect', 'break', 'clear', 'cancel'}, {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'}, {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}, {'fox', 'fox1', 'fox2', 'fox3', 'rifle', 'magnum', 'bruiser', 'pickle', 'wpn', 'weapon', 'store', 'fire', 'shoot', 'trigger'}, {'fox2', 'sidewinder', 'aim', '9', 'aim9', 'heater'}, {'fox3', 'amraam', 'aim', '120', 'aim120', 'phoenix', 'aim54'}, {'fox1', 'sparrow', 'aim', '7', 'aim7'}): check `if seed & group: expanded |= group` (check against `seed`, NOT `expanded`). Return (set(primary), expanded).
+# intent: Split a query into primary keywords and synonym-expanded tokens using QUERY_STOP_WORDS and QUERY_SYNONYM_GROUPS.
+# contract: Keep <24 lines, ZERO blank lines, ZERO trailing spaces, ZERO import lines inside the function body (re, QUERY_STOP_WORDS, QUERY_SYNONYM_GROUPS are already in scope). Normalize phrases: q_norm = query.lower(); q_norm = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', q_norm); q_norm = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', q_norm); q_norm = re.sub(r'\ba/p\b', ' ap ', q_norm); q_norm = re.sub(r'\bltd/r\b', ' ltdr ', q_norm); q_norm = re.sub(r'\btail[\s-]*hook\b', ' hook ', q_norm); q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm). primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}. seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}. If 'brake' in seed and 'lock' in seed: primary.discard('brake'); primary.add('break'); seed.discard('brake'); seed.add('break'). expanded = set(seed). For group in QUERY_SYNONYM_GROUPS: (if seed & group: expanded |= group). Return (primary, expanded). In Unit Check, write ONLY: def test_eqt(): assert 'position' in expand_query_tokens('nav lights')[1] and 'hook' in expand_query_tokens('drop the tailhook')[0] and 'electro' in expand_query_tokens('shkval on')[1]
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
-    q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', query.lower())
-    tokens = re.findall(r'[a-z0-9]+', q_norm)
-    stop_words = {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}
-    primary = [t for t in tokens if t not in stop_words]
-    seed = set(primary)
-    for tok in primary:
-        if len(tok) > 3 and tok.endswith('s'):
-            seed.add(tok[:-1])
+    q_norm = query.lower()
+    q_norm = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', q_norm)
+    q_norm = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', q_norm)
+    q_norm = re.sub(r'\ba/p\b', ' ap ', q_norm)
+    q_norm = re.sub(r'\bltd/r\b', ' ltdr ', q_norm)
+    q_norm = re.sub(r'\btail[\s-]*hook\b', ' hook ', q_norm)
+    q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm)
+    primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}
+    seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}
     if 'brake' in seed and 'lock' in seed:
-        primary = ['break' if t == 'brake' else t for t in primary]
+        primary.discard('brake')
+        primary.add('break')
         seed.discard('brake')
         seed.add('break')
     expanded = set(seed)
-    groups = (
-        {'nav', 'navigation', 'position', 'pos', 'exterior', 'outside', 'external'},
-        {'salute', 'shooter'},
-        {'cat', 'catapult', 'launch', 'launchbar', 'launchpad', 'hook', 'strut', 'kneel'},
-        {'unfold', 'spread', 'fold', 'folding'},
-        {'hook', 'tailhook', 'arrestor', 'arrester', 'bypass'},
-        {'landing', 'taxi', 'strobe', 'anticollision', 'beacon', 'flood', 'console', 'nvg', 'night'},
-        {'startup', 'start', 'crank', 'apu', 'battery', 'power', 'pwr'},
-        {'chaff', 'flare', 'cms', 'countermeasure', 'dispense'},
-        {'airbrake', 'speedbrake', 'brake', 'spd', 'brk', 'board', 'boards', 'drag', 'slow'},
-        {'master', 'arm', 'hot', 'safe'},
-        {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'},
-        {'unlock', 'deselect', 'break', 'clear', 'cancel'},
-        {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
-        {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'},
-        {'fox', 'fox1', 'fox2', 'fox3', 'rifle', 'magnum', 'bruiser', 'pickle', 'wpn', 'weapon', 'store', 'fire', 'shoot', 'trigger'},
-        {'fox2', 'sidewinder', 'aim', '9', 'aim9', 'heater'},
-        {'fox3', 'amraam', 'aim', '120', 'aim120', 'phoenix', 'aim54'},
-        {'fox1', 'sparrow', 'aim', '7', 'aim7'}
-    )
-    for group in groups:
+    for group in QUERY_SYNONYM_GROUPS:
         if seed & group:
             expanded |= group
-    return (set(primary), expanded)
+    return (primary, expanded)
 
 
 # slate: nodes/dcsctl/core/control_index/format_combo

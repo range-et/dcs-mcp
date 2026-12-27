@@ -8,7 +8,7 @@ def decide_route(
         return RouteDecision(target='cloud', local_mode='none', reason='local_disabled')
     words = re.findall(r"[A-Za-z0-9']+", user_text)
     is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'
-    is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser)\b', user_text, re.I))
+    is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I))
     is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok)
     power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)
     checks = (

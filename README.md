@@ -14,14 +14,30 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,405 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **499 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
-  production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
-  16 DCS tactical situations / 36 multi-sim archetypes, 300-cell multi-sim coverage
-  grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy
-  (`146/146`), isolated wheel smoke, 0-warning Release C# plugin build, and **32/32
-  mutants killed** across all 4 campaigns.
-- **Live simulator evidence:** **16/16** live DCS World Repeat-Call Guard voice
+- **Automated CI:** 1,412 unit/property/Lua tests at **100.00% statement and branch
+  coverage** (10,542 statements / 3,756 branches), **504 Slate v3 nodes & 22
+  deterministic flows** (including `chucks_matrix_flow`), **74 Chuck's Guide
+  workflows**, **180-case Chuck's Guide subsystem matrix** across all **27
+  `(sim, aircraft)` profiles & 18 subsystems** (180/180 verified against live
+  installed DCS/BMS/Nuclear Option catalogs), **17 DCS tactical situations / 37
+  multi-sim archetypes** (including `tgp_lgb_strike` with F-14B `{F14-LANTIRN-TP}`
+  + `{BRU-32 GBU-12}`, Litening, ATFLIR, and Su-25T Shkval/Mercury), 300-cell
+  multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live), Ruff,
+  dual-platform strict Mypy (`147/147`), isolated wheel smoke, 0-warning Release C#
+  plugin build, and **34/34 mutants killed** across all 4 campaigns.
+- **Live simulator evidence:** **32/33** live DCS World Chuck's Guide subsystem
+  voice trials passed in the final pass across `F-14B` LANTIRN (`10/10`:
+  `RIO LANTIRN Power`, `Laser Arm`, Jester `10035` narrow `0.66` & `10014`
+  designate `1.0`, `HUD Air-to-Ground`, `Master Arm`, `0.00 s` single-`pickle`
+  refusal, `pickle, pickle` → `Store Release`; `Unstow` & `Wing Sweep Bomb Mode`
+  also verified in Rounds 1–3), `F-16C_50` Litening/HTS (`6/6`: `RIGHT HDPT`,
+  `LASER ARM`, `ICP A-G`, `WPN REL`, `LEFT HDPT`, `AP ALT HOLD`), `FA-18C_hornet`
+  ATFLIR/Harpoon/ATC (`7/7`: `FLIR Switch - ON`, `LTD/R - ARM`, `Master Mode A/G`,
+  `Weapon Release` on `pickle`/`bruiser`, `Probe EXTEND`, `ATC Engage/Disengage`),
+  `Su-25T` Shkval/SEAD (`6/6`: `(7) A-G`, `Electro-Optical`, `Laser Ranger`,
+  `Target Lock` allowed, `"lock that bandit"` refused, `magnum, magnum` →
+  `Weapon Fire`), and `A-4E-C` Shrike SEAD (`3/4`, `Bomb Release Button` passed
+  Rounds 1–3); **16/16** live DCS World Repeat-Call Guard voice
   trials passed across `F-16C_50`, `FA-18C_hornet`, and `F-15C` (0.00 s refusal on
   single `eject`/`fox 2`/`fox 3`/`jettison tanks`; 0.47–0.55 s local LFM bailout on
   `eject, eject, eject`; real weapon selection + release on `fox 2, fox 2` /
@@ -78,10 +94,13 @@ window, native DCS chat panel, terminal, and MCP (`joker2-mcp` / `dcs-mcp`).
 - **Live energy telemetry & BFM advice:** Reads live IAS, AGL, AoA (deg), G-load,
   Mach, RPM, fuel %, stores, snares, and tactical picture so Joker answers dogfight
   power/energy questions directly without flipping switches on a question.
-- **56 Chuck's Guide workflows & 3D switch highlight:** Capability-filtered workflows
-  across all 23 DCS aircraft (no radar lock on P-51D/A-10A, no weapons on TF-51D, no
-  carrier ops on F-15C), non-radar lock guard preventing mechanical friction-lock or
-  gun-fire misfires, and `a_cockpit_highlight` 3D switch boxing for clickable cockpits.
+- **74 Chuck's Guide workflows, 180-case subsystem matrix & 3D switch highlight:**
+  Capability-filtered workflows across all 23 DCS aircraft (including F-14A/B/BU
+  LANTIRN, F-16C Litening/HTS, F/A-18C ATFLIR/HARM/Harpoon, Su-25T Shkval/SEAD,
+  F-5E AN/APQ-159 WVR, and defensive/nav/emergency procedures; no A/A radar lock on
+  warbirds/attack jets while permitting Su-25T/A-10A A/G target locks), holistic
+  momentary-button & directional pre-filtering, and `a_cockpit_highlight` 3D switch
+  boxing across clickable cockpits (including `F-14BU`).
 - **Offline voice, female neural TTS & Option B hybrid router:** Optional
   Faster-Whisper CPU STT (push-to-talk or hands-free `"Joker"` wake word),
   Kokoro-82M neural TTS with Windows SAPI fallback and spoken aviation unit

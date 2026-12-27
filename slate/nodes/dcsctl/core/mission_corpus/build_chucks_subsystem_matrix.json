@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "build_chucks_subsystem_matrix",
+  "intent": "Build the exhaustive Chuck's Guide subsystem verification matrix across DCS World (all aircraft families including F-14 LANTIRN, F-16C TGP/HTS, F/A-18C ATFLIR/HARM/Harpoon, A-4E-C, P-51D/TF-51D, Su-25T Shkval/SEAD, Su-33, F-5E, FC3, UH-60L/MB-339A), Falcon BMS 4.38, and Nuclear Option.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_chucks_subsystem_matrix(sim: str = 'all', aircraft: str = '') -> tuple[SubsystemTestCase, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). ac_q = aircraft.strip().casefold(). Return tuple(SubsystemTestCase(case_id=cid, sim=s, aircraft=ac, subsystem=sub, voice_prompt=vp, expect_kind=ek, expect_tokens=toks) for cid, s, ac, sub, vp, ek, toks in CHUCKS_SUBSYSTEM_ROWS if (sim == 'all' or s == sim) and (not ac_q or ac.casefold() == ac_q)). Unit Check ONLY: def test_bcsm(): all_c = build_chucks_subsystem_matrix(); assert len(all_c) >= 120 and any(c.aircraft == 'F-14B' and c.subsystem == 'lantirn' for c in all_c)",
+  "check": [
+    "def test_build_chucks_subsystem_matrix():",
+    "    all_c = build_chucks_subsystem_matrix()",
+    "    assert len(all_c) >= 120",
+    "    assert any(c.aircraft == 'F-14B' and c.subsystem == 'lantirn' for c in all_c)",
+    "    assert any(c.aircraft == 'F-16C_50' and c.subsystem == 'tgp' for c in all_c)",
+    "    assert any(c.aircraft == 'FA-18C_hornet' and c.subsystem == 'atflir' for c in all_c)",
+    "    assert any(c.aircraft == 'Su-25T' and c.subsystem == 'shkval_sead' for c in all_c)",
+    "    assert len(build_chucks_subsystem_matrix('bms')) >= 12",
+    "    assert len(build_chucks_subsystem_matrix('nuclear_option')) >= 8",
+    "    pytest.raises(ValueError, build_chucks_subsystem_matrix, 'xplane')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/mission_corpus/build_chucks_subsystem_matrix",
+    "state": "passed",
+    "timestamp": 1798361730155,
+    "sourceHash": "sha256:bae5d83bb9206d6fb736258ba726548999dd54403ca66b2933f6c02c47659f57",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "uses": [
+    "dcsctl/core/mission_corpus/_prelude",
+    "dcsctl/core/mission_corpus/SubsystemTestCase"
+  ],
+  "codeFile": "build_chucks_subsystem_matrix.py",
+  "codeHash": "sha256:bae5d83bb9206d6fb736258ba726548999dd54403ca66b2933f6c02c47659f57"
+}

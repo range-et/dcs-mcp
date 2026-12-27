@@ -72,6 +72,20 @@ MUTATIONS = [
         "\n            ok = any(fox.count(tok) >= 1 for tok in set(fox))",
     ),
     (
+        "semantic-fuel-master-polarity",
+        SEMANTIC_GUARD,
+        "\n    if ('engine feed' in lbl and is_zero) or ('fuel master' in combined "
+        "and (is_one or bool(re.search(r'\\b(?:off|cut|shut)\\b', combined)))):",
+        "\n    if ('engine feed' in lbl and is_zero):",
+    ),
+    (
+        "semantic-ag-lock-su25t",
+        SEMANTIC_GUARD,
+        "\n        if combat_lock and caps is not None "
+        "and caps.aa_radar == 'none' and not ag_lock_ok:",
+        "\n        if combat_lock and caps is not None and caps.aa_radar == 'none':",
+    ),
+    (
         "throttle-percent-range",
         SEMANTIC_GUARD,
         "\n    if percent < 0.0 or percent > 100.0:",
@@ -235,6 +249,7 @@ def main() -> int:
     test_files = [
         "tests/test_aircraft_modules.py",
         "tests/test_chat.py",
+        "tests/test_chucks_exhaustive_matrix.py",
         "tests/test_controls_and_semantics.py",
         "tests/test_sim_assistant.py",
         "tests/test_catalog_tools.py",

@@ -8,11 +8,11 @@ def _classify_guarded_kind(
     lbl = control_label.lower().strip()
     is_zero = control_value in (0, 0.0, '0', False)
     is_valve_open = 'fuel' in lbl and 'valve' in lbl and 'shut' in lbl and control_value is not None and not is_zero
-    wpn_lbl = bool(re.search(r'\b(?:wpn\s*rel|weapon\s*release|weapon\s*fire|store\s*release|gun\s*fire|fire\s*gun|fire\s*cannon|gun\s*trigger|camera/gun\s*trigger|simpickle|simtrigger|missile\s*launch|launch\s*missile)\b', lbl)) or lbl in ('fire', 'trigger', 'pickle')
+    wpn_lbl = bool(re.search(r'\b(?:wpn\s*rel|weapon\s*release|weapon\s*fire|store\s*release|bomb\s*release|gun\s*fire|fire\s*gun|fire\s*cannon|gun\s*trigger|camera/gun\s*trigger|second\s*trigger\s*detent|gun-rocket\s*trigger|simpickle|simtrigger|missile\s*launch|launch\s*missile)\b', lbl)) or lbl in ('fire', 'trigger', 'pickle')
     ck = ''
-    if re.search(r'\beject(?:ion)?\b', lbl) and 'safety' not in lbl and 'arm ejection' not in lbl:
+    if re.search(r'\beject(?:ion)?\b', lbl) and not any(s in lbl for s in ('safety', 'arm ejection', 'safe/armed')):
         ck = 'eject'
-    elif re.search(r'\bjettison\b', lbl) and 'stow' not in lbl:
+    elif (re.search(r'\bjettison\b', lbl) and 'stow' not in lbl) or bool(re.search(r'\bcmds\s*:\s*jett\b', lbl)):
         ck = 'jettison'
     elif re.search(r'\bfire\b[^\n]*\b(?:ext(?:inguisher)?|agent)\b', lbl):
         ck = 'fire_ext'
@@ -26,7 +26,7 @@ def _classify_guarded_kind(
         uk = 'eject'
     elif re.search(r'\bjettison\b', u):
         uk = 'jettison'
-    elif re.search(r'\bfire\b[^\n]*\b(?:ext(?:inguisher)?|agent)\b', u):
+    elif re.search(r'\bfire\b[^\n]*\b(?:ext(?:inguisher)?|agent)\b|\b(?:(?:left|right|apu)\s+)?engine\s+fire\b|\bapu\s+fire\b', u):
         uk = 'fire_ext'
     elif is_destructive_request(u, '', control_value) and not is_valve_open:
         uk = 'engine_cutoff'
