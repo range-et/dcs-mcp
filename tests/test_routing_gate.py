@@ -171,7 +171,8 @@ def test_build_local_prompt_filter_tools_and_flow() -> None:
     slim = filter_tools_for_route(dc, tools)
     assert [t["function"]["name"] for t in slim] == ["execute_command", "escalate"]
     assert "more_steps" not in slim[0]["function"]["parameters"]["properties"]
-    assert "more_steps" in tools[19]["function"]["parameters"]["properties"]
+    exec_schema = next(t for t in tools if t["function"]["name"] == "execute_command")
+    assert "more_steps" in exec_schema["function"]["parameters"]["properties"]
     # Also cover schema with more_steps and no `required` key.
     no_req_tools = [
         {"function": {"name": "execute_command", "parameters": {"properties": {"more_steps": {}}}}}
@@ -281,7 +282,7 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     seen.clear()
     exec_calls: list[Any] = []
 
-    def exec_fail_once(_s: Any, cid: str, val: Any, *_a: Any) -> str:
+    def exec_fail_once(_s: Any, cid: str, val: Any, *_a: Any, **_kw: Any) -> str:
         exec_calls.append((cid, val))
         if val == "bad":
             raise ValueError("invalid value")
@@ -735,7 +736,9 @@ def test_greptile_assistant_and_trace_edge_cases(
     store2 = ChatStore(tmp_path / "s2")
     s_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
     store2.save_settings(s_on)
-    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Gear down: timed out; confirmed=False")
+    monkeypatch.setattr(
+        dcs_tools, "execute", lambda *_a, **_kw: "Gear down: timed out; confirmed=False"
+    )
     done, payload = agent._exec_command(
         store2,
         s_on,
@@ -787,7 +790,7 @@ def test_greptile_hybrid_more_steps_and_malformed_after_executed(
         },
     )
     monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
-    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Landing Gear Down: sent.")
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Landing Gear Down: sent.")
 
     seen_tool_counts: list[int] = []
     turns = iter(
@@ -893,11 +896,9 @@ def test_greptile_pass2_holistic_regression_guards(
     assert summary_legacy["total_calls"] == 3
     assert summary_legacy["prompt_tokens"] > (1 << 63) - 1
 
-    # #07: "cut the engine" / "cut fuel" stage CONFIRM REQUIRED in Ask and execute in Eager
-    assert is_destructive_request("cut the engine") == "destructive_command_blocked"
-    assert is_destructive_request("cut left engine") == "destructive_command_blocked"
-    assert is_destructive_request("cut fuel") == "destructive_command_blocked"
-    assert is_destructive_request("cut the throttle") == "destructive_command_blocked"
+    # #07: "cut the engine" / "cut fuel" require repeat call in Guard: Repeat and run on 2x or Eager
+    for phrase in ("cut the engine", "cut left engine", "cut fuel", "cut the throttle"):
+        assert is_destructive_request(phrase) == "destructive_command_blocked"
     assert is_destructive_request("stop fuel pump", "Fuel Boost Pump") == ""
     store_c = ChatStore(tmp_path / "s_cut")
     chat_c = store_c.new_chat()
@@ -912,12 +913,22 @@ def test_greptile_pass2_holistic_regression_guards(
         "cut the engine",
         chat_c,
     )
-    assert ask_msg is not None
-    assert "CONFIRM REQUIRED" in ask_msg
+    assert "Repeat call required" in (ask_msg or "")
+
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Engine Cut-Off: sent.")
+    rep_msg, _ = agent._exec_command(
+        store_c,
+        s_ask,
+        {"command_id": "e1", "value": None},
+        {"e1": ("F-16C_50", "s1", "Engine Cut-Off", "bind")},
+        threading.Event(),
+        "cut engine, cut engine",
+        chat_c,
+    )
+    assert rep_msg == "Engine Cut-Off: sent."
 
     s_eager = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True, confirm_destructive=False)
     store_c.save_settings(s_eager)
-    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "Engine Cut-Off: sent.")
     eager_msg, _ = agent._exec_command(
         store_c,
         s_eager,

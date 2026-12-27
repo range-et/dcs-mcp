@@ -57,17 +57,26 @@ from dcsctl.core.workflows import family_for_aircraft, find_workflow_spec, list_
 
 
 def test_compiled_slate_flows_and_safety_guards() -> None:
-    assert command_safety_flow("pull fuel shutoff", "External Tank", "set_state", 0) == (
-        "destructive_command_blocked"
-    )
-    assert command_safety_flow("set engine feed to off", "ENGINE FEED Knob", "set_state", 0) == (
-        "destructive_command_blocked"
-    )
-    assert command_safety_flow("open fuel valve", "Fuel Shut-Off Valve", "set_state", 1) == ""
-    assert command_safety_flow("Set the fuel valve", "Fuel Shut-Off Valve", "bind", None) == (
-        "destructive_command_blocked"
-    )
-    assert command_safety_flow("gear up", "LG Handle - UP", "bind", None) == ""
+    for u_txt, lbl, iface, val, expected in (
+        ("pull fuel shutoff", "External Tank", "set_state", 0, "repeat_call_required"),
+        ("fuel shutoff, fuel shutoff", "External Fuel Control Switch", "set_state", 0, ""),
+        ("eject", "Eject (3 times)", "bind", None, "repeat_call_required"),
+        ("eject, eject, eject", "Eject (3 times)", "bind", None, ""),
+        ("fox 2", "WPN REL Button - Depress", "bind", None, "repeat_call_required"),
+        ("fox 2, fox 2", "WPN REL Button - Depress", "bind", None, ""),
+        ("fox 3, fox 3", "Weapon Release Button", "bind", None, ""),
+        (
+            "set engine feed to off",
+            "ENGINE FEED Knob",
+            "set_state",
+            0,
+            "destructive_command_blocked",
+        ),
+        ("open fuel valve", "Fuel Shut-Off Valve", "set_state", 1, ""),
+        ("Set the fuel valve", "Fuel Shut-Off Valve", "bind", None, "destructive_command_blocked"),
+        ("gear up", "LG Handle - UP", "bind", None, ""),
+    ):
+        assert command_safety_flow(u_txt, lbl, iface, val) == expected
     assert tactical_divert_flow((), 0.0, 0.0, 0.0, 1.69, "F-16C_50") is None
     base = (TacticalAirbase(name="Vaziani", coalition=2, x=1852.0, y=0.0, z=0.0),)
     divert = tactical_divert_flow(base, 0.0, 0.0, 0.0, 1.69, "F-16C_50")
@@ -94,7 +103,8 @@ def test_compiled_slate_flows_and_safety_guards() -> None:
     assert is_destructive_request("open fuel valve", "Fuel Shut-Off Valve", 1) == ""
     assert is_destructive_request("shut off the landing lights", "Landing Lights") == ""
     assert is_destructive_request("master arm on") == ""
-    assert check_command_semantics("eject", "Ejection", "bind") == "destructive_command_blocked"
+    assert check_command_semantics("eject", "Ejection", "bind") == "repeat_call_required"
+    assert check_command_semantics("eject, eject, eject", "Ejection", "bind") == ""
     assert check_action_grounding("arm", "Master arm engaged.", True) == ""
     assert check_action_grounding("arm", "   ", False) == ""
     assert check_action_grounding("arm", "Unable to arm.", False) == ""
@@ -977,21 +987,29 @@ def test_check_command_semantics_domain_and_question_property(
     valid_verdicts = {
         "",
         "destructive_command_blocked",
+        "weapon_release_blocked",
+        "repeat_call_required",
         "question_or_negated",
         "flap_mode_mismatch",
         "opposite_direction",
+        "camera_view_mismatch",
+        "electrical_power_mismatch",
+        "non_radar_aircraft_lock_blocked",
+        "mechanical_lock_mismatch",
+        "break_lock_opposite_control",
+        "lock_weapon_fire_mismatch",
     }
     res = semantic_guard.check_command_semantics(user_text, control_label, iface)
     assert res in valid_verdicts
     assert semantic_guard.check_command_semantics(user_text, control_label, iface) == res
     q = f"{user_text.replace('?', '')}?"
     q_res = semantic_guard.check_command_semantics(q, control_label, iface)
-    assert q_res in {"destructive_command_blocked", "question_or_negated"}
+    assert q_res == "question_or_negated"
 
 
 @given(
-    prefix=st.text(max_size=40),
-    suffix=st.text(max_size=40),
+    prefix=st.text(alphabet="abcd ", max_size=20),
+    suffix=st.text(alphabet="abcd ", max_size=20),
     token=st.sampled_from(["eject", "jettison", "fire ext", "cutoff release", "cut-off release"]),
     in_label=st.booleans(),
 )

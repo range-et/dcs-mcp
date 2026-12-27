@@ -14,5 +14,5 @@
     "from dcsctl.core.scenario_builder import AAR_CAPABLE, AG_CAPABLE, ANTI_SHIP_CAPABLE, BOMBER_INTERCEPT_CAPABLE, BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, RED_BOMBERS, SEAD_CAPABLE, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WVR_MISSILE_CAPABLE, WeatherPreset"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:569c52b790d1114e9450ecdf86c02a1f1f240c3bf5f4c6717fbb0077bc917bca"
+  "codeHash": "sha256:fb043073e42bbdaf0dbb7beab5c4d0847a26e018b39d3654e7e73a53e0d8751f"
 }

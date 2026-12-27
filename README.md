@@ -15,22 +15,27 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 [build log](BUILDLOG.md) for current milestones and open limits:
 
 - **Automated CI:** 1,405 unit/property/Lua tests at **100.00% statement and branch
-  coverage**, **504 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
+  coverage**, **499 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
   production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
   16 DCS tactical situations / 36 multi-sim archetypes, 300-cell multi-sim coverage
   grid (246 applicable, 54 pruned, 196 canonical live), Ruff, strict Mypy
-  (`146/146`), isolated wheel smoke, 0-warning Release C# plugin build, and **30/30
+  (`146/146`), isolated wheel smoke, 0-warning Release C# plugin build, and **32/32
   mutants killed** across all 4 campaigns.
-- **Live simulator evidence:** **32/32** expanded live DCS tactical missions passed
-  across all **16 tactical situations** (A/A BVR, WVR Fox-2, guns BFM, Tu-95MS
-  bomber intercept, A/G CAS armor convoy, SEAD vs live Kub/Osa SAMs, anti-ship vs
-  frigate, CVN-74 Stennis / Kuznetsov deck launch, Case I & Case III night/IMC
-  carrier approaches, KC-135/KC135MPRS tanker AAR, low-fuel divert, land approach,
-  cold start, airshow, free flight; 241 unique `.miz` generated under
-  `%LOCALAPPDATA%\dcsctl\tactical_corpus_v2`, 2,238 invalid combos pruned);
-  **300/300** multi-sim coverage grid cells passed or verified pruned under Option B
-  Hybrid (**228/228** live DCS World cells across all **23 installed DCS aircraft**
-  and 110 hot-loaded missions, **11/11** live Falcon BMS 4.38 cells over
+- **Live simulator evidence:** **16/16** live DCS World Repeat-Call Guard voice
+  trials passed across `F-16C_50`, `FA-18C_hornet`, and `F-15C` (0.00 s refusal on
+  single `eject`/`fox 2`/`fox 3`/`jettison tanks`; 0.47–0.55 s local LFM bailout on
+  `eject, eject, eject`; real weapon selection + release on `fox 2, fox 2` /
+  `fox 3, fox 3` and `jettison tanks, jettison tanks` with zero Ask/Confirm modal
+  friction and zero `Fire Warning/Extinguisher` misfires); **32/32** expanded live
+  DCS tactical missions passed across all **16 tactical situations** (A/A BVR, WVR
+  Fox-2, guns BFM, Tu-95MS bomber intercept, A/G CAS armor convoy, SEAD vs live
+  Kub/Osa SAMs, anti-ship vs frigate, CVN-74 Stennis / Kuznetsov deck launch, Case I
+  & Case III night/IMC carrier approaches, KC-135/KC135MPRS tanker AAR, low-fuel
+  divert, land approach, cold start, airshow, free flight; 241 unique `.miz`
+  generated under `%LOCALAPPDATA%\dcsctl\tactical_corpus_v2`, 2,238 invalid combos
+  pruned); **300/300** multi-sim coverage grid cells passed or verified pruned under
+  Option B Hybrid (**228/228** live DCS World cells across all **23 installed DCS
+  aircraft** and 110 hot-loaded missions, **11/11** live Falcon BMS 4.38 cells over
   `FalconSharedMemoryArea` / 486 bindings, **7/7** live Nuclear Option 0.35.4 cells
   with 16/16 BepInEx plugins / 0 Joker errors, and **54/54** pruned cells verified
   across **515 live voice prompts**); **6/6** live DCS carrier catapult/ski-jump
@@ -38,9 +43,9 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
   `Pilot Salute`/`Catapult Salute` on CVN-74 Stennis; `Su-33` via Kuznetsov
   ski-jump) plus **4/4** cold-deck moving-carrier relative telemetry trials
   (`flight.carrier.*` at 25 kt deck speed); earlier **100/100** segregated DCS
-  micro-mission corpus and Ask-vs-Eager 3×-pulse voice ejection verified; one
-  unattended F-15C cold start, takeoff, and two-waypoint stepped-simulation run
-  passed ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
+  micro-mission corpus verified; one unattended F-15C cold start, takeoff, and
+  two-waypoint stepped-simulation run passed
+  ([evidence and limits](docs/mission-acceptance-2026-11-25.md)).
 - **Explicitly open:** Active 3D in-flight combat dispense in BMS and Nuclear Option
   (grid runs used live sim processes + real bindings with spy key capture), full DCS
   autonomous deck/airfield taxi & landing (#64), combat drone kill (#65), and
@@ -52,12 +57,18 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
   lazy-loaded optional plugins for Falcon BMS 4.38 (Win32 shared memory + `.key`
   parser + hardware scancode `SendInput`) and Nuclear Option (Rewired XML bindings +
   read-only single-player BepInEx 5 telemetry exporter).
-- **Toggleable destructive confirmation (`Confirm: Ask` ↔ `Confirm: Eager`):**
-  Defaults to safe 2-step `/confirm` on DCS destructive actions (eject, jettison,
-  fuel/engine cutoff) and safe blocking on Falcon BMS / Nuclear Option destructive
-  controls, with a one-click sidebar button and Settings dropdown to switch to eager
-  execution across DCS, MCP, BMS, and Nuclear Option. Eject sends 3 rapid
-  `LoSetCommand(83)` pulses in DCS.
+- **Aviation-native Repeat-Call Safety Guard (`Guard: Repeat` ↔ `Guard: Eager`):**
+  Zero modal Ask/Confirm friction. Bailout executes immediately on a **3× repeat**
+  (`"eject, eject, eject"`, sending 3 rapid `LoSetCommand(83)` pulses in DCS); live
+  weapon release (`"fox 1, fox 1"`, `"fox 2, fox 2"`, `"fox 3, fox 3"`,
+  `"rifle, rifle"`, `"magnum, magnum"`, `"bruiser, bruiser"`, `"pickle, pickle"`,
+  `"guns, guns"`) and destructive cockpit systems (`"jettison, jettison"`,
+  `"fire ext, fire ext"`, `"cut engine, cut engine"`) execute immediately on a
+  **2× repeat**. Single unrepeated calls are refused in `0.00 s` with the exact
+  repeat phrase; arming/selecting/locking remains 1-call instant; cross-category
+  mismatches (e.g. `Fire Warning/Extinguisher` on `"fox 2, fox 2"`) are always
+  hard-blocked and pre-filtered even in `Guard: Eager` mode across DCS, MCP, BMS,
+  and Nuclear Option.
 - **Shared Auto-CMS Combat Brain & Flight Engineer:** Opt-in sub-millisecond
   countermeasure dispensing and Jester-style break/notch callouts across all aircraft;
   one-phrase power modes (`"combat power"`, `"climb power"`, `"cruise"`,
@@ -123,7 +134,8 @@ both.
 4. In Settings, tick **Enable cockpit commands (single-player)** to allow Joker to
    operate cockpit controls, optionally enable **Auto countermeasures**,
    **Flight Engineer assist**, or additional simulator plugins (**Falcon BMS**,
-   **Nuclear Option**), and choose **Ask** or **Eager** confirmation mode.
+   **Nuclear Option**), and choose **Repeat** (`Guard: Repeat`, default) or
+   **Eager** (`Guard: Eager`) safety guard mode.
 
 5. Start a single-player mission in DCS and press **Ctrl+Alt+J** for the in-game
    panel (or speak `"Hey Joker, ..."` with Wake mode enabled). Try `/commands`,
@@ -197,7 +209,7 @@ call/token/USD totals.
   in-game chat panel.
 - `plugins/nuclear-option-telemetry`: optional C# BepInEx 5 single-player telemetry
   exporter for Nuclear Option.
-- `slate/`: Slate v3 nodes (504) and deterministic flows (21) compiling all
+- `slate/`: Slate v3 nodes (499) and deterministic flows (21) compiling all
   Slate-managed modules under `src/dcsctl/`. Edit nodes and forge via Slate rather
   than hand-editing compiled outputs (see [AGENTS.md](AGENTS.md)).
 - `site/`: Monad System static GitHub Pages documentation (`scripts/build.py pages`).

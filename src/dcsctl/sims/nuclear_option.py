@@ -545,8 +545,8 @@ class NuclearOptionPlugin:
                     bindings=(combo,) if combo else (),
                     value_hint="destructive (blocked)" if blocked else "",
                     unavailable=(
-                        "destructive action blocked "
-                        "(switch Confirm: Ask to Eager in Settings to allow)"
+                        "guarded action blocked "
+                        "(repeat call required, or switch Guard: Eager in Settings)"
                         if blocked
                         else ""
                     ),

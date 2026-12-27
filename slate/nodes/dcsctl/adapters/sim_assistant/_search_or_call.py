@@ -19,18 +19,20 @@ def _search_or_call(
                     arguments = {**arguments, 'aircraft': live_ac}
             except (DcsctlError, OSError):
                 pass
-    eager = not getattr(settings, 'confirm_destructive', True)
+    allow_g = (not getattr(settings, 'confirm_destructive', True)) or (
+        evaluate_repeat_guard(user_text)[0] == 'satisfied'
+    )
     enabled: Any = getattr(settings, 'enabled_sims', ('dcs',))
     q = str(arguments.get('query', ''))
     try:
         result = call(Path(settings.dcs_dir), name, arguments)
     except (DcsctlError, OSError):
-        opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=eager)
+        opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g)
         if opt is None or (mentioned and dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) != req_ac):
             raise
         result = opt
     if result.get('session') in (None, '', 'offline'):
-        opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=eager)
+        opt = sim_registry.list_active_sim_controls(enabled, q, 12, allow_destructive=allow_g)
         if opt is not None and (not mentioned or dcs_tools.normalize_aircraft(str(opt.get('aircraft', ''))) == req_ac):
             result = opt
     return result

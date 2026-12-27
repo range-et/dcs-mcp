@@ -14,7 +14,7 @@ from dcsctl.core.trackir import TrackIRHotkey, find_trackir_conflicts, parse_tra
 import threading
 from dcsctl.adapters.actions import set_gear
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request, throttle_percent_to_axis
+from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard, throttle_percent_to_axis
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
 from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals, expand_query_tokens
@@ -342,8 +342,8 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
-# intent: Validate permissions, live session, semantic intent, and throttle percentage conversion, execute the control, and include keybind feedback.
-# contract: Keep <54 lines. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None (models often attach a value to a plain button; the button takes none, so ignore it). If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))): raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. CRITICAL: Write ZERO import statements in Implementation and Unit Check! In Unit Check, write def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+# intent: Validate permissions, live session, semantic & repeat-call guard, and throttle percentage conversion, execute the control, and include keybind feedback.
+# contract: Keep <54 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'. allow_g = eager or g_st == 'satisfied'. If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err == 'repeat_call_required': (if not eager: raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1]))); (elif err: raise InvalidInputError(err)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. Unit Check ONLY: def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
 def execute(
     settings: ChatSettings,
     identifier: str,
@@ -359,8 +359,10 @@ def execute(
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
     eager = not getattr(settings, 'confirm_destructive', True)
+    g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'
+    allow_g = eager or g_st == 'satisfied'
     if identifier.startswith('sim:'):
-        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager)
+        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g)
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -373,7 +375,10 @@ def execute(
         value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft)
-        if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))):
+        if err == 'repeat_call_required':
+            if not eager:
+                raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1])
+        elif err:
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))

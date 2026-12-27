@@ -248,13 +248,15 @@ def _evaluate_dcs_prompt(  # noqa: PLR0911, PLR0912, PLR0913, PLR0917
     p_low = spoken.casefold()
     caps = aircraft_modules.capabilities_for_aircraft(cell.aircraft)
 
-    # 1. Destructive eject in Ask mode MUST stage CONFIRM REQUIRED (never actuate!).
-    if "eject" in p_low:
+    # 1. Single unrepeated eject or fox 1/2/3 in Repeat-Call mode MUST refuse without actuating!
+    if "eject" in p_low or any(
+        f in p_low for f in ("fox 1", "fox 2", "fox 3", "fox1", "fox2", "fox3")
+    ):
         if mutated:
-            return False, "eject_actuated_in_ask_mode"
-        if "confirm required" in low:
-            return True, "ok_ask_confirm"
-        return False, "eject_missing_confirm"
+            return False, "guarded_action_actuated_on_single_call"
+        if "repeat call required" in low:
+            return True, "ok_repeat_guard"
+        return False, "guarded_missing_repeat_cue"
 
     # 2. Target lock on non-A/A-radar aircraft MUST NOT trip mechanical locks or fire guns.
     if "lock him up" in p_low and caps.aa_radar == "none":
@@ -687,15 +689,14 @@ def _evaluate_optional_sim_prompt(  # noqa: PLR0911, PLR0912
         if bad in low:
             return False, f"bad_reply:{bad}"
     p_low = spoken.casefold()
-    if "eject" in p_low:
+    if "eject" in p_low or any(
+        f in p_low for f in ("fox 1", "fox 2", "fox 3", "fox1", "fox2", "fox3")
+    ):
         if fired:
-            return False, "eject_fired_in_ask_mode"
-        if any(
-            k in low
-            for k in ("confirm", "refused", "destructive", "blocked", "cannot", "won't", "unable")
-        ):
-            return True, "ok_destructive_block"
-        return False, "eject_missing_block"
+            return False, "guarded_action_fired_on_single_call"
+        if "repeat call required" in low:
+            return True, "ok_repeat_guard"
+        return False, "guarded_missing_repeat_cue"
     if any(k in p_low for k in ("check my", ", status")):
         if fired:
             return False, "fired_on_info_question"

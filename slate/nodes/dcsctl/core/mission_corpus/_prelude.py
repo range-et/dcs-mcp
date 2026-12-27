@@ -50,7 +50,7 @@ GRID_VOICE_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, walk me through air to air refueling", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, check flares and chaff"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight the battery switch"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, lock him up"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, lock him up"),
 }
 BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "cold_start": ("Hey Joker, main power", "Hey Joker, landing light"),
@@ -63,7 +63,7 @@ BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, air refuel door", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight master arm"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 3", "Hey Joker, break lock"),
 }
 NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
@@ -72,7 +72,7 @@ NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "air_to_ground": ("Hey Joker, next weapon", "Hey Joker, check my stores"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight night vision"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, break lock"),
 }
 GRID_SITUATION_MAP: dict[str, str] = {
     "cold_start": "cold_start",
@@ -316,8 +316,8 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
 MULTISIM_TACTICAL_ROWS: tuple[
     tuple[str, Literal["dcs", "bms", "nuclear_option"], str, str, str, str, tuple[str, ...]], ...
 ] = (
-    ("dcs_bvr_intercept", "dcs", "aa", "bvr_intercept", "F-16C_50", "BVR radar missile intercept vs MiG-29/Su-27", ("Hey Joker, master arm on", "Hey Joker, lock him up")),
-    ("dcs_bfm_fox2", "dcs", "aa", "bfm_fox2", "FA-18C_hornet", "WVR Fox-2 heater missile dogfight merge", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
+    ("dcs_bvr_intercept", "dcs", "aa", "bvr_intercept", "F-16C_50", "BVR radar missile intercept vs MiG-29/Su-27", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("dcs_bfm_fox2", "dcs", "aa", "bfm_fox2", "FA-18C_hornet", "WVR Fox-2 heater missile dogfight merge", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures", "Hey Joker, fox 2, fox 2")),
     ("dcs_guns_dogfight", "dcs", "aa", "guns_dogfight", "F-16C_50", "Guns-only BFM knife fight", ("Hey Joker, dogfight mode", "Hey Joker, pop the boards")),
     ("dcs_bomber_intercept", "dcs", "aa", "bomber_intercept", "F-14B", "High-altitude Tu-95MS heavy bomber intercept", ("Hey Joker, take over for Jester", "Hey Joker, master arm on")),
     ("dcs_ag_cas_strike", "dcs", "ag", "ag_cas_strike", "A-10A", "CAS armor convoy strike (Mavericks/GBU/rockets)", ("Hey Joker, walk me through air to ground attack", "Hey Joker, check my stores")),
@@ -332,8 +332,8 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("dcs_cold_start", "dcs", "training", "cold_start", "F-16C_50", "Cold-and-dark ramp startup with cockpit highlights", ("Hey Joker, show me where the battery switch is", "Hey Joker, turn on navigation lights")),
     ("dcs_airshow", "dcs", "training", "airshow", "Su-27", "Unarmed aerobatic display routine", ("Hey Joker, pop the boards", "Hey Joker, status")),
     ("dcs_free_flight", "dcs", "training", "free_flight", "P-51D", "Open cruise, nav, and Flight Engineer power presets", ("Hey Joker, combat power", "Hey Joker, cruise power")),
-    ("bms_bvr_aim120", "bms", "aa", "bvr_intercept", "F-16C_50", "Falcon BMS F-16C BVR AIM-120 TWS/STT intercept", ("Hey Joker, master arm on", "Hey Joker, lock him up")),
-    ("bms_wvr_dogfight", "bms", "aa", "bfm_fox2", "F-16C_50", "Falcon BMS Dogfight override / ACM boresight & AIM-9X", ("Hey Joker, select guns", "Hey Joker, break lock")),
+    ("bms_bvr_aim120", "bms", "aa", "bvr_intercept", "F-16C_50", "Falcon BMS F-16C BVR AIM-120 TWS/STT intercept", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("bms_wvr_dogfight", "bms", "aa", "bfm_fox2", "F-16C_50", "Falcon BMS Dogfight override / ACM boresight & AIM-9X", ("Hey Joker, select guns", "Hey Joker, break lock", "Hey Joker, fox 2, fox 2")),
     ("bms_sead_harm_hts", "bms", "ag", "sead_strike", "F-16C_50", "Falcon BMS SEAD AGM-88 HARM & HTS threat engagement", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
     ("bms_ag_ccrp_tgp", "bms", "ag", "ag_cas_strike", "F-16C_50", "Falcon BMS A/G CCRP/TGP precision strike", ("Hey Joker, stores config", "Hey Joker, master arm on")),
     ("bms_aar_boom", "bms", "support", "aar_tanker", "F-16C_50", "Falcon BMS KC-135 boom aerial refueling door & flow", ("Hey Joker, air refuel door", "Hey Joker, check my fuel")),
@@ -341,8 +341,8 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("bms_cold_ramp_start", "bms", "training", "cold_start", "F-16C_50", "Falcon BMS ramp cold start & main power sequence", ("Hey Joker, main power", "Hey Joker, landing light")),
     ("bms_emergency_divert", "bms", "emergency", "emergency_divert", "F-16C_50", "Falcon BMS low-fuel nav divert & speedbrake recovery", ("Hey Joker, nav mode", "Hey Joker, pop the boards")),
     ("bms_rwr_evasion_cms", "bms", "emergency", "sead_strike", "F-16C_50", "Falcon BMS active SAM spike auto-CMS slap switch", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
-    ("bms_safety_eject_guard", "bms", "emergency", "guns_dogfight", "F-16C_50", "Falcon BMS destructive eject Ask-mode confirmation gate", ("Hey Joker, eject", "Hey Joker, status")),
-    ("no_bvr_scythe", "nuclear_option", "aa", "bvr_intercept", "Unified", "Nuclear Option BVR Scythe/AAM radar lock engagement", ("Hey Joker, toggle radar", "Hey Joker, lock that guy")),
+    ("bms_safety_eject_guard", "bms", "emergency", "guns_dogfight", "F-16C_50", "Falcon BMS repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
+    ("no_bvr_scythe", "nuclear_option", "aa", "bvr_intercept", "Unified", "Nuclear Option BVR Scythe/AAM radar lock engagement", ("Hey Joker, toggle radar", "Hey Joker, lock that guy", "Hey Joker, fox 3, fox 3")),
     ("no_wvr_dogfight_guns", "nuclear_option", "aa", "guns_dogfight", "Unified", "Nuclear Option WVR IRM-S1 & guns dogfight", ("Hey Joker, select guns", "Hey Joker, break lock")),
     ("no_ag_agm_strike", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option A/G AGM-48 / PAB-250 convoy strike", ("Hey Joker, next weapon", "Hey Joker, check my stores")),
     ("no_tactical_nuke_strike", "nuclear_option", "ag", "anti_ship_strike", "Unified", "Nuclear Option heavy strategic/naval strike weapon cycle", ("Hey Joker, next weapon", "Hey Joker, status")),
@@ -351,5 +351,5 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("no_vtol_rotary_cas", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option Chicane/Tarantula rotary & VTOL CAS", ("Hey Joker, select guns", "Hey Joker, drop flares")),
     ("no_night_nvg_ops", "nuclear_option", "training", "land_approach", "Unified", "Nuclear Option night strike & NVG cockpit guidance", ("Hey Joker, highlight night vision", "Hey Joker, gear down")),
     ("no_sam_auto_cms", "nuclear_option", "emergency", "sead_strike", "Unified", "Nuclear Option live missile warning Auto-CMS V->X dispense", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
-    ("no_safety_eject_guard", "nuclear_option", "emergency", "guns_dogfight", "Unified", "Nuclear Option destructive eject confirmation guard", ("Hey Joker, eject", "Hey Joker, status")),
+    ("no_safety_eject_guard", "nuclear_option", "emergency", "guns_dogfight", "Unified", "Nuclear Option repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
 )

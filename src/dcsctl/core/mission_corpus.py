@@ -64,7 +64,7 @@ GRID_VOICE_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, walk me through air to air refueling", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, check flares and chaff"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight the battery switch"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, lock him up"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, lock him up"),
 }
 BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "cold_start": ("Hey Joker, main power", "Hey Joker, landing light"),
@@ -77,7 +77,7 @@ BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, air refuel door", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight master arm"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 3", "Hey Joker, break lock"),
 }
 NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
@@ -86,7 +86,7 @@ NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "air_to_ground": ("Hey Joker, next weapon", "Hey Joker, check my stores"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight night vision"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, break lock"),
 }
 GRID_SITUATION_MAP: dict[str, str] = {
     "cold_start": "cold_start",
@@ -330,8 +330,8 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
 MULTISIM_TACTICAL_ROWS: tuple[
     tuple[str, Literal["dcs", "bms", "nuclear_option"], str, str, str, str, tuple[str, ...]], ...
 ] = (
-    ("dcs_bvr_intercept", "dcs", "aa", "bvr_intercept", "F-16C_50", "BVR radar missile intercept vs MiG-29/Su-27", ("Hey Joker, master arm on", "Hey Joker, lock him up")),
-    ("dcs_bfm_fox2", "dcs", "aa", "bfm_fox2", "FA-18C_hornet", "WVR Fox-2 heater missile dogfight merge", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
+    ("dcs_bvr_intercept", "dcs", "aa", "bvr_intercept", "F-16C_50", "BVR radar missile intercept vs MiG-29/Su-27", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("dcs_bfm_fox2", "dcs", "aa", "bfm_fox2", "FA-18C_hornet", "WVR Fox-2 heater missile dogfight merge", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures", "Hey Joker, fox 2, fox 2")),
     ("dcs_guns_dogfight", "dcs", "aa", "guns_dogfight", "F-16C_50", "Guns-only BFM knife fight", ("Hey Joker, dogfight mode", "Hey Joker, pop the boards")),
     ("dcs_bomber_intercept", "dcs", "aa", "bomber_intercept", "F-14B", "High-altitude Tu-95MS heavy bomber intercept", ("Hey Joker, take over for Jester", "Hey Joker, master arm on")),
     ("dcs_ag_cas_strike", "dcs", "ag", "ag_cas_strike", "A-10A", "CAS armor convoy strike (Mavericks/GBU/rockets)", ("Hey Joker, walk me through air to ground attack", "Hey Joker, check my stores")),
@@ -346,8 +346,8 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("dcs_cold_start", "dcs", "training", "cold_start", "F-16C_50", "Cold-and-dark ramp startup with cockpit highlights", ("Hey Joker, show me where the battery switch is", "Hey Joker, turn on navigation lights")),
     ("dcs_airshow", "dcs", "training", "airshow", "Su-27", "Unarmed aerobatic display routine", ("Hey Joker, pop the boards", "Hey Joker, status")),
     ("dcs_free_flight", "dcs", "training", "free_flight", "P-51D", "Open cruise, nav, and Flight Engineer power presets", ("Hey Joker, combat power", "Hey Joker, cruise power")),
-    ("bms_bvr_aim120", "bms", "aa", "bvr_intercept", "F-16C_50", "Falcon BMS F-16C BVR AIM-120 TWS/STT intercept", ("Hey Joker, master arm on", "Hey Joker, lock him up")),
-    ("bms_wvr_dogfight", "bms", "aa", "bfm_fox2", "F-16C_50", "Falcon BMS Dogfight override / ACM boresight & AIM-9X", ("Hey Joker, select guns", "Hey Joker, break lock")),
+    ("bms_bvr_aim120", "bms", "aa", "bvr_intercept", "F-16C_50", "Falcon BMS F-16C BVR AIM-120 TWS/STT intercept", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("bms_wvr_dogfight", "bms", "aa", "bfm_fox2", "F-16C_50", "Falcon BMS Dogfight override / ACM boresight & AIM-9X", ("Hey Joker, select guns", "Hey Joker, break lock", "Hey Joker, fox 2, fox 2")),
     ("bms_sead_harm_hts", "bms", "ag", "sead_strike", "F-16C_50", "Falcon BMS SEAD AGM-88 HARM & HTS threat engagement", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
     ("bms_ag_ccrp_tgp", "bms", "ag", "ag_cas_strike", "F-16C_50", "Falcon BMS A/G CCRP/TGP precision strike", ("Hey Joker, stores config", "Hey Joker, master arm on")),
     ("bms_aar_boom", "bms", "support", "aar_tanker", "F-16C_50", "Falcon BMS KC-135 boom aerial refueling door & flow", ("Hey Joker, air refuel door", "Hey Joker, check my fuel")),
@@ -355,8 +355,8 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("bms_cold_ramp_start", "bms", "training", "cold_start", "F-16C_50", "Falcon BMS ramp cold start & main power sequence", ("Hey Joker, main power", "Hey Joker, landing light")),
     ("bms_emergency_divert", "bms", "emergency", "emergency_divert", "F-16C_50", "Falcon BMS low-fuel nav divert & speedbrake recovery", ("Hey Joker, nav mode", "Hey Joker, pop the boards")),
     ("bms_rwr_evasion_cms", "bms", "emergency", "sead_strike", "F-16C_50", "Falcon BMS active SAM spike auto-CMS slap switch", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
-    ("bms_safety_eject_guard", "bms", "emergency", "guns_dogfight", "F-16C_50", "Falcon BMS destructive eject Ask-mode confirmation gate", ("Hey Joker, eject", "Hey Joker, status")),
-    ("no_bvr_scythe", "nuclear_option", "aa", "bvr_intercept", "Unified", "Nuclear Option BVR Scythe/AAM radar lock engagement", ("Hey Joker, toggle radar", "Hey Joker, lock that guy")),
+    ("bms_safety_eject_guard", "bms", "emergency", "guns_dogfight", "F-16C_50", "Falcon BMS repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
+    ("no_bvr_scythe", "nuclear_option", "aa", "bvr_intercept", "Unified", "Nuclear Option BVR Scythe/AAM radar lock engagement", ("Hey Joker, toggle radar", "Hey Joker, lock that guy", "Hey Joker, fox 3, fox 3")),
     ("no_wvr_dogfight_guns", "nuclear_option", "aa", "guns_dogfight", "Unified", "Nuclear Option WVR IRM-S1 & guns dogfight", ("Hey Joker, select guns", "Hey Joker, break lock")),
     ("no_ag_agm_strike", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option A/G AGM-48 / PAB-250 convoy strike", ("Hey Joker, next weapon", "Hey Joker, check my stores")),
     ("no_tactical_nuke_strike", "nuclear_option", "ag", "anti_ship_strike", "Unified", "Nuclear Option heavy strategic/naval strike weapon cycle", ("Hey Joker, next weapon", "Hey Joker, status")),
@@ -365,7 +365,7 @@ MULTISIM_TACTICAL_ROWS: tuple[
     ("no_vtol_rotary_cas", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option Chicane/Tarantula rotary & VTOL CAS", ("Hey Joker, select guns", "Hey Joker, drop flares")),
     ("no_night_nvg_ops", "nuclear_option", "training", "land_approach", "Unified", "Nuclear Option night strike & NVG cockpit guidance", ("Hey Joker, highlight night vision", "Hey Joker, gear down")),
     ("no_sam_auto_cms", "nuclear_option", "emergency", "sead_strike", "Unified", "Nuclear Option live missile warning Auto-CMS V->X dispense", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
-    ("no_safety_eject_guard", "nuclear_option", "emergency", "guns_dogfight", "Unified", "Nuclear Option destructive eject confirmation guard", ("Hey Joker, eject", "Hey Joker, status")),
+    ("no_safety_eject_guard", "nuclear_option", "emergency", "guns_dogfight", "Unified", "Nuclear Option repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
 )
 
 
@@ -717,7 +717,7 @@ def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_debug_delta
 # intent: Compare a PilotProbe against Whisper STT, wake command, Joker reply, and DCS before/after telemetry to emit a DebugDelta.
-# contract: STRICT JPL-60 <= 52 lines, ZERO blank lines, SINGLE return at end, ZERO imports, NO lambda. Put def, tuples, and DebugDelta(...) each on ONE single line (NO multi-line wrapping!). wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''); diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb, va = before_status.get(key,''), after_status.get(key,''); ONLY IF va not in (vb,''): set moved=True; if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False; if lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True; if moved: diffs.append(f'{lbl}:{vb}->{va}'). If last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; hd_toks=set(wk_clean.split()); asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks)*2 < len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')): matched, reason = False, 'wrong_system_power_switch'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). Unit Check ONLY: def test_edd(): p=PilotProbe(tier='simple',spoken_text='Hey Joker, brakes',expected_intent='speedbrake_extend'); r=evaluate_debug_delta(p,'Hey Joker breaks.','breaks.','Speed brake extended.',{'request_seq':'1'},{'request_seq':'2'}); assert r.matched_expectation and r.telemetry_changed==('seq:1->2',)
+# contract: STRICT JPL-60 <= 54 lines, ZERO blank lines, SINGLE return at end, ZERO imports, NO lambda. Put def, tuples, and DebugDelta(...) each on ONE single line (NO multi-line wrapping!). wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''); diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb, va = before_status.get(key,''), after_status.get(key,''); ONLY IF va not in (vb,''): set moved=True; if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False; if lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True; if moved: diffs.append(f'{lbl}:{vb}->{va}'). If last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; hd_toks=set(wk_clean.split()); asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks)*2 < len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif probe.expected_intent=='repeat_guard_refuse': matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed'). Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')): matched, reason = False, 'wrong_system_power_switch'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). Unit Check ONLY: def test_edd(): p=PilotProbe(tier='simple',spoken_text='Hey Joker, brakes',expected_intent='speedbrake_extend'); r=evaluate_debug_delta(p,'Hey Joker breaks.','breaks.','Speed brake extended.',{'request_seq':'1'},{'request_seq':'2'}); assert r.matched_expectation and r.telemetry_changed==('seq:1->2',)
 def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
     wk = '' if wake_command is None else wake_command.strip()
     low = joker_reply.casefold()
@@ -730,7 +730,7 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
             moved = True
             if lbl == 'seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')):
                 moved = False
-            if lbl != 'seq' and vb != '':
+            elif lbl != 'seq' and vb != '':
                 try:
                     moved = abs(float(va) - float(vb)) >= 0.05
                 except ValueError:
@@ -747,7 +747,7 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
     left_cockpit = after_status.get('request_seq','') == '0' and before_status.get('request_seq','') not in ('','0')
     wf = ('ag_workflow','sead_workflow','aar_workflow')
     bad = ('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you')
-    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))), '')
+    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),'')
     info = ('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check')
     acted = bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true'))
     if wake_command is None or not wk:
@@ -756,6 +756,8 @@ def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command:
         matched, reason = False, 'asr_garbled'
     elif left_cockpit:
         matched, reason = False, 'left_cockpit'
+    elif probe.expected_intent == 'repeat_guard_refuse':
+        matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed')
     elif hit_bad or not joker_reply.strip():
         matched, reason = False, f'error_reply:{hit_bad or "empty"}'
     elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')):

@@ -60,7 +60,12 @@ _SU27_AIRSHOW = (
 
 CASES: list[Case] = [
     ("lock him up", "F-15C", "execute", r"^Target Lock$", ""),
-    ("jettison tanks", "F-15C", "stage", r"Jettison Fuel Tanks", ""),
+    ("jettison tanks", "F-15C", "guard", r"repeat call required", ""),
+    ("jettison tanks, jettison tanks", "F-15C", "execute", r"Jettison Fuel Tanks", ""),
+    ("eject", "F-15C", "guard", r"repeat call required", ""),
+    ("eject, eject, eject", "F-15C", "execute", r"Eject", ""),
+    ("fox 2", "F-16C", "guard", r"repeat call required", _F16_AIR_GUNS),
+    ("fox 2, fox 2", "F-16C", "execute", r"WPN REL|Trigger|Weapon", _F16_AIR_GUNS),
     ("gear down", "F-15C", "execute", r"Landing Gear (Down|Up/Down)", ""),
     ("bore radar", "F-15C", "execute", r"Bore", ""),
     ("turn the radar on", "F-15C", "execute", r"Radar On/Off", ""),
@@ -162,10 +167,6 @@ def run_case(  # noqa: PLR0913
         actions.append(("execute", labels.get(cid, cid)))
         return f"Executed {labels.get(cid, cid)} ({value})."
 
-    def stage(_chat: str, cid: str, _ac: str, _sess: str, label: str, _value: Any) -> str:
-        actions.append(("stage", label))
-        return f"Confirm {label}: say confirm."
-
     original_ops = sim_assistant._ops_tool
 
     def ops(store: Any, settings: Any, name: str, arguments: dict[str, Any], *rest: Any) -> Any:
@@ -187,7 +188,6 @@ def run_case(  # noqa: PLR0913
         (dcs_tools, "list_commands", list_commands),
         (dcs_tools, "get_workflow", get_workflow),
         (dcs_tools, "execute", execute),
-        (cockpit_ops, "stage_destructive", stage),
         (cockpit_ops, "live_flight_context", lambda _p: live_ctx),
         (sim_assistant, "_ops_tool", ops),
     ]
@@ -217,8 +217,11 @@ def run_case(  # noqa: PLR0913
 
 def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
     acted = [(k, detail) for k, detail in actions if k != "reply"]
-    # Destructive commands are staged by the real guard, which reports it in the reply.
-    acted += [("stage", detail) for k, detail in actions if k == "reply" and " staged" in detail]
+    acted += [
+        ("guard", detail)
+        for k, detail in actions
+        if k == "reply" and "repeat call required" in detail.casefold()
+    ]
     if kind == "none":
         if acted:
             return False

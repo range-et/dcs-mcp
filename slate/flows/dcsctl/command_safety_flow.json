@@ -55,15 +55,103 @@
   ],
   "cases": [
     {
-      "id": "blocks_destructive",
+      "id": "blocks_single_fuel_shutoff",
       "inputs": {
         "user_text": "pull fuel shutoff",
         "control_label": "External Fuel Control Switch",
         "control_interface": "set_state",
         "control_value": 0
       },
-      "description": "Blocks destructive fuel shutoff request uniformly",
+      "description": "Requires repeat call on single destructive fuel shutoff request",
+      "expected": "repeat_call_required"
+    },
+    {
+      "id": "allows_repeated_fuel_shutoff",
+      "inputs": {
+        "user_text": "fuel shutoff, fuel shutoff",
+        "control_label": "External Fuel Control Switch",
+        "control_interface": "set_state",
+        "control_value": 0
+      },
+      "description": "Allows repeated fuel shutoff call without ask/confirm friction",
+      "expected": ""
+    },
+    {
+      "id": "blocks_single_eject",
+      "inputs": {
+        "user_text": "eject",
+        "control_label": "Eject (3 times)",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Requires 3x verbal repeat for ejection",
+      "expected": "repeat_call_required"
+    },
+    {
+      "id": "allows_triple_eject",
+      "inputs": {
+        "user_text": "eject, eject, eject",
+        "control_label": "Eject (3 times)",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Executes ejection immediately on 3x eject call",
+      "expected": ""
+    },
+    {
+      "id": "blocks_single_fox2",
+      "inputs": {
+        "user_text": "fox 2",
+        "control_label": "WPN REL Button - Depress",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Requires 2x repeat on single Fox 2 weapon release",
+      "expected": "repeat_call_required"
+    },
+    {
+      "id": "allows_double_fox2",
+      "inputs": {
+        "user_text": "fox 2, fox 2",
+        "control_label": "WPN REL Button - Depress",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Allows repeated Fox 2 weapon release immediately",
+      "expected": ""
+    },
+    {
+      "id": "allows_double_fox3",
+      "inputs": {
+        "user_text": "fox 3, fox 3",
+        "control_label": "Weapon Release Button",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Allows repeated Fox 3 weapon release immediately",
+      "expected": ""
+    },
+    {
+      "id": "blocks_hallucinated_eject",
+      "inputs": {
+        "user_text": "turn on nav lights",
+        "control_label": "Eject (3 times)",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Hard-blocks hallucinated eject control on non-eject request",
       "expected": "destructive_command_blocked"
+    },
+    {
+      "id": "blocks_hallucinated_weapon_release",
+      "inputs": {
+        "user_text": "turn on nav lights",
+        "control_label": "Weapon Release Button",
+        "control_interface": "bind",
+        "control_value": null
+      },
+      "description": "Hard-blocks hallucinated weapon release on non-weapon request",
+      "expected": "weapon_release_blocked"
     },
     {
       "id": "blocks_engine_feed_zero",

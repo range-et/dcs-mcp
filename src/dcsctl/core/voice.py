@@ -137,8 +137,8 @@ def compute_rms_pcm16(pcm16: bytes) -> float:
 
 
 # slate: nodes/dcsctl/core/voice/clean_transcript
-# intent: Normalize speech-to-text output, recover common aviation ASR homophones (brake lock -> break lock, air/speed/wheel breaks, ills -> ILS), and filter silence tokens for Joker chat submission.
-# contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _SILENCE_TOKENS and re (both in scope). Signature: def clean_transcript(text: str) -> str:. collapsed = re.sub(r'\s+', ' ', text).strip(). If not collapsed or collapsed.lower() in _SILENCE_TOKENS: return ''. fixes = ((r'\bbrake\s+lock\b', 'break lock'), (r'\bair\s+breaks?\b', 'airbrake'), (r'\bspeed\s+breaks?\b', 'speedbrake'), (r'\bwheel\s+breaks?\b', 'wheel brakes'), (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS')). For pat, rep in fixes: collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE). Return collapsed[:8000]. Unit Check ONLY: def test_ct(): assert clean_transcript('Hey Joker, brake lock.') == 'Hey Joker, break lock.' and clean_transcript('ILLS button') == 'ILS button' and clean_transcript('   ') == ''
+# intent: Normalize speech-to-text output, recover common aviation ASR homophones (brake lock -> break lock, air/speed/wheel breaks, ills -> ILS, fox one/two/to/too/three -> fox 1/2/3), and filter silence tokens for Joker chat submission.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _SILENCE_TOKENS and re (both in scope). Signature: def clean_transcript(text: str) -> str:. collapsed = re.sub(r'\s+', ' ', text).strip(). If not collapsed or collapsed.lower() in _SILENCE_TOKENS: return ''. fixes = ((r'\bbrake\s+lock\b', 'break lock'), (r'\bair\s+breaks?\b', 'airbrake'), (r'\bspeed\s+breaks?\b', 'speedbrake'), (r'\bwheel\s+breaks?\b', 'wheel brakes'), (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS'), (r'\bfox[\s-]*(?:one|1)\b', 'fox 1'), (r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox 2'), (r'\bfox[\s-]*(?:three|3)\b', 'fox 3')). For pat, rep in fixes: collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE). Return collapsed[:8000]. Unit Check ONLY: def test_ct(): assert clean_transcript('Hey Joker, brake lock.') == 'Hey Joker, break lock.' and clean_transcript('fox two, fox to') == 'fox 2, fox 2' and clean_transcript('fox three, fox 3') == 'fox 3, fox 3' and clean_transcript('   ') == ''
 def clean_transcript(text: str) -> str:
     collapsed = re.sub(r'\s+', ' ', text).strip()
     if not collapsed or collapsed.lower() in _SILENCE_TOKENS:
@@ -148,7 +148,10 @@ def clean_transcript(text: str) -> str:
         (r'\bair\s+breaks?\b', 'airbrake'),
         (r'\bspeed\s+breaks?\b', 'speedbrake'),
         (r'\bwheel\s+breaks?\b', 'wheel brakes'),
-        (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS')
+        (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS'),
+        (r'\bfox[\s-]*(?:one|1)\b', 'fox 1'),
+        (r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox 2'),
+        (r'\bfox[\s-]*(?:three|3)\b', 'fox 3')
     )
     for pat, rep in fixes:
         collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE)

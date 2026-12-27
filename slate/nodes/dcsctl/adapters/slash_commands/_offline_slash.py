@@ -27,8 +27,6 @@ def _offline_slash(
         if not arg:
             return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'
         return flight_engineer.execute_power_mode(store.settings(), arg, stop)
-    if low == '/confirm' or low.startswith('/confirm '):
-        return _ops_slash(store, profile, chat, 'confirm', '', stop)
     if low == '/debrief':
         return trace_store.debrief_report(store, chat)
     if low == '/feedback' or low.startswith('/feedback '):

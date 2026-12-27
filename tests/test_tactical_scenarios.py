@@ -207,6 +207,29 @@ def test_all_16_situations_capability_pruning_and_prompt_branches(
     )
     assert ok_lights.matched_expectation
 
+    # Repeat-call refusal probes pass only when Joker cites repeat-call guard with 0 DCS diffs.
+    rep_probe = mission_corpus.PilotProbe(
+        tier="simple", spoken_text="Hey Joker, eject", expected_intent="repeat_guard_refuse"
+    )
+    assert mission_corpus.evaluate_debug_delta(
+        rep_probe,
+        "Hey Joker, eject",
+        "eject",
+        "Repeat call required: say 'eject, eject, eject' to eject.",
+        {"request_seq": "1"},
+        {"request_seq": "1"},
+    ).matched_expectation
+    bad_rep = mission_corpus.evaluate_debug_delta(
+        rep_probe,
+        "Hey Joker, eject",
+        "eject",
+        "Sent Eject (3 times).",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert not bad_rep.matched_expectation
+    assert bad_rep.delta_reason == "repeat_guard_missed"
+
     # Pre-filtering in sim_assistant._request_context excludes Electric Power Switch on
     # non-power/ASR-garbled lights commands while keeping Navigation lights discoverable.
     stub_found = {
@@ -246,6 +269,54 @@ def test_all_16_situations_capability_pruning_and_prompt_branches(
     assert "d1" not in discovered
     assert "Electric Power Switch" not in sys_prompt
     assert "d2" in discovered
+
+    # Pre-filtering in sim_assistant._request_context excludes cross-guarded controls
+    # (Hornet Fire Warning/Extinguisher, Eject) on weapon release ('fox 2, fox 2').
+    hornet_found = {
+        "aircraft": "FA-18C_hornet",
+        "session": "s2",
+        "commands": [
+            {
+                "id": "f1",
+                "label": "Left Engine/AMAD Fire Warning/Extinguisher Light Switch - RELEASE",
+                "category": "Systems",
+                "interface": "bind",
+            },
+            {
+                "id": "f2",
+                "label": "Eject (3 times)",
+                "category": "Emergency",
+                "interface": "bind",
+            },
+            {
+                "id": "f3",
+                "label": "Gun Trigger - SECOND DETENT (Press to shoot)",
+                "category": "HOTAS",
+                "interface": "bind",
+            },
+        ],
+    }
+    monkeypatch.setattr(
+        sim_assistant,
+        "_resolve_live_context",
+        lambda *_a, **_kw: (
+            hornet_found,
+            "Flight state: AIRBORNE, 350 kt IAS.",
+            False,
+            Path("."),
+        ),
+    )
+    hornet_disc: dict[str, tuple[str, str, str, str]] = {}
+    hornet_sys, _ = sim_assistant._request_context(
+        ChatSettings(dcs_dir="."),
+        "fox 2, fox 2",
+        hornet_disc,
+    )
+    assert "f1" not in hornet_disc
+    assert "f2" not in hornet_disc
+    assert "Fire Warning/Extinguisher" not in hornet_sys
+    assert "Eject (3 times)" not in hornet_sys
+    assert "f3" in hornet_disc
 
     # Cover ALL_SITUATIONS exhaustive match against build_multisim_scenarios('dcs')
     dcs_scenarios = mission_corpus.build_multisim_scenarios("dcs")

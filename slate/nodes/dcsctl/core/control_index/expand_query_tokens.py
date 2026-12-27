@@ -1,5 +1,6 @@
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
-    tokens = re.findall(r'[a-z0-9]+', query.lower())
+    q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', query.lower())
+    tokens = re.findall(r'[a-z0-9]+', q_norm)
     stop_words = {'the', 'a', 'an', 'and', 'or', 'my', 'for', 'to', 'in', 'on', 'of', 'is', 'what', 'whats', 'where', 'how', 'show', 'give', 'me', 'please', 'key', 'keys', 'keybind', 'keybinds', 'binding', 'bindings', 'command', 'commands', 'control', 'controls'}
     primary = [t for t in tokens if t not in stop_words]
     seed = set(primary)
@@ -25,7 +26,11 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
         {'radar', 'wcs', 'awg', 'tid', 'ddd', 'lock', 'fcr', 'tdc', 'designator', 'tms', 'depress'},
         {'unlock', 'deselect', 'break', 'clear', 'cancel'},
         {'gun', 'guns', 'cannon', 'dogfight', 'bfm', 'bore', 'vertical', 'hmcs', 'hmd', 'helmet'},
-        {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'}
+        {'bvr', 'tws', 'rws', 'stt', 'amraam', 'sparrow', 'phoenix'},
+        {'fox', 'fox1', 'fox2', 'fox3', 'rifle', 'magnum', 'bruiser', 'pickle', 'wpn', 'weapon', 'store', 'fire', 'shoot', 'trigger'},
+        {'fox2', 'sidewinder', 'aim', '9', 'aim9', 'heater'},
+        {'fox3', 'amraam', 'aim', '120', 'aim120', 'phoenix', 'aim54'},
+        {'fox1', 'sparrow', 'aim', '7', 'aim7'}
     )
     for group in groups:
         if seed & group:

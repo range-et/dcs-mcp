@@ -4,13 +4,13 @@ def is_mechanical_lock_mismatch(
     u = user_text.lower().strip()
     lbl = control_label.lower()
     u_bare = u.rstrip('.!? ')
-    reason = ''
     if re.search(r'\b(?:camera|view|glance)\b', lbl) and not re.search(r'\b(?:gun|trigger|sight)\b', lbl) and not re.search(r'\b(?:camera|view|views|glance|look|zoom|external|flyby|chase|f2|f9)\b', u):
         return 'camera_view_mismatch'
     if re.search(r'\b(?:electric(?:al)?\s+power|main\s+p(?:ow|w)r|master\s+power|battery(?:\s+switch)?|generator)\b', lbl) and not re.search(r'\b(?:power|pwr|electric(?:al)?|batt(?:ery)?|gen(?:erator)?|cold\s*start|start\s*up|startup|avionics|bus|apu)\b', u):
         return 'electrical_power_mismatch'
     break_lock = bool(re.search(r'\b(?:break|drop|unlock)\s+(?:the\s+)?(?:radar\s+|target\s+)?lock\b', u))
     combat_lock = (not break_lock) and (bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet)|radar\s+lock|target\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on'))
+    reason = ''
     if combat_lock or break_lock:
         mech_words = ('throttle', 'propeller', 'mixture', 'canopy', 'tailwheel', 'tail wheel', 'locking lever', 'harness', 'gear', 'emergency', 'master arm')
         is_tdc = 'designator' in lbl or 'tdc' in lbl
@@ -22,6 +22,6 @@ def is_mechanical_lock_mismatch(
             reason = 'mechanical_lock_mismatch'
         elif break_lock and (lbl == 'select' or 'tms up' in lbl or ('target lock' in lbl and 'unlock' not in lbl)):
             reason = 'break_lock_opposite_control'
-        elif any(f in lbl for f in fire_words) and not re.search(r'\b(?:fire|shoot|pickle|release|fox)\b', u):
+        elif any(f in lbl for f in fire_words) and not re.search(r'\b(?:fire|shoot|pickle|release|fox|rifle|magnum|bruiser)\b', u):
             reason = 'lock_weapon_fire_mismatch'
     return reason

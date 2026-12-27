@@ -759,6 +759,32 @@ def test_multisim_eager_mode_blocks_negated_and_hallucinated_eject(
             user_text="turn on nav lights",
             allow_destructive=True,
         )
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:eject",
+            ("nuclear_option",),
+            user_text="eject",
+            allow_destructive=False,
+        )
+    assert "Eject" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:eject",
+        ("nuclear_option",),
+        user_text="eject, eject, eject",
+        allow_destructive=False,
+    )
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:fire",
+            ("nuclear_option",),
+            user_text="fox 2",
+            allow_destructive=False,
+        )
+    assert "Fire" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:fire",
+        ("nuclear_option",),
+        user_text="fox 2, fox 2",
+        allow_destructive=False,
+    )
     assert "Eject" in sim_registry.execute_sim_control(
         "sim:nuclear_option:eject",
         ("nuclear_option",),

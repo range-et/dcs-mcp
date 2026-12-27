@@ -24,7 +24,7 @@ from dcsctl.adapters import (
 from dcsctl.adapters.chat_store import ChatStore, default_home
 from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.semantic_guard import evaluate_repeat_guard
 
 
 def create_server(store: ChatStore) -> FastMCP:
@@ -158,17 +158,20 @@ def create_server(store: ChatStore) -> FastMCP:
         aircraft: str,
         session: str,
         value: JsonValue = None,
-        conversation_id: str = "default",
+        user_text: str = "",
     ) -> str:
         """Execute an explicitly requested installed command, using its discovery session.
 
         Requires Joker's cockpit-command opt-in and all existing execution checks.
-        Destructive controls stage a 20s confirmation for confirm_pending_action.
+        In Repeat-Call Guard mode, destructive controls (eject x3; jettison/cutoff x2)
+        and weapon release (fox 2/3, pickle, rifle x2) require repeated calls in user_text.
         """
         settings = store.settings()
-        return _maybe_stage_destructive(
-            settings, profile(), command_id, aircraft, session, value, conversation_id
-        ) or dcs_tools.execute(settings, command_id, value, aircraft, session, threading.Event())
+        return _check_mcp_repeat_guard(
+            settings, profile(), command_id, aircraft, session, value, user_text
+        ) or dcs_tools.execute(
+            settings, command_id, value, aircraft, session, threading.Event(), user_text=user_text
+        )
 
     _register_ops_tools(server, store, profile)
 
@@ -185,14 +188,14 @@ def create_server(store: ChatStore) -> FastMCP:
     return server
 
 
-def _maybe_stage_destructive(  # noqa: PLR0913, PLR0917 - explicit MCP confirmation boundary
+def _check_mcp_repeat_guard(  # noqa: PLR0913, PLR0917 - explicit MCP repeat-guard boundary
     settings: Any,
     profile_path: Path,
     command_id: str,
     aircraft: str,
     session: str,
     value: JsonValue,
-    conversation_id: str,
+    user_text: str,
 ) -> str | None:
     if not (
         settings.commands_enabled
@@ -205,14 +208,17 @@ def _maybe_stage_destructive(  # noqa: PLR0913, PLR0917 - explicit MCP confirmat
         for t in dcs_tools.commands(profile_path, aircraft)
         if dcs_tools.command_id(t) == command_id
     ]
-    if len(matches) != 1 or not is_destructive_request("", matches[0].label, value):
+    if len(matches) != 1:
+        return None
+    status, detail = evaluate_repeat_guard(user_text, matches[0].label, value)
+    if status == "mismatch":
+        raise InvalidInputError(detail)
+    if status != "repeat_required":
         return None
     state = dcs_tools.identity(profile_path)
     if (state["aircraft"], state["session"]) != (aircraft, session):
         raise InvalidInputError("Aircraft/session changed. Start the command again.")
-    return cockpit_ops.stage_destructive(
-        "mcp:" + conversation_id, command_id, aircraft, session, matches[0].label, value
-    )
+    return detail
 
 
 def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None:
@@ -347,13 +353,6 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         chat_id = "mcp:" + conversation_id
         key = credentials.load(store.path.parent)
         return chat_backend.respond(store, chat_id, text, threading.Event(), key)
-
-    @server.tool()
-    def confirm_pending_action(conversation_id: str = "default") -> str:
-        """Confirm and execute a staged destructive cockpit command within its 20s TTL."""
-        return cockpit_ops.confirm_destructive(
-            store.settings(), "mcp:" + conversation_id, threading.Event()
-        )
 
 
 def main() -> None:

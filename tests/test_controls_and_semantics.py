@@ -24,6 +24,7 @@ from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.natural_commands import CatalogAction
 from dcsctl.core.semantic_guard import (
     check_command_semantics,
+    evaluate_repeat_guard,
     is_question_or_negated_action,
     resolve_toggle_decision,
     throttle_percent_to_axis,
@@ -194,6 +195,59 @@ def test_semantic_guard_and_throttle_percent() -> None:
     assert neutral_note == ""
 
 
+def test_repeat_call_guard_semantics() -> None:
+    # Repeat-call guard: eject x3; jettison, fire ext, cutoff, and weapon release (Fox 1/2/3,
+    # rifle, magnum, bruiser, pickle, guns) x2; hard-blocks cross-mismatches & hallucinations.
+    for text, label in (
+        ("eject", "Eject (3 times)"),
+        ("eject eject", "Eject (3 times)"),
+        ("jettison stores", "Emergency Jettison"),
+        ("fire extinguisher", "Fire Extinguisher"),
+        ("cut engine", "Throttle - OFF"),
+        ("fox 1", "Weapon Release Button"),
+        ("fox 2", "WPN REL Button - Depress"),
+        ("fox 2, fox 3", "WPN REL Button - Depress"),
+        ("rifle", "Weapon Release"),
+        ("fire missile", "Weapon Fire"),
+    ):
+        assert evaluate_repeat_guard(text, label)[0] == "repeat_required"
+    for text, label in (
+        ("eject, eject, eject", "Eject (3 times)"),
+        ("bail out, bail out, bail out", ""),
+        ("jettison, jettison", "Emergency Jettison"),
+        ("fire ext, fire ext", "Fire Extinguisher"),
+        ("cut engine, cut engine", "Throttle - OFF"),
+        ("fox 1, fox 1", "Weapon Release Button"),
+        ("fox two, fox to", "WPN REL Button - Depress"),
+        ("fox 3, fox 3", "Weapon Release Button"),
+        ("rifle, rifle", "Weapon Release"),
+        ("pickle, pickle", "Store Release"),
+        ("guns, guns", "Gun fire"),
+        ("fire missile, fire missile", "Weapon Fire"),
+    ):
+        assert evaluate_repeat_guard(text, label) == ("satisfied", "")
+    assert evaluate_repeat_guard("turn on nav lights", "Eject (3 times)") == (
+        "mismatch",
+        "destructive_command_blocked",
+    )
+    assert evaluate_repeat_guard("turn on nav lights", "Weapon Release Button") == (
+        "mismatch",
+        "weapon_release_blocked",
+    )
+    assert evaluate_repeat_guard("fox 2, fox 2", "Eject (3 times)") == (
+        "mismatch",
+        "destructive_command_blocked",
+    )
+    assert evaluate_repeat_guard("arm ejection seat", "Toggle Arm Ejection Seat") == ("none", "")
+    assert check_command_semantics("eject", "Eject (3 times)", "bind") == "repeat_call_required"
+    assert check_command_semantics("eject, eject, eject", "Eject (3 times)", "bind") == ""
+    assert (
+        check_command_semantics("fox 2", "WPN REL Button - Depress", "bind")
+        == "repeat_call_required"
+    )
+    assert check_command_semantics("fox 2, fox 2", "WPN REL Button - Depress", "bind") == ""
+
+
 def test_offline_inventory_keybinds_dump_and_execute(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -342,6 +396,30 @@ def test_eager_mode_blocks_negated_and_hallucinated_destructive(
             threading.Event(),
             user_text="turn on nav lights",
         )
+    repeat_mode = ChatSettings(
+        dcs_dir=str(dcs_dir), cockpit_commands=True, confirm_destructive=True
+    )
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        dcs_tools.execute(
+            repeat_mode,
+            dcs_tools.command_id(ej_tool),
+            None,
+            "F-15C",
+            "live1",
+            threading.Event(),
+            user_text="eject",
+        )
+    res_rep = dcs_tools.execute(
+        repeat_mode,
+        dcs_tools.command_id(ej_tool),
+        None,
+        "F-15C",
+        "live1",
+        threading.Event(),
+        user_text="eject, eject, eject",
+    )
+    assert "Dispatched" in res_rep
+
     res_ej = dcs_tools.execute(
         eager,
         dcs_tools.command_id(ej_tool),
@@ -352,6 +430,25 @@ def test_eager_mode_blocks_negated_and_hallucinated_destructive(
         user_text="eject",
     )
     assert "Dispatched" in res_ej
+
+    # Repeat-call guard: Fire Warning/Extinguisher Light Switch - RELEASE must be
+    # hard-blocked on weapon release ('fox 2, fox 2') across all aircraft (Hornet catch).
+    assert evaluate_repeat_guard(
+        "fox 2, fox 2",
+        "Left Engine/AMAD Fire Warning/Extinguisher Light Switch - RELEASE",
+    ) == ("mismatch", "destructive_command_blocked")
+    assert evaluate_repeat_guard(
+        "fire ext, fire ext",
+        "Left Engine/AMAD Fire Warning/Extinguisher Light Switch - RELEASE",
+    ) == ("satisfied", "")
+    assert evaluate_repeat_guard(
+        "fox 2, fox 2",
+        "Gun Trigger - SECOND DETENT (Press to shoot)",
+    ) == ("satisfied", "")
+    assert evaluate_repeat_guard(
+        "fox 2, fox 2",
+        "Weapon Release Button",
+    ) == ("satisfied", "")
 
     # L5: dcs_tools.execute forwards aircraft to check_command_semantics for non-radar lock block
     (dcs_dir / "dcsctl/catalog-A-4E-C.tsv").write_text(

@@ -445,15 +445,15 @@ def test_confirm_mode_toggle_sidebar_and_settings(
     assert window.store.settings().confirm_destructive is True
     window._toggle_confirm_mode()
     assert window.store.settings().confirm_destructive is False
-    window.confirm_label.set.assert_called_with("Confirm: Eager")  # type: ignore[attr-defined]
+    window.confirm_label.set.assert_called_with("Guard: Eager")  # type: ignore[attr-defined]
     window.status.set.assert_called_with(  # type: ignore[attr-defined]
-        "Execution mode: eager (no confirmation)."
+        "Guard mode: single-call eager (no repeat required)."
     )
     window._toggle_confirm_mode()
     assert window.store.settings().confirm_destructive is True
-    window.confirm_label.set.assert_called_with("Confirm: Ask")  # type: ignore[attr-defined]
+    window.confirm_label.set.assert_called_with("Guard: Repeat")  # type: ignore[attr-defined]
     window.status.set.assert_called_with(  # type: ignore[attr-defined]
-        "Execution mode: ask for confirmation on destructive actions."
+        "Guard mode: repeat-call (eject x3; fox 2/3, pickle, jettison x2)."
     )
 
     for target_ask in (False, True):
@@ -483,7 +483,7 @@ def test_confirm_mode_toggle_sidebar_and_settings(
         window._settings()
         button.call_args.kwargs["command"]()
         assert window.store.settings().confirm_destructive is target_ask
-        expected = "Confirm: Ask" if target_ask else "Confirm: Eager"
+        expected = "Guard: Repeat" if target_ask else "Guard: Eager"
         window.confirm_label.set.assert_called_with(expected)  # type: ignore[attr-defined]
 
 

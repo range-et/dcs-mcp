@@ -18,7 +18,7 @@ from dcsctl.core.assists import (
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request
+from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard
 from dcsctl.sims import (
     SIM_INSTALL_SPECS,
     SimPlugin,
@@ -203,17 +203,19 @@ def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safet
     live_sess = ctx.session or f"{plugin.sim_id}-live"
     if (aircraft and live_ac != aircraft) or (session and live_sess != session):
         raise InvalidInputError("Aircraft/session changed. Start the command again.")
+    label = _resolve_control_label(plugin, ctrl_id)
+    effective_allow = allow_destructive
     if user_text.strip():
-        label = _resolve_control_label(plugin, ctrl_id)
         err = check_command_semantics(user_text, label, "keybind", None)
-        eager_ok = (
-            allow_destructive
-            and err == "destructive_command_blocked"
-            and bool(is_destructive_request(user_text))
-        )
-        if err and not eager_ok:
+        g_status, g_detail = evaluate_repeat_guard(user_text, label)
+        if err == "repeat_call_required":
+            if not allow_destructive:
+                raise InvalidInputError(g_detail)
+        elif err:
             raise InvalidInputError(err)
-    out = plugin.execute_control(ctrl_id, allow_destructive=allow_destructive)
+        if g_status == "satisfied":
+            effective_allow = True
+    out = plugin.execute_control(ctrl_id, allow_destructive=effective_allow)
     if out.startswith(("Refused destructive", "Unknown ")):
         raise InvalidInputError(out)
     return out

@@ -86,18 +86,18 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">504 nodes · 21 flows</div>
+          <div class="specs__value">499 nodes · 21 flows</div>
           <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
-          <div class="specs__label">Live coverage &amp; tactical</div>
-          <div class="specs__value">300/300 · 32/32 DCS</div>
-          <div class="specs__note">16 DCS situations · 36 multi-sim archetypes · 6/6 CV launches</div>
+          <div class="specs__label">Live coverage &amp; voice</div>
+          <div class="specs__value">300/300 · 32/32 · 16/16</div>
+          <div class="specs__note">16 DCS situations · Repeat-Call Guard · 6/6 CV launches</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,405 tests · 30/30 mutants · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,405 tests · 32/32 mutants · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -145,7 +145,7 @@
               <tr>
                 <td class="nowrap"><strong>Nuclear Option</strong><br><span class="atomos-tag atomos-tag--neutral">Optional plugin</span></td>
                 <td>Optional read-only single-player BepInEx 5 plugin (<code>JokerTelemetryPlugin.cs</code>) exporting 5 Hz atomic JSON (<code>Aircraft</code>, <code>MissileWarning</code>, stations).</td>
-                <td>Live Rewired XML binding parser from registry + default map + Win32 <code>SendInput</code> (Eject gated by confirmation mode).</td>
+                <td>Live Rewired XML binding parser from registry + default map + Win32 <code>SendInput</code> (eject &amp; weapon release guarded by Repeat-Call / Eager mode).</td>
                 <td><code>plan_nuclear_option_cms</code> matches seeker (<code>IR</code> vs <code>ARH</code>/<code>SARH</code>), cycles station if needed, then dispenses.</td>
               </tr>
             </tbody>
@@ -198,14 +198,17 @@
 
         <div class="entry">
           <div class="entry__n">2.3</div>
-          <h3 class="entry__title">Structural safety &amp; Ask / Eager toggle</h3>
-          <div class="entry__code">command_safety_flow · Confirm: Ask / Eager</div>
+          <h3 class="entry__title">Repeat-Call Safety Guard (no Ask/Confirm)</h3>
+          <div class="entry__code">command_safety_flow · Guard: Repeat / Eager</div>
           <p class="entry__text">
             Questions and negations never actuate controls or power modes. Non-radar aircraft
-            refuse combat target-lock against mechanical friction locks or gun triggers. Destructive
-            actions (including 3×-pulse DCS voice eject) default to <code>Confirm: Ask</code> (2-step
-            <code>/confirm</code> on DCS, blocked on BMS/Nuclear Option) and can be toggled to
-            <code>Confirm: Eager</code> in Joker 2's sidebar.
+            refuse combat target-lock against mechanical friction locks or gun triggers. Guarded
+            actions use aviation-native verbal repetition with zero modal confirmation: bailout
+            requires <strong>3× repeat</strong> (<code>"eject, eject, eject"</code> → 3×-pulse DCS eject),
+            while live weapons (<code>"fox 1/2/3"</code>, <code>"rifle"</code>, <code>"pickle"</code>,
+            <code>"guns"</code>) and destructive switches (<code>"jettison"</code>, <code>"fire ext"</code>,
+            <code>"cut engine"</code>) require <strong>2× repeat</strong> — or switch to
+            <code>Guard: Eager</code> in Joker 2's sidebar (cross-mismatches stay hard-blocked).
           </p>
         </div>
 
@@ -269,10 +272,10 @@
             width="762"
             height="572"
             loading="lazy"
-            alt="Joker 2 unified Monad Dark desktop companion window with dark Win32 titlebar, Confirm: Ask toggle, wake-word listening status, and Kokoro TTS enabled"
+            alt="Joker 2 unified Monad Dark desktop companion window with dark Win32 titlebar, sidebar guard toggle, wake-word listening status, and Kokoro TTS enabled"
           >
           <figcaption>
-            <span>Unified Monad Dark desktop companion (<code>chat_ui.py</code> + Win32 dark DWM titlebar/borders) showing the sidebar <code>Confirm: Ask</code> toggle, wake-word intake, and Kokoro-82M neural TTS.</span>
+            <span>Unified Monad Dark desktop companion (<code>chat_ui.py</code> + Win32 dark DWM titlebar/borders) with sidebar safety-guard toggle (<code>Guard: Repeat</code> ↔ <code>Guard: Eager</code>), wake-word intake, and Kokoro-82M neural TTS.</span>
             <span class="hero-figure__tag">Monad Dark · Tk + DWM</span>
           </figcaption>
         </figure>
@@ -495,7 +498,12 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,405 tests at 100.00% statement/branch coverage, 504 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, 16 DCS tactical situations / 36 multi-sim archetypes, Ruff, dual-platform strict Mypy (146/146), 30/30 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,405 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, 16 DCS tactical situations / 36 multi-sim archetypes, Ruff, dual-platform strict Mypy (146/146), 32/32 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Aviation-native Repeat-Call Safety Guard (eject ×3, Fox/weapons ×2)</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>16/16</strong> live DCS World voice trials passed across <code>F-16C_50</code> (7/7), <code>FA-18C_hornet</code> (5/5), and <code>F-15C</code> (4/4) via Kokoro-82M → Faster-Whisper → Option B Hybrid: single <code>eject</code>/<code>fox 2</code>/<code>fox 3</code>/<code>jettison tanks</code> refused in 0.00 s (0 seq change); <code>eject, eject, eject</code> executed locally in 0.47–0.55 s (<code>3x eject</code>); <code>fox 2, fox 2</code> / <code>fox 3, fox 3</code> selected and released weapons with zero Ask/Confirm friction and zero <code>Fire Warning/Extinguisher</code> misfires.</td>
               </tr>
               <tr>
                 <td>Expanded 16-situation DCS tactical trials &amp; power-switch guard</td>
