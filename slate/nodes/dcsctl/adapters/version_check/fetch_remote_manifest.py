@@ -12,20 +12,25 @@ def fetch_remote_manifest(
         headers={'Accept': 'application/json', 'User-Agent': 'joker2-version-check/1'},
         method='GET'
     )
+    is_http = urllib.parse.urlparse(safe_url).scheme == 'http'
     handlers: list[urllib.request.BaseHandler] = (
         [NoRedirect(), urllib.request.ProxyHandler({})]
-        if safe_url.startswith('http://')
+        if is_http
         else [NoRedirect()]
     )
     opener = urllib.request.build_opener(*handlers)
+    deadline = time.monotonic() + clamped
     try:
         with opener.open(req, timeout=clamped) as resp:
             cl = resp.headers.get('Content-Length')
-            if cl is not None and cl.isdigit() and int(cl) > MAX_MANIFEST_BYTES:
+            cl_clean = cl.strip() if cl is not None else ''
+            if cl_clean.isascii() and cl_clean.isdigit() and int(cl_clean) > MAX_MANIFEST_BYTES:
                 raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.')
             chunks: list[bytes] = []
             total = 0
             while True:
+                if time.monotonic() > deadline:
+                    raise TimeoutError('Manifest download timed out.')
                 chunk = resp.read(4096)
                 if not chunk:
                     break
@@ -33,9 +38,11 @@ def fetch_remote_manifest(
                 if total > MAX_MANIFEST_BYTES:
                     raise ValueError(f'Manifest exceeds {MAX_MANIFEST_BYTES} byte cap.')
                 chunks.append(chunk)
-            raw_text = b''.join(chunks).decode('utf-8')
+            raw_text = b''.join(chunks).decode('utf-8-sig')
     except urllib.error.HTTPError as exc:
         code = exc.code
         exc.close()
         raise RuntimeError(f'HTTP {code}') from exc
+    except http.client.HTTPException as exc:
+        raise RuntimeError(f'HTTP error: {exc}') from exc
     return parse_version_manifest(raw_text)

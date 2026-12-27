@@ -62,6 +62,27 @@
 
     <section aria-label="Log entries">
 
+      <article class="log-entry" id="log-2026-12-27-version-check">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">Prod Version Check · v0.0.1 · 1,439 Py Tests</span>
+          <span class="log-entry__ref">519 nodes · 23 flows · 100% branch cov · PR #75</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Monad/Slate-style prod self-update check, published <code>version.json</code> &amp; adversarial hardening (PR #75)</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Published GitHub Pages manifest &amp; 3-way parity (<code>version.json</code>, <code>src/dcsctl/assets/version.json</code>, <code>scripts/build.py</code>, <code>Makefile</code>, <code>BUILD.md</code>):</strong> Added root <code>version.json</code> (<code>0.0.1</code>) and packaged <code>assets/version.json</code> inside the wheel; <code>scripts/build.py pages</code> publishes <code>version.json</code> to <code>https://range-et.github.io/joker_2/version.json</code> and enforces 3-way byte/SemVer/HTTPS parity with <code>pyproject.toml</code> in <code>pages --check</code>. Added <code>scripts/build.py version-check [--check]</code> (and <code>make version-check</code>) to check both Joker 2 and Monad System without short-circuiting.</li>
+            <li><strong>Slate v3 Qwen-forged version core, hardened fetcher &amp; flow (<code>core/version_check.py</code>, <code>adapters/version_check.py</code>, <code>version_check_flow</code>):</strong> Forged 10 bounded Slate v3 functions and compiled deterministic <code>version_check_flow</code> (<strong>519 Slate nodes / 23 flows</strong>) with full SemVer 2.0.0 §11 prerelease precedence, <code>[breaking update]</code> flagging, ASCII-only digit regex, clean HTTPS/localhost URL validation rejecting spaces/ANSI control chars/<code>@</code>/bad ports, <code>NoRedirect</code> redirect refusal, slowloris total-request deadline, 64 KiB cap, UTF-8 BOM tolerance, OEM <code>cp437</code>-safe ASCII output, and full <code>http.client.HTTPException</code> handling so captive portals never crash startup.</li>
+            <li><strong>Automatic prod startup check &amp; CLI (<code>adapters/chat_cli.py</code>, <code>.env.example</code>):</strong> <code>joker2 up</code> / <code>joker2 --profile prod up</code> runs non-blocking advisory <code>version_check.launch_check()</code> (skipped on <code>--profile dev</code>, <code>--skip-update-check</code>, or <code>JOKER_SKIP_UPDATE_CHECK=1</code>). Added standalone <code>joker2 version-check [--json] [--strict] [--skip-remote] [--manifest-url URL] [--timeout S]</code> with Monad-compatible exit codes (<code>0</code>/<code>1</code>/<code>2</code>).</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Automated gates &amp; pre-Greptile adversarial audit:</strong> Fixed all 14 audit findings (1 P0, 7 P1, 6 P2, 4 NIT) with unit &amp; live local TCP/HTTP integration tests; <strong>1,439 Python tests at 100.00% statement/branch coverage</strong> (11,047 stmts / 3,910 branches) + <strong>65 C# plugin unit tests</strong>, <strong>519 Slate nodes / 23 flows</strong>, Ruff, dual-platform strict Mypy (150/150), isolated wheel smoke (<code>joker2 version-check --skip-remote</code>), verified Monad Pages + 3-way <code>version.json</code> parity, and <strong>44/44 mutants killed</strong> across all 4 campaigns.</li>
+          </ul>
+        </div>
+      </article>
+
       <article class="log-entry" id="log-2026-12-27-pr74-hardening">
         <div class="log-entry__meta">
           <span class="log-entry__date">2026-12-27</span>

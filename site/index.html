@@ -86,8 +86,8 @@
         </div>
         <div class="specs__item">
           <div class="specs__label">Slate v3 architecture</div>
-          <div class="specs__value">505 nodes · 22 flows</div>
-          <div class="specs__note">JPL-60 atoms, 74 Chuck's workflows &amp; 180-case matrix flow in <code>src/dcsctl</code></div>
+          <div class="specs__value">519 nodes · 23 flows</div>
+          <div class="specs__note">JPL-60 atoms, 74 Chuck's workflows, 180-case matrix &amp; prod version check in <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Live coverage &amp; voice</div>
@@ -97,7 +97,7 @@
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,429 Python + 65 C# tests · 44/44 mutants · Slate CI</div>
+          <div class="specs__note">1,439 Python + 65 C# tests · 44/44 mutants · Slate CI</div>
         </div>
       </div>
     </section>
@@ -341,10 +341,11 @@
           </div>
           <div class="entry">
             <div class="entry__n">4.2</div>
-            <h3 class="entry__title">22 Deterministic Slate v3 flows</h3>
+            <h3 class="entry__title">23 Deterministic Slate v3 flows</h3>
             <div class="entry__code">slate/flows/dcsctl/**/*.json</div>
             <p class="entry__text">
-              22 compiled flows (including <code>chucks_matrix_flow</code> and 9 wired into production:
+              23 compiled flows (including <code>chucks_matrix_flow</code>, <code>version_check_flow</code>,
+              and 9 wired into production:
               <code>route_turn_flow</code>, <code>dcs_flight_context_flow</code>,
               <code>tactical_divert_flow</code>, <code>reply_presentation_flow</code>,
               <code>grid_matrix_flow</code>, <code>answer_grounding_flow</code>,
@@ -495,7 +496,7 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,429 Python tests at 100.00% statement/branch coverage (10,805 stmts / 3,836 branches) + 65 compiled C# plugin unit tests, 505 Slate nodes &amp; 22 flows, 74 Chuck's Guide workflows, 180/180 live-catalog subsystem matrix across all 27 profiles &amp; 18 subsystems, 17 DCS tactical situations / 37 multi-sim archetypes, Ruff, dual-platform strict Mypy (147/147), 5-round whole-repo adversarial audit + all 22 PR #74 Greptile review fixes, 44/44 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,439 Python tests at 100.00% statement/branch coverage (11,047 stmts / 3,910 branches) + 65 compiled C# plugin unit tests, 519 Slate nodes &amp; 23 flows (including <code>version_check_flow</code> and <code>joker2 version-check</code> prod self-update check), 74 Chuck's Guide workflows, 180/180 live-catalog subsystem matrix across all 27 profiles &amp; 18 subsystems, 17 DCS tactical situations / 37 multi-sim archetypes, Ruff, dual-platform strict Mypy (150/150), whole-repo adversarial audits + all 22 PR #74 Greptile review fixes, 44/44 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
               </tr>
               <tr>
                 <td>Exhaustive Chuck's Guide LANTIRN / TGP / ATFLIR / Shkval / SEAD trials</td>
@@ -571,8 +572,10 @@ uv sync --extra voice --extra tts-kokoro
 # Optional portable paths (see .env.example):
 copy .env.example .env
 
-# Check profile, install hooks, launch companion:
-uv run joker2 up</code></pre>
+# Check profile, prod updates, hooks, and launch companion:
+uv run joker2 up
+# Or run standalone update check (exit 0/1/2):
+uv run joker2 version-check --json</code></pre>
           </div>
           <div class="code-block">
             <div class="code-block__label">6.2 Cross-platform build &amp; verification</div>
@@ -580,6 +583,7 @@ uv run joker2 up</code></pre>
 uv run python scripts/build.py
 # Or via Make:
 make check
+make version-check
 make pages-serve PORT=8000
 make plugin-install</code></pre>
           </div>
@@ -674,6 +678,7 @@ make plugin-install</code></pre>
         <ul class="colophon__links">
           <li><a href="index.html">Overview</a></li>
           <li><a href="build-log.html">Build log</a></li>
+          <li><a href="version.json">Published version.json</a></li>
           <li><a href="assets/monad/monad-LICENSE.txt">Monad MIT license</a></li>
         </ul>
       </div>

@@ -1,22 +1,30 @@
 {
   "slate": 3,
   "name": "compare_semver",
-  "intent": "Compare two validated SemVer 2.0.0 strings by (major, minor, patch) and return -1, 0, or 1.",
-  "contract": "Keep <= 16 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def compare_semver(a: str, b: str) -> int:. Define helper def _parts(raw: str) -> tuple[int, int, int]: cleaned = raw.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid SemVer 2.0.0 version: {raw!r}'); core = cleaned.lstrip('v').split('+', 1)[0].split('-', 1)[0]; maj, min_, pat = core.split('.'); return (int(maj), int(min_), int(pat)). Compute pa, pb = _parts(a), _parts(b). If pa < pb: return -1. If pa > pb: return 1. Return 0. Unit Check ONLY: def test_cs(): assert compare_semver('0.1.0', '0.2.0') == -1 and compare_semver('v1.0.0', '1.0.0') == 0",
+  "intent": "Compare two validated SemVer 2.0.0 strings with full §11 prerelease precedence (ignoring +build) and return -1, 0, or 1.",
+  "contract": "Keep <= 34 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def compare_semver(a: str, b: str) -> int:. Define def _parse(raw: str) -> tuple[tuple[int, int, int], tuple[str, ...]]: cleaned = raw.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid SemVer 2.0.0 version: {raw!r}'); no_build = cleaned.lstrip('v').split('+', 1)[0]; core, _, pre = no_build.partition('-'); maj, min_, pat = core.split('.'); return (int(maj), int(min_), int(pat)), (tuple(pre.split('.')) if pre else ()). Compute (ca, pa), (cb, pb) = _parse(a), _parse(b). If ca != cb: return -1 if ca < cb else 1. If not pa and not pb: return 0. If not pa: return 1. If not pb: return -1. For ia, ib in zip(pa, pb, strict=False): if ia == ib: continue; na, nb = ia.isdigit(), ib.isdigit(); if na and nb: return -1 if int(ia) < int(ib) else 1; if na != nb: return -1 if na else 1; return -1 if ia < ib else 1. If len(pa) != len(pb): return -1 if len(pa) < len(pb) else 1. Return 0. Unit Check ONLY: def test_cs(): assert compare_semver('0.2.0-rc.1', '0.2.0') == -1 and compare_semver('0.2.0-rc.2', '0.2.0-rc.10') == -1",
   "context": [
     "dcsctl/core/version_check/is_valid_semver"
   ],
   "check": [
     "def test_compare_semver():",
-    "    assert compare_semver('0.0.1', '0.1.0') == -1",
-    "    assert compare_semver('0.2.0', '0.1.9') == 1",
-    "    assert compare_semver('v1.2.3', '1.2.3-rc.1+5') == 0"
+    "    assert compare_semver('0.2.0-rc.1', '0.2.0') == -1",
+    "    assert compare_semver('0.2.0-rc.2', '0.2.0-rc.10') == -1",
+    "    assert compare_semver('1.0.0', '1.0.0') == 0",
+    "    assert compare_semver('2.0.0', '1.9.9') == 1",
+    "    assert compare_semver('1.0.0-alpha', '1.0.0-alpha.1') == -1",
+    "    assert compare_semver('1.0.0-alpha.1', '1.0.0-alpha.beta') == -1",
+    "    assert compare_semver('1.0.0-alpha.beta', '1.0.0-beta') == -1",
+    "    assert compare_semver('1.0.0-beta', '1.0.0-beta.2') == -1",
+    "    assert compare_semver('1.0.0-beta.2', '1.0.0-beta.11') == -1",
+    "    assert compare_semver('1.0.0-beta.11', '1.0.0-rc.1') == -1",
+    "    assert compare_semver('1.0.0-rc.1', '1.0.0') == -1"
   ],
   "verification": {
     "nodeId": "dcsctl/core/version_check/compare_semver",
     "state": "passed",
-    "timestamp": 1798398778452,
-    "sourceHash": "sha256:4a9207445978d28624c7427938ca7a72956d60f996353ccdb3efbdf618cc49b7",
+    "timestamp": 1798400974940,
+    "sourceHash": "sha256:da38c32064710b6a72b25afc80c3b0225050646259c0e4f479ec52ac1358a598",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +39,5 @@
     "dcsctl/core/version_check/is_valid_semver"
   ],
   "codeFile": "compare_semver.py",
-  "codeHash": "sha256:4a9207445978d28624c7427938ca7a72956d60f996353ccdb3efbdf618cc49b7"
+  "codeHash": "sha256:da38c32064710b6a72b25afc80c3b0225050646259c0e4f479ec52ac1358a598"
 }

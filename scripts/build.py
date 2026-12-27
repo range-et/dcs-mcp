@@ -336,6 +336,7 @@ def cmd_wheel(_opts: BuildOptions) -> None:
         _run([uv_bin, "pip", "install", "--python", str(smoke_py), str(wheels[-1])])
         _run([str(smoke_py), "-m", "dcsctl", "capabilities", "--json"])
         _run([str(smoke_joker2), "--help"])
+        _run([str(smoke_joker2), "version-check", "--skip-remote"])
         _run([str(smoke_mcp), "--help"])
         pkg_check = (
             "from importlib.resources import files; root = files('dcsctl'); "
@@ -535,6 +536,31 @@ def _check_monad_parity(out_dir: Path) -> list[str]:
     return errors
 
 
+_ASCII_SEMVER_RE = re.compile(
+    r"\Av?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?"
+    r"(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?\Z",
+    re.ASCII,
+)
+
+
+def _is_https_url(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    cand = value.strip()
+    if not cand or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand):
+        return False
+    parsed = urlsplit(cand)
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    return bool(
+        parsed.scheme == "https" and parsed.hostname and "@" not in parsed.netloc and port != 0
+    )
+
+
 def _check_version_parity(out_dir: Path) -> list[str]:
     errors: list[str] = []
     root_manifest = REPO_ROOT / "version.json"
@@ -544,10 +570,36 @@ def _check_version_parity(out_dir: Path) -> list[str]:
     for candidate in (packaged_manifest, site_manifest):
         if not candidate.is_file() or candidate.read_bytes() != root_bytes:
             errors.append(f"{candidate.relative_to(REPO_ROOT)} does not match version.json")
-    manifest_ver = str(json.loads(root_bytes.decode("utf-8")).get("jokerVersion", "")).strip()
+    try:
+        data = json.loads(root_bytes.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        errors.append(f"version.json is not valid UTF-8 JSON: {exc}")
+        return errors
+    if not isinstance(data, dict):
+        errors.append("version.json must contain a JSON object")
+        return errors
+    raw_ver = data.get("jokerVersion")
+    if not isinstance(raw_ver, str) or not _ASCII_SEMVER_RE.match(raw_ver.strip()):
+        errors.append(f"version.json jokerVersion must be valid SemVer 2.0.0: {raw_ver!r}")
+        manifest_ver = ""
+    else:
+        manifest_ver = raw_ver.strip()
+    raw_schema = data.get("schemaVersion")
+    if raw_schema is not None and (
+        not isinstance(raw_schema, int) or isinstance(raw_schema, bool) or raw_schema <= 0
+    ):
+        errors.append(f"version.json schemaVersion must be a positive integer: {raw_schema!r}")
+    raw_min = data.get("minCompatibleVersion")
+    if raw_min is not None and (
+        not isinstance(raw_min, str) or not _ASCII_SEMVER_RE.match(raw_min.strip())
+    ):
+        errors.append(f"version.json minCompatibleVersion must be valid SemVer 2.0.0: {raw_min!r}")
+    for field in ("manifestUrl", "releaseUrl"):
+        if field in data and not _is_https_url(data[field]):
+            errors.append(f"version.json {field} must be a clean HTTPS URL: {data[field]!r}")
     pyproject_data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project_ver = str(pyproject_data.get("project", {}).get("version", "")).strip()
-    if manifest_ver != project_ver:
+    if manifest_ver and manifest_ver != project_ver:
         errors.append(
             f"version.json jokerVersion ({manifest_ver!r}) != "
             f"pyproject.toml version ({project_ver!r})"
@@ -708,10 +760,27 @@ def cmd_all(opts: BuildOptions) -> None:
 
 def cmd_version_check(opts: BuildOptions) -> None:
     strict_args = ("--strict",) if opts.check else ()
-    _run(_uv_run("joker2", "version-check", *strict_args))
+    commands: list[tuple[str, list[str]]] = [
+        ("joker2", _uv_run("joker2", "version-check", *strict_args)),
+    ]
     monad_vc = REPO_ROOT / "design-tokens" / "src" / "version_check.py"
     if monad_vc.is_file():
-        _run(_uv_run("python", str(monad_vc), "--project-dir", str(REPO_ROOT), *strict_args))
+        commands.append(
+            (
+                "monad",
+                _uv_run("python", str(monad_vc), "--project-dir", str(REPO_ROOT), *strict_args),
+            )
+        )
+    failures: list[str] = []
+    for label, cmd in commands:
+        try:
+            _run(cmd)
+        except BuildError as exc:
+            failures.append(f"{label}: {exc}")
+    if failures:
+        raise BuildError(
+            "Version check reported updates or errors:\n  - " + "\n  - ".join(failures)
+        )
 
 
 def cmd_clean(_opts: BuildOptions) -> None:
@@ -771,7 +840,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Verify without rewriting outputs (tokens, slate) or validate output (pages).",
+        help=(
+            "Verify without rewriting outputs (tokens, slate), validate output (pages), "
+            "or enforce strict mode (version-check)."
+        ),
     )
     parser.add_argument(
         "--campaign",

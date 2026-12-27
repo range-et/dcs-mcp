@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "build_version_result",
   "intent": "Assemble a structured VersionCheckResult with user-facing advisory message from local version and optional remote manifest.",
-  "contract": "Keep <= 28 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def build_version_result(local_version: str, manifest_url: str, remote_manifest: VersionManifest | None, fetch_error: str | None = None) -> VersionCheckResult:. local_clean = local_version.strip(). remote_ver = remote_manifest.joker_version if remote_manifest is not None else ''. status = evaluate_version_status(local_clean, remote_ver). release_url = remote_manifest.release_url if remote_manifest is not None else JOKER_DEFAULT_RELEASE_URL. min_compat = remote_manifest.min_compatible_version if remote_manifest is not None else None. schema_ver = remote_manifest.schema_version if remote_manifest is not None else None. If status == 'update_available': breaking = ' [breaking update]' if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''; message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} — {release_url}'. Elif status == 'offline': reason = fetch_error if fetch_error else 'skipped'; message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'. Else: message = f'Joker 2 is up to date ({local_clean}).'. Return VersionCheckResult(ok=(status == 'up_to_date'), status=status, local_version=local_clean, remote_version=(remote_ver or None), remote_schema_version=schema_ver, min_compatible_version=min_compat, manifest_url=manifest_url, release_url=release_url, update_available=(status == 'update_available'), message=message, fetch_error=fetch_error). Unit Check ONLY: def test_bvr(): assert build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, None).status == 'offline'",
+  "contract": "Keep <= 30 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Use plain ASCII '-' (NEVER em-dash!) in message for Windows OEM cp437 console safety. Signature: def build_version_result(local_version: str, manifest_url: str, remote_manifest: VersionManifest | None, fetch_error: str | None = None) -> VersionCheckResult:. local_clean = local_version.strip(). remote_ver = remote_manifest.joker_version.strip() if remote_manifest is not None else ''. status = evaluate_version_status(local_clean, remote_ver). release_url = remote_manifest.release_url if remote_manifest is not None else JOKER_DEFAULT_RELEASE_URL. min_compat = remote_manifest.min_compatible_version if remote_manifest is not None else None. schema_ver = remote_manifest.schema_version if remote_manifest is not None else None. If status == 'update_available': breaking = ' [breaking update]' if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''; message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} - {release_url}'. Elif status == 'offline': raw_err = fetch_error if fetch_error else 'skipped'; reason = ''.join(' ' if (ord(c) < 0x20 or ord(c) == 0x7F) else c for c in raw_err).strip() or 'skipped'; message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'. Else: message = f'Joker 2 is up to date ({local_clean}).'. Return VersionCheckResult(ok=(status == 'up_to_date'), status=status, local_version=local_clean, remote_version=(remote_ver or None), remote_schema_version=schema_ver, min_compatible_version=min_compat, manifest_url=manifest_url, release_url=release_url, update_available=(status == 'update_available'), message=message, fetch_error=fetch_error). Unit Check ONLY: def test_bvr(): assert build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, None).status == 'offline'",
   "context": [
     "dcsctl/core/version_check/_prelude",
     "dcsctl/core/version_check/VersionManifest",
@@ -12,17 +12,13 @@
   ],
   "check": [
     "def test_build_version_result():",
-    "    m = VersionManifest(joker_version='0.2.0', schema_version=1, min_compatible_version='0.1.0')",
-    "    r = build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, m)",
-    "    assert r.status == 'update_available'",
-    "    assert r.update_available is True",
-    "    assert 'breaking update' in r.message"
+    "    assert build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, None).status == 'offline'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/version_check/build_version_result",
     "state": "passed",
-    "timestamp": 1798398785582,
-    "sourceHash": "sha256:ece863949c93d1d2990499fd733aac7ac717ae447a3110bb036208cdf52bdf7f",
+    "timestamp": 1798400983033,
+    "sourceHash": "sha256:4b4cdce654ef5f5fdce04aa39871a4695e33af729efeb4730d019d3be946c97d",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -41,5 +37,5 @@
     "dcsctl/core/version_check/evaluate_version_status"
   ],
   "codeFile": "build_version_result.py",
-  "codeHash": "sha256:ece863949c93d1d2990499fd733aac7ac717ae447a3110bb036208cdf52bdf7f"
+  "codeHash": "sha256:4b4cdce654ef5f5fdce04aa39871a4695e33af729efeb4730d019d3be946c97d"
 }

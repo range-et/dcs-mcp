@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_updates",
   "intent": "Compare local Joker 2 version against the published GitHub Pages master manifest, honoring skip_remote and JOKER_SKIP_UPDATE_CHECK.",
-  "contract": "Keep <= 26 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def check_updates(*, local_version: str | None = None, local_manifest: Path | None = None, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> VersionCheckResult:. safe_url = validate_manifest_url(manifest_url). If local_version is not None: cleaned = local_version.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid local version: {local_version!r}'); resolved_local = cleaned. Else: resolved_local = load_local_version(local_manifest). env_skip = os.environ.get(SKIP_UPDATE_CHECK_ENV, '').strip().lower() in ('1', 'true', 'yes'). remote_manifest: VersionManifest | None = None. fetch_error: str | None = None. If not skip_remote and not env_skip: try: remote_manifest = fetch_remote_manifest(safe_url, timeout=timeout); except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc: fetch_error = str(exc). Return build_version_result(resolved_local, safe_url, remote_manifest, fetch_error). Unit Check ONLY: def test_cu(): r = check_updates(local_version='0.0.1', skip_remote=True); assert r.status == 'offline' and r.local_version == '0.0.1'",
+  "contract": "Keep <= 28 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def check_updates(*, local_version: str | None = None, local_manifest: Path | None = None, manifest_url: str = JOKER_MASTER_VERSION_URL, skip_remote: bool = False, honor_env_skip: bool = False, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> VersionCheckResult:. safe_url = validate_manifest_url(manifest_url). If not math.isfinite(float(timeout)): raise ValueError('Invalid timeout.'). If local_version is not None: cleaned = local_version.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid local version: {local_version!r}'); resolved_local = cleaned. Else: resolved_local = load_local_version(local_manifest). env_skip = honor_env_skip and os.environ.get(SKIP_UPDATE_CHECK_ENV, '').strip().lower() in ('1', 'true', 'yes'). remote_manifest: VersionManifest | None = None. fetch_error: str | None = None. If not skip_remote and not env_skip: try: remote_manifest = fetch_remote_manifest(safe_url, timeout=timeout); except (OSError, ValueError, RuntimeError, http.client.HTTPException, json.JSONDecodeError) as exc: fetch_error = str(exc). Return build_version_result(resolved_local, safe_url, remote_manifest, fetch_error). Unit Check ONLY: def test_cu(): r = check_updates(local_version='0.0.1', skip_remote=True); assert r.status == 'offline' and r.local_version == '0.0.1'",
   "context": [
     "dcsctl/core/version_check/VersionManifest",
     "dcsctl/core/version_check/VersionCheckResult",
@@ -20,8 +20,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/version_check/check_updates",
     "state": "passed",
-    "timestamp": 1798398810716,
-    "sourceHash": "sha256:91437c1d896cfc3d4a9d6f341102511516a31e1eea8660fc79f4ee48b78048a9",
+    "timestamp": 1798401069960,
+    "sourceHash": "sha256:851080a4c6c1f5848995bb31d6d97c3dc168b5dc209fb2f19a32516739d9a257",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -33,7 +33,9 @@
   "locked": false,
   "order": 3,
   "imports": [
+    "import http.client",
     "import json",
+    "import math",
     "import os",
     "from pathlib import Path",
     "from dcsctl.core.version_check import DEFAULT_TIMEOUT_SECONDS, JOKER_MASTER_VERSION_URL, SKIP_UPDATE_CHECK_ENV"
@@ -48,5 +50,5 @@
     "dcsctl/adapters/version_check/fetch_remote_manifest"
   ],
   "codeFile": "check_updates.py",
-  "codeHash": "sha256:91437c1d896cfc3d4a9d6f341102511516a31e1eea8660fc79f4ee48b78048a9"
+  "codeHash": "sha256:851080a4c6c1f5848995bb31d6d97c3dc168b5dc209fb2f19a32516739d9a257"
 }

@@ -115,8 +115,13 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
         "version-check",
         help="check local Joker 2 version against the published GitHub Pages manifest",
     )
-    vc.add_argument("--local-manifest", type=Path, default=None, help="local version.json path")
-    vc.add_argument("--local-version", type=str, default=None, help="explicit local SemVer string")
+    vc_local = vc.add_mutually_exclusive_group()
+    vc_local.add_argument(
+        "--local-manifest", type=Path, default=None, help="local version.json path"
+    )
+    vc_local.add_argument(
+        "--local-version", type=str, default=None, help="explicit local SemVer string"
+    )
     vc.add_argument(
         "--manifest-url",
         type=str,
@@ -182,7 +187,12 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0912, PLR0915 - 
                 args.check,
             )
             effective_profile = (
-                (args.profile or os.environ.get("DCSCTL_PROFILE", "")).strip().lower()
+                (
+                    args.profile
+                    or ("" if args.home is not None else os.environ.get("DCSCTL_PROFILE", ""))
+                )
+                .strip()
+                .lower()
             )
             if effective_profile != "dev" and not args.skip_update_check:
                 checks.append(version_check.launch_check())

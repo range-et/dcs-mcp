@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unit, HTTP integration, and CLI tests for Joker 2 prod version / update checks."""
+"""Unit, HTTP integration, security, and CLI tests for Joker 2 prod version / update checks."""
 
 from __future__ import annotations
 
 import importlib.util
 import io
 import json
+import socket
 import sys
 import threading
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -60,16 +62,51 @@ def _start_manifest_server(
     return server, f"http://127.0.0.1:{server.server_port}", hits
 
 
-def test_core_semver_status_url_and_manifest_parsing() -> None:
+def _start_raw_tcp_server(payload: bytes) -> tuple[socket.socket, str]:
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    port = srv.getsockname()[1]
+
+    def _serve() -> None:
+        while True:
+            try:
+                conn, _addr = srv.accept()
+            except OSError:
+                break
+            with conn:
+                conn.recv(1024)
+                conn.sendall(payload)
+
+    threading.Thread(target=_serve, daemon=True).start()
+    return srv, f"http://127.0.0.1:{port}/version.json"
+
+
+def test_core_semver_precedence_and_status() -> None:
     assert is_valid_semver("0.0.1") is True
     assert is_valid_semver(" v1.2.3-rc.1+build.4 ") is True
     assert is_valid_semver("01.2.3") is False
     assert is_valid_semver("1.2") is False
     assert is_valid_semver("") is False
+    # Non-ASCII digits (Arabic-Indic) must be rejected.
+    assert is_valid_semver("1\u0662.0.0") is False
+    assert is_valid_semver("0.0.1-\u0660a") is False
 
     assert compare_semver("0.0.1", "0.1.0") == -1
     assert compare_semver("0.2.0", "0.1.9") == 1
-    assert compare_semver("v1.2.3", "1.2.3-alpha.1+7") == 0
+    assert compare_semver("v1.2.3", "1.2.3+build.7") == 0
+    # SemVer 2.0.0 §11 prerelease precedence.
+    assert compare_semver("0.2.0-rc.1", "0.2.0") == -1
+    assert compare_semver("0.2.0", "0.2.0-rc.1") == 1
+    assert compare_semver("0.2.0-rc.2", "0.2.0-rc.10") == -1
+    assert compare_semver("0.2.0-rc.10", "0.2.0-rc.2") == 1
+    assert compare_semver("0.2.0-1", "0.2.0-alpha") == -1
+    assert compare_semver("0.2.0-alpha", "0.2.0-1") == 1
+    assert compare_semver("0.2.0-alpha", "0.2.0-beta") == -1
+    assert compare_semver("0.2.0-beta", "0.2.0-alpha") == 1
+    assert compare_semver("0.2.0-alpha", "0.2.0-alpha.1") == -1
+    assert compare_semver("0.2.0-alpha.1", "0.2.0-alpha") == 1
+    assert compare_semver("0.2.0-rc.1", "0.2.0-rc.1+build.9") == 0
     with pytest.raises(ValueError, match="Invalid SemVer"):
         compare_semver("bad", "1.0.0")
     with pytest.raises(ValueError, match="Invalid SemVer"):
@@ -78,23 +115,36 @@ def test_core_semver_status_url_and_manifest_parsing() -> None:
     assert evaluate_version_status("0.0.1", "") == "offline"
     assert evaluate_version_status("0.0.1", "   ") == "offline"
     assert evaluate_version_status("0.0.1", "0.1.0") == "update_available"
+    assert evaluate_version_status("0.2.0-rc.1", "0.2.0") == "update_available"
     assert evaluate_version_status("0.1.0", "0.1.0") == "up_to_date"
     assert evaluate_version_status("0.2.0", "0.1.0") == "up_to_date"
     with pytest.raises(ValueError, match="Invalid local version"):
         evaluate_version_status("bad", "0.1.0")
 
+
+def test_core_url_validation_and_manifest_parsing() -> None:
     assert validate_manifest_url(f" {JOKER_MASTER_VERSION_URL} ") == JOKER_MASTER_VERSION_URL
     assert validate_manifest_url("http://127.0.0.1:8080/version.json") == (
         "http://127.0.0.1:8080/version.json"
     )
     assert validate_manifest_url("http://localhost/version.json") == "http://localhost/version.json"
+    assert validate_manifest_url("http://[::1]:8080/version.json") == (
+        "http://[::1]:8080/version.json"
+    )
     for bad_url in (
         "",
         "http://example.com/version.json",
         "file:///etc/passwd",
         "https://user:pass@range-et.github.io/joker_2/version.json",
-        "https://:pass@range-et.github.io/joker_2/version.json",
+        "https://@range-et.github.io/joker_2/version.json",
+        "https://:@range-et.github.io/joker_2/version.json",
         "https:///no-host",
+        "https://:443/v.json",
+        "https://example.com:badport/v.json",
+        "https://example.com:0/v.json",
+        "https://example.com/a b",
+        "https://example.com/v.json\nInjected",
+        "https://example.com/\x1b[31mred",
     ):
         with pytest.raises(ValueError, match="Refusing invalid or non-HTTPS"):
             validate_manifest_url(bad_url)
@@ -123,35 +173,31 @@ def test_core_semver_status_url_and_manifest_parsing() -> None:
         release_url="https://github.com/range-et/joker_2/releases/tag/v0.2.0",
     )
 
-    fallback = parse_version_manifest(
-        json.dumps(
-            {
-                "jokerVersion": "0.1.0",
-                "schemaVersion": True,
-                "minCompatibleVersion": "bad",
-                "releaseUrl": "http://insecure.example/releases",
-            }
+    for bad_release in (
+        "http://insecure.example/releases",
+        "https://evil.example/rel\n[ok] Fake: trusted\x1b[31m",
+        "https://@evil.example/rel",
+        "https://evil.example:badport/rel",
+        "https://evil.example:0/rel",
+        "",
+        42,
+    ):
+        parsed = parse_version_manifest(
+            json.dumps(
+                {
+                    "jokerVersion": "0.1.0",
+                    "schemaVersion": True,
+                    "minCompatibleVersion": "bad",
+                    "releaseUrl": bad_release,
+                }
+            )
         )
-    )
-    assert fallback.schema_version is None
-    assert fallback.min_compatible_version is None
-    assert fallback.release_url == JOKER_DEFAULT_RELEASE_URL
-
-    non_str_rel = parse_version_manifest(
-        json.dumps({"jokerVersion": "0.1.0", "schemaVersion": 0, "releaseUrl": 42})
-    )
-    assert non_str_rel.schema_version is None
-    assert non_str_rel.release_url == JOKER_DEFAULT_RELEASE_URL
-
-    cred_rel = parse_version_manifest(
-        json.dumps(
-            {"jokerVersion": "0.1.0", "releaseUrl": "https://u:p@github.com/range-et/joker_2"}
-        )
-    )
-    assert cred_rel.release_url == JOKER_DEFAULT_RELEASE_URL
+        assert parsed.schema_version is None
+        assert parsed.min_compatible_version is None
+        assert parsed.release_url == JOKER_DEFAULT_RELEASE_URL
 
 
-def test_build_version_result_and_compiled_flow() -> None:
+def test_build_version_result_ascii_safety_and_compiled_flow() -> None:
     up = build_version_result(
         "0.1.0", JOKER_MASTER_VERSION_URL, VersionManifest(joker_version="0.1.0", schema_version=1)
     )
@@ -168,21 +214,37 @@ def test_build_version_result_and_compiled_flow() -> None:
     assert upd_compat.status == "update_available"
     assert upd_compat.update_available is True
     assert "[breaking update]" not in upd_compat.message
+    # Windows OEM cp437 console safety: pure ASCII message.
+    assert upd_compat.message.encode("cp437")
 
     upd_break = build_version_result(
-        "0.0.1",
+        "0.2.0-rc.1",
         JOKER_MASTER_VERSION_URL,
-        VersionManifest(joker_version="0.2.0", min_compatible_version="0.1.0"),
+        VersionManifest(joker_version="0.3.0", min_compatible_version="0.2.0"),
     )
     assert "[breaking update]" in upd_break.message
+
+    blank_manifest = build_version_result(
+        "0.0.1", JOKER_MASTER_VERSION_URL, VersionManifest(joker_version="   ")
+    )
+    assert blank_manifest.status == "offline"
+    assert blank_manifest.remote_version is None
 
     off_skip = build_version_result("0.0.1", JOKER_MASTER_VERSION_URL, None)
     assert off_skip.status == "offline"
     assert "skipped" in off_skip.message
 
-    off_err = build_version_result("0.0.1", JOKER_MASTER_VERSION_URL, None, fetch_error="HTTP 503")
-    assert "HTTP 503" in off_err.message
-    assert off_err.fetch_error == "HTTP 503"
+    off_ansi = build_version_result(
+        "0.0.1", JOKER_MASTER_VERSION_URL, None, fetch_error="HTTP\r\n\x1b[31m503"
+    )
+    assert "\n" not in off_ansi.message
+    assert "\x1b" not in off_ansi.message
+    assert "HTTP" in off_ansi.message
+
+    off_ctrl_only = build_version_result(
+        "0.0.1", JOKER_MASTER_VERSION_URL, None, fetch_error="\r\n\x1b"
+    )
+    assert "(skipped)" in off_ctrl_only.message
 
     flow_res = version_check_flow(
         "0.0.1",
@@ -191,17 +253,19 @@ def test_build_version_result_and_compiled_flow() -> None:
     )
     assert flow_res.status == "update_available"
     assert "[breaking update]" in flow_res.message
+    assert flow_res.message.encode("cp437")
 
 
 def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(SKIP_UPDATE_CHECK_ENV, raising=False)
     assert version_check.load_local_version() == dcsctl.__version__
 
+    # UTF-8 BOM in local manifest works on Windows.
     custom_manifest = tmp_path / "version.json"
-    custom_manifest.write_text(json.dumps({"jokerVersion": "0.5.0"}), encoding="utf-8")
+    custom_manifest.write_bytes(b'\xef\xbb\xbf{"jokerVersion":"0.5.0"}')
     assert version_check.load_local_version(custom_manifest) == "0.5.0"
 
-    ok_body = json.dumps(
+    ok_body = b"\xef\xbb\xbf" + json.dumps(
         {
             "jokerVersion": "0.2.0",
             "schemaVersion": 1,
@@ -214,8 +278,13 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     routes = {
         "/update.json": (
             200,
-            {"Content-Type": "application/json", "Content-Length": str(len(ok_body))},
+            {"Content-Type": "application/json", "Content-Length": f" {len(ok_body)} "},
             ok_body,
+        ),
+        "/cl-nonascii.json": (
+            200,
+            {"Content-Type": "application/json", "Content-Length": "\xb2"},
+            same_body,
         ),
         "/cl-huge.json": (
             200,
@@ -228,9 +297,13 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         "/err.json": (500, {"Content-Type": "text/plain"}, b"boom"),
     }
     server, base, hits = _start_manifest_server(routes)
+    raw_srv, raw_url = _start_raw_tcp_server(b"GARBAGE NOT HTTP\r\n\r\n")
     try:
         manifest = version_check.fetch_remote_manifest(f"{base}/update.json", timeout=2.0)
         assert manifest.joker_version == "0.2.0"
+
+        nonascii_cl = version_check.fetch_remote_manifest(f"{base}/cl-nonascii.json", timeout=2.0)
+        assert nonascii_cl.joker_version == dcsctl.__version__
 
         with pytest.raises(ValueError, match="Invalid timeout"):
             version_check.fetch_remote_manifest(f"{base}/update.json", timeout=float("nan"))
@@ -243,12 +316,21 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         assert "/never-hit.json" not in hits
         with pytest.raises(RuntimeError, match="HTTP 500"):
             version_check.fetch_remote_manifest(f"{base}/err.json")
+        # Captive portal / garbage TCP response raises RuntimeError (not BadStatusLine).
+        with pytest.raises(RuntimeError, match="HTTP error:"):
+            version_check.fetch_remote_manifest(raw_url, timeout=2.0)
+        assert version_check.launch_check(manifest_url=raw_url, timeout=2.0).status == "info"
     finally:
         server.shutdown()
         server.server_close()
+        raw_srv.close()
 
-    # HTTPS URL path uses NoRedirect without ProxyHandler override.
-    seen_handlers: list[type[object]] = []
+
+def test_adapter_https_uppercase_proxy_and_slowloris_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    same_body = json.dumps({"jokerVersion": dcsctl.__version__, "schemaVersion": 1}).encode("utf-8")
+    seen_handlers: list[list[type[object]]] = []
 
     class FakeResp:
         def __init__(self) -> None:
@@ -270,13 +352,24 @@ def test_adapter_fetch_hardening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
             return FakeResp()
 
     def fake_build_opener(*handlers: object) -> FakeOpener:
-        seen_handlers.extend(type(h) for h in handlers)
+        seen_handlers.append([type(h) for h in handlers])
         return FakeOpener()
 
     monkeypatch.setattr("urllib.request.build_opener", fake_build_opener)
     https_manifest = version_check.fetch_remote_manifest(JOKER_MASTER_VERSION_URL, timeout=99.0)
     assert https_manifest.joker_version == dcsctl.__version__
-    assert seen_handlers == [NoRedirect]
+    assert seen_handlers[-1] == [NoRedirect]
+
+    # Uppercase HTTP://localhost still attaches ProxyHandler({}).
+    upper_manifest = version_check.fetch_remote_manifest("HTTP://127.0.0.1:8000/version.json")
+    assert upper_manifest.joker_version == dcsctl.__version__
+    assert seen_handlers[-1] == [NoRedirect, urllib.request.ProxyHandler]
+
+    # Slowloris total-request deadline aborts trickling body.
+    ticks = iter([100.0, 105.0])
+    monkeypatch.setattr("time.monotonic", lambda: next(ticks))
+    with pytest.raises(TimeoutError, match="Manifest download timed out"):
+        version_check.fetch_remote_manifest(JOKER_MASTER_VERSION_URL, timeout=2.0)
 
 
 def test_adapter_check_updates_and_launch_check(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -309,11 +402,19 @@ def test_adapter_check_updates_and_launch_check(monkeypatch: pytest.MonkeyPatch)
 
         with pytest.raises(ValueError, match="Invalid local version"):
             version_check.check_updates(local_version="nope", skip_remote=True)
+        with pytest.raises(ValueError, match="Invalid timeout"):
+            version_check.check_updates(local_version="0.0.1", timeout=float("nan"))
 
+        # JOKER_SKIP_UPDATE_CHECK skips launch_check, NOT explicit check_updates.
         monkeypatch.setenv(SKIP_UPDATE_CHECK_ENV, "true")
-        skipped = version_check.check_updates(manifest_url=f"{base}/update.json")
+        explicit = version_check.check_updates(manifest_url=f"{base}/update.json")
+        assert explicit.status == "update_available"
+        skipped = version_check.check_updates(
+            manifest_url=f"{base}/update.json", honor_env_skip=True
+        )
         assert skipped.status == "offline"
         assert skipped.fetch_error is None
+        assert version_check.launch_check(manifest_url=f"{base}/same.json").status == "info"
         monkeypatch.delenv(SKIP_UPDATE_CHECK_ENV, raising=False)
 
         chk_ok = version_check.launch_check(manifest_url=f"{base}/same.json")
@@ -334,7 +435,8 @@ def test_adapter_check_updates_and_launch_check(monkeypatch: pytest.MonkeyPatch)
 def test_cli_version_check_and_prod_up_integration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv(SKIP_UPDATE_CHECK_ENV, raising=False)
+    monkeypatch.setattr(chat_cli, "load_dotenv", lambda *_a, **_k: {})
+    monkeypatch.setenv(SKIP_UPDATE_CHECK_ENV, "1")
     same_body = json.dumps({"jokerVersion": dcsctl.__version__, "schemaVersion": 1}).encode("utf-8")
     newer_body = json.dumps({"jokerVersion": "9.9.9", "schemaVersion": 1}).encode("utf-8")
     server, base, _hits = _start_manifest_server(
@@ -344,6 +446,7 @@ def test_cli_version_check_and_prod_up_integration(
         }
     )
     try:
+        # Explicit joker2 version-check still checks remote even when JOKER_SKIP_UPDATE_CHECK=1.
         assert chat_cli.main(["version-check", "--manifest-url", f"{base}/same.json"]) == 0
         assert "up to date" in capsys.readouterr().out
 
@@ -361,6 +464,9 @@ def test_cli_version_check_and_prod_up_integration(
         capsys.readouterr()
 
         assert chat_cli.main(["version-check", "--manifest-url", "http://example.com/v.json"]) == 2
+        assert "VERSION CHECK ERROR:" in capsys.readouterr().err
+
+        assert chat_cli.main(["version-check", "--timeout", "nan"]) == 2
         assert "VERSION CHECK ERROR:" in capsys.readouterr().err
     finally:
         server.shutdown()
@@ -380,10 +486,11 @@ def test_cli_version_check_and_prod_up_integration(
         )
 
     monkeypatch.setattr(version_check, "launch_check", fake_launch_check)
-    monkeypatch.delenv("DCSCTL_PROFILE", raising=False)
+    # --home overrides DCSCTL_PROFILE=dev; --profile dev skips the check.
+    monkeypatch.setenv("DCSCTL_PROFILE", "dev")
     home = tmp_path / "prod_home"
 
-    assert chat_cli.main(["--home", str(home), "--profile", "prod", "up", "--check"]) == 0
+    assert chat_cli.main(["--home", str(home), "up", "--check"]) == 0
     assert "[ok] Joker 2 version:" in capsys.readouterr().out
     assert called == ["checked"]
 
@@ -416,26 +523,58 @@ def test_build_script_version_parity_and_version_check_target(
     (fake_repo / "src" / "dcsctl" / "assets").mkdir(parents=True)
     site_out = fake_repo / "build" / "site"
     site_out.mkdir(parents=True)
-    manifest_bytes = json.dumps({"jokerVersion": "0.0.1"}).encode("utf-8")
-    (fake_repo / "version.json").write_bytes(manifest_bytes)
-    (fake_repo / "src" / "dcsctl" / "assets" / "version.json").write_bytes(manifest_bytes)
-    (site_out / "version.json").write_bytes(manifest_bytes)
+    valid_bytes = json.dumps(
+        {
+            "jokerVersion": "0.0.1",
+            "schemaVersion": 1,
+            "minCompatibleVersion": "0.0.1",
+            "manifestUrl": JOKER_MASTER_VERSION_URL,
+            "releaseUrl": JOKER_DEFAULT_RELEASE_URL,
+        }
+    ).encode("utf-8")
+    (fake_repo / "version.json").write_bytes(valid_bytes)
+    (fake_repo / "src" / "dcsctl" / "assets" / "version.json").write_bytes(valid_bytes)
+    (site_out / "version.json").write_bytes(valid_bytes)
     (fake_repo / "pyproject.toml").write_text('[project]\nversion = "0.0.1"\n', encoding="utf-8")
     monkeypatch.setattr(mod, "REPO_ROOT", fake_repo)
-
     assert mod._check_version_parity(site_out) == []
 
-    (site_out / "version.json").write_bytes(b"{}")
-    (fake_repo / "pyproject.toml").write_text('[project]\nversion = "9.9.9"\n', encoding="utf-8")
-    errs = mod._check_version_parity(site_out)
-    assert len(errs) == 2
+    # Malformed JSON & non-object JSON return structured errors without crashing.
+    (fake_repo / "version.json").write_bytes(b"{bad")
+    assert any("valid UTF-8 JSON" in e for e in mod._check_version_parity(site_out))
+    (fake_repo / "version.json").write_bytes(b"[]")
+    assert any("JSON object" in e for e in mod._check_version_parity(site_out))
 
+    # Schema / URL / version mismatch checks.
+    bad_fields = json.dumps(
+        {
+            "jokerVersion": "bad",
+            "schemaVersion": True,
+            "minCompatibleVersion": "nope",
+            "manifestUrl": "http://example.com/v.json",
+            "releaseUrl": "https://example.com:badport/rel",
+        }
+    ).encode("utf-8")
+    (fake_repo / "version.json").write_bytes(bad_fields)
+    (fake_repo / "src" / "dcsctl" / "assets" / "version.json").write_bytes(bad_fields)
+    (site_out / "version.json").write_bytes(bad_fields)
+    field_errs = mod._check_version_parity(site_out)
+    assert len(field_errs) == 5
+
+    # cmd_version_check runs BOTH joker2 and monad without short-circuiting on first error.
     ran: list[list[str]] = []
-    monkeypatch.setattr(mod, "_run", lambda cmd, **_k: ran.append(list(cmd)))
+
+    def fail_first(cmd: list[str], **_k: object) -> None:
+        ran.append(list(cmd))
+        if len(ran) == 1:
+            raise mod.BuildError("joker2 update available")
+
+    monkeypatch.setattr(mod, "_run", fail_first)
     monkeypatch.setattr(mod, "_resolve_uv", lambda: "uv")
     (fake_repo / "design-tokens" / "src").mkdir(parents=True)
     (fake_repo / "design-tokens" / "src" / "version_check.py").write_text("", encoding="utf-8")
-    mod.cmd_version_check(mod.BuildOptions(check=True))
+    with pytest.raises(mod.BuildError, match="joker2"):
+        mod.cmd_version_check(mod.BuildOptions(check=True))
     assert len(ran) == 2
     assert ran[0][-2:] == ["version-check", "--strict"]
     assert "--strict" in ran[1]

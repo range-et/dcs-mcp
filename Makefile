@@ -12,7 +12,8 @@ PLUGIN_FLAGS := $(if $(GAME_DIR),--game-dir "$(GAME_DIR)") $(if $(STRICT_PLUGIN)
 
 .PHONY: check all tokens tokens-check slate-setup slate slate-check \
         lint typecheck test wheel mutations lua-lint \
-        plugin plugin-install pages pages-check pages-serve clean help
+        plugin plugin-install pages pages-check pages-serve \
+        version-check version-check-strict clean help
 
 check:
 	$(BUILD) check
@@ -67,6 +68,12 @@ pages-check:
 
 pages-serve:
 	$(BUILD) pages-serve --port $(PORT)
+
+version-check:
+	$(BUILD) version-check
+
+version-check-strict:
+	$(BUILD) version-check --check
 
 clean:
 	$(BUILD) clean

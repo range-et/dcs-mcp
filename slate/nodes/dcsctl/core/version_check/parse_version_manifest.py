@@ -13,9 +13,14 @@ def parse_version_manifest(raw_text: str) -> VersionManifest:
     raw_rel = data.get('releaseUrl')
     if isinstance(raw_rel, str):
         cand = raw_rel.strip()
-        rp = urllib.parse.urlparse(cand)
-        if rp.scheme == 'https' and rp.netloc and not rp.username and not rp.password:
-            release_url = cand
+        if cand and not any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand):
+            rp = urllib.parse.urlparse(cand)
+            try:
+                rport = rp.port
+            except ValueError:
+                rport = 0
+            if rp.scheme == 'https' and rp.hostname and '@' not in rp.netloc and rport != 0:
+                release_url = cand
     return VersionManifest(
         joker_version=raw_ver.strip(),
         schema_version=schema_version,

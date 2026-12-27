@@ -22,10 +22,11 @@ DEFAULT_TIMEOUT_SECONDS = 3.0
 SKIP_UPDATE_CHECK_ENV = "JOKER_SKIP_UPDATE_CHECK"
 VersionStatus = Literal["up_to_date", "update_available", "offline"]
 SEMVER_2_RE = re.compile(
-    r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)"
-    r"(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?"
-    r"(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$"
+    r"\Av?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+    r"(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?"
+    r"(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?\Z",
+    re.ASCII,
 )
 
 
@@ -64,21 +65,37 @@ def is_valid_semver(value: str) -> bool:
 
 
 # slate: nodes/dcsctl/core/version_check/compare_semver
-# intent: Compare two validated SemVer 2.0.0 strings by (major, minor, patch) and return -1, 0, or 1.
-# contract: Keep <= 16 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def compare_semver(a: str, b: str) -> int:. Define helper def _parts(raw: str) -> tuple[int, int, int]: cleaned = raw.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid SemVer 2.0.0 version: {raw!r}'); core = cleaned.lstrip('v').split('+', 1)[0].split('-', 1)[0]; maj, min_, pat = core.split('.'); return (int(maj), int(min_), int(pat)). Compute pa, pb = _parts(a), _parts(b). If pa < pb: return -1. If pa > pb: return 1. Return 0. Unit Check ONLY: def test_cs(): assert compare_semver('0.1.0', '0.2.0') == -1 and compare_semver('v1.0.0', '1.0.0') == 0
+# intent: Compare two validated SemVer 2.0.0 strings with full §11 prerelease precedence (ignoring +build) and return -1, 0, or 1.
+# contract: Keep <= 34 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def compare_semver(a: str, b: str) -> int:. Define def _parse(raw: str) -> tuple[tuple[int, int, int], tuple[str, ...]]: cleaned = raw.strip(); if not is_valid_semver(cleaned): raise ValueError(f'Invalid SemVer 2.0.0 version: {raw!r}'); no_build = cleaned.lstrip('v').split('+', 1)[0]; core, _, pre = no_build.partition('-'); maj, min_, pat = core.split('.'); return (int(maj), int(min_), int(pat)), (tuple(pre.split('.')) if pre else ()). Compute (ca, pa), (cb, pb) = _parse(a), _parse(b). If ca != cb: return -1 if ca < cb else 1. If not pa and not pb: return 0. If not pa: return 1. If not pb: return -1. For ia, ib in zip(pa, pb, strict=False): if ia == ib: continue; na, nb = ia.isdigit(), ib.isdigit(); if na and nb: return -1 if int(ia) < int(ib) else 1; if na != nb: return -1 if na else 1; return -1 if ia < ib else 1. If len(pa) != len(pb): return -1 if len(pa) < len(pb) else 1. Return 0. Unit Check ONLY: def test_cs(): assert compare_semver('0.2.0-rc.1', '0.2.0') == -1 and compare_semver('0.2.0-rc.2', '0.2.0-rc.10') == -1
 def compare_semver(a: str, b: str) -> int:
-    def _parts(raw: str) -> tuple[int, int, int]:
+    def _parse(raw: str) -> tuple[tuple[int, int, int], tuple[str, ...]]:
         cleaned = raw.strip()
         if not is_valid_semver(cleaned):
             raise ValueError(f'Invalid SemVer 2.0.0 version: {raw!r}')
-        core = cleaned.lstrip('v').split('+', 1)[0].split('-', 1)[0]
+        no_build = cleaned.lstrip('v').split('+', 1)[0]
+        core, _, pre = no_build.partition('-')
         maj, min_, pat = core.split('.')
-        return (int(maj), int(min_), int(pat))
-    pa, pb = _parts(a), _parts(b)
-    if pa < pb:
-        return -1
-    if pa > pb:
+        return (int(maj), int(min_), int(pat)), (tuple(pre.split('.')) if pre else ())
+    (ca, pa), (cb, pb) = _parse(a), _parse(b)
+    if ca != cb:
+        return -1 if ca < cb else 1
+    if not pa and not pb:
+        return 0
+    if not pa:
         return 1
+    if not pb:
+        return -1
+    for ia, ib in zip(pa, pb, strict=False):
+        if ia == ib:
+            continue
+        na, nb = ia.isdigit(), ib.isdigit()
+        if na and nb:
+            return -1 if int(ia) < int(ib) else 1
+        if na != nb:
+            return -1 if na else 1
+        return -1 if ia < ib else 1
+    if len(pa) != len(pb):
+        return -1 if len(pa) < len(pb) else 1
     return 0
 
 
@@ -96,20 +113,26 @@ def evaluate_version_status(local_version: str, remote_version: str) -> VersionS
 
 
 # slate: nodes/dcsctl/core/version_check/validate_manifest_url
-# intent: Allow only HTTPS manifest URLs without embedded credentials, or localhost/127.0.0.1 HTTP URLs for local tests.
-# contract: Keep <= 10 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def validate_manifest_url(url: str) -> str:. cleaned = url.strip(). parsed = urllib.parse.urlparse(cleaned). is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost'). If not parsed.netloc or parsed.username or parsed.password or (parsed.scheme != 'https' and not is_local_http): raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}'). Return cleaned. Unit Check ONLY: def test_vmu(): assert validate_manifest_url('https://range-et.github.io/joker_2/version.json').startswith('https://')
+# intent: Allow only clean HTTPS manifest URLs (no control/whitespace chars, no @ authority, valid port) or localhost/127.0.0.1/::1 HTTP URLs for local tests.
+# contract: Keep <= 16 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def validate_manifest_url(url: str) -> str:. cleaned = url.strip(). If not cleaned or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cleaned): raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}'). parsed = urllib.parse.urlparse(cleaned). Try: port = parsed.port. Except ValueError as exc: raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}') from exc. is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost', '::1'). If not parsed.hostname or '@' in parsed.netloc or port == 0 or (parsed.scheme != 'https' and not is_local_http): raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}'). Return cleaned. Unit Check ONLY: def test_vmu(): assert validate_manifest_url('https://range-et.github.io/joker_2/version.json').startswith('https://')
 def validate_manifest_url(url: str) -> str:
     cleaned = url.strip()
+    if not cleaned or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cleaned):
+        raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}')
     parsed = urllib.parse.urlparse(cleaned)
-    is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost')
-    if not parsed.netloc or parsed.username or parsed.password or (parsed.scheme != 'https' and not is_local_http):
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}') from exc
+    is_local_http = parsed.scheme == 'http' and parsed.hostname in ('127.0.0.1', 'localhost', '::1')
+    if not parsed.hostname or '@' in parsed.netloc or port == 0 or (parsed.scheme != 'https' and not is_local_http):
         raise ValueError(f'Refusing invalid or non-HTTPS manifest URL: {cleaned!r}')
     return cleaned
 
 
 # slate: nodes/dcsctl/core/version_check/parse_version_manifest
 # intent: Parse and validate a Joker 2 version.json manifest string into a typed VersionManifest.
-# contract: Keep <= 26 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def parse_version_manifest(raw_text: str) -> VersionManifest:. data = json.loads(raw_text). If not isinstance(data, dict): raise ValueError('Manifest JSON must be an object.'). raw_ver = data.get('jokerVersion'). If not isinstance(raw_ver, str) or not is_valid_semver(raw_ver): raise ValueError('jokerVersion must be a valid SemVer 2.0.0 string.'). raw_schema = data.get('schemaVersion'). schema_version = raw_schema if isinstance(raw_schema, int) and not isinstance(raw_schema, bool) and raw_schema > 0 else None. raw_min = data.get('minCompatibleVersion'). min_compat = raw_min.strip() if isinstance(raw_min, str) and is_valid_semver(raw_min) else None. release_url = JOKER_DEFAULT_RELEASE_URL. raw_rel = data.get('releaseUrl'). If isinstance(raw_rel, str): cand = raw_rel.strip(); rp = urllib.parse.urlparse(cand); if rp.scheme == 'https' and rp.netloc and not rp.username and not rp.password: release_url = cand. Return VersionManifest(joker_version=raw_ver.strip(), schema_version=schema_version, min_compatible_version=min_compat, release_url=release_url). Unit Check ONLY: def test_pvm(): assert parse_version_manifest('{"jokerVersion":"0.1.0","schemaVersion":1}').joker_version == '0.1.0'
+# contract: Keep <= 32 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def parse_version_manifest(raw_text: str) -> VersionManifest:. data = json.loads(raw_text). If not isinstance(data, dict): raise ValueError('Manifest JSON must be an object.'). raw_ver = data.get('jokerVersion'). If not isinstance(raw_ver, str) or not is_valid_semver(raw_ver): raise ValueError('jokerVersion must be a valid SemVer 2.0.0 string.'). raw_schema = data.get('schemaVersion'). schema_version = raw_schema if isinstance(raw_schema, int) and not isinstance(raw_schema, bool) and raw_schema > 0 else None. raw_min = data.get('minCompatibleVersion'). min_compat = raw_min.strip() if isinstance(raw_min, str) and is_valid_semver(raw_min) else None. release_url = JOKER_DEFAULT_RELEASE_URL. raw_rel = data.get('releaseUrl'). If isinstance(raw_rel, str): cand = raw_rel.strip(); if cand and not any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand): rp = urllib.parse.urlparse(cand); try: rport = rp.port; except ValueError: rport = 0; if rp.scheme == 'https' and rp.hostname and '@' not in rp.netloc and rport != 0: release_url = cand. Return VersionManifest(joker_version=raw_ver.strip(), schema_version=schema_version, min_compatible_version=min_compat, release_url=release_url). Unit Check ONLY: def test_pvm(): assert parse_version_manifest('{"jokerVersion":"0.1.0","schemaVersion":1}').joker_version == '0.1.0'
 def parse_version_manifest(raw_text: str) -> VersionManifest:
     data = json.loads(raw_text)
     if not isinstance(data, dict):
@@ -125,9 +148,14 @@ def parse_version_manifest(raw_text: str) -> VersionManifest:
     raw_rel = data.get('releaseUrl')
     if isinstance(raw_rel, str):
         cand = raw_rel.strip()
-        rp = urllib.parse.urlparse(cand)
-        if rp.scheme == 'https' and rp.netloc and not rp.username and not rp.password:
-            release_url = cand
+        if cand and not any(ord(c) <= 0x20 or ord(c) == 0x7F for c in cand):
+            rp = urllib.parse.urlparse(cand)
+            try:
+                rport = rp.port
+            except ValueError:
+                rport = 0
+            if rp.scheme == 'https' and rp.hostname and '@' not in rp.netloc and rport != 0:
+                release_url = cand
     return VersionManifest(
         joker_version=raw_ver.strip(),
         schema_version=schema_version,
@@ -138,7 +166,7 @@ def parse_version_manifest(raw_text: str) -> VersionManifest:
 
 # slate: nodes/dcsctl/core/version_check/build_version_result
 # intent: Assemble a structured VersionCheckResult with user-facing advisory message from local version and optional remote manifest.
-# contract: Keep <= 28 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Signature: def build_version_result(local_version: str, manifest_url: str, remote_manifest: VersionManifest | None, fetch_error: str | None = None) -> VersionCheckResult:. local_clean = local_version.strip(). remote_ver = remote_manifest.joker_version if remote_manifest is not None else ''. status = evaluate_version_status(local_clean, remote_ver). release_url = remote_manifest.release_url if remote_manifest is not None else JOKER_DEFAULT_RELEASE_URL. min_compat = remote_manifest.min_compatible_version if remote_manifest is not None else None. schema_ver = remote_manifest.schema_version if remote_manifest is not None else None. If status == 'update_available': breaking = ' [breaking update]' if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''; message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} — {release_url}'. Elif status == 'offline': reason = fetch_error if fetch_error else 'skipped'; message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'. Else: message = f'Joker 2 is up to date ({local_clean}).'. Return VersionCheckResult(ok=(status == 'up_to_date'), status=status, local_version=local_clean, remote_version=(remote_ver or None), remote_schema_version=schema_ver, min_compatible_version=min_compat, manifest_url=manifest_url, release_url=release_url, update_available=(status == 'update_available'), message=message, fetch_error=fetch_error). Unit Check ONLY: def test_bvr(): assert build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, None).status == 'offline'
+# contract: Keep <= 30 lines, ZERO blank lines, ZERO inline imports, NO E701/E702 (every if body on next line). Use plain ASCII '-' (NEVER em-dash!) in message for Windows OEM cp437 console safety. Signature: def build_version_result(local_version: str, manifest_url: str, remote_manifest: VersionManifest | None, fetch_error: str | None = None) -> VersionCheckResult:. local_clean = local_version.strip(). remote_ver = remote_manifest.joker_version.strip() if remote_manifest is not None else ''. status = evaluate_version_status(local_clean, remote_ver). release_url = remote_manifest.release_url if remote_manifest is not None else JOKER_DEFAULT_RELEASE_URL. min_compat = remote_manifest.min_compatible_version if remote_manifest is not None else None. schema_ver = remote_manifest.schema_version if remote_manifest is not None else None. If status == 'update_available': breaking = ' [breaking update]' if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''; message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} - {release_url}'. Elif status == 'offline': raw_err = fetch_error if fetch_error else 'skipped'; reason = ''.join(' ' if (ord(c) < 0x20 or ord(c) == 0x7F) else c for c in raw_err).strip() or 'skipped'; message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'. Else: message = f'Joker 2 is up to date ({local_clean}).'. Return VersionCheckResult(ok=(status == 'up_to_date'), status=status, local_version=local_clean, remote_version=(remote_ver or None), remote_schema_version=schema_ver, min_compatible_version=min_compat, manifest_url=manifest_url, release_url=release_url, update_available=(status == 'update_available'), message=message, fetch_error=fetch_error). Unit Check ONLY: def test_bvr(): assert build_version_result('0.0.1', JOKER_MASTER_VERSION_URL, None).status == 'offline'
 def build_version_result(
     local_version: str,
     manifest_url: str,
@@ -146,16 +174,17 @@ def build_version_result(
     fetch_error: str | None = None,
 ) -> VersionCheckResult:
     local_clean = local_version.strip()
-    remote_ver = remote_manifest.joker_version if remote_manifest is not None else ''
+    remote_ver = remote_manifest.joker_version.strip() if remote_manifest is not None else ''
     status = evaluate_version_status(local_clean, remote_ver)
     release_url = remote_manifest.release_url if remote_manifest is not None else JOKER_DEFAULT_RELEASE_URL
     min_compat = remote_manifest.min_compatible_version if remote_manifest is not None else None
     schema_ver = remote_manifest.schema_version if remote_manifest is not None else None
     if status == 'update_available':
         breaking = ' [breaking update]' if min_compat is not None and compare_semver(local_clean, min_compat) < 0 else ''
-        message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} — {release_url}'
+        message = f'Update available: Joker 2 {remote_ver} is out (local {local_clean}){breaking} - {release_url}'
     elif status == 'offline':
-        reason = fetch_error if fetch_error else 'skipped'
+        raw_err = fetch_error if fetch_error else 'skipped'
+        reason = ''.join(' ' if (ord(c) < 0x20 or ord(c) == 0x7F) else c for c in raw_err).strip() or 'skipped'
         message = f'Update check offline ({reason}); local Joker 2 is {local_clean}.'
     else:
         message = f'Joker 2 is up to date ({local_clean}).'
@@ -170,5 +199,5 @@ def build_version_result(
         release_url=release_url,
         update_available=(status == 'update_available'),
         message=message,
-        fetch_error=fetch_error,
+        fetch_error=fetch_error
     )

@@ -81,7 +81,7 @@
         "manifest_url": "https://range-et.github.io/joker_2/version.json",
         "release_url": "https://github.com/range-et/joker_2/releases",
         "update_available": true,
-        "message": "Update available: Joker 2 0.2.0 is out (local 0.0.1) [breaking update] \u2014 https://github.com/range-et/joker_2/releases",
+        "message": "Update available: Joker 2 0.2.0 is out (local 0.0.1) [breaking update] - https://github.com/range-et/joker_2/releases",
         "fetch_error": null
       }
     },
