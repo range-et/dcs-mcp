@@ -279,8 +279,8 @@ def test_flight_engineer_core_presets_and_flow() -> None:
     assert p51_wep.steps[-1].control_query == "Throttle Both"
     p51_climb = plan_power_mode("P-51D", "climb power")
     assert p51_climb.steps[0].control_query == "Throttle Both"
-    f14_rad = plan_power_mode("F-14B", "radiators auto")
-    assert f14_rad.steps[0].control_query == "Wing Sweep Auto Mode"
+    assert plan_power_mode("F-14B", "radiators auto").steps == ()
+    assert plan_power_mode("F-14B", "radiators open").steps == ()
     assert plan_power_mode("F-16C_50", "radiators auto").steps == ()
     assert plan_power_mode("A-4E-C", "approach").steps[0].control_query == "APC"
     assert plan_power_mode("Su-33", "approach").steps[0].control_query == "Autothrust"
@@ -450,7 +450,19 @@ def test_flight_engineer_controller_loop(tmp_path: Path, monkeypatch: pytest.Mon
     adv_dec = ctrl.step(settings, stop, now=50.0)
     assert adv_dec is not None
     assert adv_dec.action == "advisory"
+    assert "Coolant hot" in adv_dec.callout
     assert "open radiators manually" in adv_dec.callout
+    ctrl.reset()
+    oil_ctx = FlightContext(
+        sim="dcs", aircraft="P-51D", session="s1", airborne=True, oil_temp_c=95.0
+    )
+    monkeypatch.setattr(auto_cms, "read_dcs_state", lambda *_a, **_k: (oil_ctx, MagicMock()))
+    oil_dec = ctrl.step(settings, stop, now=80.0)
+    assert oil_dec is not None
+    assert oil_dec.action == "advisory"
+    assert "Oil hot" in oil_dec.callout
+    assert "Coolant" not in oil_dec.callout
+    assert "open radiators manually" in oil_dec.callout
 
 
 def test_flight_engineer_slash_assistant_and_mcp_wiring(
@@ -833,3 +845,42 @@ def test_carrier_launch_ranking_guards_and_deck_telemetry(
         )[2].expected_intent
         == "catapult_salute"
     )
+
+
+def test_build_script_node_dir_cross_platform_and_resolved_game_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    build_py = Path(__file__).resolve().parents[1] / "scripts" / "build.py"
+    spec = importlib.util.spec_from_file_location("joker_build_script_test", build_py)
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["joker_build_script_test"] = mod
+    spec.loader.exec_module(mod)
+
+    fake_bin = tmp_path / "custom_node"
+    fake_bin.mkdir()
+    (fake_bin / "node").write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(mod.sys, "platform", "linux")
+    monkeypatch.setattr(mod.shutil, "which", lambda _t: None)
+    monkeypatch.setenv("NODE_DIR", str(fake_bin))
+    found, env = mod._find_node_tool("node")
+    assert Path(found) == fake_bin / "node"
+    assert str(fake_bin) in env["PATH"]
+
+    rel_game = tmp_path / "no_game"
+    (rel_game / "BepInEx" / "core").mkdir(parents=True)
+    (rel_game / "BepInEx" / "core" / "BepInEx.dll").write_bytes(b"")
+    (rel_game / "NuclearOption_Data" / "Managed").mkdir(parents=True)
+    (rel_game / "NuclearOption_Data" / "Managed" / "UnityEngine.dll").write_bytes(b"")
+    (rel_game / "NuclearOption_Data" / "Managed" / "UnityEngine.CoreModule.dll").write_bytes(b"")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mod.shutil, "which", lambda t: "/usr/bin/dotnet" if t == "dotnet" else None)
+    captured: list[list[str]] = []
+    monkeypatch.setattr(mod, "_run", lambda cmd, **_k: captured.append(list(cmd)))
+    mod.cmd_plugin(mod.BuildOptions(game_dir=Path("no_game")))
+    assert captured
+    assert f"-p:GameDir={rel_game.resolve()}" in captured[0]

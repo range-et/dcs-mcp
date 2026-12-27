@@ -1,17 +1,18 @@
 {
   "slate": 3,
   "name": "_valid_tool_calls",
-  "intent": "Validate that a model tool_calls payload is a bounded list of well-formed function calls with no parallel mutating calls.",
-  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. CRITICAL: Return the final boolean expression directly (NO `if cond: return False; return True` so ruff SIM103 passes!). Use module-level _READONLY_TOOLS (already defined; never redefine it). Signature: def _valid_tool_calls(calls: Any) -> bool:. If not isinstance(calls, list) or not (1 <= len(calls) <= 8): return False. If not all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) for c in calls): return False. Return len(calls) == 1 or all(c['function'].get('name') in _READONLY_TOOLS for c in calls). In Unit Check, write ONLY: def test_vtc(): assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}]) and not _valid_tool_calls('bad')",
+  "intent": "Validate that a model tool_calls payload is a bounded list of well-formed function calls within an optional allowed tool-name set and with no parallel mutating calls.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. CRITICAL: Return the final boolean expression directly (NO `if cond: return False; return True` so ruff SIM103 passes!). Use module-level _READONLY_TOOLS (already defined; never redefine it). Signature: def _valid_tool_calls(calls: Any, allowed: set[str] | None = None) -> bool:. Return isinstance(calls, list) and 1 <= len(calls) <= 8 and all(isinstance(c, dict) and isinstance(c.get('id'), str) and c.get('type') == 'function' and isinstance(c.get('function'), dict) and (allowed is None or c['function'].get('name') in allowed) for c in calls) and (len(calls) == 1 or all(c['function'].get('name') in _READONLY_TOOLS for c in calls)). In Unit Check, write ONLY: def test_vtc(): assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}], {'simulator_status'}) and not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'set_auto_cms'}}], {'execute_command'})",
   "check": [
     "def test_vtc():",
-    "    assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}]) and not _valid_tool_calls('bad')"
+    "    assert _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'simulator_status'}}], {'simulator_status'})",
+    "    assert not _valid_tool_calls([{'id': '1', 'type': 'function', 'function': {'name': 'set_auto_cms'}}], {'execute_command'})"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_valid_tool_calls",
     "state": "passed",
-    "timestamp": 1798275294911,
-    "sourceHash": "sha256:32c14da7ac9a91edf83a1d6ea29a0ee3ab7395a96b6de1a6d24b673845200934",
+    "timestamp": 1798343277094,
+    "sourceHash": "sha256:45bb394fbad49f8a8efef1d1d67c164f40a8f90452ebcb32fc546efc1a0e889a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -25,5 +26,5 @@
     "from typing import Any"
   ],
   "codeFile": "_valid_tool_calls.py",
-  "codeHash": "sha256:32c14da7ac9a91edf83a1d6ea29a0ee3ab7395a96b6de1a6d24b673845200934"
+  "codeHash": "sha256:45bb394fbad49f8a8efef1d1d67c164f40a8f90452ebcb32fc546efc1a0e889a"
 }

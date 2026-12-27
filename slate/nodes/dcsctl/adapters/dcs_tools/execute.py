@@ -26,7 +26,7 @@ def execute(
     if not tool.value_schema:
         value = None
     if user_text.strip():
-        err = check_command_semantics(user_text, tool.label, tool.interface, value)
+        err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft)
         if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))):
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():

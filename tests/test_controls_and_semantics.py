@@ -313,3 +313,28 @@ def test_eager_mode_blocks_negated_and_hallucinated_destructive(
         user_text="eject",
     )
     assert "Dispatched" in res_ej
+
+    # L5: dcs_tools.execute forwards aircraft to check_command_semantics for non-radar lock block
+    (dcs_dir / "dcsctl/catalog-A-4E-C.tsv").write_text(
+        "1\ts1\tA-4E-C\nd99\tTarget Lock\tSensors\t\tEnter\n",
+        encoding="utf-8",
+    )
+    (dcs_dir / "dcsctl/status.txt").write_text(
+        "protocol=1\naircraft=A-4E-C\nsession=live2\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        native_commands,
+        "catalogue",
+        lambda *_a: catalog_tools.cached_bindings(dcs_dir, "A-4E-C"),
+    )
+    lock_tool = dcs_tools.commands(dcs_dir, "A-4E-C")[0]
+    with pytest.raises(InvalidInputError, match="non_radar_aircraft_lock_blocked"):
+        dcs_tools.execute(
+            eager,
+            dcs_tools.command_id(lock_tool),
+            None,
+            "A-4E-C",
+            "live2",
+            threading.Event(),
+            user_text="lock him up",
+        )

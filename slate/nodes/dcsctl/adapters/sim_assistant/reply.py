@@ -41,7 +41,7 @@ def reply(
         if not calls:
             ans = message.get('content')
             return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
-        if not _valid_tool_calls(calls):
+        if not _valid_tool_calls(calls, {t['function']['name'] for t in turn_tools}):
             return 'The assistant returned an invalid tool request. No command sent.'
         if slim and not key and any(c['function'].get('name') == 'escalate' for c in calls):
             slim = False

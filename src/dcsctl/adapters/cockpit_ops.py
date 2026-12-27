@@ -129,61 +129,29 @@ def awacs_call(profile: Path, mode: str = 'bogey_dope') -> dict[str, Any]:
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/build_scenario
 # intent: Validate DCS profile and installed aircraft module, then write a launchable explicit or seeded random Caucasus .miz into <profile>/Missions/Joker.
-# contract: STRICT JPL-60: ENTIRE function MUST be <= 38 lines! Put the def parameters on 4-5 lines (multiple params per line) and pack dict literals across <= 4 lines (NEVER 1 key per line!). Format EVERY if-return across 2 lines (NO E701!). Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False, *, weather: str = 'clear', situation: str = '', use_carrier: bool = False, weapons_mode: str = 'default', seed: int | None = None) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). sit = situation.strip().lower(). If seed is not None or sit in ('random', 'any') or (sit and sit != 'free_flight'): spec = random_scenario_flow(aircraft, 42 if seed is None else seed, sit or 'any'). Else: norm_ac = dcs_tools.normalize_aircraft(aircraft); nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ''; payload = {'aircraft': norm_ac, 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'weather': weather.strip().lower(), 'use_carrier': use_carrier, 'weapons_mode': weapons_mode.strip().lower(), 'bandit_aircraft': nb, 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker}; try: spec = ScenarioSpec.model_validate(payload); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'weather': spec.weather, 'situation': spec.situation, 'use_carrier': spec.use_carrier, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. ZERO imports! Unit Check ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', situation='guns_dogfight', seed=7); assert Path(res['path']).exists() and res['situation'] == 'guns_dogfight'
+# contract: STRICT JPL-60: ENTIRE function MUST be <= 38 lines total! Pack def parameters onto <= 7 lines and dict literals onto <= 4 lines each (NEVER 1 key per line!). ZERO blank lines, ZERO imports, NO E701. Signature: def build_scenario(profile: Path, aircraft: str, airfield: str = 'vaziani', start_mode: str = 'cold', time_of_day: str = 'sunset', bandit_aircraft: str = '', bandit_count: int = 1, bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0, include_awacs: bool = True, include_tanker: bool = False, filename: str = '', overwrite: bool = False, *, weather: str = 'clear', situation: str = '', use_carrier: bool = False, weapons_mode: str = 'default', seed: int | None = None) -> dict[str, Any]:. If not str(profile).strip() or profile == Path('.'): raise InvalidInputError('Configure the DCS profile in Settings first.'). defs = {'airfield': 'vaziani', 'start_mode': 'cold', 'time_of_day': 'sunset', 'weather': 'clear', 'use_carrier': False, 'weapons_mode': 'default', 'bandit_aircraft': '', 'bandit_count': 1, 'bandit_distance_nm': 35.0, 'bandit_altitude_ft': 18000.0, 'include_awacs': True, 'include_tanker': False}. payload: dict[str, Any] = {'aircraft': dcs_tools.normalize_aircraft(aircraft), 'airfield': airfield.strip().lower(), 'start_mode': start_mode.strip().lower(), 'time_of_day': time_of_day.strip().lower(), 'weather': weather.strip().lower(), 'use_carrier': use_carrier, 'weapons_mode': weapons_mode.strip().lower(), 'bandit_aircraft': dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else '', 'bandit_count': bandit_count, 'bandit_distance_nm': bandit_distance_nm, 'bandit_altitude_ft': bandit_altitude_ft, 'include_awacs': include_awacs, 'include_tanker': include_tanker, 'seed': seed}. explicit = {k: payload[k] for k, d in defs.items() if payload[k] != d}. sit = situation.strip().lower(). If sit in ('random', 'any') or (sit and sit != 'free_flight') or (seed is not None and not explicit): payload = {**random_scenario_flow(aircraft, 42 if seed is None else seed, sit or 'any').model_dump(), **explicit}. Try: spec = ScenarioSpec.model_validate(payload); except ValueError as exc: raise InvalidInputError(str(exc)) from None. target = write_scenario_miz(spec, profile / 'Missions' / 'Joker', filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)). Return {'path': str(target), 'aircraft': spec.aircraft, 'airfield': spec.airfield, 'start_mode': spec.start_mode, 'time_of_day': spec.time_of_day, 'weather': spec.weather, 'situation': spec.situation, 'use_carrier': spec.use_carrier, 'bandit_aircraft': spec.bandit_aircraft, 'bandit_count': spec.bandit_count if spec.bandit_aircraft else 0, 'include_awacs': spec.include_awacs, 'include_tanker': spec.include_tanker}. Unit Check ONLY: def test_bs(tmp_path): (tmp_path / 'Mods' / 'aircraft' / 'F-16C').mkdir(parents=True); res = build_scenario(tmp_path, 'f16', airfield='batumi', start_mode='hot', seed=0); assert Path(res['path']).exists() and res['airfield'] == 'batumi' and res['start_mode'] == 'hot'
 def build_scenario(
-    profile: Path,
-    aircraft: str,
-    airfield: str = "vaziani",
-    start_mode: str = "cold",
-    time_of_day: str = "sunset",
-    bandit_aircraft: str = "",
-    bandit_count: int = 1,
-    bandit_distance_nm: float = 35.0,
-    bandit_altitude_ft: float = 18000.0,
-    include_awacs: bool = True,
-    include_tanker: bool = False,
-    filename: str = "",
-    overwrite: bool = False,
-    *,
-    weather: str = "clear",
-    situation: str = "",
-    use_carrier: bool = False,
-    weapons_mode: str = "default",
-    seed: int | None = None,
+    profile: Path, aircraft: str, airfield: str = "vaziani", start_mode: str = "cold",
+    time_of_day: str = "sunset", bandit_aircraft: str = "", bandit_count: int = 1,
+    bandit_distance_nm: float = 35.0, bandit_altitude_ft: float = 18000.0,
+    include_awacs: bool = True, include_tanker: bool = False, filename: str = "",
+    overwrite: bool = False, *, weather: str = "clear", situation: str = "",
+    use_carrier: bool = False, weapons_mode: str = "default", seed: int | None = None,
 ) -> dict[str, Any]:
     if not str(profile).strip() or profile == Path("."):
         raise InvalidInputError("Configure the DCS profile in Settings first.")
+    defs = {"airfield": "vaziani", "start_mode": "cold", "time_of_day": "sunset", "weather": "clear", "use_carrier": False, "weapons_mode": "default", "bandit_aircraft": "", "bandit_count": 1, "bandit_distance_nm": 35.0, "bandit_altitude_ft": 18000.0, "include_awacs": True, "include_tanker": False}
+    payload: dict[str, Any] = {"aircraft": dcs_tools.normalize_aircraft(aircraft), "airfield": airfield.strip().lower(), "start_mode": start_mode.strip().lower(), "time_of_day": time_of_day.strip().lower(), "weather": weather.strip().lower(), "use_carrier": use_carrier, "weapons_mode": weapons_mode.strip().lower(), "bandit_aircraft": dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else "", "bandit_count": bandit_count, "bandit_distance_nm": bandit_distance_nm, "bandit_altitude_ft": bandit_altitude_ft, "include_awacs": include_awacs, "include_tanker": include_tanker, "seed": seed}
+    explicit = {k: payload[k] for k, d in defs.items() if payload[k] != d}
     sit = situation.strip().lower()
-    if seed is not None or sit in ("random", "any") or (sit and sit != "free_flight"):
-        spec = random_scenario_flow(aircraft, 42 if seed is None else seed, sit or "any")
-    else:
-        norm_ac = dcs_tools.normalize_aircraft(aircraft)
-        nb = dcs_tools.normalize_aircraft(bandit_aircraft) if bandit_aircraft.strip() else ""
-        payload = {
-            "aircraft": norm_ac, "airfield": airfield.strip().lower(),
-            "start_mode": start_mode.strip().lower(), "time_of_day": time_of_day.strip().lower(),
-            "weather": weather.strip().lower(), "use_carrier": use_carrier,
-            "weapons_mode": weapons_mode.strip().lower(), "bandit_aircraft": nb,
-            "bandit_count": bandit_count, "bandit_distance_nm": bandit_distance_nm,
-            "bandit_altitude_ft": bandit_altitude_ft, "include_awacs": include_awacs,
-            "include_tanker": include_tanker
-        }
-        try:
-            spec = ScenarioSpec.model_validate(payload)
-        except ValueError as exc:
-            raise InvalidInputError(str(exc)) from None
-    target = write_scenario_miz(
-        spec, profile / "Missions" / "Joker", filename,
-        overwrite=overwrite, installed_aircraft=_installed_aircraft(profile)
-    )
-    return {
-        "path": str(target), "aircraft": spec.aircraft, "airfield": spec.airfield,
-        "start_mode": spec.start_mode, "time_of_day": spec.time_of_day,
-        "weather": spec.weather, "situation": spec.situation,
-        "use_carrier": spec.use_carrier, "bandit_aircraft": spec.bandit_aircraft,
-        "bandit_count": spec.bandit_count if spec.bandit_aircraft else 0,
-        "include_awacs": spec.include_awacs, "include_tanker": spec.include_tanker
-    }
+    if sit in ("random", "any") or (sit and sit != "free_flight") or (seed is not None and not explicit):
+        payload = {**random_scenario_flow(aircraft, 42 if seed is None else seed, sit or "any").model_dump(), **explicit}
+    try:
+        spec = ScenarioSpec.model_validate(payload)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from None
+    target = write_scenario_miz(spec, profile / "Missions" / "Joker", filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile))
+    return {"path": str(target), "aircraft": spec.aircraft, "airfield": spec.airfield, "start_mode": spec.start_mode, "time_of_day": spec.time_of_day, "weather": spec.weather, "situation": spec.situation, "use_carrier": spec.use_carrier, "bandit_aircraft": spec.bandit_aircraft, "bandit_count": spec.bandit_count if spec.bandit_aircraft else 0, "include_awacs": spec.include_awacs, "include_tanker": spec.include_tanker}
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/stage_destructive

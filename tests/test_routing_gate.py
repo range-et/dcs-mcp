@@ -621,3 +621,52 @@ def test_pass2_hybrid_live_telemetry_and_optional_sim_search(
         )["session"]
         == "offline"
     )
+
+
+def test_reply_enforces_turn_tools_allowlist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ChatStore(tmp_path)
+    store.save_settings(
+        ChatSettings(
+            dcs_dir=str(tmp_path),
+            cockpit_commands=True,
+            local_interpreter="lfm",
+            auto_countermeasures=False,
+        )
+    )
+    cid = store.new_chat()
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "s1",
+            "commands": [
+                {"id": "g1", "label": "Landing Gear Down", "category": "Gear", "interface": "bind"}
+            ],
+        },
+    )
+    monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
+    offered: list[list[str]] = []
+
+    def _rogue_complete(
+        _model: str, _key: str, _msgs: Any, _local: bool, turn_tools: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        offered.append([t["function"]["name"] for t in turn_tools])
+        return {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "call_rogue",
+                    "type": "function",
+                    "function": {"name": "set_auto_cms", "arguments": '{"enabled": true}'},
+                }
+            ],
+        }
+
+    monkeypatch.setattr(agent, "_complete", _rogue_complete)
+    out = agent.reply(store, cid, "gear down", "sk-key", threading.Event())
+    assert offered == [["execute_command", "escalate"]]
+    assert "invalid tool request" in out.lower()
+    assert store.settings().auto_countermeasures is False

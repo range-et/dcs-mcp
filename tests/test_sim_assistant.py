@@ -82,8 +82,14 @@ def test_tool_failures_limits_and_cancellation(
     stop = threading.Event()
     assert "not configured" in agent.reply(store, chat, "fuel", "", stop)
     monkeypatch.setattr(agent, "_complete", lambda *_a: invocation("unknown", {}))
-    assert "limit" in agent.reply(store, chat, "fuel", "test", stop)
-    monkeypatch.setattr(agent, "_complete", lambda *_a: invocation("unknown", []))
+    assert "invalid tool request" in agent.reply(store, chat, "fuel", "test", stop).lower()
+    monkeypatch.setattr(
+        agent,
+        "_complete",
+        lambda _m, _k, _msgs, _loc, tools: invocation(
+            tools[0]["function"]["name"], [] if tools[0]["function"]["name"] == "answer" else {}
+        ),
+    )
     assert "limit" in agent.reply(store, chat, "fuel", "test", stop)
     stop.set()
     with pytest.raises(InterruptedError):

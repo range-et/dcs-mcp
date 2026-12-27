@@ -147,8 +147,6 @@ def _load_local_env() -> None:
 
 def _windows_node_dirs() -> list[Path]:
     dirs: list[Path] = []
-    if node_dir := os.environ.get("NODE_DIR"):
-        dirs.append(Path(node_dir))
     if nvm_symlink := os.environ.get("NVM_SYMLINK"):
         dirs.append(Path(nvm_symlink))
     if local_app_data := os.environ.get("LOCALAPPDATA"):
@@ -168,17 +166,24 @@ def _find_node_tool(tool: str) -> tuple[str, dict[str, str]]:
     if found is not None:
         return found, os.environ.copy()
     if sys.platform == "win32":
-        suffixes = (".exe", ".cmd") if tool == "node" else (".cmd", ".exe")
-        for directory in _windows_node_dirs():
-            for suffix in suffixes:
-                candidate = directory / f"{tool}{suffix}"
-                if candidate.is_file():
-                    env = os.environ.copy()
-                    env["PATH"] = f"{directory}{os.pathsep}{env.get('PATH', '')}"
-                    return str(candidate), env
+        suffixes: tuple[str, ...] = (".exe", ".cmd") if tool == "node" else (".cmd", ".exe")
+    else:
+        suffixes = ("",)
+    dirs: list[Path] = []
+    if node_dir := os.environ.get("NODE_DIR"):
+        dirs.append(Path(node_dir))
+    if sys.platform == "win32":
+        dirs.extend(_windows_node_dirs())
+    for directory in dirs:
+        for suffix in suffixes:
+            candidate = directory / f"{tool}{suffix}"
+            if candidate.is_file():
+                env = os.environ.copy()
+                env["PATH"] = f"{directory}{os.pathsep}{env.get('PATH', '')}"
+                return str(candidate), env
     raise BuildError(
-        f"`{tool}` not found on PATH or standard Windows NVM paths. "
-        "Install Node.js 22+ or set NVM_SYMLINK."
+        f"`{tool}` not found on PATH, NODE_DIR, or standard NVM paths. "
+        "Install Node.js 22+ or set NODE_DIR / NVM_SYMLINK."
     )
 
 
@@ -412,7 +417,7 @@ def _plugin_prerequisites_missing(game_dir: Path) -> list[str]:
 
 
 def cmd_plugin(opts: BuildOptions) -> None:
-    game_dir = _resolve_game_dir(opts.game_dir)
+    game_dir = _resolve_game_dir(opts.game_dir).resolve()
     missing = _plugin_prerequisites_missing(game_dir)
     if missing:
         detail = ", ".join(missing)

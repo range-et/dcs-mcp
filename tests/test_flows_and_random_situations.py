@@ -287,6 +287,32 @@ def test_slash_random_scenario_and_cockpit_ops_random_build(
     # Default seed when situation='random' without explicit seed
     r_def = cockpit_ops.build_scenario(tmp_path, "fa18", situation="random")
     assert Path(r_def["path"]).exists()
+    # Explicit parameters are honored even when seed=0 or situation is provided (M3)
+    (tmp_path / "Mods" / "aircraft" / "F-16C").mkdir(parents=True, exist_ok=True)
+    exp = cockpit_ops.build_scenario(
+        tmp_path,
+        "f16",
+        airfield="batumi",
+        start_mode="hot",
+        time_of_day="night",
+        weather="overcast",
+        bandit_aircraft="MiG-29A",
+        include_awacs=False,
+        include_tanker=True,
+        seed=0,
+    )
+    assert exp["airfield"] == "batumi"
+    assert exp["start_mode"] == "hot"
+    assert exp["time_of_day"] == "night"
+    assert exp["weather"] == "overcast"
+    assert exp["bandit_aircraft"] == "MiG-29A"
+    assert exp["include_awacs"] is False
+    assert exp["include_tanker"] is True
+    ov = cockpit_ops.build_scenario(
+        tmp_path, "fa18", situation="guns_dogfight", weather="overcast", seed=7
+    )
+    assert ov["situation"] == "guns_dogfight"
+    assert ov["weather"] == "overcast"
 
 
 def test_mission_corpus_pruner_prompts_and_flow_full_coverage() -> None:
@@ -307,6 +333,10 @@ def test_mission_corpus_pruner_prompts_and_flow_full_coverage() -> None:
         spec = mission_corpus.propose_corpus_candidate(seed)
         seen_sits.add(spec.situation)
     assert len(seen_sits) == 8
+    assert (
+        mission_corpus.propose_corpus_candidate(1, ",").aircraft
+        in mission_corpus.DEFAULT_CORPUS_AIRCRAFT
+    )
 
     # Exercise every single pruning rule + kept tag branch in evaluate_mission_sanity
     assert (

@@ -315,12 +315,14 @@ def stage_and_load_mission(
         if old_session:
             break
         time.sleep(0.05)
-    send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
+    seq = send_request(dcs_dir, f"load {stage_name}", expected_session=old_session or None)
 
     def _loaded() -> bool:
         st = bridge_status(dcs_dir)
         last = st.get("last", "")
-        if last.startswith("rejected:"):
+        raw_seq = st.get("request_seq", "0")
+        req_seq = int(raw_seq) if raw_seq.isdigit() else 0
+        if req_seq >= seq and last.startswith("rejected:"):
             raise IoError(f"Hot-load mission rejected: {last}")
         return (
             st.get("phase") == "simulation"

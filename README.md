@@ -14,7 +14,7 @@ window, native DCS chat panel, terminal, and MCP (`dcs-mcp`).
 **Status: pre-alpha.** Read the [product scope](docs/product-scope.md) and
 [build log](BUILDLOG.md) for current milestones and open limits:
 
-- **Automated CI:** 1,372 unit/property/Lua tests at **100.00% statement and branch
+- **Automated CI:** 1,377 unit/property/Lua tests at **100.00% statement and branch
   coverage**, **499 Slate v3 nodes & 21 deterministic flows** (7 wired directly into
   production `src/dcsctl/` modules + 2 into `scripts/`), 56 Chuck's Guide workflows,
   300-cell multi-sim coverage grid (246 applicable, 54 pruned, 196 canonical live),

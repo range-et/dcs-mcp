@@ -9,8 +9,6 @@ def plan_power_mode(aircraft: str, mode: str) -> PowerPlan:
         steps = tuple(PowerStep(control_query=q, value=v, note=n) for q, v, n in raw_steps)
         return PowerPlan(aircraft=aircraft, mode=norm, steps=steps, summary=summary)
     if norm in ('radiators_auto', 'radiators_open'):
-        if aircraft.upper().startswith('F-14'):
-            return PowerPlan(aircraft=aircraft, mode=norm, steps=(PowerStep(control_query='Wing Sweep Auto Mode'),), summary='F-14 wing sweep set AUTO.')
         return PowerPlan(aircraft=aircraft, mode=norm, steps=(), summary=f'{aircraft} has no manual radiator flaps.')
     if norm == 'approach' and caps.has_autothrottle:
         q = 'APC' if aircraft == 'A-4E-C' else ('Autothrust' if aircraft == 'Su-33' else 'Auto Throttle')

@@ -1,18 +1,21 @@
 {
   "slate": 3,
   "name": "default_lfm_root",
-  "intent": "Folder holding the optional local llama.cpp server and LFM model (%LOCALAPPDATA%/dcsctl/lfm).",
-  "contract": "Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def default_lfm_root() -> Path:. Return local_data_dir('lfm'). Unit Check ONLY: def test_dlr(monkeypatch, tmp_path): monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'",
+  "intent": "Folder holding the optional local llama.cpp server and LFM model (LFM_ROOT override or %LOCALAPPDATA%/dcsctl/lfm).",
+  "contract": "Keep <= 5 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def default_lfm_root() -> Path:. override = os.environ.get('LFM_ROOT', '').strip(); if override: return Path(override); return local_data_dir('lfm'). Unit Check ONLY: def test_dlr(monkeypatch, tmp_path): monkeypatch.delenv('LFM_ROOT', raising=False); monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'; monkeypatch.setenv('LFM_ROOT', str(tmp_path / 'custom')); assert default_lfm_root() == tmp_path / 'custom'",
   "check": [
     "def test_default_lfm_root(monkeypatch, tmp_path):",
+    "    monkeypatch.delenv('LFM_ROOT', raising=False)",
     "    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))",
-    "    assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'"
+    "    assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'",
+    "    monkeypatch.setenv('LFM_ROOT', str(tmp_path / 'custom'))",
+    "    assert default_lfm_root() == tmp_path / 'custom'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/launcher/default_lfm_root",
     "state": "passed",
-    "timestamp": 1798313469629,
-    "sourceHash": "sha256:0ab3adda7f7a0f9451da7a40c3a655d21ec241a915d07f82e76cc8ec3df3a647",
+    "timestamp": 1798343276299,
+    "sourceHash": "sha256:caa3142971dcfcaeca5150c3d04f72b29674a85640d399e7a23ed5d61faa936a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -43,5 +46,5 @@
     "dcsctl/adapters/launcher/_prelude"
   ],
   "codeFile": "default_lfm_root.py",
-  "codeHash": "sha256:0ab3adda7f7a0f9451da7a40c3a655d21ec241a915d07f82e76cc8ec3df3a647"
+  "codeHash": "sha256:caa3142971dcfcaeca5150c3d04f72b29674a85640d399e7a23ed5d61faa936a"
 }

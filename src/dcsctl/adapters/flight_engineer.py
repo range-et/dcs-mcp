@@ -162,9 +162,10 @@ class FlightEngineerController:
             except (DcsctlError, OSError, ValueError, InterruptedError):
                 return None
             if "Applied:" not in out:
+                callout = decision.callout.replace("opening radiators", "open radiators manually")
                 decision = EngineAssistDecision(
                     action="advisory",
-                    callout="Coolant hot — open radiators manually and ease manifold pressure!",
+                    callout=callout,
                     reason=decision.reason,
                 )
         self._last_alert_at[key] = ts

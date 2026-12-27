@@ -336,14 +336,29 @@ def test_stage_and_load_mission_validates_and_waits(
     with pytest.raises(IoError, match="Hot-load mission timed out"):
         dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
 
-    # Fast-fail when hook reports rejected:, plus empty-session retry and copy cleanup on error
+    # Stale rejected: from an earlier request_seq does NOT abort before DCS reads the new load seq;
+    # once request_seq >= new seq with rejected:, fast-fail immediately.
     (folder / "status.txt").write_text(
         "protocol=1\nsession=new-2\nrequest_seq=0\nreal_time=15.0\n"
-        "phase=simulation\nlast=rejected: load unavailable\n"
+        "phase=simulation\nlast=rejected: stale error\n"
     )
-    monkeypatch.setattr(dcs_runtime, "wait_for", lambda chk, *_a: bool(chk()))
-    with pytest.raises(IoError, match="Hot-load mission rejected"):
+    stale_checked = False
+
+    def fake_wait_reject(chk: object, *_a: object) -> bool:
+        nonlocal stale_checked
+        assert callable(chk)
+        assert chk() is False
+        stale_checked = True
+        (folder / "status.txt").write_text(
+            "protocol=1\nsession=new-2\nrequest_seq=1\nreal_time=15.1\n"
+            "phase=simulation\nlast=rejected: load unavailable\n"
+        )
+        return bool(chk())
+
+    monkeypatch.setattr(dcs_runtime, "wait_for", fake_wait_reject)
+    with pytest.raises(IoError, match="Hot-load mission rejected: rejected: load unavailable"):
         dcs_runtime.stage_and_load_mission(tmp_path, miz, stage_name="active", timeout=1.0)
+    assert stale_checked is True
 
     (folder / "status.txt").write_text("protocol=1\nreal_time=15.0\n")
     monkeypatch.setattr("dcsctl.adapters.dcs_runtime.time.sleep", lambda _s: None)

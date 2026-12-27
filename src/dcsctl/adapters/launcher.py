@@ -73,9 +73,12 @@ def resolve_profile(explicit: Path | None, saved: str) -> Path:
 
 
 # slate: nodes/dcsctl/adapters/launcher/default_lfm_root
-# intent: Folder holding the optional local llama.cpp server and LFM model (%LOCALAPPDATA%/dcsctl/lfm).
-# contract: Keep 2 lines, ZERO blank lines, ZERO imports. Signature: def default_lfm_root() -> Path:. Return local_data_dir('lfm'). Unit Check ONLY: def test_dlr(monkeypatch, tmp_path): monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'
+# intent: Folder holding the optional local llama.cpp server and LFM model (LFM_ROOT override or %LOCALAPPDATA%/dcsctl/lfm).
+# contract: Keep <= 5 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def default_lfm_root() -> Path:. override = os.environ.get('LFM_ROOT', '').strip(); if override: return Path(override); return local_data_dir('lfm'). Unit Check ONLY: def test_dlr(monkeypatch, tmp_path): monkeypatch.delenv('LFM_ROOT', raising=False); monkeypatch.setenv('LOCALAPPDATA', str(tmp_path)); assert default_lfm_root() == tmp_path / 'dcsctl' / 'lfm'; monkeypatch.setenv('LFM_ROOT', str(tmp_path / 'custom')); assert default_lfm_root() == tmp_path / 'custom'
 def default_lfm_root() -> Path:
+    override = os.environ.get('LFM_ROOT', '').strip()
+    if override:
+        return Path(override)
     return local_data_dir('lfm')
 
 
