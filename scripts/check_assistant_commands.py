@@ -70,7 +70,7 @@ CASES: list[Case] = [
     ("bore radar", "F-15C", "execute", r"Bore", ""),
     ("turn the radar on", "F-15C", "execute", r"Radar On/Off", ""),
     ("flaps down", "F-15C", "execute", r"Flaps", ""),
-    ("what's my fuel", "F-15C", "none", r"", ""),
+    ("what's my fuel", "F-15C", "none", r"fuel|lb|kg|%|internal|tank", ""),
     ("spawn an F-4E in front of me", "F-15C", "spawn", r"F-4E", ""),
     # F-14B: Carrier launch + Virtual RIO wrapping/silencing Jester + airborne brakes
     ("take over for Jester", "F-14B", "jester", r"silent|quiet", _F14_AIR),
@@ -112,7 +112,13 @@ CASES: list[Case] = [
     ("brakes", "F-16C", "execute", r"SPD BRK|Speedbrake|Airbrake", _F16_AIR_GUNS),
     ("brakes", "F-16C", "execute", r"Wheel Brake", _F16_GROUND),
     ("drop flares", "F-16C", "execute", r"CHAFF/FLARE|Countermeasures", _F16_AIR_GUNS),
-    ("do I have any missiles?", "F-16C", "none", r"", _F16_AIR_GUNS),
+    (
+        "do I have any missiles?",
+        "F-16C",
+        "none",
+        r"\b(?:no|zero|0|none)\b|guns?\s+only",
+        _F16_AIR_GUNS,
+    ),
     ("show me where the HMCS switch is", "F-16C", "highlight", r"HMCS", _F16_AIR_GUNS),
     ("turn on auto countermeasures", "F-16C", "set_auto_cms", r"True", _F16_AIR_GUNS),
     # F/A-18C: Carrier / approach + airborne brakes
@@ -235,6 +241,8 @@ def verdict(kind: str, pattern: str, actions: list[tuple[str, str]]) -> bool:
             "openrouter",
             "internal error",
             "timed out",
+            "repeat call required",
+            "command not confirmed",
         )
         return (not any(b in low for b in bad)) and (
             (not pattern) or bool(re.search(pattern, replies[-1], re.IGNORECASE))

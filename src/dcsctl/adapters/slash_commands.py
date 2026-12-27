@@ -167,18 +167,18 @@ def _pending_reply(store: ChatStore, key: tuple[str, str], pending: Prompt, stat
 
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
 # intent: Handle live cockpit status/telemetry/read, Joker cockpit ops, and Backseater slash commands, enforcing commands_enabled opt-in and multiplayer safety on /coach, /where, /highlight, and /unhighlight.
-# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) allow_hl = True if store is None else bool(store.settings().commands_enabled); mp = state is not None and state.get('multiplayer') == 'true'. 6) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp)). 7) If head in ('where', 'highlight'): (if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'); return cockpit_ops.highlight_switch(profile, tail, aircraft, allow_send=allow_hl). 8) If head == 'unhighlight': (if not allow_hl: return 'Enable cockpit commands in Settings first.'); (if mp: return '3D cockpit highlight is unavailable in multiplayer.'); highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 9) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 10) Return None. Unit Check ONLY: def test_bs(tmp_path): s = ChatStore(tmp_path); assert _backseater_slash(tmp_path, 'F-16C_50', 'unhighlight', '', store=s) == 'Enable cockpit commands in Settings first.' and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) allow_hl = True if store is None else bool(store.settings().commands_enabled); mp = state is not None and state.get('multiplayer') == 'true'. 6) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp), multiplayer=mp). 7) If head in ('where', 'highlight'): (if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'); return cockpit_ops.highlight_switch(profile, tail, aircraft, allow_send=allow_hl). 8) If head == 'unhighlight': (if not allow_hl: return 'Enable cockpit commands in Settings first.'); (if mp: return '3D cockpit highlight is unavailable in multiplayer.'); highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 9) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 10) Return None. Unit Check ONLY: def test_bs(tmp_path): s = ChatStore(tmp_path); assert _backseater_slash(tmp_path, 'F-16C_50', 'unhighlight', '', store=s) == 'Enable cockpit commands in Settings first.' and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')
 def _backseater_slash(
     profile: Path,
     aircraft: str,
     head: str,
     tail: str,
     *,
-    chat_key: tuple[str, str] = ('', ''),
-    session: str = '',
+    chat_key: tuple[str, str] = ("", ""),
+    session: str = "",
     state: dict[str, Any] | None = None,
     store: ChatStore | None = None,
-    chat: str = '',
+    chat: str = "",
     stop: threading.Event | None = None,
 ) -> str | None:
     if head == 'status' and state is not None:
@@ -194,7 +194,7 @@ def _backseater_slash(
     allow_hl = True if store is None else bool(store.settings().commands_enabled)
     mp = state is not None and state.get('multiplayer') == 'true'
     if head == 'coach':
-        return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp))
+        return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp), multiplayer=mp)
     if head in ('where', 'highlight'):
         if not tail:
             return 'Usage: /where <switch name> (e.g. /where battery switch)'
@@ -274,23 +274,29 @@ def _scenario_slash(profile: Path, tail: str) -> str:
 
 # slate: nodes/dcsctl/adapters/slash_commands/_coach_slash
 # intent: Handle /coach <workflow>|next|force|stop commands scoped by chat, aircraft, and DCS session with bounded TTL cache and opt-in/single-player gated 3D cockpit highlights.
-# contract: STRICT JPL-60 <=52 lines! ZERO blank lines, ZERO docstrings, ZERO inline imports. Format EVERY if-return across 2 lines (NO E701!). Signature: `def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str, *, allow_highlight: bool = True) -> str:`. Define `def _clear() -> None:` (`if allow_highlight: highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)`). arg, now = tail.strip(), time.monotonic(). If arg.lower() == 'stop': with _lock: _coach_sessions.pop(chat_key, None); _clear(); return 'Coach session stopped and 3D highlight cleared.' if allow_highlight else 'Coach session stopped.'. try: install_root = Path(runtime.find_install().path) except (DcsctlError, OSError): install_root = profile. Define `def _hl(step: WorkflowStep) -> str:` returning `coach.highlight_for_step(profile, step, highlight.load_aircraft_clickable(install_root, aircraft, profile)) if allow_highlight else ''`. If arg.lower() in ('', 'next', 'check', 'force'): with `_lock`: `expired_own = _coach_sessions.get(chat_key) if (chat_key in _coach_sessions and _coach_sessions[chat_key][4] < now) else None`; `for old in [k for k, v in _coach_sessions.items() if v[4] < now]: del _coach_sessions[old]` (NEVER call `_coach_sessions.clear()`!); `entry = _coach_sessions.get(chat_key)`. If entry is None: (if expired_own is not None and expired_own[2] == aircraft and expired_own[3] == session: _clear()); return 'No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start).' (DO NOT look up workflow when entry is None!). Unpack `state, wf, saved_ac, saved_sess, _exp = entry`. If saved_ac != aircraft or saved_sess != session: with _lock: _coach_sessions.pop(chat_key, None); _clear(); return f'Coach session expired (was {saved_ac}/{saved_sess}, now {aircraft}/{session}). Restart with /coach <workflow>.'. nxt, msg = advance_coach_state(state, wf, _coach_telemetry(profile, session, wf.steps[state.step_index]), force=(arg.lower() == 'force')). If nxt.completed: _clear(); with _lock: _coach_sessions.pop(chat_key, None); return msg. nxt = nxt.model_copy(update={'active_highlight': _hl(wf.steps[nxt.step_index])}); with _lock: _coach_sessions[chat_key] = (nxt, wf, aircraft, session, now + 3600); return msg. wf = find_workflow_spec(arg, aircraft). If wf is None: return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures.". state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=_hl(wf.steps[0]) if wf.steps else ''). With _lock: `for old in [k for k, v in _coach_sessions.items() if v[4] < now]: del _coach_sessions[old]`; `if chat_key not in _coach_sessions and len(_coach_sessions) >= 100: del _coach_sessions[next(iter(_coach_sessions))]`; `_coach_sessions[chat_key] = (state, wf, aircraft, session, now + 3600)`. Return f'Coach started: {wf.title}. Step 1/{len(wf.steps)} ({wf.steps[0].phase}): {wf.steps[0].instruction}'. Unit Check ONLY: def test_cs(tmp_path): assert 'No active' in _coach_slash(tmp_path, ('k', 'empty'), 'F-16C_50', 's1', 'next', allow_highlight=False) and 'Coach started:' in _coach_slash(tmp_path, ('k', 'c'), 'F-16C_50', 's1', 'cold_start', allow_highlight=False) and 'expired' in _coach_slash(tmp_path, ('k', 'c'), 'F-16C_50', 's2', 'next', allow_highlight=False) and _coach_slash(tmp_path, ('k', 'c'), 'F-16C_50', 's1', 'stop', allow_highlight=False) == 'Coach session stopped.'
-def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str, *, allow_highlight: bool = True) -> str:
-    def _clear() -> None:
-        if allow_highlight:
+# contract: JPL-60 <=54 lines! Put `def _coach_slash(...)` on 1 LINE. ZERO blank lines/comments/docstrings/inline imports. NEVER call `_clear` inside `with _lock:`! Signature: `def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str, *, allow_highlight: bool = True, multiplayer: bool = False) -> str:`. def _clear(st: Any = None) -> bool: (if allow_highlight or (bool(getattr(st, 'active_highlight', '')) and not multiplayer): highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID); return True); return False. arg, now = tail.strip(), time.monotonic(). If arg.lower() == 'stop': with _lock: prev = _coach_sessions.pop(chat_key, None); OUTSIDE _lock: cleared = _clear(prev[0] if prev is not None else None); return 'Coach session stopped and 3D highlight cleared.' if cleared else 'Coach session stopped.'. try: install_root = Path(runtime.find_install().path) except (DcsctlError, OSError): install_root = profile. def _hl(step: WorkflowStep) -> str: return coach.highlight_for_step(profile, step, highlight.load_aircraft_clickable(install_root, aircraft, profile)) if allow_highlight else ''. If arg.lower() in ('', 'next', 'check', 'force'): with _lock: expired_own = _coach_sessions.get(chat_key) if (chat_key in _coach_sessions and _coach_sessions[chat_key][4] < now) else None; for old in [k for k, v in _coach_sessions.items() if v[4] < now]: del _coach_sessions[old]; entry = _coach_sessions.get(chat_key). OUTSIDE _lock: if entry is None: (if expired_own is not None and expired_own[2] == aircraft and expired_own[3] == session: _clear(expired_own[0])); return 'No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start).'. state, wf, saved_ac, saved_sess, _exp = entry. If saved_ac != aircraft or saved_sess != session: with _lock: _coach_sessions.pop(chat_key, None); OUTSIDE _lock: _clear(state); return f'Coach session expired (was {saved_ac}/{saved_sess}, now {aircraft}/{session}). Restart with /coach <workflow>.'. nxt, msg = advance_coach_state(state, wf, _coach_telemetry(profile, session, wf.steps[state.step_index]), force=(arg.lower() == 'force')). If nxt.completed: _clear(state); with _lock: _coach_sessions.pop(chat_key, None); return msg. nxt = nxt.model_copy(update={'active_highlight': _hl(wf.steps[nxt.step_index])}); with _lock: _coach_sessions[chat_key] = (nxt, wf, aircraft, session, now + 3600); return msg. wf = find_workflow_spec(arg, aircraft). If wf is None: return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures.". state = CoachState(workflow_id=wf.workflow_id, aircraft_family=wf.aircraft_family, total_steps=len(wf.steps), active_highlight=_hl(wf.steps[0]) if wf.steps else ''). With _lock: for old in [k for k, v in _coach_sessions.items() if v[4] < now]: del _coach_sessions[old]; if chat_key not in _coach_sessions and len(_coach_sessions) >= 100: del _coach_sessions[next(iter(_coach_sessions))]; _coach_sessions[chat_key] = (state, wf, aircraft, session, now + 3600). Return f'Coach started: {wf.title}. Step 1/{len(wf.steps)} ({wf.steps[0].phase}): {wf.steps[0].instruction}'. Unit Check ONLY: def test_cs(tmp_path): assert 'No active' in _coach_slash(tmp_path, ('k', 'empty'), 'F-16C_50', 's1', 'next', allow_highlight=False) and _coach_slash(tmp_path, ('k', 'c'), 'F-16C_50', 's1', 'stop', allow_highlight=False) == 'Coach session stopped.'
+def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, session: str, tail: str, *, allow_highlight: bool = True, multiplayer: bool = False) -> str:
+    def _clear(st: Any = None) -> bool:
+        if allow_highlight or (bool(getattr(st, 'active_highlight', '')) and not multiplayer):
             highlight.clear_highlight(profile, coach.COACH_HIGHLIGHT_ID)
+            return True
+        return False
+
     arg, now = tail.strip(), time.monotonic()
     if arg.lower() == 'stop':
         with _lock:
-            _coach_sessions.pop(chat_key, None)
-        _clear()
-        return 'Coach session stopped and 3D highlight cleared.' if allow_highlight else 'Coach session stopped.'
+            prev = _coach_sessions.pop(chat_key, None)
+        cleared = _clear(prev[0] if prev is not None else None)
+        return 'Coach session stopped and 3D highlight cleared.' if cleared else 'Coach session stopped.'
+
     try:
         install_root = Path(runtime.find_install().path)
     except (DcsctlError, OSError):
         install_root = profile
+
     def _hl(step: WorkflowStep) -> str:
         return coach.highlight_for_step(profile, step, highlight.load_aircraft_clickable(install_root, aircraft, profile)) if allow_highlight else ''
+
     if arg.lower() in ('', 'next', 'check', 'force'):
         with _lock:
             expired_own = _coach_sessions.get(chat_key) if (chat_key in _coach_sessions and _coach_sessions[chat_key][4] < now) else None
@@ -299,17 +305,17 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
             entry = _coach_sessions.get(chat_key)
         if entry is None:
             if expired_own is not None and expired_own[2] == aircraft and expired_own[3] == session:
-                _clear()
+                _clear(expired_own[0])
             return 'No active coach session. Start one with /coach <workflow> (e.g. /coach cold_start).'
         state, wf, saved_ac, saved_sess, _exp = entry
         if saved_ac != aircraft or saved_sess != session:
             with _lock:
                 _coach_sessions.pop(chat_key, None)
-            _clear()
+            _clear(state)
             return f'Coach session expired (was {saved_ac}/{saved_sess}, now {aircraft}/{session}). Restart with /coach <workflow>.'
         nxt, msg = advance_coach_state(state, wf, _coach_telemetry(profile, session, wf.steps[state.step_index]), force=(arg.lower() == 'force'))
         if nxt.completed:
-            _clear()
+            _clear(state)
             with _lock:
                 _coach_sessions.pop(chat_key, None)
             return msg
@@ -317,6 +323,7 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
         with _lock:
             _coach_sessions[chat_key] = (nxt, wf, aircraft, session, now + 3600)
         return msg
+
     wf = find_workflow_spec(arg, aircraft)
     if wf is None:
         return f"No workflow matching '{arg}' for {aircraft}. Use /workflow to list available procedures."

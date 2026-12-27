@@ -244,7 +244,22 @@ def _check_outcome(
     if exp == "REPEAT REQUIRED":
         return (not executed) and "repeat call required" in low
     if case["id"] == "compound_cms_msl":
-        return auto_cms_on and ("aim-9" in low or "2 missile" in low or "missiles" in low)
+        fail_cues = (
+            *err_markers,
+            "couldn't",
+            "could not",
+            "unable to",
+            "cannot read",
+            "can't read",
+            "no missiles",
+            "0 missiles",
+        )
+        store_cues = ("aim-9", "2 missile", "2xaim", "2x aim", "two aim", "two missile")
+        return (
+            auto_cms_on
+            and (not any(m in low for m in fail_cues))
+            and any(w in low for w in store_cues)
+        )
     return any(exp.lower() in e.lower() for e in executed)
 
 

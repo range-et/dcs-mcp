@@ -2,17 +2,29 @@
   "slate": 3,
   "name": "clear_highlight",
   "intent": "Clear an active 3D cockpit switch highlight by ID serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.",
-  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {})); assert clear_highlight(tmp_path, 1) == 8",
+  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5). If not after: raise IoError('DCS bridge did not acknowledge 3D cockpit unhighlight request.'). last = str(after.get('last', '')). If last.lower().startswith('rejected:'): raise InvalidInputError(last). Return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {'last': 'unhighlight 1'})); assert clear_highlight(tmp_path, 1) == 8",
   "check": [
     "def test_clear_highlight(tmp_path, monkeypatch):",
-    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {}))",
-    "    assert clear_highlight(tmp_path, 1) == 8"
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {'last': 'unhighlight 1'}))",
+    "    assert clear_highlight(tmp_path, 1) == 8",
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (9, {}))",
+    "    try:",
+    "        clear_highlight(tmp_path, 1)",
+    "        assert False",
+    "    except IoError:",
+    "        pass",
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (10, {'last': 'rejected: multiplayer'}))",
+    "    try:",
+    "        clear_highlight(tmp_path, 1)",
+    "        assert False",
+    "    except InvalidInputError:",
+    "        pass"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/highlight/clear_highlight",
     "state": "passed",
-    "timestamp": 1798371346705,
-    "sourceHash": "sha256:f50084e880f43482881c099f7803a8172fea983e23e8f973715c630ea9e0a30c",
+    "timestamp": 1798389263324,
+    "sourceHash": "sha256:c5f09fc7092f075264597882d963ccd9e3aea4a6749e9228233f3725ffa4f233",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,8 +39,9 @@
     "from dcsctl.adapters import dcs_runtime as runtime"
   ],
   "uses": [
-    "dcsctl/core/errors/InvalidInputError"
+    "dcsctl/core/errors/InvalidInputError",
+    "dcsctl/core/errors/IoError"
   ],
   "codeFile": "clear_highlight.py",
-  "codeHash": "sha256:f50084e880f43482881c099f7803a8172fea983e23e8f973715c630ea9e0a30c"
+  "codeHash": "sha256:c5f09fc7092f075264597882d963ccd9e3aea4a6749e9228233f3725ffa4f233"
 }

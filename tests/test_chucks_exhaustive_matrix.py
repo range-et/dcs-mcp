@@ -56,7 +56,7 @@ from dcsctl.core import tts as tts_core
 from dcsctl.core.assists import FlightContext, SimId, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.dcsbios import ExportMemory
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError
 from dcsctl.core.scenario_builder import ScenarioSpec
 from dcsctl.sims import bms as bms_mod
 from dcsctl.sims.bms import BmsSimPlugin
@@ -731,20 +731,46 @@ def test_adversarial_round1_lua_hook_safety_and_route() -> None:
     assert "requires cockpit device adapter" in rows["h4"]
 
 
+def _check_live_bms_case(
+    c: mission_corpus.SubsystemTestCase, bms: BmsSimPlugin, bms_ready: bool, require_all: bool
+) -> tuple[object, ...] | None:
+    if not bms_ready:
+        return (c.case_id, "bms_not_installed", c.voice_prompt) if require_all else None
+    top_bms = [(x.identifier, x.label) for x in bms.list_controls(c.voice_prompt)[:5]]
+    hit_bms = [
+        (ident, lbl)
+        for ident, lbl in top_bms
+        if any(t in f"{ident} {lbl}".lower() for t in c.expect_tokens)
+    ]
+    if not hit_bms:
+        return (c.case_id, "bms", c.voice_prompt, c.expect_tokens, top_bms)
+    if c.expect_kind == "repeat_exec":
+        g_lbl = f"{hit_bms[0][1]} ({hit_bms[0][0]})"
+        st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, g_lbl)[0]
+        if st != "satisfied":
+            return (c.case_id, "bms_guard", g_lbl, st)
+    return None
+
+
 def _check_live_case(
     c: mission_corpus.SubsystemTestCase,
     dcs_dir: Path,
     bms: BmsSimPlugin,
     bms_ready: bool,
     no_plug: NuclearOptionPlugin,
+    *,
+    require_all: bool = False,
 ) -> tuple[object, ...] | None:
+    if c.sim == "bms":
+        return _check_live_bms_case(c, bms, bms_ready, require_all)
     miss: tuple[object, ...] | None = None
     if c.sim == "dcs":
         res = dcs_tools.list_commands(dcs_dir, c.voice_prompt, 0, c.aircraft)
         clean = [
             item
             for item in res["commands"]
-            if not semantic_guard.check_command_semantics(
+            if not item.get("unavailable")
+            and not semantic_guard.check_command_semantics(
                 c.voice_prompt, item["label"], item.get("interface", "bind"), aircraft=c.aircraft
             )
             and semantic_guard.evaluate_repeat_guard(c.voice_prompt, item["label"])[0] != "mismatch"
@@ -757,20 +783,6 @@ def _check_live_case(
             st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, hit[0])[0]
             if st != "satisfied":
                 miss = (c.case_id, "guard", hit[0], st)
-    elif c.sim == "bms" and bms_ready:
-        top_bms = [(x.identifier, x.label) for x in bms.list_controls(c.voice_prompt)[:5]]
-        hit_bms = [
-            (ident, lbl)
-            for ident, lbl in top_bms
-            if any(t in f"{ident} {lbl}".lower() for t in c.expect_tokens)
-        ]
-        if not hit_bms:
-            miss = (c.case_id, "bms", c.voice_prompt, c.expect_tokens, top_bms)
-        elif c.expect_kind == "repeat_exec":
-            g_lbl = f"{hit_bms[0][1]} ({hit_bms[0][0]})"
-            st = semantic_guard.evaluate_repeat_guard(c.voice_prompt, g_lbl)[0]
-            if st != "satisfied":
-                miss = (c.case_id, "bms_guard", g_lbl, st)
     elif c.sim == "nuclear_option":
         top_no = [x.label for x in no_plug.list_controls(c.voice_prompt)[:5]]
         hit_no = [lbl for lbl in top_no if any(t in lbl.lower() for t in c.expect_tokens)]
@@ -1053,9 +1065,9 @@ def test_adversarial_round2_concurrency_and_lua_regressions(
     # H5: highlight waits with bounded wait_timeout > 0.
     seen_timeouts: list[float] = []
 
-    def _fake_locked(_p: Path, _l: str, **kw: object) -> tuple[int, dict[str, str]]:
+    def _fake_locked(_p: Path, line: str, **kw: object) -> tuple[int, dict[str, str]]:
         seen_timeouts.append(float(str(kw.get("wait_timeout", 0.0))))
-        return 1, {}
+        return 1, {"request_seq": "1", "last": line}
 
     monkeypatch.setattr(dcs_runtime, "send_locked_request", _fake_locked)
     highlight.send_highlight(tmp_path, 1, "PNT_1")
@@ -1254,13 +1266,21 @@ def test_live_installed_catalogs_chucks_180_case_ranking(
     require_all = os.environ.get("JOKER_REQUIRE_ALL_CATALOGS") == "1"
     bms = BmsSimPlugin()
     bms_ready = bms.detect_install() is not None
-    no_plug = NuclearOptionPlugin(bindings={b.name: b for b in DEFAULT_BINDINGS})
+    no_plug = NuclearOptionPlugin()
+    if require_all:
+        assert bms_ready, "JOKER_REQUIRE_ALL_CATALOGS=1 requires Falcon BMS installation."
+        assert no_plug.detect_install() is not None, (
+            "JOKER_REQUIRE_ALL_CATALOGS=1 requires Nuclear Option installation."
+        )
     misses = [
         miss
         for c in mission_corpus.build_chucks_subsystem_matrix()
         if c.expect_kind in ("control", "repeat_exec")
         and (c.sim != "dcs" or require_all or c.aircraft in available_ac)
-        and (miss := _check_live_case(c, tmp_path, bms, bms_ready, no_plug)) is not None
+        and (
+            miss := _check_live_case(c, tmp_path, bms, bms_ready, no_plug, require_all=require_all)
+        )
+        is not None
     ]
     assert misses == [], f"Live catalog ranking misses: {misses}"
 
@@ -1467,3 +1487,222 @@ def test_adversarial_round3_slash_hash_and_coach_gates(
         user_text="lock him up",
     )
     assert res["commands"] == []
+
+
+def test_pr74_greptile_p1_su25_and_rank() -> None:
+    """Cover P1-1, P1-2 (Su-25 vs Su-25T), and P1-4 (single-letter rank_commands)."""
+    su25_caps = aircraft_modules.capabilities_for_aircraft("Su-25")
+    su25t_caps = aircraft_modules.capabilities_for_aircraft("Su-25T")
+    assert not su25_caps.has_tgp
+    assert su25_caps.has_ag_lock
+    assert su25t_caps.has_tgp
+    assert su25t_caps.has_ag_lock
+    assert "tgp_lgb" not in {w.workflow_id for w in workflows.list_workflow_specs("Su-25")}
+    assert "tgp_lgb" in {w.workflow_id for w in workflows.list_workflow_specs("Su-25T")}
+    su25_spec = ScenarioSpec(aircraft="Su-25", situation="tgp_lgb_strike")
+    su25_prompts = mission_corpus.build_mission_prompts(su25_spec)
+    assert "laser designator on" in su25_prompts
+    assert all("shkval" not in p.lower() for p in su25_prompts)
+    su25_probes = mission_corpus.build_tiered_probes(su25_spec)
+    assert su25_probes[0].expected_intent == "laser_arm_on"
+    assert all("shkval" not in p.spoken_text.lower() for p in su25_probes)
+
+    items = [
+        SimpleNamespace(label="Navigation lights", category="Lights", interface="bind"),
+        SimpleNamespace(label="Landing Gear", category="Gear", interface="bind"),
+    ]
+    assert [x.label for x in dcs_tools.rank_commands(items, "N")] == ["Navigation lights"]
+    assert len(dcs_tools.rank_commands(items, "a")) == 2
+
+
+def test_pr74_greptile_p1_atc_toggle_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cover P1-3: Hornet & BMS approach ATC toggle refuses repeat disengage & resets."""
+    hornet_plan = flight_engineer.plan_power_mode("FA-18C_hornet", "approach")
+    assert hornet_plan.steps[0].note == "toggle_autothrottle"
+    assert "toggled" in hornet_plan.summary
+    assert "engaged" in flight_engineer.plan_power_mode("A-4E-C", "approach").summary
+    fe_adapter._toggled_autothrottle.clear()
+    dcs_calls: list[str] = []
+    stop = threading.Event()
+    settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    atc_tool = Tool("native", "d3037", "bind", "ATC Engage/Disengage Switch", "HOTAS")
+    thr_tool = Tool("axis", "axis_a2004cdnil", "axis", "Throttle Both", "Axis", '{"type":"number"}')
+    monkeypatch.setattr(
+        dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "s_atc"}
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (atc_tool, thr_tool))
+
+    def _rec_dcs(_s: object, cid: str, *_a: object, **_k: object) -> str:
+        dcs_calls.append(cid)
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "execute", _rec_dcs)
+    assert "toggled" in fe_adapter.execute_power_mode(settings, "approach", stop)
+    assert "already sent this session" in fe_adapter.execute_power_mode(settings, "approach", stop)
+    assert len(dcs_calls) == 1
+    fe_adapter.execute_power_mode(settings, "combat", stop)
+    fe_adapter._toggled_autothrottle.update({("dcs", f"ac:{i}") for i in range(64)})
+    assert "toggled" in fe_adapter.execute_power_mode(settings, "approach", stop)
+    assert len(dcs_calls) == 3
+
+    bms_calls: list[str] = []
+    bms_ctrls = [
+        SimpleNamespace(identifier="SimF18ThrottleATC", bindings=("T",)),
+        SimpleNamespace(identifier="AFABFull", bindings=("F",)),
+    ]
+    fake_bms = SimpleNamespace(display_name="Falcon BMS", list_controls=lambda *_a, **_k: bms_ctrls)
+    bms_ctx = FlightContext(sim="bms", aircraft="FA-18C", session="bms_atc")
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda *_a: (fake_bms, bms_ctx, None))
+
+    def _rec_bms(cid: str, *_a: object, **_k: object) -> str:
+        bms_calls.append(cid)
+        return "sent"
+
+    monkeypatch.setattr(sim_registry, "execute_sim_control", _rec_bms)
+    bms_settings = ChatSettings(enabled_sims=("bms",), cockpit_commands=True)
+    assert "toggled" in fe_adapter.execute_power_mode(bms_settings, "approach", stop)
+    assert "already sent this session" in fe_adapter.execute_power_mode(
+        bms_settings, "approach", stop
+    )
+    fe_adapter.execute_power_mode(bms_settings, "combat", stop)
+    assert "toggled" in fe_adapter.execute_power_mode(bms_settings, "approach", stop)
+    assert len(bms_calls) == 3
+    fe_adapter._toggled_autothrottle.clear()
+
+
+def test_pr74_greptile_p2_coach_negation_and_live_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cover P2-1, P2-8, P2-9, P2-10, and P2-11 (coach cleanup, negation, live checks, laser)."""
+    hl_events: list[str] = []
+
+    def _box_step(*_a: object, **_k: object) -> str:
+        hl_events.append("box")
+        return "PNT_1"
+
+    def _clear_step(*_a: object, **_k: object) -> int:
+        hl_events.append("clear")
+        return 1
+
+    monkeypatch.setattr(coach, "highlight_for_step", _box_step)
+    monkeypatch.setattr(highlight, "clear_highlight", _clear_step)
+    coach_store = ChatStore(tmp_path / "coach_toggle.db")
+    coach_store.save_settings(
+        coach_store.settings().model_copy(
+            update={"dcs_dir": str(tmp_path), "cockpit_commands": True}
+        )
+    )
+    started = slash_commands._backseater_slash(
+        tmp_path,
+        "F-16C_50",
+        "coach",
+        "cold_start",
+        chat_key=("p2_1", "c1"),
+        session="s1",
+        state={"multiplayer": "false"},
+        store=coach_store,
+    )
+    assert started is not None
+    assert "Coach started:" in started
+    coach_store.save_settings(coach_store.settings().model_copy(update={"cockpit_commands": False}))
+    stopped = slash_commands._backseater_slash(
+        tmp_path,
+        "F-16C_50",
+        "coach",
+        "stop",
+        chat_key=("p2_1", "c1"),
+        session="s1",
+        state={"multiplayer": "false"},
+        store=coach_store,
+    )
+    assert stopped == "Coach session stopped and 3D highlight cleared."
+    assert hl_events == ["box", "clear"]
+
+    for neg in (
+        "stop, stop tracking",
+        "stop tracking, stop",
+        "stop firing and stop tracking",
+        "cancel, cancel master caution",
+        "cancel master caution, cancel",
+    ):
+        assert semantic_guard.is_question_or_negated_action(neg) == "negated", neg
+    assert semantic_guard.is_question_or_negated_action("flaps stop") == ""
+
+    gear_case = next(
+        c
+        for c in mission_corpus.build_chucks_subsystem_matrix()
+        if c.case_id == "f16_flight_gear_dn"
+    )
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a, **_k: {
+            "commands": [
+                {"label": "LG Handle - UP/DN", "interface": "bind", "unavailable": "use gear up"},
+                {"label": "LG Handle - UP", "interface": "bind", "unavailable": ""},
+            ]
+        },
+    )
+    assert _check_live_case(gear_case, tmp_path, BmsSimPlugin(), False, NuclearOptionPlugin())
+    bms_case = next(c for c in mission_corpus.build_chucks_subsystem_matrix("bms"))
+    assert _check_live_case(
+        bms_case, tmp_path, BmsSimPlugin(), False, NuclearOptionPlugin(), require_all=True
+    ) == (bms_case.case_id, "bms_not_installed", bms_case.voice_prompt)
+
+    click_tgp = mission_corpus.build_tiered_probes(
+        ScenarioSpec(aircraft="F-16C_50", situation="tgp_lgb_strike")
+    )[0]
+    assert click_tgp.expected_intent == "laser_arm_on"
+    bad_l = mission_corpus.evaluate_debug_delta(
+        click_tgp,
+        click_tgp.spoken_text,
+        "laser arm on",
+        "Master Arm Switch armed.",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert not bad_l.matched_expectation
+    assert bad_l.delta_reason == "wrong_laser_control"
+    ok_l = mission_corpus.evaluate_debug_delta(
+        click_tgp,
+        click_tgp.spoken_text,
+        "laser arm on",
+        "LTD/R Switch armed.",
+        {"request_seq": "1"},
+        {"request_seq": "2"},
+    )
+    assert ok_l.matched_expectation
+
+
+def test_pr74_greptile_p2_highlight_and_tts_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cover P2-12 (highlight timeout/rejection) and P2-13 (TTS failed WAV synthesis guard)."""
+    monkeypatch.setattr(dcs_runtime, "send_locked_request", lambda *_a, **_k: (1, {}))
+    with pytest.raises(IoError, match="acknowledge"):
+        highlight.send_highlight(tmp_path, 1, "PNT_1")
+    with pytest.raises(IoError, match="acknowledge"):
+        highlight.clear_highlight(tmp_path, 1)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "send_locked_request",
+        lambda *_a, **_k: (2, {"last": "rejected: multiplayer"}),
+    )
+    with pytest.raises(InvalidInputError, match="rejected: multiplayer"):
+        highlight.send_highlight(tmp_path, 1, "PNT_1")
+    with pytest.raises(InvalidInputError, match="rejected: multiplayer"):
+        highlight.clear_highlight(tmp_path, 1)
+
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=0))
+    assert tts_adapter._run_powershell("exit 0", {}) is True
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=1))
+    assert tts_adapter._run_powershell("exit 1", {}) is False
+    monkeypatch.setattr("sys.platform", "win32")
+
+    def _fail_ps_writing_partial(_script: str, env: dict[str, str]) -> bool:
+        if "DCSCTL_TTS_WAV" in env:
+            Path(env["DCSCTL_TTS_WAV"]).write_bytes(b"RIFF_PARTIAL")
+        return False
+
+    monkeypatch.setattr(tts_adapter, "_run_powershell", _fail_ps_writing_partial)
+    tts_adapter.WindowsSapiBackend(radio_effect=True).speak("test radio")

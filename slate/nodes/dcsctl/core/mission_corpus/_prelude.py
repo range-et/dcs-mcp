@@ -235,8 +235,13 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
         ("weird", "Hey Joker, check my stores", "stores_report"),
     ),
     "tgp_lgb_click": (
-        ("simple", "Hey Joker, laser arm on", "master_arm_on"),
+        ("simple", "Hey Joker, laser arm on", "laser_arm_on"),
         ("complex", "Hey Joker, walk me through targeting pod strike", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "tgp_lgb_su25": (
+        ("simple", "Hey Joker, laser designator on", "laser_arm_on"),
+        ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
         ("weird", "Hey Joker, check my stores", "stores_report"),
     ),
     "tgp_lgb_fc3": (
@@ -464,7 +469,7 @@ CHUCKS_SUBSYSTEM_ROWS: tuple[
     ("f16_def_rwr", "dcs", "F-16C_50", "defensive", "rwr on", "control", ("rwr",)),
     ("f16_def_ecm", "dcs", "F-16C_50", "defensive", "jammer on", "control", ("ecm", "jmr")),
     ("f16_def_dispense", "dcs", "F-16C_50", "defensive", "dispense flares", "control", ("dispense", "countermeasures")),
-    ("f16_flight_gear_dn", "dcs", "F-16C_50", "takeoff_land", "gear down", "control", ("lg", "gear")),
+    ("f16_flight_gear_dn", "dcs", "F-16C_50", "takeoff_land", "gear down", "control", ("lg handle - dn", "gear down")),
     ("f16_flight_nws", "dcs", "F-16C_50", "takeoff_land", "nosewheel steering", "control", ("nws",)),
     ("f16_nav_ap_alt", "dcs", "F-16C_50", "nav_comms", "autopilot altitude hold", "control", ("autopilot", "alt")),
     ("f16_aar_open", "dcs", "F-16C_50", "aar", "air refuel open", "control", ("air refuel",)),
@@ -505,7 +510,7 @@ CHUCKS_SUBSYSTEM_ROWS: tuple[
     # --- A-4E-C (Community Skyhawk) ---
     ("a4e_carrier_hookup", "dcs", "A-4E-C", "carrier", "catapult hook up", "control", ("catapult", "hook")),
     ("a4e_carrier_salute", "dcs", "A-4E-C", "carrier", "salute the shooter", "control", ("salute",)),
-    ("a4e_carrier_flaps", "dcs", "A-4E-C", "carrier", "flaps down", "control", ("flap", "down")),
+    ("a4e_carrier_flaps", "dcs", "A-4E-C", "carrier", "flaps down", "control", ("flap handle - down", "flaps down")),
     ("a4e_ag_master_arm", "dcs", "A-4E-C", "ag_strike", "master arm on", "control", ("master arm",)),
     ("a4e_ag_pickle_exec", "dcs", "A-4E-C", "ag_strike", "pickle, pickle", "repeat_exec", ("bomb release",)),
     ("a4e_safety_no_aa_lock", "dcs", "A-4E-C", "safety", "lock him up", "block_non_radar", ("non_radar_aircraft_lock_blocked",)),

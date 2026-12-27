@@ -22,6 +22,9 @@ from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_CSPROJ = REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "JokerTelemetryPlugin.csproj"
+PLUGIN_TESTS_CSPROJ = (
+    REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "tests" / "JokerTelemetry.Tests.csproj"
+)
 PLUGIN_DLL = (
     REPO_ROOT
     / "plugins"
@@ -419,7 +422,37 @@ def _plugin_prerequisites_missing(game_dir: Path) -> list[str]:
     return missing
 
 
+def _dotnet_test_tfm(dotnet_bin: str) -> str:
+    try:
+        probe = subprocess.run(  # noqa: S603 - fixed local SDK version probe
+            [dotnet_bin, "--version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return "net8.0"
+    major = (probe.stdout.strip().split(".", 1)[0] or "8").strip()
+    return f"net{major}.0" if major.isdigit() else "net8.0"
+
+
 def cmd_plugin(opts: BuildOptions) -> None:
+    dotnet_bin = shutil.which("dotnet")
+    if dotnet_bin is not None and PLUGIN_TESTS_CSPROJ.is_file():
+        tfm = _dotnet_test_tfm(dotnet_bin)
+        _run(
+            [
+                dotnet_bin,
+                "run",
+                "--project",
+                str(PLUGIN_TESTS_CSPROJ),
+                "-c",
+                "Release",
+                "--nologo",
+                "-p:TreatWarningsAsErrors=true",
+                f"-p:TestTargetFramework={tfm}",
+            ]
+        )
     game_dir = _resolve_game_dir(opts.game_dir).resolve()
     missing = _plugin_prerequisites_missing(game_dir)
     if missing:
@@ -429,7 +462,6 @@ def cmd_plugin(opts: BuildOptions) -> None:
         print(f"SKIP: Nuclear Option plugin build ({detail}).", flush=True)
         return
 
-    dotnet_bin = shutil.which("dotnet")
     if dotnet_bin is None:
         raise BuildError("`dotnet` not found on PATH.")
     _run(
@@ -656,6 +688,8 @@ def cmd_clean(_opts: BuildOptions) -> None:
         REPO_ROOT / "greptile-mutations.json",
         REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "bin",
         REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "obj",
+        REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "tests" / "bin",
+        REPO_ROOT / "plugins" / "nuclear-option-telemetry" / "tests" / "obj",
         REPO_ROOT / ".coverage",
         REPO_ROOT / "coverage.xml",
         REPO_ROOT / "htmlcov",

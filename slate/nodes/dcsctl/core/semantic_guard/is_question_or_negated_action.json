@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "is_question_or_negated_action",
   "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution, blocking questions and all hard negations unconditionally while exempting valid 'stop engine/fuel/tracking' and 'cancel caution/warning/override/lock/target' cockpit verbs.",
-  "contract": "Keep <22 lines, ZERO blank lines, ZERO inline imports (re is already imported at module top). Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\\u2019', \"'\"). If not text: return ''. question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If text.endswith('?') or any(text.startswith(p) for p in question_prefixes): return 'question'. bare = text.rstrip('.! '). Check hard negators FIRST (NEVER exempted by valid cockpit verbs!): if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\\b', text)) or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\\s+off|cancel\\s+that|stop\\s+that)\\b\", text)): return 'negated'. valid_stop = bool(re.search(r'\\bstop\\s+(?:the\\s+)?(?:left\\s+|right\\s+)?(?:engines?|fuel|track(?:ing)?)\\b', text)). valid_cancel = bool(re.search(r'\\bcancel\\s+(?:master\\s+caution|caution|warning|override|lock|target)\\b', text)). If (not valid_stop and (bare == 'stop' or text.startswith(('stop ', 'stop,')))) or (not valid_cancel and bool(re.search(r'\\bcancel\\b', text))): return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('no. cancel lock') == 'negated' and is_question_or_negated_action('cancel lock, cancel that') == 'negated' and is_question_or_negated_action('stop engines, stop engines') == ''",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO inline imports (re is already imported at module top). Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\\u2019', \"'\"). If not text: return ''. question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If text.endswith('?') or any(text.startswith(p) for p in question_prefixes): return 'question'. bare = text.rstrip('.! '). Check hard negators FIRST using this EXACT single-line if statement (required for mutation testing!): `if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\\b', text)) or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\\s+off|cancel\\s+that|stop\\s+that)\\b\", text)):` return 'negated'. Next strip ONLY valid cockpit verb phrases so mixed requests like 'stop, stop tracking' or 'cancel, cancel master caution' still trigger negation: `rest = ' '.join(re.sub(r'\\b(?:stop\\s+(?:the\\s+)?(?:left\\s+|right\\s+)?(?:engines?|fuel|track(?:ing)?)|cancel\\s+(?:master\\s+caution|caution|warning|override|lock|target))\\b', ' ', text).split())`. If `rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\\s*stop\\b|\\bcancel\\b)', rest))`: return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('stop, stop tracking') == 'negated' and is_question_or_negated_action('cancel, cancel master caution') == 'negated' and is_question_or_negated_action('stop engines, stop engines') == ''",
   "check": [
     "def test_is_question_or_negated_action():",
     "    assert is_question_or_negated_action('is the gear down') == 'question'",
@@ -12,6 +12,9 @@
     "    assert is_question_or_negated_action('no. cancel lock') == 'negated'",
     "    assert is_question_or_negated_action('nope, stop engine, stop engine') == 'negated'",
     "    assert is_question_or_negated_action('cancel lock, cancel that') == 'negated'",
+    "    assert is_question_or_negated_action('stop, stop tracking') == 'negated'",
+    "    assert is_question_or_negated_action('stop tracking, stop') == 'negated'",
+    "    assert is_question_or_negated_action('cancel, cancel master caution') == 'negated'",
     "    assert is_question_or_negated_action('stop engines, stop engines') == ''",
     "    assert is_question_or_negated_action('stop tracking') == ''",
     "    assert is_question_or_negated_action('cancel master caution') == ''"
@@ -19,8 +22,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_question_or_negated_action",
     "state": "passed",
-    "timestamp": 1798375828738,
-    "sourceHash": "sha256:5bc08c97c7b4d52c6d676907a583fb79940dec907167f129acd231b07d22f240",
+    "timestamp": 1798389309725,
+    "sourceHash": "sha256:e90963e5c71beb5046d10055b997a343a5e0b023f1a3adbb2726f86363a4a1d4",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -34,5 +37,5 @@
     "import re"
   ],
   "codeFile": "is_question_or_negated_action.py",
-  "codeHash": "sha256:5bc08c97c7b4d52c6d676907a583fb79940dec907167f129acd231b07d22f240"
+  "codeHash": "sha256:e90963e5c71beb5046d10055b997a343a5e0b023f1a3adbb2726f86363a4a1d4"
 }

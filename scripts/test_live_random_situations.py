@@ -282,6 +282,16 @@ def run_nuclear_option_trial(out_dir: Path) -> dict[str, Any]:
                     break
             time.sleep(1.5)
         time.sleep(4.0)
+        if log_path.is_file() and log_path.stat().st_mtime >= launch_ts:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+            joker_errors = [
+                ln.strip() for ln in text.splitlines() if "[Error" in ln and "joker" in ln.lower()
+            ]
+            res["bepinex_lines"] = [
+                ln.strip()
+                for ln in text.splitlines()
+                if "joker" in ln.lower() or "error" in ln.lower()
+            ][-12:]
         res["is_running_seen"] = is_running_seen
         res["plugin_loaded_in_bepinex"] = loaded
         res["joker_plugin_errors"] = joker_errors

@@ -4,7 +4,7 @@ from dcsctl.core.clickable import CLICKABLE_MOD_DIRS
 from pathlib import Path
 from dcsctl.adapters import dcs_runtime as runtime
 from dcsctl.core.clickable import ClickableSwitch, parse_clickabledata, validate_highlight_target
-from dcsctl.core.errors import InvalidInputError
+from dcsctl.core.errors import InvalidInputError, IoError
 
 
 # slate: nodes/dcsctl/adapters/highlight/_prelude
@@ -38,18 +38,28 @@ def load_aircraft_clickable(install_dir: Path, aircraft: str, saved_games_dir: P
 
 # slate: nodes/dcsctl/adapters/highlight/send_highlight
 # intent: Send a validated 3D cockpit switch highlight serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.
-# contract: Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:. wire_arg = validate_highlight_target(highlight_id, element_name); seq, _after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_sh(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {})); assert send_highlight(tmp_path, 1, 'PNT_1') == 7
+# contract: Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:. wire_arg = validate_highlight_target(highlight_id, element_name); seq, after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5). If not after: raise IoError('DCS bridge did not acknowledge 3D cockpit highlight request.'). last = str(after.get('last', '')). If last.lower().startswith('rejected:'): raise InvalidInputError(last). Return seq. Unit Check ONLY: def test_sh(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {'last': 'highlight 1 PNT_1'})); assert send_highlight(tmp_path, 1, 'PNT_1') == 7
 def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:
     wire_arg = validate_highlight_target(highlight_id, element_name)
-    seq, _after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5)
+    seq, after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5)
+    if not after:
+        raise IoError('DCS bridge did not acknowledge 3D cockpit highlight request.')
+    last = str(after.get('last', ''))
+    if last.lower().startswith('rejected:'):
+        raise InvalidInputError(last)
     return seq
 
 
 # slate: nodes/dcsctl/adapters/highlight/clear_highlight
 # intent: Clear an active 3D cockpit switch highlight by ID serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.
-# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {})); assert clear_highlight(tmp_path, 1) == 8
+# contract: Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def clear_highlight(profile: Path, highlight_id: int) -> int:. If not 1 <= highlight_id <= 99: raise InvalidInputError('Highlight ID must be between 1 and 99.'). seq, after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5). If not after: raise IoError('DCS bridge did not acknowledge 3D cockpit unhighlight request.'). last = str(after.get('last', '')). If last.lower().startswith('rejected:'): raise InvalidInputError(last). Return seq. Unit Check ONLY: def test_ch(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {'last': 'unhighlight 1'})); assert clear_highlight(tmp_path, 1) == 8
 def clear_highlight(profile: Path, highlight_id: int) -> int:
     if not 1 <= highlight_id <= 99:
         raise InvalidInputError('Highlight ID must be between 1 and 99.')
-    seq, _after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5)
+    seq, after = runtime.send_locked_request(profile, f'unhighlight {highlight_id}', wait_timeout=1.5)
+    if not after:
+        raise IoError('DCS bridge did not acknowledge 3D cockpit unhighlight request.')
+    last = str(after.get('last', ''))
+    if last.lower().startswith('rejected:'):
+        raise InvalidInputError(last)
     return seq

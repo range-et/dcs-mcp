@@ -582,10 +582,13 @@ def main() -> None:  # noqa: PLR0912, PLR0915
                         stick_pulled = True
                         last_stick_at = time.monotonic()
                     if stick_pulled and not stick_neutralized and (vsi >= 6.0 or agl >= 32.0):
-                        dcs_runtime.send_locked_request(
+                        _, ack_st = dcs_runtime.send_locked_request(
                             dcs_profile, "axis axis_a2001cdnil_0.000000", wait_timeout=1.0
                         )
-                        stick_neutralized = True
+                        if ack_st and not str(ack_st.get("last", "")).lower().startswith(
+                            "rejected:"
+                        ):
+                            stick_neutralized = True
                     if ias >= 55.0 and agl >= 28.0 and (vsi >= 1.0 or agl >= 40.0):
                         airborne_confirmed = True
                         break

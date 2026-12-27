@@ -8,10 +8,7 @@ def is_question_or_negated_action(user_text: str) -> str:
     bare = text.rstrip('.! ')
     if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\b', text)) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\s+off|cancel\s+that|stop\s+that)\b", text)):
         return 'negated'
-    valid_stop = bool(re.search(r'\bstop\s+(?:the\s+)?(?:left\s+)?(?:right\s+)?(?:engines?|fuel|track(?:ing)?)\b', text))
-    valid_cancel = bool(re.search(r'\bcancel\s+(?:master\s+caution|caution|warning|override|lock|target)\b', text))
-    if (not valid_stop and (bare == 'stop' or text.startswith(('stop ', 'stop,')))):
-        return 'negated'
-    if (not valid_cancel and bool(re.search(r'\bcancel\b', text))):
+    rest = ' '.join(re.sub(r'\b(?:stop\s+(?:the\s+)?(?:left\s+|right\s+)?(?:engines?|fuel|track(?:ing)?)|cancel\s+(?:master\s+caution|caution|warning|override|lock|target))\b', ' ', text).split())
+    if rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\s*stop\b|\bcancel\b)', rest)):
         return 'negated'
     return ''

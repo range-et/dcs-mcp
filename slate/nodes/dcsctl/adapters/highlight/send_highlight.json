@@ -2,17 +2,29 @@
   "slate": 3,
   "name": "send_highlight",
   "intent": "Send a validated 3D cockpit switch highlight serialized under _action_lock with bounded acknowledgement wait to prevent request.txt overwrite races.",
-  "contract": "Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:. wire_arg = validate_highlight_target(highlight_id, element_name); seq, _after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5); return seq. Unit Check ONLY: def test_sh(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {})); assert send_highlight(tmp_path, 1, 'PNT_1') == 7",
+  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def send_highlight(profile: Path, highlight_id: int, element_name: str) -> int:. wire_arg = validate_highlight_target(highlight_id, element_name); seq, after = runtime.send_locked_request(profile, f'highlight {wire_arg}', wait_timeout=1.5). If not after: raise IoError('DCS bridge did not acknowledge 3D cockpit highlight request.'). last = str(after.get('last', '')). If last.lower().startswith('rejected:'): raise InvalidInputError(last). Return seq. Unit Check ONLY: def test_sh(tmp_path, monkeypatch): monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {'last': 'highlight 1 PNT_1'})); assert send_highlight(tmp_path, 1, 'PNT_1') == 7",
   "check": [
     "def test_send_highlight(tmp_path, monkeypatch):",
-    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {}))",
-    "    assert send_highlight(tmp_path, 1, 'PNT_1') == 7"
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (7, {'last': 'highlight 1 PNT_1'}))",
+    "    assert send_highlight(tmp_path, 1, 'PNT_1') == 7",
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (8, {}))",
+    "    try:",
+    "        send_highlight(tmp_path, 1, 'PNT_1')",
+    "        assert False",
+    "    except IoError:",
+    "        pass",
+    "    monkeypatch.setattr(runtime, 'send_locked_request', lambda *a, **k: (9, {'last': 'rejected: multiplayer'}))",
+    "    try:",
+    "        send_highlight(tmp_path, 1, 'PNT_1')",
+    "        assert False",
+    "    except InvalidInputError:",
+    "        pass"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/highlight/send_highlight",
     "state": "passed",
-    "timestamp": 1798371346698,
-    "sourceHash": "sha256:7c5be1dfec7e57b00e92f798b8a9d27fe879be7dda1390dcc523f437732604a8",
+    "timestamp": 1798389262603,
+    "sourceHash": "sha256:50bb0faff03a498f2399510a76a02c4d8bbfade6caa313947fa32b6275f63a3c",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,8 +39,10 @@
     "from dcsctl.adapters import dcs_runtime as runtime"
   ],
   "uses": [
-    "dcsctl/core/clickable/validate_highlight_target"
+    "dcsctl/core/clickable/validate_highlight_target",
+    "dcsctl/core/errors/InvalidInputError",
+    "dcsctl/core/errors/IoError"
   ],
   "codeFile": "send_highlight.py",
-  "codeHash": "sha256:7c5be1dfec7e57b00e92f798b8a9d27fe879be7dda1390dcc523f437732604a8"
+  "codeHash": "sha256:50bb0faff03a498f2399510a76a02c4d8bbfade6caa313947fa32b6275f63a3c"
 }

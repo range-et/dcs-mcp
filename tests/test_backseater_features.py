@@ -6,6 +6,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tkinter as tk
+import types
 from concurrent.futures import Future
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
@@ -79,11 +80,12 @@ def test_clickable_parsing_search_and_highlight_adapter(
 
     calls: list[tuple[Path, str]] = []
 
-    def fake_send(profile: Path, line: str) -> int:
+    def fake_locked(profile: Path, line: str, **_kw: object) -> tuple[int, dict[str, str]]:
         calls.append((profile, line))
-        return len(calls)
+        seq = len(calls)
+        return seq, {"request_seq": str(seq), "last": line}
 
-    monkeypatch.setattr(dcs_runtime, "send_request", fake_send)
+    monkeypatch.setattr(dcs_runtime, "send_locked_request", fake_locked)
     assert highlight_adapter.send_highlight(tmp_path, 2, "PNT_49") == 1
     assert highlight_adapter.clear_highlight(tmp_path, 2) == 2
     assert calls == [(tmp_path, "highlight 2_PNT_49"), (tmp_path, "unhighlight 2")]
@@ -297,8 +299,9 @@ def test_tts_core_adapter_and_chat_ui_integration(
     sapi.speak("   ")
     ran: list[dict[str, Any]] = []
 
-    def fake_run(cmd: list[str], **kw: Any) -> None:
+    def fake_run(cmd: list[str], **kw: Any) -> Any:
         ran.append({"cmd": cmd, "kw": kw})
+        return types.SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     sapi.speak("Splash one")
@@ -388,7 +391,9 @@ def test_backseater_slash_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert "No 3D switch" in (
         slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "where", "flaps") or ""
     )
-    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(
+        dcs_runtime, "send_locked_request", lambda _p, line, **_k: (1, {"last": line})
+    )
     boxed = slash_commands._backseater_slash(tmp_path, "FA-18C_hornet", "where", "battery")
     assert boxed is not None
     assert "pnt_404" in boxed
@@ -448,7 +453,9 @@ def test_reply_backseater_dispatch_and_hornet_default_lua_paths(
     monkeypatch.setattr(
         dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "s1"}
     )
-    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(
+        dcs_runtime, "send_locked_request", lambda _p, line, **_k: (1, {"last": line})
+    )
     assert slash_commands.reply(store, cid, "/unhighlight", threading.Event()) == (
         "Cleared 3D cockpit highlight."
     )
@@ -541,7 +548,9 @@ def test_greptile_regressions_coach_slash_voice_error_and_diff_removals(
     assert dcs_tools.load_keybind_map(tmp_path, "MiG-29A") == {}
 
     # 3. /coach start -> next -> force -> complete -> stop (#8).
-    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(
+        dcs_runtime, "send_locked_request", lambda _p, line, **_k: (1, {"last": line})
+    )
     obs = {"fields": {"engine.RPM.right": 0.0, "engine.RPM.left": 0.0}}
     monkeypatch.setattr(flight_observation, "snapshot", lambda _p: obs)
     assert "No active coach" in (
@@ -576,7 +585,9 @@ def test_coach_bios_merge_and_session_isolation(
     monkeypatch.setattr(
         dcs_runtime, "find_install", lambda: types.SimpleNamespace(path=str(tmp_path))
     )
-    monkeypatch.setattr(dcs_runtime, "send_request", lambda *_a, **_k: 1)
+    monkeypatch.setattr(
+        dcs_runtime, "send_locked_request", lambda _p, line, **_k: (1, {"last": line})
+    )
     obs = {"fields": {"engine.RPM.right": 65.0, "engine.RPM.left": 65.0}}
     monkeypatch.setattr(flight_observation, "snapshot", lambda _p: obs)
     ck1 = (str(tmp_path), "c1")

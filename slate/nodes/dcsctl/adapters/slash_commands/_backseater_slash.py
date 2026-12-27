@@ -4,11 +4,11 @@ def _backseater_slash(
     head: str,
     tail: str,
     *,
-    chat_key: tuple[str, str] = ('', ''),
-    session: str = '',
+    chat_key: tuple[str, str] = ("", ""),
+    session: str = "",
     state: dict[str, Any] | None = None,
     store: ChatStore | None = None,
-    chat: str = '',
+    chat: str = "",
     stop: threading.Event | None = None,
 ) -> str | None:
     if head == 'status' and state is not None:
@@ -24,7 +24,7 @@ def _backseater_slash(
     allow_hl = True if store is None else bool(store.settings().commands_enabled)
     mp = state is not None and state.get('multiplayer') == 'true'
     if head == 'coach':
-        return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp))
+        return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp), multiplayer=mp)
     if head in ('where', 'highlight'):
         if not tail:
             return 'Usage: /where <switch name> (e.g. /where battery switch)'

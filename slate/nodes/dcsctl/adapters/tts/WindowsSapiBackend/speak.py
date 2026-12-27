@@ -8,8 +8,7 @@ def speak(self, text: str) -> None:
     with tempfile.TemporaryDirectory() as td:
         wav_path = str(Path(td) / 'radio.wav')
         env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}
-        _run_powershell(_SAPI_WAV_SCRIPT, env)
-        if Path(wav_path).exists():
+        if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists():
             with wave.open(wav_path, 'rb') as wf:
                 params = wf.getparams()
                 raw = wf.readframes(wf.getnframes())

@@ -19,14 +19,27 @@ if (-not $ServerPath) {
     }
 }
 if (-not $ModelPath) {
-    $models = @(
-        Get-ChildItem -Path $lfmFolder -Filter '*.gguf' -File -ErrorAction SilentlyContinue |
-            Sort-Object Name
-    )
-    if ($models.Count -gt 0) {
-        $ModelPath = $models[0].FullName
+    $preferredModel = Join-Path $lfmFolder 'LFM2.5-1.2B-Instruct-Q4_K_M.gguf'
+    if (Test-Path -LiteralPath $preferredModel -PathType Leaf) {
+        $ModelPath = $preferredModel
     } else {
-        $ModelPath = Join-Path $lfmFolder 'LFM2.5-1.2B-Instruct-Q4_K_M.gguf'
+        $lfmModels = @(
+            Get-ChildItem -Path $lfmFolder -Filter '*.gguf' -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notlike 'mmproj*' -and $_.Name -like '*lfm*' } |
+                Sort-Object Name
+        )
+        $otherModels = @(
+            Get-ChildItem -Path $lfmFolder -Filter '*.gguf' -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notlike 'mmproj*' } |
+                Sort-Object Name
+        )
+        if ($lfmModels.Count -gt 0) {
+            $ModelPath = $lfmModels[0].FullName
+        } elseif ($otherModels.Count -gt 0) {
+            $ModelPath = $otherModels[0].FullName
+        } else {
+            $ModelPath = $preferredModel
+        }
     }
 }
 foreach ($lfmFile in @($ServerPath, $ModelPath)) {

@@ -13,7 +13,7 @@ def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
     elif sit == 'guns_dogfight':
         res = ('take over for Jester', 'lock him up', 'brakes') if is_f14 else (('dogfight mode', 'brakes', 'how many rounds do I have') if ac in F16 else (('how many rounds do I have', 'status') if is_warbird else (('brakes', 'lock him up', 'how many rounds do I have') if has_radar else ('brakes', 'how many rounds do I have', 'status'))))
     elif sit == 'tgp_lgb_strike':
-        res = ('lantirn power on', 'walk me through lantirn strike', 'check my stores') if is_f14 else (('laser arm on', 'walk me through targeting pod strike', 'check my stores') if is_click else ('shkval on', 'walk me through shkval strike', 'check my stores'))
+        res = ('lantirn power on', 'walk me through lantirn strike', 'check my stores') if is_f14 else (('laser arm on', 'walk me through targeting pod strike', 'check my stores') if is_click else (('laser designator on', 'walk me through air to ground attack', 'check my stores') if ac == 'Su-25' else ('shkval on', 'walk me through shkval strike', 'check my stores')))
     elif sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'):
         res = ('master arm on', 'walk me through air to ground attack', 'check my stores') if (is_click and not is_warbird) else (('walk me through air to ground attack', 'how many rounds do I have', 'status') if is_warbird else ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores'))
     elif sit == 'aar_tanker':

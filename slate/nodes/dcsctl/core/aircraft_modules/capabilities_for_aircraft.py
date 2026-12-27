@@ -1,5 +1,5 @@
 def capabilities_for_aircraft(aircraft: str) -> AircraftCapabilities:
-    by_ac: dict[str, AircraftCapabilities] = {
+    by_ac = {
         'TF-51D': AircraftCapabilities(aa_radar='none', has_cms=False, has_rwr=False, is_warbird=True, armed=False, ag_capable=False, sensor_note='Unarmed warbird trainer — no radar or weapons'),
         'UH-60L': AircraftCapabilities(aa_radar='none', armed=False, ag_capable=False, sensor_note='Unarmed utility helicopter — no radar or weapons'),
         'MB-339A': AircraftCapabilities(aa_radar='none', has_cms=False, has_rwr=False, sensor_note='Light jet trainer/attack — optical gunsight only, no A/A radar'),
@@ -9,7 +9,7 @@ def capabilities_for_aircraft(aircraft: str) -> AircraftCapabilities:
         'MiG-15bis_FC': AircraftCapabilities(aa_radar='none', has_cms=False, has_rwr=False, sensor_note='No A/A search radar — optical gunsight only'),
         'A-4E-C': AircraftCapabilities(aa_radar='none', carrier_capable=True, aar_type='drogue', has_autothrottle=True, sensor_note='APG-53A is A/G mapping/ranging only — no A/A lock radar'),
         'A-10A': AircraftCapabilities(aa_radar='none', aar_type='boom', has_ag_lock=True, has_tgp=False, sensor_note='No A/A radar — optical/TV/laser A/G sensors and IR Fox-2 tone only'),
-        'Su-25': AircraftCapabilities(aa_radar='none', aar_type='none', has_ag_lock=True, has_tgp=True, sensor_note='No A/A radar — optical/TV/laser A/G sensors and IR Fox-2 tone only'),
+        'Su-25': AircraftCapabilities(aa_radar='none', aar_type='none', has_ag_lock=True, has_tgp=False, sensor_note='No A/A radar — Klen-PS laser designator and IR Fox-2 tone only'),
         'Su-25T': AircraftCapabilities(aa_radar='none', aar_type='none', has_ag_lock=True, has_tgp=True, sensor_note='No A/A radar — optical/TV/laser A/G sensors and IR Fox-2 tone only'),
         'F-5E-3_FC': AircraftCapabilities(aa_radar='wvr', sensor_note='WVR AN/APQ-159 radar only (no BVR missiles)'),
         'F-15C': AircraftCapabilities(aar_type='boom', ag_capable=False),

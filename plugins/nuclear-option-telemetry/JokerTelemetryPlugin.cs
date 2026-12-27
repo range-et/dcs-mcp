@@ -30,9 +30,7 @@ namespace JokerTelemetry
         private const float SampleIntervalSeconds = 0.2f; // 5 Hz
         private const float MpsToKnots = 1.943844f;
         private const float MetersToFeet = 3.28084f;
-        private const BindingFlags AnyMember =
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+        private const BindingFlags AnyMember = TelemetryHelpers.AnyMember;
 
         private string _telemetryPath = string.Empty;
         private float _nextSampleUnscaledTime;
@@ -259,13 +257,7 @@ namespace JokerTelemetry
 
         private static MemberInfo ResolveMember(Type type, string name, List<string> missing)
         {
-            MemberInfo member = (MemberInfo)type.GetField(name, AnyMember)
-                ?? type.GetProperty(name, AnyMember);
-            if (member == null && missing != null)
-            {
-                missing.Add(type.Name + "." + name);
-            }
-            return member;
+            return TelemetryHelpers.ResolveMember(type, name, missing);
         }
 
         private static bool IsUnityAlive(object obj)
@@ -279,19 +271,7 @@ namespace JokerTelemetry
 
         private static object ReadMemberValue(MemberInfo member, object target)
         {
-            if (member == null || !IsUnityAlive(target))
-            {
-                return null;
-            }
-            if (member is FieldInfo fi)
-            {
-                return fi.GetValue(target);
-            }
-            if (member is PropertyInfo pi)
-            {
-                return pi.GetValue(target, null);
-            }
-            return null;
+            return TelemetryHelpers.ReadMemberValue(member, target, IsUnityAlive);
         }
 
         private static Assembly FindAssembly(string simpleName)
@@ -344,20 +324,7 @@ namespace JokerTelemetry
                 if (_mmCurrentMissionProp != null)
                 {
                     object mission = _mmCurrentMissionProp.GetValue(null, null);
-                    if (IsUnityAlive(mission))
-                    {
-                        Type mType = mission.GetType();
-                        if (!_missionNameCache.TryGetValue(mType, out MemberInfo nameMember))
-                        {
-                            nameMember = ResolveMember(mType, "Name", null);
-                            _missionNameCache[mType] = nameMember;
-                        }
-                        string title = ReadMemberValue(nameMember, mission) as string;
-                        if (!string.IsNullOrWhiteSpace(title))
-                        {
-                            return title.Trim();
-                        }
-                    }
+                    return TelemetryHelpers.ReadCachedMissionName(mission, _missionNameCache, IsUnityAlive);
                 }
             }
             catch
@@ -546,15 +513,7 @@ namespace JokerTelemetry
 
         private static bool HasRadarSeeker(List<string> seekers)
         {
-            for (int i = 0; i < seekers.Count; i++)
-            {
-                string seeker = seekers[i];
-                if (seeker == "ARH" || seeker == "SARH" || seeker == "ARAD")
-                {
-                    return true;
-                }
-            }
-            return false;
+            return TelemetryHelpers.HasRadarSeeker(seekers);
         }
 
         private string ReadSeekerType(object missile)
@@ -565,49 +524,7 @@ namespace JokerTelemetry
                 return "Optical";
             }
             string raw = _seekerGetTypeMethod.Invoke(seeker, null) as string;
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                return "Optical";
-            }
-            string upper = raw.Trim().ToUpperInvariant();
-            if (upper.Contains("INFRARED") || HasToken(upper, "IR"))
-            {
-                return "IR";
-            }
-            if (upper.Contains("SARH"))
-            {
-                return "SARH";
-            }
-            if (upper.Contains("ARAD") || upper.Contains("ANTI-RADIATION") || upper.Contains("ANTIRADIATION") || HasToken(upper, "ARM"))
-            {
-                return "ARAD";
-            }
-            if (upper.Contains("ARH") || upper.Contains("RADAR"))
-            {
-                return "ARH";
-            }
-            if (upper.Contains("LASER"))
-            {
-                return "Laser";
-            }
-            return "Optical";
-        }
-
-        private static bool HasToken(string text, string token)
-        {
-            int idx = 0;
-            while ((idx = text.IndexOf(token, idx, StringComparison.Ordinal)) >= 0)
-            {
-                bool leftOk = idx == 0 || !char.IsLetterOrDigit(text[idx - 1]);
-                int end = idx + token.Length;
-                bool rightOk = end >= text.Length || !char.IsLetterOrDigit(text[end]);
-                if (leftOk && rightOk)
-                {
-                    return true;
-                }
-                idx = end;
-            }
-            return false;
+            return TelemetryHelpers.ClassifySeekerRaw(raw);
         }
 
         private void ReadRadarSources(
@@ -708,83 +625,36 @@ namespace JokerTelemetry
 
         private IEnumerable ExtractStationCountermeasures(object station)
         {
-            if (!IsUnityAlive(station))
-            {
-                return null;
-            }
-            Type stType = station.GetType();
-            if (!_stationCmsListCache.TryGetValue(stType, out MemberInfo listMember))
-            {
-                listMember = ResolveMember(stType, "countermeasures", null);
-                _stationCmsListCache[stType] = listMember;
-            }
-            if (listMember != null)
-            {
-                return ReadMemberValue(listMember, station) as IEnumerable;
-            }
-            if (!_stationCmsSingleCache.TryGetValue(stType, out MemberInfo singleMember))
-            {
-                singleMember = ResolveMember(stType, "countermeasure", null);
-                _stationCmsSingleCache[stType] = singleMember;
-            }
-            if (singleMember != null)
-            {
-                object single = ReadMemberValue(singleMember, station);
-                return IsUnityAlive(single) ? new[] { single } : null;
-            }
-            return null;
+            return TelemetryHelpers.ExtractStationCountermeasures(
+                station,
+                _stationCmsListCache,
+                _stationCmsSingleCache,
+                IsUnityAlive);
         }
 
         private string ClassifyCountermeasure(object cm)
         {
-            if (!IsUnityAlive(cm))
-            {
-                return string.Empty;
-            }
-            string typeName = cm.GetType().Name.ToLowerInvariant();
-            string display = ((ReadMemberValue(_cmDisplayNameField, cm) as string) ?? string.Empty).ToLowerInvariant();
-            string combined = typeName + " " + display;
-            if (combined.Contains("flare"))
-            {
-                return "flares";
-            }
-            if (combined.Contains("jam"))
-            {
-                return "jammer";
-            }
-            if (combined.Contains("chaff"))
-            {
-                return "chaff";
-            }
-            return string.Empty;
+            return TelemetryHelpers.ClassifyCountermeasure(cm, _cmDisplayNameField, IsUnityAlive);
         }
 
         private static float ReadFloat(MemberInfo member, object target)
         {
-            object val = ReadMemberValue(member, target);
-            if (val is float f && !float.IsNaN(f) && !float.IsInfinity(f))
-            {
-                return f;
-            }
-            return 0f;
+            return TelemetryHelpers.ReadFloat(member, target, IsUnityAlive);
         }
 
         private static int ReadInt(MemberInfo member, object target)
         {
-            object val = ReadMemberValue(member, target);
-            return val is int i ? i : 0;
+            return TelemetryHelpers.ReadInt(member, target, IsUnityAlive);
         }
 
         private static bool ReadBool(MemberInfo member, object target)
         {
-            object val = ReadMemberValue(member, target);
-            return val is bool b && b;
+            return TelemetryHelpers.ReadBool(member, target, IsUnityAlive);
         }
 
         private static float NormalizeAngle(float deg)
         {
-            float mod = deg % 360f;
-            return mod < 0f ? mod + 360f : mod;
+            return TelemetryHelpers.NormalizeAngle(deg);
         }
 
         private static float BearingDegrees(Vector3 delta)
@@ -795,16 +665,7 @@ namespace JokerTelemetry
 
         private static void WriteAtomicJson(string path, string json)
         {
-            string tmpPath = path + ".tmp";
-            File.WriteAllText(tmpPath, json, Utf8NoBom);
-            if (File.Exists(path))
-            {
-                File.Replace(tmpPath, path, null);
-            }
-            else
-            {
-                File.Move(tmpPath, path);
-            }
+            TelemetryHelpers.WriteAtomicJson(path, json);
         }
 
         private void RemoveTelemetryFileQuietly()
@@ -830,116 +691,39 @@ namespace JokerTelemetry
             }
         }
 
-        private static void AppendKey(StringBuilder sb, string key, bool comma)
-        {
-            if (comma)
-            {
-                sb.Append(',');
-            }
-            sb.Append('"').Append(key).Append("\":");
-        }
-
         private static void AppendKeyString(StringBuilder sb, string key, string value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            AppendEscapedString(sb, value ?? string.Empty);
+            TelemetryHelpers.AppendKeyString(sb, key, value, comma);
         }
 
         private static void AppendKeyBool(StringBuilder sb, string key, bool value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            sb.Append(value ? "true" : "false");
+            TelemetryHelpers.AppendKeyBool(sb, key, value, comma);
         }
 
         private static void AppendKeyInt(StringBuilder sb, string key, int value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            sb.Append(value.ToString(CultureInfo.InvariantCulture));
+            TelemetryHelpers.AppendKeyInt(sb, key, value, comma);
         }
 
         private static void AppendKeyNullableInt(StringBuilder sb, string key, int? value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            sb.Append(value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : "null");
+            TelemetryHelpers.AppendKeyNullableInt(sb, key, value, comma);
         }
 
         private static void AppendKeyNumber(StringBuilder sb, string key, double value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            if (double.IsNaN(value) || double.IsInfinity(value))
-            {
-                sb.Append("null");
-            }
-            else
-            {
-                sb.Append(Math.Round(value, 2).ToString(CultureInfo.InvariantCulture));
-            }
+            TelemetryHelpers.AppendKeyNumber(sb, key, value, comma);
         }
 
         private static void AppendKeyNullableNumber(StringBuilder sb, string key, float? value, bool comma)
         {
-            AppendKey(sb, key, comma);
-            if (!value.HasValue || float.IsNaN(value.Value) || float.IsInfinity(value.Value))
-            {
-                sb.Append("null");
-            }
-            else
-            {
-                sb.Append(Math.Round(value.Value, 1).ToString(CultureInfo.InvariantCulture));
-            }
+            TelemetryHelpers.AppendKeyNullableNumber(sb, key, value, comma);
         }
 
         private static void AppendKeyStringArray(StringBuilder sb, string key, List<string> values, bool comma)
         {
-            AppendKey(sb, key, comma);
-            sb.Append('[');
-            for (int i = 0; i < values.Count; i++)
-            {
-                if (i > 0)
-                {
-                    sb.Append(',');
-                }
-                AppendEscapedString(sb, values[i]);
-            }
-            sb.Append(']');
-        }
-
-        private static void AppendEscapedString(StringBuilder sb, string text)
-        {
-            sb.Append('"');
-            for (int i = 0; i < text.Length; i++)
-            {
-                char c = text[i];
-                switch (c)
-                {
-                    case '"':
-                        sb.Append("\\\"");
-                        break;
-                    case '\\':
-                        sb.Append("\\\\");
-                        break;
-                    case '\n':
-                        sb.Append("\\n");
-                        break;
-                    case '\r':
-                        sb.Append("\\r");
-                        break;
-                    case '\t':
-                        sb.Append("\\t");
-                        break;
-                    default:
-                        if (c < 0x20)
-                        {
-                            sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                        }
-                        else
-                        {
-                            sb.Append(c);
-                        }
-                        break;
-                }
-            }
-            sb.Append('"');
+            TelemetryHelpers.AppendKeyStringArray(sb, key, values, comma);
         }
     }
 }

@@ -66,7 +66,7 @@
         <div class="log-entry__meta">
           <span class="log-entry__date">2026-12-27</span>
           <span class="atomos-tag atomos-tag--success">300/300 Grid · 33/33 Chuck's · 6/6 CVN · 44/44 Mutants</span>
-          <span class="log-entry__ref">505 nodes · 22 flows · 1,422 tests · 5-Round Audit CLEAN</span>
+          <span class="log-entry__ref">505 nodes · 22 flows · 1,426 Py + 65 C# tests · Greptile 18/18</span>
         </div>
         <div class="log-entry__body">
           <h2 class="log-entry__title">5-round whole-repo adversarial hardening &amp; full multi-sim live verification sweep (PR #74)</h2>
@@ -79,7 +79,7 @@
           <div class="log-entry__sub">Observed verification</div>
           <ul class="plain-list">
             <li><strong>All 5 live simulator suites 100% PASS (Option B Hybrid, strictly staggered one sim at a time):</strong> <strong>300/300</strong> fresh multi-sim coverage grid (228/228 DCS across 23 aircraft &amp; 141 missions, 11/11 Falcon BMS 4.38, 7/7 Nuclear Option 0.35.4 with 16/16 BepInEx plugins / 0 Joker errors, 54/54 pruned), <strong>4/4</strong> cold-deck + <strong>6/6</strong> live carrier launches (<code>FA-18C</code>, <code>F-14B</code>, <code>F-14A</code>, <code>F-14BU</code>, <code>A-4E-C</code>, <code>Su-33</code>), <strong>33/33</strong> Chuck's Guide DCS voice trials, <strong>16/16</strong> Repeat-Call Guard DCS voice trials, and <strong>7/7</strong> Nuclear Option + <strong>8/8</strong> Falcon BMS live voice stress.</li>
-            <li><strong>Automated gates:</strong> 5-round adversarial audit <strong>CLEAN (0 CRITICAL / 0 HIGH / 0 MEDIUM)</strong>, 0 PII hits, <strong>1,422 tests at 100.00% statement/branch coverage</strong> (10,757 stmts / 3,822 branches), <strong>505 Slate nodes / 22 flows</strong>, Ruff, dual-platform strict Mypy (147/147), 0-warning Release C# DLL, wheel smoke, Monad Pages check, and <strong>44/44 mutants killed</strong>.</li>
+            <li><strong>Automated gates:</strong> 5-round adversarial audit <strong>CLEAN (0 CRITICAL / 0 HIGH / 0 MEDIUM)</strong> + all 18 PR #74 Greptile review fixes, 0 PII hits, <strong>1,426 Python tests at 100.00% statement/branch coverage</strong> (10,799 stmts / 3,836 branches) + <strong>65 C# plugin unit tests</strong>, <strong>505 Slate nodes / 22 flows</strong>, Ruff, dual-platform strict Mypy (147/147), 0-warning Release C# DLL, wheel smoke, Monad Pages check, and <strong>44/44 mutants killed</strong>.</li>
           </ul>
         </div>
       </article>

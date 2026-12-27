@@ -915,7 +915,7 @@ def test_build_script_node_dir_cross_platform_and_resolved_game_dir(
     monkeypatch.setattr(mod, "_run", lambda cmd, **_k: captured.append(list(cmd)))
     mod.cmd_plugin(mod.BuildOptions(game_dir=Path("no_game")))
     assert captured
-    assert f"-p:GameDir={rel_game.resolve()}" in captured[0]
+    assert any(f"-p:GameDir={rel_game.resolve()}" in cmd for cmd in captured)
 
 
 def test_greptile_flight_engineer_bms_warbird_and_dotenv_guards(

@@ -157,7 +157,7 @@ def test_radio_tts_pcm_filter_and_backend(monkeypatch: pytest.MonkeyPatch) -> No
     # Backend radio_effect=True (mono WAV filtered, stereo passthrough, missing WAV, non-win32)
     calls: list[str] = []
 
-    def fake_run(cmd: list[str], **kwargs: Any) -> None:
+    def fake_run(cmd: list[str], **kwargs: Any) -> Any:
         script = cmd[-1]
         env = kwargs["env"]
         calls.append(script)
@@ -174,6 +174,7 @@ def test_radio_tts_pcm_filter_and_backend(monkeypatch: pytest.MonkeyPatch) -> No
                     wf.setsampwidth(2)
                     wf.setframerate(22050)
                     wf.writeframes(raw * ch)
+        return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(subprocess, "run", fake_run)
