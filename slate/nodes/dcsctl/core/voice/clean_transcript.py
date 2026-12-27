@@ -7,7 +7,10 @@ def clean_transcript(text: str) -> str:
         (r'\bair\s+breaks?\b', 'airbrake'),
         (r'\bspeed\s+breaks?\b', 'speedbrake'),
         (r'\bwheel\s+breaks?\b', 'wheel brakes'),
-        (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS')
+        (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS'),
+        (r'\bfox[\s-]*(?:one|1)\b', 'fox 1'),
+        (r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox 2'),
+        (r'\bfox[\s-]*(?:three|3)\b', 'fox 3')
     )
     for pat, rep in fixes:
         collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE)

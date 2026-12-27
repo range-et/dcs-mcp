@@ -6,6 +6,7 @@ def _ops_slash(
     tail: str,
     stop: threading.Event,
 ) -> str | None:
+    _ = chat
     if head == 'radio':
         if not tail:
             return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'
@@ -21,8 +22,6 @@ def _ops_slash(
     if head == 'awacs':
         mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'
         return str(cockpit_ops.awacs_call(profile, mode)['summary'])
-    if head == 'confirm':
-        return cockpit_ops.confirm_destructive(store.settings(), chat, stop)
     if head == 'scenario':
         return _scenario_slash(profile, tail)
     return None

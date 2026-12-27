@@ -519,7 +519,9 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
     # list_controls supports synonym-expanded queries and marks destructive controls.
     cms_hits = plugin.list_controls("flares", limit=5)
     assert cms_hits[0].label in {"Countermeasures", "Next Countermeasure"}
-    blocked_msg = "destructive action blocked (switch Confirm: Ask to Eager in Settings to allow)"
+    blocked_msg = (
+        "guarded action blocked (repeat call required, or switch Guard: Eager in Settings)"
+    )
     eject_hits = plugin.list_controls("eject", limit=5)
     assert eject_hits[0].label == "Eject"
     assert eject_hits[0].control_id == "nuclear_option:eject"

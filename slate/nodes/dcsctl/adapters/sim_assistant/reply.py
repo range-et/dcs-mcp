@@ -1,16 +1,12 @@
-def reply(
-    store: ChatStore,
-    chat: str,
-    text: str,
-    key: str,
-    stop: threading.Event,
-    *,
-    on_progress: Callable[[str], None] | None = None,
-) -> str:
+def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Event, *, on_progress: Callable[[str], None] | None = None) -> str:
     settings = store.settings()
     local_pref = settings.local_interpreter == 'lfm'
     if not key and not local_pref:
         return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'
+    if getattr(settings, 'confirm_destructive', True) and not is_question_or_negated_action(text):
+        g_st, g_msg = evaluate_repeat_guard(text)
+        if g_st == 'repeat_required':
+            return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.' if not settings.commands_enabled else g_msg
     discovered: dict[str, tuple[str, str, str, str]] = {}
     system, tools = _request_context(settings, text, discovered)
     route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)

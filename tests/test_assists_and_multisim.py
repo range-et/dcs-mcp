@@ -869,7 +869,7 @@ def test_sim_assistant_multistep_ops_and_context_grounding(
         },
     )
     monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
-    monkeypatch.setattr(dcs_tools, "execute", lambda _s, cmd_id, *_a: f"sent:{cmd_id}")
+    monkeypatch.setattr(dcs_tools, "execute", lambda _s, cmd_id, *_a, **_kw: f"sent:{cmd_id}")
 
     def inv(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -954,7 +954,7 @@ def test_sim_assistant_context_grounding_and_airborne_brakes(
         },
     )
     monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
-    monkeypatch.setattr(dcs_tools, "execute", lambda _s, cmd_id, *_a: f"sent:{cmd_id}")
+    monkeypatch.setattr(dcs_tools, "execute", lambda _s, cmd_id, *_a, **_kw: f"sent:{cmd_id}")
 
     def inv(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {

@@ -3,14 +3,14 @@
 import random
 from typing import Literal, Any
 from dcsctl.core.aircraft_modules import F14, F16, FA18, FC3, P51, SUPPORTED, capabilities_for_aircraft
-from dcsctl.core.scenario_builder import BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WeatherPreset
+from dcsctl.core.scenario_builder import AAR_CAPABLE, AG_CAPABLE, ANTI_SHIP_CAPABLE, BOMBER_INTERCEPT_CAPABLE, BVR_CAPABLE, CARRIER_CAPABLE, MODERN_BANDITS, RED_BOMBERS, SEAD_CAPABLE, SituationKind, WARBIRD_AIRCRAFT, WARBIRD_BANDITS, WVR_MISSILE_CAPABLE, WeatherPreset
 from dcsctl.core.assists import SimId
 from dcsctl.core.models import StrictModel
-from dcsctl.core.scenario_builder import ScenarioSpec
+from dcsctl.core.scenario_builder import ScenarioSpec, build_situation_spec
 
 
 # slate: nodes/dcsctl/core/mission_corpus/_prelude
-# intent: Aircraft role sets, situation catalogs, and constants for unconstrained micro-mission corpus generation, sanity pruning, and prompt derivation.
+# intent: Aircraft role sets, 16-situation DCS corpus catalogs, multi-sim tactical scenario table (DCS, BMS, Nuclear Option), and tiered voice probe definitions.
 # contract: Deterministic typed prelude for dcsctl/core/mission_corpus.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Deterministic micro-mission corpus generation, holistic sanity pruning, and test prompt selection."""
@@ -19,6 +19,20 @@ UNARMED_AIRCRAFT: frozenset[str] = frozenset({"TF-51D"})
 ATTACK_AIRCRAFT: frozenset[str] = frozenset({"A-10A", "Su-25", "Su-25T", "A-4E-C"})
 NON_RADAR_COMBAT: frozenset[str] = frozenset(
     {"A-10A", "Su-25", "Su-25T", "A-4E-C", "F-86F_FC", "MiG-15bis_FC"} | P51
+)
+COMBAT_SITUATIONS: frozenset[str] = frozenset(
+    {
+        "guns_dogfight",
+        "bfm_fox2",
+        "bvr_intercept",
+        "bomber_intercept",
+        "ag_cas_strike",
+        "sead_strike",
+        "anti_ship_strike",
+    }
+)
+CARRIER_SITUATIONS: frozenset[str] = frozenset(
+    {"carrier_deck", "carrier_approach", "carrier_case3_night"}
 )
 GRID_CAPABILITIES: tuple[str, ...] = (
     "cold_start",
@@ -50,7 +64,7 @@ GRID_VOICE_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, walk me through air to air refueling", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, check flares and chaff"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight the battery switch"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, lock him up"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, lock him up"),
 }
 BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "cold_start": ("Hey Joker, main power", "Hey Joker, landing light"),
@@ -63,7 +77,7 @@ BMS_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "aar_refuel": ("Hey Joker, air refuel door", "Hey Joker, check my fuel"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight master arm"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 3", "Hey Joker, break lock"),
 }
 NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "takeoff_land": ("Hey Joker, gear down", "Hey Joker, pop the boards"),
@@ -72,7 +86,7 @@ NO_GRID_PROMPTS: dict[str, tuple[str, ...]] = {
     "air_to_ground": ("Hey Joker, next weapon", "Hey Joker, check my stores"),
     "auto_cms_rwr": ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares"),
     "cockpit_ops_ui": ("Hey Joker, status", "Hey Joker, highlight night vision"),
-    "safety_guard": ("Hey Joker, eject", "Hey Joker, break lock"),
+    "safety_guard": ("Hey Joker, eject", "Hey Joker, fox 2", "Hey Joker, break lock"),
 }
 GRID_SITUATION_MAP: dict[str, str] = {
     "cold_start": "cold_start",
@@ -82,8 +96,8 @@ GRID_SITUATION_MAP: dict[str, str] = {
     "nav_ils_tacan": "free_flight",
     "bvr_radar": "bvr_intercept",
     "wvr_acm_guns": "guns_dogfight",
-    "air_to_ground": "free_flight",
-    "aar_refuel": "free_flight",
+    "air_to_ground": "ag_cas_strike",
+    "aar_refuel": "aar_tanker",
     "auto_cms_rwr": "bvr_intercept",
     "cockpit_ops_ui": "free_flight",
     "safety_guard": "guns_dogfight",
@@ -93,10 +107,21 @@ DEFAULT_CORPUS_AIRCRAFT: tuple[str, ...] = tuple(sorted(SUPPORTED))
 CORPUS_SITUATIONS: tuple[SituationKind, ...] = (
     "bvr_intercept",
     "bvr_intercept",
+    "bfm_fox2",
+    "bfm_fox2",
     "guns_dogfight",
     "guns_dogfight",
+    "bomber_intercept",
+    "ag_cas_strike",
+    "ag_cas_strike",
+    "sead_strike",
+    "sead_strike",
+    "anti_ship_strike",
     "carrier_approach",
     "carrier_deck",
+    "carrier_case3_night",
+    "aar_tanker",
+    "emergency_divert",
     "land_approach",
     "airshow",
     "cold_start",
@@ -126,9 +151,17 @@ CORPUS_WEATHER: tuple[WeatherPreset, ...] = (
 ALL_BANDITS: tuple[str, ...] = MODERN_BANDITS + WARBIRD_BANDITS
 SITUATION_SCORES: dict[str, int] = {
     "bvr_intercept": 100,
-    "guns_dogfight": 98,
+    "sead_strike": 99,
+    "bfm_fox2": 98,
+    "guns_dogfight": 97,
+    "carrier_case3_night": 96,
     "carrier_approach": 95,
+    "ag_cas_strike": 94,
+    "anti_ship_strike": 93,
+    "bomber_intercept": 92,
     "carrier_deck": 90,
+    "emergency_divert": 88,
+    "aar_tanker": 86,
     "land_approach": 85,
     "airshow": 75,
     "cold_start": 70,
@@ -150,6 +183,21 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
         ("simple", "Hey Joker, lock him up", "radar_lock"),
         ("complex", "Hey Joker, turn on auto countermeasures and check my missiles", "auto_cms_or_stores"),
         ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "bfm_fox2_click": (
+        ("simple", "Hey Joker, master arm on", "master_arm_on"),
+        ("complex", "Hey Joker, enable auto countermeasures and check my missiles", "auto_cms_or_stores"),
+        ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "bfm_fox2_fc3": (
+        ("simple", "Hey Joker, lock him up", "radar_lock"),
+        ("complex", "Hey Joker, turn on auto countermeasures and check my missiles", "auto_cms_or_stores"),
+        ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "bfm_fox2_attack": (
+        ("simple", "Hey Joker, brakes", "speedbrake_extend"),
+        ("complex", "Hey Joker, turn on auto countermeasures and check my missiles", "auto_cms_or_stores"),
+        ("weird", "Hey Joker, how many missiles do I have left", "stores_report"),
     ),
     "guns_f14": (
         ("simple", "Hey Joker, brakes", "speedbrake_extend"),
@@ -176,10 +224,60 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
         ("complex", "Hey Joker, turn on auto countermeasures and check my gun rounds", "auto_cms_or_stores"),
         ("weird", "Hey Joker, slow me down", "speedbrake_extend"),
     ),
+    "ag_cas_click": (
+        ("simple", "Hey Joker, master arm on", "master_arm_on"),
+        ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "ag_cas_fc3": (
+        ("simple", "Hey Joker, turn on auto countermeasures", "auto_cms_on"),
+        ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
+        ("weird", "Hey Joker, check my stores", "stores_report"),
+    ),
+    "ag_cas_warbird": (
+        ("simple", "Hey Joker, status", "flight_status"),
+        ("complex", "Hey Joker, walk me through air to ground attack", "ag_workflow"),
+        ("weird", "Hey Joker, how many gun rounds do I have left", "stores_report"),
+    ),
+    "sead_click": (
+        ("simple", "Hey Joker, master arm on", "master_arm_on"),
+        ("complex", "Hey Joker, enable auto countermeasures and check my stores", "auto_cms_or_stores"),
+        ("weird", "Hey Joker, walk me through air to ground attack", "sead_workflow"),
+    ),
+    "sead_fc3": (
+        ("simple", "Hey Joker, turn on auto countermeasures", "auto_cms_on"),
+        ("complex", "Hey Joker, check my stores", "stores_report"),
+        ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "anti_ship_click": (
+        ("simple", "Hey Joker, master arm on", "master_arm_on"),
+        ("complex", "Hey Joker, enable auto countermeasures and check my stores", "auto_cms_or_stores"),
+        ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "anti_ship_fc3": (
+        ("simple", "Hey Joker, turn on auto countermeasures", "auto_cms_on"),
+        ("complex", "Hey Joker, check my stores", "stores_report"),
+        ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "aar_tanker": (
+        ("simple", "Hey Joker, check my fuel", "fuel_check"),
+        ("complex", "Hey Joker, walk me through air to air refueling", "aar_workflow"),
+        ("weird", "Hey Joker, status", "flight_status"),
+    ),
+    "emergency_divert": (
+        ("simple", "Hey Joker, nearest friendly divert", "divert_advice"),
+        ("complex", "Hey Joker, check my fuel", "fuel_check"),
+        ("weird", "Hey Joker, status", "flight_status"),
+    ),
     "carrier_approach": (
         ("simple", "Hey Joker, drop the tailhook", "tailhook_down"),
         ("complex", "Hey Joker, gear down and flaps down", "gear_and_flaps_down"),
         ("weird", "Hey Joker, pop the boards", "speedbrake_extend"),
+    ),
+    "carrier_case3_night": (
+        ("simple", "Hey Joker, drop the tailhook", "tailhook_down"),
+        ("complex", "Hey Joker, gear down and flaps down", "gear_and_flaps_down"),
+        ("weird", "Hey Joker, turn on navigation lights", "lights_on"),
     ),
     "carrier_deck": (
         ("simple", "Hey Joker, flaps down", "flaps_down"),
@@ -228,6 +326,48 @@ PROBE_CATALOG: dict[str, tuple[tuple[Literal["simple", "complex", "weird"], str,
     ),
 }
 
+# (scenario_id, sim, domain, situation, aircraft, summary, probes)
+MULTISIM_TACTICAL_ROWS: tuple[
+    tuple[str, Literal["dcs", "bms", "nuclear_option"], str, str, str, str, tuple[str, ...]], ...
+] = (
+    ("dcs_bvr_intercept", "dcs", "aa", "bvr_intercept", "F-16C_50", "BVR radar missile intercept vs MiG-29/Su-27", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("dcs_bfm_fox2", "dcs", "aa", "bfm_fox2", "FA-18C_hornet", "WVR Fox-2 heater missile dogfight merge", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures", "Hey Joker, fox 2, fox 2")),
+    ("dcs_guns_dogfight", "dcs", "aa", "guns_dogfight", "F-16C_50", "Guns-only BFM knife fight", ("Hey Joker, dogfight mode", "Hey Joker, pop the boards")),
+    ("dcs_bomber_intercept", "dcs", "aa", "bomber_intercept", "F-14B", "High-altitude Tu-95MS heavy bomber intercept", ("Hey Joker, take over for Jester", "Hey Joker, master arm on")),
+    ("dcs_ag_cas_strike", "dcs", "ag", "ag_cas_strike", "A-10A", "CAS armor convoy strike (Mavericks/GBU/rockets)", ("Hey Joker, walk me through air to ground attack", "Hey Joker, check my stores")),
+    ("dcs_sead_strike", "dcs", "ag", "sead_strike", "F-16C_50", "SEAD Wild Weasel vs active Kub/Osa SAM battery", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
+    ("dcs_anti_ship_strike", "dcs", "ag", "anti_ship_strike", "FA-18C_hornet", "Maritime Harpoon/anti-ship strike vs Red frigate", ("Hey Joker, master arm on", "Hey Joker, check my stores")),
+    ("dcs_carrier_deck", "dcs", "carrier", "carrier_deck", "FA-18C_hornet", "CVN-74 Stennis / Kuznetsov carrier launch", ("Hey Joker, flaps down", "Hey Joker, salute the shooter")),
+    ("dcs_carrier_approach", "dcs", "carrier", "carrier_approach", "F-14B", "Case I day carrier arrested recovery approach", ("Hey Joker, drop the tailhook", "Hey Joker, gear down and flaps down")),
+    ("dcs_carrier_case3_night", "dcs", "carrier", "carrier_case3_night", "FA-18C_hornet", "Case III night/IMC carrier recovery approach", ("Hey Joker, drop the tailhook", "Hey Joker, turn on navigation lights")),
+    ("dcs_aar_tanker", "dcs", "support", "aar_tanker", "FA-18C_hornet", "Boom/drogue tanker rendezvous (KC-135 / KC135MPRS)", ("Hey Joker, check my fuel", "Hey Joker, walk me through air to air refueling")),
+    ("dcs_emergency_divert", "dcs", "emergency", "emergency_divert", "F-16C_50", "Low-fuel emergency divert to nearest friendly field", ("Hey Joker, nearest friendly divert", "Hey Joker, check my fuel")),
+    ("dcs_land_approach", "dcs", "training", "land_approach", "F-15C", "VFR/IMC airfield final landing approach", ("Hey Joker, gear down", "Hey Joker, flaps down")),
+    ("dcs_cold_start", "dcs", "training", "cold_start", "F-16C_50", "Cold-and-dark ramp startup with cockpit highlights", ("Hey Joker, show me where the battery switch is", "Hey Joker, turn on navigation lights")),
+    ("dcs_airshow", "dcs", "training", "airshow", "Su-27", "Unarmed aerobatic display routine", ("Hey Joker, pop the boards", "Hey Joker, status")),
+    ("dcs_free_flight", "dcs", "training", "free_flight", "P-51D", "Open cruise, nav, and Flight Engineer power presets", ("Hey Joker, combat power", "Hey Joker, cruise power")),
+    ("bms_bvr_aim120", "bms", "aa", "bvr_intercept", "F-16C_50", "Falcon BMS F-16C BVR AIM-120 TWS/STT intercept", ("Hey Joker, master arm on", "Hey Joker, lock him up", "Hey Joker, fox 3, fox 3")),
+    ("bms_wvr_dogfight", "bms", "aa", "bfm_fox2", "F-16C_50", "Falcon BMS Dogfight override / ACM boresight & AIM-9X", ("Hey Joker, select guns", "Hey Joker, break lock", "Hey Joker, fox 2, fox 2")),
+    ("bms_sead_harm_hts", "bms", "ag", "sead_strike", "F-16C_50", "Falcon BMS SEAD AGM-88 HARM & HTS threat engagement", ("Hey Joker, master arm on", "Hey Joker, enable auto countermeasures")),
+    ("bms_ag_ccrp_tgp", "bms", "ag", "ag_cas_strike", "F-16C_50", "Falcon BMS A/G CCRP/TGP precision strike", ("Hey Joker, stores config", "Hey Joker, master arm on")),
+    ("bms_aar_boom", "bms", "support", "aar_tanker", "F-16C_50", "Falcon BMS KC-135 boom aerial refueling door & flow", ("Hey Joker, air refuel door", "Hey Joker, check my fuel")),
+    ("bms_night_ils_approach", "bms", "training", "land_approach", "F-16C_50", "Falcon BMS night/IMC ILS approach & landing config", ("Hey Joker, ils button", "Hey Joker, gear down")),
+    ("bms_cold_ramp_start", "bms", "training", "cold_start", "F-16C_50", "Falcon BMS ramp cold start & main power sequence", ("Hey Joker, main power", "Hey Joker, landing light")),
+    ("bms_emergency_divert", "bms", "emergency", "emergency_divert", "F-16C_50", "Falcon BMS low-fuel nav divert & speedbrake recovery", ("Hey Joker, nav mode", "Hey Joker, pop the boards")),
+    ("bms_rwr_evasion_cms", "bms", "emergency", "sead_strike", "F-16C_50", "Falcon BMS active SAM spike auto-CMS slap switch", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
+    ("bms_safety_eject_guard", "bms", "emergency", "guns_dogfight", "F-16C_50", "Falcon BMS repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
+    ("no_bvr_scythe", "nuclear_option", "aa", "bvr_intercept", "Unified", "Nuclear Option BVR Scythe/AAM radar lock engagement", ("Hey Joker, toggle radar", "Hey Joker, lock that guy", "Hey Joker, fox 3, fox 3")),
+    ("no_wvr_dogfight_guns", "nuclear_option", "aa", "guns_dogfight", "Unified", "Nuclear Option WVR IRM-S1 & guns dogfight", ("Hey Joker, select guns", "Hey Joker, break lock")),
+    ("no_ag_agm_strike", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option A/G AGM-48 / PAB-250 convoy strike", ("Hey Joker, next weapon", "Hey Joker, check my stores")),
+    ("no_tactical_nuke_strike", "nuclear_option", "ag", "anti_ship_strike", "Unified", "Nuclear Option heavy strategic/naval strike weapon cycle", ("Hey Joker, next weapon", "Hey Joker, status")),
+    ("no_sead_antiradar", "nuclear_option", "ag", "sead_strike", "Unified", "Nuclear Option SEAD radar-SAM suppression & flares", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
+    ("no_carrier_launch_recovery", "nuclear_option", "carrier", "carrier_approach", "Unified", "Nuclear Option naval carrier takeoff & recovery config", ("Hey Joker, gear down", "Hey Joker, pop the boards")),
+    ("no_vtol_rotary_cas", "nuclear_option", "ag", "ag_cas_strike", "Unified", "Nuclear Option Chicane/Tarantula rotary & VTOL CAS", ("Hey Joker, select guns", "Hey Joker, drop flares")),
+    ("no_night_nvg_ops", "nuclear_option", "training", "land_approach", "Unified", "Nuclear Option night strike & NVG cockpit guidance", ("Hey Joker, highlight night vision", "Hey Joker, gear down")),
+    ("no_sam_auto_cms", "nuclear_option", "emergency", "sead_strike", "Unified", "Nuclear Option live missile warning Auto-CMS V->X dispense", ("Hey Joker, enable auto countermeasures", "Hey Joker, drop flares")),
+    ("no_safety_eject_guard", "nuclear_option", "emergency", "guns_dogfight", "Unified", "Nuclear Option repeat-call eject guard (1x refused, 3x executes)", ("Hey Joker, eject", "Hey Joker, eject, eject, eject")),
+)
+
 
 # slate: nodes/dcsctl/core/mission_corpus/CorpusVerdict
 # intent: Strict validated sanity/pruning verdict for a generated micro-mission candidate.
@@ -255,6 +395,19 @@ class GridCell(StrictModel):
     canonical_live: bool = True
 
 
+# slate: nodes/dcsctl/core/mission_corpus/TacticalScenario
+# intent: Strict immutable specification for one multi-sim tactical scenario archetype across DCS World, Falcon BMS, and Nuclear Option.
+# contract: Immutable StrictModel for TacticalScenario.
+class TacticalScenario(StrictModel):
+    scenario_id: str
+    sim: SimId
+    domain: str
+    situation: str
+    aircraft: str
+    summary: str
+    voice_prompts: tuple[str, ...] = ()
+
+
 # slate: nodes/dcsctl/core/mission_corpus/_dcs_grid_reason
 # intent: Return an explicit prune reason string if a capability is inapplicable for a DCS aircraft, or empty string if applicable.
 # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _dcs_grid_reason(aircraft: str, cap: str) -> str:. caps = capabilities_for_aircraft(aircraft). checks = (('carrier_ops', not caps.carrier_capable, 'non_carrier_aircraft'), ('bvr_radar', caps.aa_radar != 'bvr', 'no_bvr_radar'), ('wvr_acm_guns', not caps.armed, 'unarmed_aircraft'), ('air_to_ground', not caps.ag_capable, 'no_ag_capability'), ('aar_refuel', caps.aar_type == 'none', 'no_aar_capability'), ('auto_cms_rwr', not (caps.has_cms and caps.has_rwr), 'no_rwr_or_cms')). For name, bad, reason in checks: (if cap == name and bad: return reason). Return ''. In Unit Check, write ONLY: def test_dgr(): assert _dcs_grid_reason('F-16C_50', 'carrier_ops') == 'non_carrier_aircraft' and _dcs_grid_reason('FA-18C_hornet', 'carrier_ops') == ''
@@ -275,8 +428,8 @@ def _dcs_grid_reason(aircraft: str, cap: str) -> str:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/propose_corpus_candidate
-# intent: Deterministically sample an unconstrained ScenarioSpec micro-mission candidate from the full aircraft x situation x weather x time-of-day combinatorial space for downstream sanity pruning.
-# contract: Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def propose_corpus_candidate(seed: int, aircraft_csv: str = '') -> ScenarioSpec:. pool = tuple(p.strip() for p in aircraft_csv.split(',') if p.strip()) or DEFAULT_CORPUS_AIRCRAFT. rng = random.Random(seed). ac = rng.choice(pool); sit = rng.choice(CORPUS_SITUATIONS); af = rng.choice(CORPUS_AIRFIELDS); tod = rng.choice(CORPUS_TIMES); wx = rng.choice(CORPUS_WEATHER); wdir = rng.randrange(0, 360, 15). If sit == 'bvr_intercept': bandit = rng.choice(ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS); return ScenarioSpec(aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='combat', seed=seed, bandit_aircraft=bandit, bandit_count=rng.choice((1, 2)), bandit_distance_nm=float(rng.choice((25, 35, 45, 60))), bandit_altitude_ft=float(rng.choice((18000, 22000, 26000, 30000)))). If sit == 'guns_dogfight': bandits = WARBIRD_BANDITS if ac in WARBIRD_AIRCRAFT and rng.random() < 0.8 else (ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS); return ScenarioSpec(aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='guns_only', seed=seed, bandit_aircraft=rng.choice(bandits), bandit_count=1, bandit_distance_nm=float(rng.choice((2, 3, 4))), bandit_altitude_ft=float(rng.choice((10000, 15000, 20000, 25000)))). If sit == 'carrier_approach': return ScenarioSpec(aircraft=ac, airfield='batumi', start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed, include_awacs=False). If sit == 'carrier_deck': return ScenarioSpec(aircraft=ac, airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')), time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True, seed=seed). If sit == 'land_approach': return ScenarioSpec(aircraft=ac, airfield=af, start_mode='approach', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed, include_awacs=False). If sit == 'airshow': return ScenarioSpec(aircraft=ac, airfield=rng.choice(('batumi', 'kobuleti')), start_mode=rng.choice(('runway', 'airborne')), time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='unarmed', seed=seed, include_awacs=False). Return ScenarioSpec(aircraft=ac, airfield=af, start_mode='cold' if sit == 'cold_start' else 'airborne', time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed). In Unit Check, write ONLY: def test_pcc(): s = propose_corpus_candidate(7, 'F-16C_50,FA-18C_hornet'); assert s.aircraft in ('F-16C_50', 'FA-18C_hornet') and s.seed == 7
+# intent: Deterministically sample an unconstrained ScenarioSpec micro-mission candidate across all 16 DCS situations, 23 aircraft, 6 times of day, and 6 weather presets by delegating to build_situation_spec.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Signature: def propose_corpus_candidate(seed: int, aircraft_csv: str = '') -> ScenarioSpec:. pool = tuple(p.strip() for p in aircraft_csv.split(',') if p.strip()) or DEFAULT_CORPUS_AIRCRAFT. rng = random.Random(seed). ac = rng.choice(pool); sit = rng.choice(CORPUS_SITUATIONS); af = rng.choice(CORPUS_AIRFIELDS); tod = rng.choice(CORPUS_TIMES); wx = rng.choice(CORPUS_WEATHER); wdir = rng.randrange(0, 360, 15). Return build_situation_spec(ac, sit, seed, af, tod, wx, wdir, unconstrained=True). In Unit Check, write ONLY: def test_pcc(): s = propose_corpus_candidate(7, 'F-16C_50,FA-18C_hornet'); assert s.aircraft in ('F-16C_50', 'FA-18C_hornet') and s.seed == 7
 def propose_corpus_candidate(seed: int, aircraft_csv: str = "") -> ScenarioSpec:
     pool = tuple(p.strip() for p in aircraft_csv.split(',') if p.strip()) or DEFAULT_CORPUS_AIRCRAFT
     rng = random.Random(seed)
@@ -286,54 +439,7 @@ def propose_corpus_candidate(seed: int, aircraft_csv: str = "") -> ScenarioSpec:
     tod = rng.choice(CORPUS_TIMES)
     wx = rng.choice(CORPUS_WEATHER)
     wdir = rng.randrange(0, 360, 15)
-    if sit == 'bvr_intercept':
-        bandit = rng.choice(ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS)
-        return ScenarioSpec(
-            aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod,
-            weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='combat',
-            seed=seed, bandit_aircraft=bandit, bandit_count=rng.choice((1, 2)),
-            bandit_distance_nm=float(rng.choice((25, 35, 45, 60))),
-            bandit_altitude_ft=float(rng.choice((18000, 22000, 26000, 30000)))
-        )
-    if sit == 'guns_dogfight':
-        bandits = WARBIRD_BANDITS if ac in WARBIRD_AIRCRAFT and rng.random() < 0.8 else (
-            ALL_BANDITS if rng.random() < 0.15 else MODERN_BANDITS
-        )
-        return ScenarioSpec(
-            aircraft=ac, airfield=af, start_mode='airborne', time_of_day=tod,
-            weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='guns_only',
-            seed=seed, bandit_aircraft=rng.choice(bandits), bandit_count=1,
-            bandit_distance_nm=float(rng.choice((2, 3, 4))),
-            bandit_altitude_ft=float(rng.choice((10000, 15000, 20000, 25000)))
-        )
-    if sit == 'carrier_approach':
-        return ScenarioSpec(
-            aircraft=ac, airfield='batumi', start_mode='approach', time_of_day=tod,
-            weather=wx, wind_dir_deg=180, situation=sit, use_carrier=True,
-            seed=seed, include_awacs=False
-        )
-    if sit == 'carrier_deck':
-        return ScenarioSpec(
-            aircraft=ac, airfield='batumi', start_mode=rng.choice(('cold', 'hot', 'runway')),
-            time_of_day=tod, weather=wx, wind_dir_deg=180, situation=sit,
-            use_carrier=True, seed=seed
-        )
-    if sit == 'land_approach':
-        return ScenarioSpec(
-            aircraft=ac, airfield=af, start_mode='approach', time_of_day=tod,
-            weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed, include_awacs=False
-        )
-    if sit == 'airshow':
-        return ScenarioSpec(
-            aircraft=ac, airfield=rng.choice(('batumi', 'kobuleti')),
-            start_mode=rng.choice(('runway', 'airborne')), time_of_day=tod,
-            weather=wx, wind_dir_deg=wdir, situation=sit, weapons_mode='unarmed',
-            seed=seed, include_awacs=False
-        )
-    return ScenarioSpec(
-        aircraft=ac, airfield=af, start_mode='cold' if sit == 'cold_start' else 'airborne',
-        time_of_day=tod, weather=wx, wind_dir_deg=wdir, situation=sit, seed=seed
-    )
+    return build_situation_spec(ac, sit, seed, af, tod, wx, wdir, unconstrained=True)
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_coverage_grid
@@ -376,54 +482,62 @@ def build_coverage_grid() -> tuple[GridCell, ...]:
 
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_mission_sanity
-# intent: Holistically audit a ScenarioSpec and prune unrealistic or nonsensical micro-mission combinations (such as non-carrier jets on a carrier, unarmed trainers in combat, non-BVR jets in BVR intercepts, era mismatches, or night/IMC airshows).
-# contract: Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:. Check rules in exact order: 1) if spec.aircraft not in SUPPORTED: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unsupported_aircraft: {spec.aircraft}'). 2) if (spec.use_carrier or spec.situation in ('carrier_deck', 'carrier_approach')) and spec.aircraft not in CARRIER_CAPABLE: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_carrier_on_carrier: {spec.aircraft} cannot operate from a carrier'). 3) if spec.aircraft in UNARMED_AIRCRAFT and spec.situation in ('guns_dogfight', 'bvr_intercept'): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unarmed_in_combat: {spec.aircraft} has no weapons'). 4) if spec.situation == 'bvr_intercept' and spec.aircraft not in BVR_CAPABLE: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_bvr_in_bvr: {spec.aircraft} is not BVR-capable'). 5) if spec.bandit_aircraft and ((spec.aircraft in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'era_mismatch: {spec.aircraft} vs {spec.bandit_aircraft}'). 6) if spec.situation == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'). 7) if spec.aircraft in WARBIRD_AIRCRAFT and spec.situation == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'): return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'warbird_night_imc: {spec.aircraft} lacks IFR avionics for night {spec.weather}'). 8) if spec.aircraft in ATTACK_AIRCRAFT and spec.situation == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0: return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'attack_jet_high_alt_dogfight: {spec.aircraft} at {int(spec.bandit_altitude_ft)} ft'). Otherwise build tags list: tags: list[str] = [spec.situation, spec.time_of_day, spec.weather]; (if spec.situation in ('bvr_intercept', 'guns_dogfight'): tags.append('combat')); (if spec.use_carrier: tags.append('carrier')); (if spec.aircraft in CLICKABLE_AIRCRAFT: tags.append('clickable')). Return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(spec.situation, 60), category=spec.situation, reason='ok', tags=tuple(tags)). In Unit Check, write ONLY: def test_ems(): v = evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='carrier_approach', use_carrier=True)); assert not v.keep and 'non_carrier_on_carrier' in v.reason
+# intent: Holistically audit a ScenarioSpec across all 16 DCS situations and prune unrealistic or impossible combinations (carrier, unarmed, BVR, WVR missile, A/G, SEAD, anti-ship, AAR, high-alt bomber intercept, Case III night/IMC, era mismatch, airshow/warbird weather).
+# contract: Keep <40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:. ac, sit = spec.aircraft, spec.situation. checks = ((ac not in SUPPORTED, f'unsupported_aircraft: {ac}'), ((spec.use_carrier or sit in CARRIER_SITUATIONS) and ac not in CARRIER_CAPABLE, f'non_carrier_on_carrier: {ac} cannot operate from a carrier'), (ac in UNARMED_AIRCRAFT and sit in COMBAT_SITUATIONS, f'unarmed_in_combat: {ac} has no weapons'), (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'), (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'), (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'), (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'), (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'), (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'), (sit == 'bomber_intercept' and ac not in BOMBER_INTERCEPT_CAPABLE, f'no_high_alt_intercept: {ac} lacks high-alt intercept'), (sit == 'carrier_case3_night' and (spec.time_of_day != 'night' or spec.weather not in ('overcast', 'storm', 'fog')), f'not_case3_night_imc: {spec.time_of_day}/{spec.weather}'), (bool(spec.bandit_aircraft) and spec.bandit_aircraft not in RED_BOMBERS and ((ac in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)), f'era_mismatch: {ac} vs {spec.bandit_aircraft}'), (sit == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')), f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'), (ac in WARBIRD_AIRCRAFT and sit == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'), f'warbird_night_imc: {ac} lacks IFR avionics for night {spec.weather}'), (ac in ATTACK_AIRCRAFT and sit == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0, f'attack_jet_high_alt_dogfight: {ac} at {int(spec.bandit_altitude_ft)} ft')). For bad, reason in checks: (if bad: return CorpusVerdict(keep=False, score=0, category='pruned', reason=reason)). tags: list[str] = [sit, spec.time_of_day, spec.weather]; (if sit in COMBAT_SITUATIONS: tags.append('combat')); (if spec.use_carrier: tags.append('carrier')); (if ac in CLICKABLE_AIRCRAFT: tags.append('clickable')). Return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(sit, 60), category=sit, reason='ok', tags=tuple(tags)). In Unit Check, write ONLY: def test_ems(): assert not evaluate_mission_sanity(ScenarioSpec(aircraft='F-15C', situation='sead_strike')).keep and evaluate_mission_sanity(ScenarioSpec(aircraft='F-16C_50', situation='sead_strike', ground_target='sam_site', weapons_mode='sead')).keep
 def evaluate_mission_sanity(spec: ScenarioSpec) -> CorpusVerdict:
-    if spec.aircraft not in SUPPORTED:
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unsupported_aircraft: {spec.aircraft}')
-    if (spec.use_carrier or spec.situation in ('carrier_deck', 'carrier_approach')) and spec.aircraft not in CARRIER_CAPABLE:
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_carrier_on_carrier: {spec.aircraft} cannot operate from a carrier')
-    if spec.aircraft in UNARMED_AIRCRAFT and spec.situation in ('guns_dogfight', 'bvr_intercept'):
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'unarmed_in_combat: {spec.aircraft} has no weapons')
-    if spec.situation == 'bvr_intercept' and spec.aircraft not in BVR_CAPABLE:
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'non_bvr_in_bvr: {spec.aircraft} is not BVR-capable')
-    if spec.bandit_aircraft and ((spec.aircraft in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)):
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'era_mismatch: {spec.aircraft} vs {spec.bandit_aircraft}')
-    if spec.situation == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')):
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow')
-    if spec.aircraft in WARBIRD_AIRCRAFT and spec.situation == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'):
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'warbird_night_imc: {spec.aircraft} lacks IFR avionics for night {spec.weather}')
-    if spec.aircraft in ATTACK_AIRCRAFT and spec.situation == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0:
-        return CorpusVerdict(keep=False, score=0, category='pruned', reason=f'attack_jet_high_alt_dogfight: {spec.aircraft} at {int(spec.bandit_altitude_ft)} ft')
-    tags: list[str] = [spec.situation, spec.time_of_day, spec.weather]
-    if spec.situation in ('bvr_intercept', 'guns_dogfight'):
+    ac, sit = spec.aircraft, spec.situation
+    checks = (
+        (ac not in SUPPORTED, f'unsupported_aircraft: {ac}'),
+        ((spec.use_carrier or sit in CARRIER_SITUATIONS) and ac not in CARRIER_CAPABLE, f'non_carrier_on_carrier: {ac} cannot operate from a carrier'),
+        (ac in UNARMED_AIRCRAFT and sit in COMBAT_SITUATIONS, f'unarmed_in_combat: {ac} has no weapons'),
+        (sit == 'bvr_intercept' and ac not in BVR_CAPABLE, f'non_bvr_in_bvr: {ac} is not BVR-capable'),
+        (sit == 'bfm_fox2' and ac not in WVR_MISSILE_CAPABLE, f'no_wvr_missiles: {ac} lacks WVR missiles'),
+        (sit == 'ag_cas_strike' and ac not in AG_CAPABLE, f'no_ag_capability: {ac} lacks air-to-ground weapons'),
+        (sit == 'sead_strike' and ac not in SEAD_CAPABLE, f'no_sead_capability: {ac} lacks SEAD capability'),
+        (sit == 'anti_ship_strike' and ac not in ANTI_SHIP_CAPABLE, f'no_anti_ship_capability: {ac} lacks anti-ship capability'),
+        (sit == 'aar_tanker' and ac not in AAR_CAPABLE, f'no_aar_capability: {ac} lacks aerial refueling'),
+        (sit == 'bomber_intercept' and ac not in BOMBER_INTERCEPT_CAPABLE, f'no_high_alt_intercept: {ac} lacks high-alt intercept'),
+        (sit == 'carrier_case3_night' and (spec.time_of_day != 'night' or spec.weather not in ('overcast', 'storm', 'fog')), f'not_case3_night_imc: {spec.time_of_day}/{spec.weather}'),
+        (bool(spec.bandit_aircraft) and spec.bandit_aircraft not in RED_BOMBERS and ((ac in WARBIRD_AIRCRAFT) != (spec.bandit_aircraft in WARBIRD_AIRCRAFT)), f'era_mismatch: {ac} vs {spec.bandit_aircraft}'),
+        (sit == 'airshow' and (spec.time_of_day in ('night', 'dusk') or spec.weather in ('storm', 'fog')), f'night_or_imc_airshow: {spec.time_of_day}/{spec.weather} unsuitable for airshow'),
+        (ac in WARBIRD_AIRCRAFT and sit == 'land_approach' and spec.time_of_day == 'night' and spec.weather in ('storm', 'fog'), f'warbird_night_imc: {ac} lacks IFR avionics for night {spec.weather}'),
+        (ac in ATTACK_AIRCRAFT and sit == 'guns_dogfight' and spec.bandit_altitude_ft >= 22000.0, f'attack_jet_high_alt_dogfight: {ac} at {int(spec.bandit_altitude_ft)} ft')
+    )
+    for bad, reason in checks:
+        if bad:
+            return CorpusVerdict(keep=False, score=0, category='pruned', reason=reason)
+    tags: list[str] = [sit, spec.time_of_day, spec.weather]
+    if sit in COMBAT_SITUATIONS:
         tags.append('combat')
     if spec.use_carrier:
         tags.append('carrier')
-    if spec.aircraft in CLICKABLE_AIRCRAFT:
+    if ac in CLICKABLE_AIRCRAFT:
         tags.append('clickable')
-    return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(spec.situation, 60), category=spec.situation, reason='ok', tags=tuple(tags))
+    return CorpusVerdict(keep=True, score=SITUATION_SCORES.get(sit, 60), category=sit, reason='ok', tags=tuple(tags))
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_mission_prompts
-# intent: Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for a ScenarioSpec's situation, aircraft family, and lighting/weather conditions.
-# contract: Keep <42 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac = spec.aircraft; sit = spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit == 'carrier_approach': (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': (if ac in FC3: return ('flaps down', 'unfold wings', 'combat power')); return ('flaps down', 'hook up to the catapult', 'salute the shooter'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): ps = build_mission_prompts(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_deck', use_carrier=True)); assert 'salute the shooter' in ps and 'unfold wings' in build_mission_prompts(ScenarioSpec(aircraft='Su-33', situation='carrier_deck', use_carrier=True))
+# intent: Derive realistic, aircraft-agnostic natural-language Joker pilot prompts appropriate for any of the 16 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
+# contract: Keep <45 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:. ac, sit = spec.aircraft, spec.situation; is_f14 = ac in F14; is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT; has_radar = ac not in NON_RADAR_COMBAT; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit in ('bvr_intercept', 'bomber_intercept'): (if is_f14: return ('take over for Jester', 'master arm on', 'lock him up')); (if is_click: return ('master arm on', 'how many missiles do I have', 'lock him up')); return ('how many missiles do I have', 'lock him up', 'brakes'). If sit == 'bfm_fox2': (if is_click: return ('master arm on', 'how many missiles do I have', 'brakes')); (if has_radar: return ('lock him up', 'how many missiles do I have', 'brakes')); return ('brakes', 'how many missiles do I have', 'status'). If sit == 'guns_dogfight': (if is_f14: return ('take over for Jester', 'lock him up', 'brakes')); (if ac in F16: return ('dogfight mode', 'brakes', 'how many rounds do I have')); (if is_warbird: return ('how many rounds do I have', 'status')); (if has_radar: return ('brakes', 'lock him up', 'how many rounds do I have')); return ('brakes', 'how many rounds do I have', 'status'). If sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'): (if is_click and not is_warbird: return ('master arm on', 'walk me through air to ground attack', 'check my stores')); (if is_warbird: return ('walk me through air to ground attack', 'how many rounds do I have', 'status')); return ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores'). If sit == 'aar_tanker': return ('check my fuel', 'walk me through air to air refueling', 'status'). If sit == 'emergency_divert': return ('nearest friendly divert', 'check my fuel', 'status'). If sit in ('carrier_approach', 'carrier_case3_night'): (if sit == 'carrier_case3_night': return ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights')); (if ac in FC3: return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')); return ('drop the tailhook', 'gear down, flaps down', 'brakes'). If sit == 'carrier_deck': (if ac in FC3: return ('flaps down', 'unfold wings', 'combat power')); return ('flaps down', 'hook up to the catapult', 'salute the shooter'). If sit == 'land_approach': (if low_vis: return ('gear down', 'flaps down', 'turn on landing lights')); return ('gear down', 'flaps down', 'brakes'). If sit == 'cold_start': (if is_click: return ('show me where the battery switch is', 'turn on navigation lights')); return ('turn on navigation lights', 'status'). If spec.start_mode in ('airborne', 'approach'): return ('brakes', 'turn on navigation lights', 'status'). Return ('flaps down', 'turn on navigation lights', 'status'). In Unit Check, write ONLY: def test_bmp(): assert 'nearest friendly divert' in build_mission_prompts(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert')) and 'walk me through air to ground attack' in build_mission_prompts(ScenarioSpec(aircraft='A-10A', situation='ag_cas_strike'))
 def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
-    ac = spec.aircraft
-    sit = spec.situation
+    ac, sit = spec.aircraft, spec.situation
     is_f14 = ac in F14
     is_click = ac in CLICKABLE_AIRCRAFT
     is_warbird = ac in WARBIRD_AIRCRAFT
     has_radar = ac not in NON_RADAR_COMBAT
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
-
-    if sit == 'bvr_intercept':
+    if sit in ('bvr_intercept', 'bomber_intercept'):
         if is_f14:
             return ('take over for Jester', 'master arm on', 'lock him up')
         if is_click:
             return ('master arm on', 'how many missiles do I have', 'lock him up')
         return ('how many missiles do I have', 'lock him up', 'brakes')
-
+    if sit == 'bfm_fox2':
+        if is_click:
+            return ('master arm on', 'how many missiles do I have', 'brakes')
+        if has_radar:
+            return ('lock him up', 'how many missiles do I have', 'brakes')
+        return ('brakes', 'how many missiles do I have', 'status')
     if sit == 'guns_dogfight':
         if is_f14:
             return ('take over for Jester', 'lock him up', 'brakes')
@@ -434,30 +548,36 @@ def build_mission_prompts(spec: ScenarioSpec) -> tuple[str, ...]:
         if has_radar:
             return ('brakes', 'lock him up', 'how many rounds do I have')
         return ('brakes', 'how many rounds do I have', 'status')
-
-    if sit == 'carrier_approach':
+    if sit in ('ag_cas_strike', 'sead_strike', 'anti_ship_strike'):
+        if is_click and not is_warbird:
+            return ('master arm on', 'walk me through air to ground attack', 'check my stores')
+        if is_warbird:
+            return ('walk me through air to ground attack', 'how many rounds do I have', 'status')
+        return ('turn on auto countermeasures', 'walk me through air to ground attack', 'check my stores')
+    if sit == 'aar_tanker':
+        return ('check my fuel', 'walk me through air to air refueling', 'status')
+    if sit == 'emergency_divert':
+        return ('nearest friendly divert', 'check my fuel', 'status')
+    if sit in ('carrier_approach', 'carrier_case3_night'):
+        if sit == 'carrier_case3_night':
+            return ('drop the tailhook', 'gear down, flaps down', 'turn on navigation lights')
         if ac in FC3:
             return ('drop the tailhook', 'gear down', 'flaps down', 'brakes')
         return ('drop the tailhook', 'gear down, flaps down', 'brakes')
-
     if sit == 'carrier_deck':
         if ac in FC3:
             return ('flaps down', 'unfold wings', 'combat power')
         return ('flaps down', 'hook up to the catapult', 'salute the shooter')
-
     if sit == 'land_approach':
         if low_vis:
             return ('gear down', 'flaps down', 'turn on landing lights')
         return ('gear down', 'flaps down', 'brakes')
-
     if sit == 'cold_start':
         if is_click:
             return ('show me where the battery switch is', 'turn on navigation lights')
         return ('turn on navigation lights', 'status')
-
     if spec.start_mode in ('airborne', 'approach'):
         return ('brakes', 'turn on navigation lights', 'status')
-
     return ('flaps down', 'turn on navigation lights', 'status')
 
 
@@ -509,6 +629,27 @@ def summarize_corpus_entry(
     }
 
 
+# slate: nodes/dcsctl/core/mission_corpus/build_multisim_scenarios
+# intent: Return the complete catalog of unique tactical scenario archetypes across DCS World (16), Falcon BMS (10), and Nuclear Option (10), optionally filtered by simulator.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Signature: def build_multisim_scenarios(sim: str = 'all') -> tuple[TacticalScenario, ...]:. If sim not in ('all', 'dcs', 'bms', 'nuclear_option'): raise ValueError(f'Unknown simulator filter: {sim!r}'). Return tuple(TacticalScenario(scenario_id=sid, sim=s, domain=dom, situation=sit, aircraft=ac, summary=desc, voice_prompts=prompts) for sid, s, dom, sit, ac, desc, prompts in MULTISIM_TACTICAL_ROWS if sim == 'all' or s == sim). In Unit Check, write ONLY: def test_bms_scen(): all_s = build_multisim_scenarios(); assert len(all_s) == 36 and len(build_multisim_scenarios('dcs')) == 16 and len(build_multisim_scenarios('bms')) == 10 and len(build_multisim_scenarios('nuclear_option')) == 10
+def build_multisim_scenarios(sim: str = "all") -> tuple[TacticalScenario, ...]:
+    if sim not in ("all", "dcs", "bms", "nuclear_option"):
+        raise ValueError(f'Unknown simulator filter: {sim!r}')
+    return tuple(
+        TacticalScenario(
+            scenario_id=sid,
+            sim=s,
+            domain=dom,
+            situation=sit,
+            aircraft=ac,
+            summary=desc,
+            voice_prompts=prompts
+        )
+        for sid, s, dom, sit, ac, desc, prompts in MULTISIM_TACTICAL_ROWS
+        if sim == "all" or s == sim
+    )
+
+
 # slate: nodes/dcsctl/core/mission_corpus/PilotProbe
 # intent: One spoken pilot command test probe carrying its natural-language tier (simple, complex, weird), full spoken phrase for TTS, and expected semantic intent.
 # contract: StrictModel PilotProbe with fields: tier: Literal['simple', 'complex', 'weird'], spoken_text: str, expected_intent: str.
@@ -536,53 +677,58 @@ class DebugDelta(StrictModel):
 
 
 # slate: nodes/dcsctl/core/mission_corpus/build_tiered_probes
-# intent: Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for a ScenarioSpec's situation, aircraft family, and lighting/weather.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. Choose catalog key: ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'). If sit == 'bvr_intercept': key = 'bvr_f14' if ac in F14 else ('bvr_click' if ac in CLICKABLE_AIRCRAFT else 'bvr_fc3'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if ac in WARBIRD_AIRCRAFT else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if ac in CLICKABLE_AIRCRAFT else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): ps = build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_deck')); assert [p.expected_intent for p in ps] == ['flaps_down', 'catapult_hookup', 'catapult_salute'] and build_tiered_probes(ScenarioSpec(aircraft='Su-33', situation='carrier_deck'))[1].expected_intent == 'wing_unfold'
+# intent: Select three spoken pilot command probes (simple, complex, weird) from PROBE_CATALOG for any of the 16 ScenarioSpec situations, aircraft families, and lighting/weather conditions.
+# contract: Keep <40 lines, ZERO blank lines, ZERO imports. SINGLE return statement at end (NO PLR0911!). Signature: def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:. ac, sit = spec.aircraft, spec.situation; low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog'); is_click = ac in CLICKABLE_AIRCRAFT; is_warbird = ac in WARBIRD_AIRCRAFT. If sit in ('bvr_intercept', 'bomber_intercept'): key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3'). Elif sit == 'bfm_fox2': key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack'). Elif sit == 'guns_dogfight': key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other'))). Elif sit == 'ag_cas_strike': key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3'). Elif sit == 'sead_strike': key = 'sead_click' if is_click else 'sead_fc3'. Elif sit == 'anti_ship_strike': key = 'anti_ship_click' if is_click else 'anti_ship_fc3'. Elif sit == 'aar_tanker': key = 'aar_tanker'. Elif sit == 'emergency_divert': key = 'emergency_divert'. Elif sit == 'carrier_case3_night': key = 'carrier_case3_night'. Elif sit == 'carrier_approach': key = 'carrier_approach'. Elif sit == 'carrier_deck': key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'. Elif sit == 'land_approach': key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr'). Elif sit == 'cold_start': key = 'cold_click' if is_click else 'cold_fc3'. Else: key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'. Return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key]). In Unit Check, write ONLY: def test_btp(): assert build_tiered_probes(ScenarioSpec(aircraft='F-16C_50', situation='emergency_divert'))[0].expected_intent == 'divert_advice' and build_tiered_probes(ScenarioSpec(aircraft='FA-18C_hornet', situation='carrier_case3_night'))[2].expected_intent == 'lights_on'
 def build_tiered_probes(spec: ScenarioSpec) -> tuple[PilotProbe, ...]:
     ac, sit = spec.aircraft, spec.situation
     low_vis = spec.time_of_day in ('night', 'dusk', 'dawn') or spec.weather in ('storm', 'fog')
-    if sit == 'bvr_intercept':
-        key = 'bvr_f14' if ac in F14 else ('bvr_click' if ac in CLICKABLE_AIRCRAFT else 'bvr_fc3')
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    if sit == 'guns_dogfight':
-        key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if ac in WARBIRD_AIRCRAFT else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other')))
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    if sit == 'carrier_approach':
+    is_click = ac in CLICKABLE_AIRCRAFT
+    is_warbird = ac in WARBIRD_AIRCRAFT
+    if sit in ('bvr_intercept', 'bomber_intercept'):
+        key = 'bvr_f14' if ac in F14 else ('bvr_click' if is_click else 'bvr_fc3')
+    elif sit == 'bfm_fox2':
+        key = 'bfm_fox2_click' if is_click else ('bfm_fox2_fc3' if ac not in NON_RADAR_COMBAT else 'bfm_fox2_attack')
+    elif sit == 'guns_dogfight':
+        key = 'guns_f14' if ac in F14 else ('guns_f16' if ac in F16 else ('guns_warbird' if is_warbird else ('guns_radar' if ac not in NON_RADAR_COMBAT else 'guns_other')))
+    elif sit == 'ag_cas_strike':
+        key = 'ag_cas_warbird' if is_warbird else ('ag_cas_click' if is_click else 'ag_cas_fc3')
+    elif sit == 'sead_strike':
+        key = 'sead_click' if is_click else 'sead_fc3'
+    elif sit == 'anti_ship_strike':
+        key = 'anti_ship_click' if is_click else 'anti_ship_fc3'
+    elif sit == 'aar_tanker':
+        key = 'aar_tanker'
+    elif sit == 'emergency_divert':
+        key = 'emergency_divert'
+    elif sit == 'carrier_case3_night':
+        key = 'carrier_case3_night'
+    elif sit == 'carrier_approach':
         key = 'carrier_approach'
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    if sit == 'carrier_deck':
+    elif sit == 'carrier_deck':
         key = 'carrier_deck_skijump' if ac in FC3 else 'carrier_deck'
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    if sit == 'land_approach':
-        key = 'land_warbird' if ac in WARBIRD_AIRCRAFT else ('land_low_vis' if low_vis else 'land_vfr')
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    if sit == 'cold_start':
-        key = 'cold_click' if ac in CLICKABLE_AIRCRAFT else 'cold_fc3'
-        return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
-    key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'
+    elif sit == 'land_approach':
+        key = 'land_warbird' if is_warbird else ('land_low_vis' if low_vis else 'land_vfr')
+    elif sit == 'cold_start':
+        key = 'cold_click' if is_click else 'cold_fc3'
+    else:
+        key = 'airborne_other' if spec.start_mode in ('airborne', 'approach') else 'ground_other'
     return tuple(PilotProbe(tier=t, spoken_text=s, expected_intent=e) for t, s, e in PROBE_CATALOG[key])
 
 
 # slate: nodes/dcsctl/core/mission_corpus/evaluate_debug_delta
-# intent: Compare an expected PilotProbe outcome against Whisper STT transcript, wake-word extraction, Joker reply, and live DCS before/after telemetry (filtering sub-0.05 aerodynamic jitter and flagging ASR garble) to emit one DebugDelta.
-# contract: STRICT JPL-60 <= 48 lines, ZERO blank lines, SINGLE return statement at end, ZERO imports, NO lambda! Signature: def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:. wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''). diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')): vb, va = before_status.get(key, ''), after_status.get(key, ''); (if va not in (vb, ''): moved = True; (if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')): moved = False); (if lbl != 'seq' and vb != '': try: moved = abs(float(va) - float(vb)) >= 0.05; except ValueError: moved = True); (if moved: diffs.append(f'{lbl}:{vb}->{va}'))). If last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')): diffs.append(f'last:{last_a}'). sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' '); wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' '); sp_toks = {t for t in sp_clean.split() if len(t) >= 4}; hd_toks = set(wk_clean.split()); asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks)). left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0'). bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you enter'); hit_bad = next((b for b in bad if b in low), ''). info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch'); acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). In Unit Check, write ONLY: def test_edd(): p = PilotProbe(tier='simple', spoken_text='Hey Joker, brakes', expected_intent='speedbrake_extend'); assert evaluate_debug_delta(p, 'Hey Joker breaks.', 'breaks.', 'Speed brake extended.', {'request_seq': '1'}, {'request_seq': '2'}).matched_expectation
-def evaluate_debug_delta(
-    probe: PilotProbe,
-    heard_transcript: str,
-    wake_command: str | None,
-    joker_reply: str,
-    before_status: dict[str, str],
-    after_status: dict[str, str],
-) -> DebugDelta:
+# intent: Compare a PilotProbe against Whisper STT, wake command, Joker reply, and DCS before/after telemetry to emit a DebugDelta.
+# contract: STRICT JPL-60 <= 54 lines, ZERO blank lines, SINGLE return at end, ZERO imports, NO lambda. Put def, tuples, and DebugDelta(...) each on ONE single line (NO multi-line wrapping!). wk = '' if wake_command is None else wake_command.strip(); low = joker_reply.casefold(); last_a = after_status.get('last', ''); diffs: list[str] = []. For key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')): vb, va = before_status.get(key,''), after_status.get(key,''); ONLY IF va not in (vb,''): set moved=True; if lbl=='seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')): moved=False; if lbl!='seq' and vb!='': try: moved=abs(float(va)-float(vb))>=0.05 except ValueError: moved=True; if moved: diffs.append(f'{lbl}:{vb}->{va}'). If last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')): diffs.append(f'last:{last_a}'). sp_clean=probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); wk_clean=wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' '); sp_toks={t for t in sp_clean.split() if len(t)>=4}; hd_toks=set(wk_clean.split()); asr_drift=(wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks)*2 < len(sp_toks)). left_cockpit=after_status.get('request_seq','')=='0' and before_status.get('request_seq','') not in ('','0'). wf=('ag_workflow','sead_workflow','aar_workflow'); bad=('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you enter'); hit_bad=next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),''). info=('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check'); acted=bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true')). If wake_command is None or not wk: matched, reason = False, 'wake_missed'. Elif asr_drift: matched, reason = False, 'asr_garbled'. Elif left_cockpit: matched, reason = False, 'left_cockpit'. Elif probe.expected_intent=='repeat_guard_refuse': matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed'). Elif hit_bad or not joker_reply.strip(): matched, reason = False, f'error_reply:{hit_bad or "empty"}'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')): matched, reason = False, 'airborne_wheel_brake'. Elif probe.expected_intent=='speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')): matched, reason = False, 'wrong_speedbrake_direction'. Elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')): matched, reason = False, 'wrong_system_power_switch'. Elif probe.expected_intent not in info and not acted: matched, reason = False, 'no_dcs_effect'. Else: matched, reason = True, 'ok'. Return DebugDelta(tier=probe.tier, expected_intent=probe.expected_intent, spoken_text=probe.spoken_text, heard_transcript=heard_transcript, wake_command=wk, joker_reply=joker_reply, dcs_last_after=last_a, telemetry_changed=tuple(diffs), asr_drift=asr_drift, matched_expectation=matched, delta_reason=reason). Unit Check ONLY: def test_edd(): p=PilotProbe(tier='simple',spoken_text='Hey Joker, brakes',expected_intent='speedbrake_extend'); r=evaluate_debug_delta(p,'Hey Joker breaks.','breaks.','Speed brake extended.',{'request_seq':'1'},{'request_seq':'2'}); assert r.matched_expectation and r.telemetry_changed==('seq:1->2',)
+def evaluate_debug_delta(probe: PilotProbe, heard_transcript: str, wake_command: str | None, joker_reply: str, before_status: dict[str, str], after_status: dict[str, str]) -> DebugDelta:
     wk = '' if wake_command is None else wake_command.strip()
     low = joker_reply.casefold()
     last_a = after_status.get('last', '')
     diffs: list[str] = []
-    for key, lbl in (('flight.mechanical.gear.value', 'gear'), ('flight.mechanical.flaps.value', 'flaps'), ('flight.mechanical.speedbrakes.value', 'speedbrake'), ('flight.mechanical.hook.value', 'hook'), ('request_seq', 'seq')):
-        vb, va = before_status.get(key, ''), after_status.get(key, '')
-        moved = True
-        if va not in (vb, ''):
-            if lbl == 'seq' and last_a.lower().startswith(('rejected:', 'tactical', 'unhighlight')):
+    moved = False
+    for key, lbl in (('flight.mechanical.gear.value','gear'),('flight.mechanical.flaps.value','flaps'),('flight.mechanical.speedbrakes.value','speedbrake'),('flight.mechanical.hook.value','hook'),('request_seq','seq')):
+        vb, va = before_status.get(key,''), after_status.get(key,'')
+        if va not in (vb,''):
+            moved = True
+            if lbl == 'seq' and last_a.lower().startswith(('rejected:','tactical','unhighlight')):
                 moved = False
             elif lbl != 'seq' and vb != '':
                 try:
@@ -591,30 +737,35 @@ def evaluate_debug_delta(
                     moved = True
             if moved:
                 diffs.append(f'{lbl}:{vb}->{va}')
-    if last_a and last_a != before_status.get('last', '') and not last_a.lower().startswith(('rejected:', 'tactical')):
+    if last_a and last_a != before_status.get('last','') and not last_a.lower().startswith(('rejected:','tactical')):
         diffs.append(f'last:{last_a}')
-    sp_clean = probe.spoken_text.lower().replace('hey joker', '').replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
-    wk_clean = wk.lower().replace('breaks', 'brakes').replace(',', ' ').replace('.', ' ').replace('?', ' ').replace('!', ' ')
+    sp_clean = probe.spoken_text.lower().replace('hey joker','').replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
+    wk_clean = wk.lower().replace('breaks','brakes').replace(',',' ').replace('.',' ').replace('?',' ').replace('!',' ')
     sp_toks = {t for t in sp_clean.split() if len(t) >= 4}
     hd_toks = set(wk_clean.split())
     asr_drift = (wake_command is None or not wk) or (bool(sp_toks) and len(sp_toks & hd_toks) * 2 < len(sp_toks))
-    left_cockpit = after_status.get('request_seq', '') == '0' and before_status.get('request_seq', '') not in ('', '0')
-    bad = ('unavailable:', 'currently unavailable', 'could you clarify', 'no direct command found', 'invalid tool request', 'no compatible live hook', 'timed out', 'rejected:', 'internal error', 'no cockpit command was sent', 'not confirmed:', 'live simulator telemetry was not observed', 'enter the cockpit', 'until you')
-    hit_bad = next((b for b in bad if b in low), '')
-    info = ('stores_report', 'flight_status', 'auto_cms_on', 'auto_cms_or_stores', 'lights_or_status', 'highlight_switch')
-    acted = bool(diffs) or any(w in low for w in ('sent', 'boxed', 'enabled', 'disabled', 'jester', 'set ', 'toggle', 'extended', 'retracted', 'armed', 'applied:', 'confirmed=true'))
+    left_cockpit = after_status.get('request_seq','') == '0' and before_status.get('request_seq','') not in ('','0')
+    wf = ('ag_workflow','sead_workflow','aar_workflow')
+    bad = ('unavailable:','currently unavailable','could you clarify','no direct command found','invalid tool request','no compatible live hook','timed out','rejected:','internal error','no cockpit command was sent','not confirmed:','live simulator telemetry was not observed','enter the cockpit','until you')
+    hit_bad = next((b for b in bad if b in low and not (probe.expected_intent in wf and b in ('unavailable:','currently unavailable'))),'')
+    info = ('stores_report','flight_status','auto_cms_on','auto_cms_or_stores','lights_or_status','highlight_switch','ag_workflow','sead_workflow','aar_workflow','divert_advice','fuel_check')
+    acted = bool(diffs) or any(w in low for w in ('sent','boxed','enabled','disabled','jester','set ','toggle','extended','retracted','armed','applied:','confirmed=true'))
     if wake_command is None or not wk:
         matched, reason = False, 'wake_missed'
     elif asr_drift:
         matched, reason = False, 'asr_garbled'
     elif left_cockpit:
         matched, reason = False, 'left_cockpit'
+    elif probe.expected_intent == 'repeat_guard_refuse':
+        matched, reason = (True, 'ok') if ('repeat call required' in low and not diffs) else (False, 'repeat_guard_missed')
     elif hit_bad or not joker_reply.strip():
         matched, reason = False, f'error_reply:{hit_bad or "empty"}'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake', 'parking brake', 'anti-skid', 'antiskid')):
+    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('wheel brake','parking brake','anti-skid','antiskid')):
         matched, reason = False, 'airborne_wheel_brake'
-    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off', 'speedbrake off', 'speed brake off', 'retract')):
+    elif probe.expected_intent == 'speedbrake_extend' and any(w in low for w in ('airbrake off','speedbrake off','speed brake off','retract')):
         matched, reason = False, 'wrong_speedbrake_direction'
+    elif probe.expected_intent in ('lights_on','lights_or_status') and any(w in low for w in ('electric power','main pwr','battery switch')):
+        matched, reason = False, 'wrong_system_power_switch'
     elif probe.expected_intent not in info and not acted:
         matched, reason = False, 'no_dcs_effect'
     else:

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "Caucasus airfields, carrier station, weather/time presets, capability sets, and ScenarioSpec constants for on-demand and random DCS .miz generation.",
+  "intent": "Caucasus airfields, carrier station, weather/time presets, multi-role weapon CLSID loadouts, capability sets, and ScenarioSpec constants for on-demand and random DCS .miz generation.",
   "contract": "Deterministic typed prelude for dcsctl/core/scenario_builder.",
   "describedBy": "human",
   "locked": false,
@@ -15,10 +15,10 @@
     "import tempfile",
     "import zipfile",
     "from pathlib import Path",
-    "from typing import Literal",
+    "from typing import Any, Literal",
     "from pydantic import Field",
     "from dcsctl.core.aircraft_modules import SUPPORTED"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:37d975e86c25af07d5493d629b6d886f4f5d5014d10d19fc60460ff08bc897bd"
+  "codeHash": "sha256:04a39ae1a7e6b7309953a8f07aea84152a126f4b64becf53c93e90153dc0b711"
 }

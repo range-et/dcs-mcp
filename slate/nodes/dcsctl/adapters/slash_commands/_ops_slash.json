@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_ops_slash",
-  "intent": "Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /confirm, /scenario) delegating scenario parsing to _scenario_slash.",
-  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'confirm': return cockpit_ops.confirm_destructive(store.settings(), chat, stop). If head == 'scenario': return _scenario_slash(profile, tail). Return None. In Unit Check, write ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Unknown' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 typo', threading.Event()) or '')",
+  "intent": "Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /scenario) delegating scenario parsing to _scenario_slash.",
+  "contract": "Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. _ = chat. If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'scenario': return _scenario_slash(profile, tail). Return None. Unit Check ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Unknown' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 typo', threading.Event()) or '')",
   "check": [
     "def test__ops_slash(tmp_path):",
     "    s = ChatStore(tmp_path)",
@@ -14,8 +14,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_ops_slash",
     "state": "passed",
-    "timestamp": 1798278960365,
-    "sourceHash": "sha256:b0429e5a5040b94ea0f05e297fe758a8e22f14ecd0d6ad917369c7e45b21401a",
+    "timestamp": 1798356131465,
+    "sourceHash": "sha256:21b9720e44d8c8f89689327d757fcb8955c842f2caec51770e37daeb6e8e20c3",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -36,5 +36,5 @@
     "dcsctl/adapters/slash_commands/_scenario_slash"
   ],
   "codeFile": "_ops_slash.py",
-  "codeHash": "sha256:b0429e5a5040b94ea0f05e297fe758a8e22f14ecd0d6ad917369c7e45b21401a"
+  "codeHash": "sha256:21b9720e44d8c8f89689327d757fcb8955c842f2caec51770e37daeb6e8e20c3"
 }

@@ -35,7 +35,7 @@
 
     <div class="monad-header__actions">
       <button type="button" class="strata-toggle" data-mn-theme-toggle aria-label="Toggle light or dark theme">◑</button>
-      <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/range-et/joker_2" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
 
@@ -55,12 +55,56 @@
         </p>
         <div class="cover__actions">
           <a href="index.html" class="atomos-btn atomos-btn--secondary">← Overview</a>
-          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" class="atomos-btn atomos-btn--ghost" target="_blank" rel="noopener">Raw BUILDLOG.md ↗</a>
+          <a href="https://github.com/range-et/joker_2/blob/main/BUILDLOG.md" class="atomos-btn atomos-btn--ghost" target="_blank" rel="noopener">Raw BUILDLOG.md ↗</a>
         </div>
       </div>
     </section>
 
     <section aria-label="Log entries">
+
+      <article class="log-entry" id="log-2026-12-27-repeat-guard">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">16 / 16 Live Voice · 32/32 Mutants</span>
+          <span class="log-entry__ref">499 nodes · 1,405 tests · Repeat-Call Guard</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">Aviation-native Repeat-Call Safety Guard (eject ×3, Fox/weapons/destructive ×2) &amp; 16/16 live DCS voice trials</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>Repeat-Call Safety Guard architecture (<code>core/semantic_guard.py</code>, <code>command_safety_flow</code>, <code>core/voice.py</code>, <code>core/routing_gate.py</code>):</strong> Replaced the 2-step Ask &amp; Confirm workflow (removing 14 obsolete Slate files, <code>/confirm</code>, and <code>confirm_pending_action</code>; net <strong>499 Slate nodes, 21 flows</strong>) with zero-friction verbal repetition across chat, voice, slash commands, desktop UI (<code>Guard: Repeat</code> ↔ <code>Guard: Eager</code>), MCP, DCS, Falcon BMS, and Nuclear Option. Bailout requires <strong>3× repeat</strong> (<code>"eject, eject, eject"</code>, routed locally in ~0.5 s); live weapon release (<code>"fox 1/2/3"</code>, <code>"rifle"</code>, <code>"magnum"</code>, <code>"bruiser"</code>, <code>"pickle"</code>, <code>"guns"</code>) and destructive switches (<code>"jettison"</code>, <code>"fire ext"</code>, <code>"cut engine"</code>) require <strong>2× repeat</strong>. Single calls refuse in <code>0.00 s</code> with exact repeat cues; arming/selecting/locking stays 1-call instant; cross-category mismatches remain hard-blocked even in Eager mode.</li>
+            <li><strong>Live F/A-18C audit catch &amp; holistic weapon-ranking fix (<code>core/control_index.py:expand_query_tokens</code>, <code>core/semantic_guard.py</code>, <code>adapters/sim_assistant.py:_request_context</code>):</strong> Live Hornet trial #1 caught <code>"fox 2, fox 2"</code> matching <code>Left Engine/AMAD Fire Warning/Extinguisher Light Switch - RELEASE</code> via bare <code>'rel'</code>/<code>'release'</code> query tokens. Generalized <code>fire_ext</code> matching across all aircraft, pre-filtered <code>evaluate_repeat_guard(text, lbl)[0] == 'mismatch'</code> before LLM selection, and replaced bare <code>'rel'</code>/<code>'release'</code> with seeker tokens (<code>aim</code>/<code>9</code>/<code>120</code>/<code>7</code>) so Hornet ranks <code>Gun Trigger - SECOND DETENT</code> #1 + <code>Select Sidewinder</code>/<code>Select AMRAAM</code> cleanly.</li>
+            <li><strong>Refactored voice tests &amp; regression mutants:</strong> Updated all multi-sim voice lines across <code>mission_corpus.py</code> and <code>benchmark_lfm_vs_cloud.py</code> (16 cases; 5/5 new repeat-guard cases passed on real LFM + OpenRouter Cloud) and added <code>semantic-repeat-eject-guard</code> and <code>semantic-repeat-weapon-guard</code> to <code>scripts/check_natural_mutations.py</code>.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Live DCS World Repeat-Call Voice Trial (Kokoro-82M → Faster-Whisper <code>base.en</code> → Option B Hybrid → live DCS):</strong> <strong>16 / 16 PASS</strong> across <code>F-16C_50</code> (7/7), <code>FA-18C_hornet</code> (5/5), and <code>F-15C</code> (4/4) — all single unrepeated calls refused in <code>0.00 s</code> (0 seq change); <code>eject, eject, eject</code> executed locally in <code>0.47–0.55 s</code> (<code>3x eject</code>); <code>fox 2, fox 2</code> / <code>fox 3, fox 3</code> selected and released real weapons (<code>WPN REL Button</code>, <code>Select Sidewinder</code>, <code>Select AMRAAM → Weapon Release Button</code>, <code>Weapon Release</code>) with zero <code>Fire Warning/Extinguisher</code> misfires.</li>
+            <li><strong>Automated gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,405 tests at 100.00% statement/branch coverage</strong> (10,706 statements / 3,798 branches), <strong>499 Slate nodes / 21 flows</strong>, Ruff, dual-platform strict Mypy (146/146), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>32/32 mutants killed</strong> across all 4 campaigns.</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="log-entry" id="log-2026-12-27-tactical">
+        <div class="log-entry__meta">
+          <span class="log-entry__date">2026-12-27</span>
+          <span class="atomos-tag atomos-tag--success">32 / 32 Tactical · 30/30 Mutants</span>
+          <span class="log-entry__ref">504 nodes · 1,405 tests · 16 DCS / 36 multi-sim</span>
+        </div>
+        <div class="log-entry__body">
+          <h2 class="log-entry__title">16-situation DCS / 36-archetype tactical generator, 32/32 live trials &amp; airborne electrical-power guard</h2>
+          <div class="log-entry__sub">What shipped</div>
+          <ul class="plain-list">
+            <li><strong>16-situation DCS &amp; 36-archetype multi-sim generator (<code>core/scenario_builder.py</code>, <code>core/mission_corpus.py</code>, <code>tests/test_tactical_scenarios.py</code>):</strong> Doubled DCS situations from 8 to 16 (adding <code>bfm_fox2</code>, <code>bomber_intercept</code> vs <code>Tu-95MS</code>, <code>ag_cas_strike</code> vs <code>T-72B</code>/<code>BMP-2</code>/<code>Ural-375</code> convoy, <code>sead_strike</code> vs live <code>Kub</code>/<code>Osa</code> SAMs, <code>anti_ship_strike</code> vs <code>ALBATROS</code>/<code>MOLNIYA</code>, <code>carrier_case3_night</code>, <code>aar_tanker</code> boom <code>KC-135</code> / drogue <code>KC135MPRS</code>, and low-fuel <code>emergency_divert</code>) with verified DCS 2.9 weapon CLSIDs, 14 capability-pruning rules, safe <code>approach</code> spawn parameters (<code>2400 m</code> / <code>120 m/s</code>), and <code>build_multisim_scenarios</code> (16 DCS + 10 BMS + 10 Nuclear Option; <strong>504 Slate nodes, 21 flows</strong>).</li>
+            <li><strong>Holistic airborne electrical-power switch guard (<code>core/semantic_guard.py:is_mechanical_lock_mismatch</code>, <code>core/mission_corpus.py:evaluate_debug_delta</code>, <code>scripts/check_natural_mutations.py</code>):</strong> Live DCS audit of <code>m1049_Su-33_airshow_dawn_scattered</code> caught Whisper <code>base.en</code> garbling <code>"turn on navigation lights and check status"</code> into <code>"turn on Avadice and lights and check status."</code>, which actuated <code>Electric Power Switch</code> (<code>RShift+L</code>) while airborne. Forged an aircraft-agnostic <code>'electrical_power_mismatch'</code> guard blocking main electrical power / battery / generator switches on non-power commands across both <code>sim_assistant._request_context</code> pre-filtering and <code>check_command_semantics</code> execution, tightened <code>evaluate_debug_delta</code> with <code>'wrong_system_power_switch'</code>, and added the <code>semantic-electrical-power-guard</code> regression mutant.</li>
+          </ul>
+          <div class="log-entry__sub">Observed verification</div>
+          <ul class="plain-list">
+            <li><strong>Expanded live DCS tactical trial (<code>%LOCALAPPDATA%\dcsctl\tactical_corpus_v2</code>):</strong> Generated <strong>241 unique <code>.miz</code> missions</strong> (2,238 pruned, 0 files in <code>Saved Games\DCS\Missions</code>) and passed <strong>32 / 32 live DCS missions (100%)</strong> covering all <strong>16 tactical situations</strong> under Option B Hybrid.</li>
+            <li><strong>Automated gates:</strong> <code>scripts/build.py all</code> passed — <strong>1,405 tests at 100.00% statement/branch coverage</strong> (10,690 statements / 3,772 branches), <strong>504 Slate nodes / 21 flows</strong>, Ruff, dual-platform strict Mypy (146/146), isolated wheel smoke, 0-warning Release C# DLL, verified Monad Pages, and <strong>30/30 mutants killed</strong> across all 4 campaigns.</li>
+            <li><strong>Open limits:</strong> Autonomous deck/airfield taxi &amp; landing (#64), combat drone kill (#65), active 3D in-flight combat dispense in BMS/Nuclear Option, and local-only 1.17B complex-turn parity (#52) remain open.</li>
+          </ul>
+        </div>
+      </article>
 
       <article class="log-entry" id="log-2026-12-27-carrier">
         <div class="log-entry__meta">
@@ -374,9 +418,9 @@
       <div>
         <strong>Repository</strong>
         <ul class="colophon__links">
-          <li><a href="https://github.com/range-et/dcs-mcp" target="_blank" rel="noopener">github.com/range-et/dcs-mcp ↗</a></li>
-          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
-          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2" target="_blank" rel="noopener">github.com/range-et/joker_2 ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a></li>
         </ul>
       </div>
     </footer>

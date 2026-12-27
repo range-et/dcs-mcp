@@ -13,8 +13,10 @@ def execute(
     if not settings.commands_enabled:
         raise InvalidInputError('Enable cockpit commands in Settings first.')
     eager = not getattr(settings, 'confirm_destructive', True)
+    g_st = evaluate_repeat_guard(user_text)[0] if user_text.strip() else 'none'
+    allow_g = eager or g_st == 'satisfied'
     if identifier.startswith('sim:'):
-        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager)
+        return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=allow_g)
     profile = Path(settings.dcs_dir)
     state = identity(profile)
     if (state['aircraft'], state['session']) != (aircraft, session):
@@ -27,7 +29,10 @@ def execute(
         value = None
     if user_text.strip():
         err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft)
-        if err and not (eager and err == 'destructive_command_blocked' and bool(is_destructive_request(user_text))):
+        if err == 'repeat_call_required':
+            if not eager:
+                raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1])
+        elif err:
             raise InvalidInputError(err)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))

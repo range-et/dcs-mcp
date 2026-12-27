@@ -7,7 +7,7 @@ Humans and mission agents share observations and checked execution through the
 window, terminal and MCP. CLI-only takeoff/landing and an agent-driven simulated
 drone engagement are acceptance goals, not current completion claims.
 
-The current [sortie testing roadmap](https://github.com/range-et/dcs-mcp/issues/50)
+The current [sortie testing roadmap](https://github.com/range-et/joker_2/issues/50)
 tracks chat acceptance and test recording, BIOS verification, language/value handling,
 then FC3, P-51 and F-14 pilot/RIO/Jester sorties. Accepted cases become shared regression
 tests; live behavior, actual-model inference and mocked test results remain separate.

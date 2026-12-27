@@ -320,19 +320,21 @@ def test_mission_corpus_pruner_prompts_and_flow_full_coverage() -> None:
     from dcsctl.core.scenario_builder import ScenarioSpec  # noqa: PLC0415
 
     # Exercise flow both kept and pruned (F-16C on carrier)
-    kept_entry = dcsctl.mission_corpus_flow(1, "F-16C_50")
+    entries = [dcsctl.mission_corpus_flow(s, "F-16C_50") for s in range(1, 80)]
+    kept_entry = next(e for e in entries if e["keep"])
     assert kept_entry["keep"] is True
-    pruned_entry = dcsctl.mission_corpus_flow(4, "F-16C_50")
+    pruned_entry = next(
+        e for e in entries if not e["keep"] and "non_carrier_on_carrier" in str(e["reason"])
+    )
     assert pruned_entry["keep"] is False
-    assert "non_carrier_on_carrier" in str(pruned_entry["reason"])
     assert pruned_entry["prompts"] == []
 
     # Sample across all default aircraft and situations to cover propose_corpus_candidate
     seen_sits = set()
-    for seed in range(1, 200):
+    for seed in range(1, 400):
         spec = mission_corpus.propose_corpus_candidate(seed)
         seen_sits.add(spec.situation)
-    assert len(seen_sits) == 8
+    assert len(seen_sits) == 16
     assert (
         mission_corpus.propose_corpus_candidate(1, ",").aircraft
         in mission_corpus.DEFAULT_CORPUS_AIRCRAFT
@@ -757,6 +759,32 @@ def test_multisim_eager_mode_blocks_negated_and_hallucinated_eject(
             user_text="turn on nav lights",
             allow_destructive=True,
         )
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:eject",
+            ("nuclear_option",),
+            user_text="eject",
+            allow_destructive=False,
+        )
+    assert "Eject" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:eject",
+        ("nuclear_option",),
+        user_text="eject, eject, eject",
+        allow_destructive=False,
+    )
+    with pytest.raises(InvalidInputError, match="Repeat call required"):
+        sim_registry.execute_sim_control(
+            "sim:nuclear_option:fire",
+            ("nuclear_option",),
+            user_text="fox 2",
+            allow_destructive=False,
+        )
+    assert "Fire" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:fire",
+        ("nuclear_option",),
+        user_text="fox 2, fox 2",
+        allow_destructive=False,
+    )
     assert "Eject" in sim_registry.execute_sim_control(
         "sim:nuclear_option:eject",
         ("nuclear_option",),

@@ -4,9 +4,9 @@ import threading
 from typing import Any
 from dataclasses import dataclass
 import time
-from dcsctl.adapters import dcs_tools, cockpit_ops, mission_tools, highlight, coach, dcs_runtime as runtime, flight_observation, flight_engineer, trace_store
+from dcsctl.adapters import dcs_tools, mission_tools, cockpit_ops, highlight, coach, dcs_runtime as runtime, flight_observation, flight_engineer, trace_store
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.semantic_guard import evaluate_repeat_guard
 import json
 from pathlib import Path
 import re
@@ -93,8 +93,8 @@ def _choose(tools: tuple[Tool, ...], text: str) -> tuple[Tool, ...]:
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_finish
-# intent: Finish a slash-command control dispatch, staging destructive controls with 2-step confirmation when confirm_destructive is enabled.
-# contract: Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). NEVER use numpy or np — return str directly! Signature: def _finish(store: ChatStore, key: tuple[str, str], prompt: Prompt, tool: Tool, value_text: str | None, stop: threading.Event) -> str:. reason = dcs_tools.describe(tool)['unavailable']. If reason: return f'{tool.label}: unavailable — {reason}.'. If tool.value_schema and value_text is None: prompt.tools, prompt.value = (tool,), True; _remember(key, prompt); return f'{tool.label} — enter value: {tool.value_schema}\n/cancel to cancel.'. value = _value(value_text, tool) if value_text is not None and tool.value_schema else None. With _lock: _pending.pop(key, None). settings = store.settings(). cid = dcs_tools.command_id(tool). If getattr(settings, 'confirm_destructive', True) and is_destructive_request('', tool.label, value): return cockpit_ops.stage_destructive(key[1], cid, prompt.aircraft, prompt.session, tool.label, value). Return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop). Unit Check ONLY: def test_fin(tmp_path, monkeypatch): s = ChatStore(tmp_path); monkeypatch.setattr(dcs_tools, 'execute', lambda *a: 'ok'); assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'
+# intent: Finish a slash-command control dispatch, enforcing repeat-call safety (eject x3; jettison/cutoff/weapon release x2) when Guard: Repeat is enabled.
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). NEVER use numpy or np — return str directly! Signature: def _finish(store: ChatStore, key: tuple[str, str], prompt: Prompt, tool: Tool, value_text: str | None, stop: threading.Event, user_text: str = '') -> str:. reason = dcs_tools.describe(tool)['unavailable']. If reason: return f'{tool.label}: unavailable — {reason}.'. If tool.value_schema and value_text is None: prompt.tools, prompt.value = (tool,), True; _remember(key, prompt); return f'{tool.label} — enter value: {tool.value_schema}\n/cancel to cancel.'. value = _value(value_text, tool) if value_text is not None and tool.value_schema else None. With _lock: _pending.pop(key, None). settings = store.settings(). cid = dcs_tools.command_id(tool). g_st, g_msg = evaluate_repeat_guard(user_text, tool.label, value). If g_st == 'mismatch': return f'{tool.label}: blocked ({g_msg}).'. If g_st == 'repeat_required' and getattr(settings, 'confirm_destructive', True): return g_msg. Return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop, user_text=user_text). Unit Check ONLY: def test_fin(tmp_path, monkeypatch): s = ChatStore(tmp_path); monkeypatch.setattr(dcs_tools, 'execute', lambda *a, **kw: 'ok'); assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'
 def _finish(
     store: ChatStore,
     key: tuple[str, str],
@@ -102,22 +102,26 @@ def _finish(
     tool: Tool,
     value_text: str | None,
     stop: threading.Event,
+    user_text: str = "",
 ) -> str:
-    reason = dcs_tools.describe(tool)['unavailable']
+    reason = dcs_tools.describe(tool)["unavailable"]
     if reason:
-        return f'{tool.label}: unavailable — {reason}.'
+        return f"{tool.label}: unavailable — {reason}."
     if tool.value_schema and value_text is None:
         prompt.tools, prompt.value = (tool,), True
         _remember(key, prompt)
-        return f'{tool.label} — enter value: {tool.value_schema}\n/cancel to cancel.'
+        return f"{tool.label} — enter value: {tool.value_schema}\n/cancel to cancel."
     value = _value(value_text, tool) if value_text is not None and tool.value_schema else None
     with _lock:
         _pending.pop(key, None)
     settings = store.settings()
     cid = dcs_tools.command_id(tool)
-    if getattr(settings, 'confirm_destructive', True) and is_destructive_request('', tool.label, value):
-        return cockpit_ops.stage_destructive(key[1], cid, prompt.aircraft, prompt.session, tool.label, value)
-    return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop)
+    g_st, g_msg = evaluate_repeat_guard(user_text, tool.label, value)
+    if g_st == "mismatch":
+        return f"{tool.label}: blocked ({g_msg})."
+    if g_st == "repeat_required" and getattr(settings, "confirm_destructive", True):
+        return g_msg
+    return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop, user_text=user_text)
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_mission_reply
@@ -319,8 +323,8 @@ def _coach_slash(profile: Path, chat_key: tuple[str, str], aircraft: str, sessio
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_ops_slash
-# intent: Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /confirm, /scenario) delegating scenario parsing to _scenario_slash.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'confirm': return cockpit_ops.confirm_destructive(store.settings(), chat, stop). If head == 'scenario': return _scenario_slash(profile, tail). Return None. In Unit Check, write ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Unknown' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 typo', threading.Event()) or '')
+# intent: Handle Joker cockpit ops slash commands (/radio, /view, /jester, /awacs, /scenario) delegating scenario parsing to _scenario_slash.
+# contract: Keep <22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _ops_slash(store: ChatStore, profile: Path, chat: str, head: str, tail: str, stop: threading.Event) -> str | None:. _ = chat. If head == 'radio': (if not tail: return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'); return cockpit_ops.send_radio(store.settings(), tail, stop). If head == 'view': (if not tail: return 'Usage: /view <cockpit|external|flyby|chase|map|kneeboard|active_pause|...>'); return cockpit_ops.send_view(store.settings(), tail, stop). If head == 'jester': (if not tail: return 'Usage: /jester <break_lock|tid_100|wcs_tws|silent|talk|iceman_hold|...>'); return cockpit_ops.send_jester(store.settings(), tail, stop). If head == 'awacs': mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'; return str(cockpit_ops.awacs_call(profile, mode)['summary']). If head == 'scenario': return _scenario_slash(profile, tail). Return None. Unit Check ONLY: def test_ws(tmp_path): s = ChatStore(tmp_path); assert _ops_slash(s, tmp_path, 'c', 'other', '', threading.Event()) is None and 'Unknown' in (_ops_slash(s, tmp_path, 'c', 'scenario', 'f16 typo', threading.Event()) or '')
 def _ops_slash(
     store: ChatStore,
     profile: Path,
@@ -329,6 +333,7 @@ def _ops_slash(
     tail: str,
     stop: threading.Event,
 ) -> str | None:
+    _ = chat
     if head == 'radio':
         if not tail:
             return 'Usage: /radio <steps or preset> (e.g. /radio atc,1,1 or /radio open,f10,f2)'
@@ -344,8 +349,6 @@ def _ops_slash(
     if head == 'awacs':
         mode = tail.split(maxsplit=1)[0] if tail.strip() else 'bogey_dope'
         return str(cockpit_ops.awacs_call(profile, mode)['summary'])
-    if head == 'confirm':
-        return cockpit_ops.confirm_destructive(store.settings(), chat, stop)
     if head == 'scenario':
         return _scenario_slash(profile, tail)
     return None
@@ -388,8 +391,8 @@ def _inline_value_match(tools: tuple[Tool, ...], query: str, head: str, tail: st
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/_offline_slash
-# intent: Dispatch slash commands that work without a live DCS session (/assist, /power, /confirm, /feedback, /debrief, /trackir, /mission, /flight, /bindings, /workflow, /workflows, /scenario).
-# contract: Keep <42 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Do NOT touch _lock or _pending here (caller clears pending)! low = text.lower(). If low == '/assist' or low.startswith('/assist '): arg = low[7:].strip(); s = store.settings(); (if arg in ('cms on', 'on'): store.save_settings(s.model_copy(update={'auto_countermeasures': True})); return 'Auto countermeasures enabled.'); (if arg in ('cms off', 'off'): store.save_settings(s.model_copy(update={'auto_countermeasures': False})); return 'Auto countermeasures disabled.'); (if arg == 'engine on': store.save_settings(s.model_copy(update={'auto_engine_management': True})); return 'Flight Engineer assist enabled.'); (if arg == 'engine off': store.save_settings(s.model_copy(update={'auto_engine_management': False})); return 'Flight Engineer assist disabled.'); return f"Assists: auto_countermeasures={'ON' if s.auto_countermeasures else 'OFF'}, auto_engine_management={'ON' if s.auto_engine_management else 'OFF'}. Use /assist cms|engine on|off.". If low == '/power' or low.startswith('/power '): arg = text.partition(' ')[2].strip(); (if not arg: return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'); return flight_engineer.execute_power_mode(store.settings(), arg, stop). If low == '/confirm' or low.startswith('/confirm '): return _ops_slash(store, profile, chat, 'confirm', '', stop). If low == '/debrief': return trace_store.debrief_report(store, chat). If low == '/feedback' or low.startswith('/feedback '): return trace_store.record_feedback(store, chat, text[9:].strip()). If low == '/trackir' or low.startswith('/trackir '): return _trackir_reply(profile, text[8:].strip()). If text.startswith('/mission ') or text == '/flight': return _mission_reply(store, text, stop). If text == '/bindings' or text.startswith('/bindings '): return _bindings_reply(profile, text[9:].strip()). If low in ('/workflow', '/workflows') or low.startswith(('/workflow ', '/workflows ')): return _workflow_reply(profile, text.partition(' ')[2].strip()). If low == '/scenario' or low.startswith('/scenario '): return _ops_slash(store, profile, chat, 'scenario', text.partition(' ')[2].strip(), stop). Return None. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! NEVER define MockStore — use real ChatStore(tmp_path)! In Unit Check, write ONLY: def test_os(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert _offline_slash(s, tmp_path, c, '/gear', threading.Event()) is None and 'disabled' in (_offline_slash(s, tmp_path, c, '/assist cms off', threading.Event()) or '')
+# intent: Dispatch slash commands that work without a live DCS session (/assist, /power, /feedback, /debrief, /trackir, /mission, /flight, /bindings, /workflow, /workflows, /scenario).
+# contract: Keep <40 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Do NOT touch _lock or _pending here (caller clears pending)! low = text.lower(). If low == '/assist' or low.startswith('/assist '): arg = low[7:].strip(); s = store.settings(); (if arg in ('cms on', 'on'): store.save_settings(s.model_copy(update={'auto_countermeasures': True})); return 'Auto countermeasures enabled.'); (if arg in ('cms off', 'off'): store.save_settings(s.model_copy(update={'auto_countermeasures': False})); return 'Auto countermeasures disabled.'); (if arg == 'engine on': store.save_settings(s.model_copy(update={'auto_engine_management': True})); return 'Flight Engineer assist enabled.'); (if arg == 'engine off': store.save_settings(s.model_copy(update={'auto_engine_management': False})); return 'Flight Engineer assist disabled.'); return f"Assists: auto_countermeasures={'ON' if s.auto_countermeasures else 'OFF'}, auto_engine_management={'ON' if s.auto_engine_management else 'OFF'}. Use /assist cms|engine on|off.". If low == '/power' or low.startswith('/power '): arg = text.partition(' ')[2].strip(); (if not arg: return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'); return flight_engineer.execute_power_mode(store.settings(), arg, stop). If low == '/debrief': return trace_store.debrief_report(store, chat). If low == '/feedback' or low.startswith('/feedback '): return trace_store.record_feedback(store, chat, text[9:].strip()). If low == '/trackir' or low.startswith('/trackir '): return _trackir_reply(profile, text[8:].strip()). If text.startswith('/mission ') or text == '/flight': return _mission_reply(store, text, stop). If text == '/bindings' or text.startswith('/bindings '): return _bindings_reply(profile, text[9:].strip()). If low in ('/workflow', '/workflows') or low.startswith(('/workflow ', '/workflows ')): return _workflow_reply(profile, text.partition(' ')[2].strip()). If low == '/scenario' or low.startswith('/scenario '): return _ops_slash(store, profile, chat, 'scenario', text.partition(' ')[2].strip(), stop). Return None. ZERO imports! Unit Check ONLY: def test_os(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert _offline_slash(s, tmp_path, c, '/gear', threading.Event()) is None and 'disabled' in (_offline_slash(s, tmp_path, c, '/assist cms off', threading.Event()) or '')
 def _offline_slash(
     store: ChatStore,
     profile: Path,
@@ -419,8 +422,6 @@ def _offline_slash(
         if not arg:
             return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'
         return flight_engineer.execute_power_mode(store.settings(), arg, stop)
-    if low == '/confirm' or low.startswith('/confirm '):
-        return _ops_slash(store, profile, chat, 'confirm', '', stop)
     if low == '/debrief':
         return trace_store.debrief_report(store, chat)
     if low == '/feedback' or low.startswith('/feedback '):
@@ -510,14 +511,9 @@ def _workflow_reply(profile: Path, raw_query: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/slash_commands/reply
-# intent: Handle catalogue-derived slash commands (/feedback, /debrief, /trackir, /workflow, /bindings, /commands, /status, /telemetry, /read, /mission, /<control> [value]) and pending prompts.
-# contract: STRICT JPL-60: MUST be <= 50 lines total with ZERO blank lines! Format EVERY if-return across 2 lines (NO E701!). key = (str(store.path.resolve()), chat); text = text.strip(). With _lock: pending = _pending.get(key). If not text.startswith('/') and pending is None: return None. If stop.is_set(): raise InterruptedError('Command cancelled.'). low = text.lower(). If low == '/cancel': with _lock: _pending.pop(key, None); cockpit_ops.cancel_destructive(chat); return 'Cancelled.'. settings = store.settings(); profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.'). offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power', '/confirm') or low.startswith(('/feedback ', '/assist ', '/power ', '/confirm '))) else None; (if offline is not None: with _lock: _pending.pop(key, None); return offline). If not settings.dcs_dir: return 'Configure the DCS profile in Settings.'. state = dcs_tools.identity(profile). If not text.startswith('/') and pending is not None: return _pending_reply(store, key, pending, state, text, stop). With _lock: _pending.pop(key, None). query = text[1:].strip(); head, _, tail = query.partition(' '). special = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'], state=state, store=store, chat=chat, stop=stop); (if special is not None: return special). If head in ('commands', 'help'): query = tail. tools = dcs_tools.commands(profile, state['aircraft']); exact_id = [t for t in tools if dcs_tools.command_id(t) == head]; prompt = Prompt(state['aircraft'], state['session'], (), time.monotonic() + 120). If exact_id: (if tail and not exact_id[0].value_schema: return 'This command takes no value.'; return _finish(store, key, prompt, exact_id[0], tail or None, stop)). selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query)). CRITICAL: Keep EXACT line `    if head not in ("commands", "help") and query and len(selected) == 1:` (double quotes around commands and help for mutation test!). If head not in ("commands", "help") and query and len(selected) == 1: return _finish(store, key, prompt, selected[0], None, stop). If not selected and tail and head not in ('commands', 'help'): inl = _inline_value_match(tools, query, head, tail); (if inl is not None: return _finish(store, key, prompt, inl[0], inl[1], stop)). If not selected: return 'No matching installed control. Use /workflow, /commands, /bindings, or /<control words>.'. prompt.tools = selected[:30]; _remember(key, prompt); return _menu(prompt). ZERO imports! In Unit Check, write ONLY: def test_reply(tmp_path): store = ChatStore(tmp_path); assert reply(store, 'a', 'hello', threading.Event()) is None and reply(store, 'a', '/cancel', threading.Event()) == 'Cancelled.'
-def reply(
-    store: ChatStore,
-    chat: str,
-    text: str,
-    stop: threading.Event,
-) -> str | None:
+# intent: Handle catalogue-derived slash commands (/feedback, /debrief, /trackir, /workflow, /bindings, /commands, /status, /telemetry, /read, /mission, /<control> [value], and repeated guard calls like /eject eject eject) and pending prompts.
+# contract: STRICT JPL-60 <= 52 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). key = (str(store.path.resolve()), chat); text = text.strip(). With _lock: pending = _pending.get(key). If not text.startswith('/') and pending is None: return None. If stop.is_set(): raise InterruptedError('Command cancelled.'). low = text.lower(). If low == '/cancel': with _lock: _pending.pop(key, None); return 'Cancelled.'. settings = store.settings(); profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.'). offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power') or low.startswith(('/feedback ', '/assist ', '/power '))) else None; (if offline is not None: with _lock: _pending.pop(key, None); return offline). If not settings.dcs_dir: return 'Configure the DCS profile in Settings.'. state = dcs_tools.identity(profile). If not text.startswith('/') and pending is not None: return _pending_reply(store, key, pending, state, text, stop). With _lock: _pending.pop(key, None). query = text[1:].strip(); head, _, tail = query.partition(' '). special = _backseater_slash(profile, state['aircraft'], head, tail, chat_key=key, session=state['session'], state=state, store=store, chat=chat, stop=stop); (if special is not None: return special). If head in ('commands', 'help'): query = tail. tools = dcs_tools.commands(profile, state['aircraft']); exact_id = [t for t in tools if dcs_tools.command_id(t) == head]; prompt = Prompt(state['aircraft'], state['session'], (), time.monotonic() + 120). If exact_id: (if tail and not exact_id[0].value_schema: return 'This command takes no value.'; return _finish(store, key, prompt, exact_id[0], tail or None, stop, query)). selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query)). CRITICAL: Keep EXACT line `    if head not in ("commands", "help") and query and len(selected) == 1:` (double quotes for mutation test!). If head not in ("commands", "help") and query and len(selected) == 1: return _finish(store, key, prompt, selected[0], None, stop, query). If not selected and tail and head not in ('commands', 'help'): inl = _inline_value_match(tools, query, head, tail); (if inl is not None: return _finish(store, key, prompt, inl[0], inl[1], stop, query)). If not selected: return 'No matching installed control. Use /workflow, /commands, /bindings, or /<control words>.'. prompt.tools = selected[:30]; _remember(key, prompt); return _menu(prompt). Unit Check ONLY: def test_reply(tmp_path): store = ChatStore(tmp_path); assert reply(store, 'a', 'hello', threading.Event()) is None and reply(store, 'a', '/cancel', threading.Event()) == 'Cancelled.'
+def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str | None:
     key = (str(store.path.resolve()), chat)
     text = text.strip()
     with _lock:
@@ -530,11 +526,10 @@ def reply(
     if low == '/cancel':
         with _lock:
             _pending.pop(key, None)
-        cockpit_ops.cancel_destructive(chat)
         return 'Cancelled.'
     settings = store.settings()
     profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.')
-    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power', '/confirm') or low.startswith(('/feedback ', '/assist ', '/power ', '/confirm '))) else None
+    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power') or low.startswith(('/feedback ', '/assist ', '/power '))) else None
     if offline is not None:
         with _lock:
             _pending.pop(key, None)
@@ -559,14 +554,14 @@ def reply(
     if exact_id:
         if tail and not exact_id[0].value_schema:
             return 'This command takes no value.'
-        return _finish(store, key, prompt, exact_id[0], tail or None, stop)
+        return _finish(store, key, prompt, exact_id[0], tail or None, stop, query)
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
     if head not in ("commands", "help") and query and len(selected) == 1:
-        return _finish(store, key, prompt, selected[0], None, stop)
+        return _finish(store, key, prompt, selected[0], None, stop, query)
     if not selected and tail and head not in ('commands', 'help'):
         inl = _inline_value_match(tools, query, head, tail)
         if inl is not None:
-            return _finish(store, key, prompt, inl[0], inl[1], stop)
+            return _finish(store, key, prompt, inl[0], inl[1], stop, query)
     if not selected:
         return 'No matching installed control. Use /workflow, /commands, /bindings, or /<control words>.'
     prompt.tools = selected[:30]

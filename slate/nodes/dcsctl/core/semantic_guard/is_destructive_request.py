@@ -4,8 +4,11 @@ def is_destructive_request(
     u = user_text.lower()
     lbl = control_label.lower()
     combined = f"{u} {lbl}"
-    hard_stops = ("eject", "jettison", "fire ext", "cutoff release", "cut-off release", "throttle - off", "throttle off", "idle cutoff", "idle cut-off")
-    if any(tok in combined for tok in hard_stops):
+    ej_u = bool(re.search(r"\beject(?:ing|ion)?\b|\bbail\s*out\b", u)) and "safety" not in u and "arm ejection" not in u
+    ej_l = bool(re.search(r"\beject(?:ion)?\b", lbl)) and "safety" not in lbl and "arm ejection" not in lbl
+    fire_ext = bool(re.search(r"\bfire\b[^\n]*\b(?:ext(?:inguisher)?|agent)\b", combined))
+    hard_stops = ("jettison", "cutoff release", "cut-off release", "throttle - off", "throttle off", "idle cutoff", "idle cut-off")
+    if ej_u or ej_l or fire_ext or (any(tok in combined for tok in hard_stops) and "stow" not in lbl):
         return "destructive_command_blocked"
     is_zero = control_value in (0, 0.0, "0", False)
     is_valve_open = "fuel" in lbl and "valve" in lbl and "shut" in lbl and control_value is not None and not is_zero

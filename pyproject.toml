@@ -1,7 +1,7 @@
 [project]
 name = "dcsctl"
 version = "0.0.1"
-description = "Joker 2: local chat and aircraft-command companion for DCS World."
+description = "Joker 2: multi-sim cockpit CLI, voice virtual RIO, and MCP companion for DCS World, Falcon BMS, and Nuclear Option."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -21,12 +21,13 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/range-et/dcs-mcp"
+Repository = "https://github.com/range-et/joker_2"
 
 [project.scripts]
 dcsctl = "dcsctl.cli:main"
 dcs-chat = "dcsctl.adapters.chat_cli:main"
 joker2 = "dcsctl.adapters.chat_cli:main"
+joker2-mcp = "dcsctl.adapters.mcp_server:main"
 dcs-mcp = "dcsctl.adapters.mcp_server:main"
 
 [project.optional-dependencies]

@@ -510,17 +510,31 @@ def test_flight_engineer_slash_assistant_and_mcp_wiring(
             "how do I get more power?",
         )
 
-    # Slash _finish stages destructive controls when confirm_destructive=True.
+    # Slash _finish enforces repeat-call guard when confirm_destructive=True (1x refused, 3x runs).
     eject_tool = Tool("native", "d83", "bind", "Eject (3 times)", "Emergency")
-    staged = slash_commands._finish(
+    refused = slash_commands._finish(
         store,
         ("k", cid),
         slash_commands.Prompt("F-16C_50", "s1", (), 9e9),
         eject_tool,
         None,
         stop,
+        "eject",
     )
-    assert "CONFIRM REQUIRED" in staged
+    assert "Repeat call required" in refused
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Eject: sent.")
+    assert (
+        slash_commands._finish(
+            store,
+            ("k", cid),
+            slash_commands.Prompt("F-16C_50", "s1", (), 9e9),
+            eject_tool,
+            None,
+            stop,
+            "eject eject eject",
+        )
+        == "Eject: sent."
+    )
 
     server = mcp_server.create_server(store)
     tools_map = {t.name: t.fn for t in server._tool_manager.list_tools()}

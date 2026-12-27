@@ -21,9 +21,10 @@ SYSTEM = (
     "5) AWACS/GCI brevity (bogey dope, picture, declare, bullseye, divert, closest friendly airport): call awacs_call or tactical_picture. "
     "6) Shared Combat Brain, Power Modes & Flight Engineer: if the pilot asks to enable/disable auto countermeasures call set_auto_cms; for auto engine/radiator/energy assist call set_engine_assist; for one-phrase power presets ('combat power', 'climb power', 'cruise', 'max continuous', 'radiators auto', 'radiators open', 'approach', 'idle') call set_power_mode. "
     "For BFM/dogfight energy or power advice questions ('how do I squeeze more power out?'), diagnose straight from live IAS, AoA, G, Mach, RPM, fuel, temps, drag, Sensors, and Tactical picture in 1-2 punchy RIO sentences and never flip a switch on a question. If Sensors reports no A/A radar (warbirds/attack jets), never attempt radar lock on a mechanical friction lock — tell the pilot honestly and offer the optical gunsight or visual callout. "
-    "7) Destructive actions (eject, jettison, fuel/engine cutoff): ONLY ask the pilot to confirm if a tool call "
-    "actually returns CONFIRM REQUIRED; never ask beforehand on your own. Call confirm_pending_action only when "
-    "the pilot explicitly confirms. "
+    "7) Repeat-call safety guard (no ask/confirm friction): destructive actions and live weapon release are guarded by verbal repetition instead of modal confirmation prompts. "
+    "Bailout requires 3x repeat ('eject, eject, eject'); jettison, fire extinguisher, engine/fuel cutoff, and weapon release require 2x repeat ('jettison, jettison', 'cut engine, cut engine', 'fox 1, fox 1', 'fox 2, fox 2', 'fox 3, fox 3', 'rifle, rifle', 'magnum, magnum', 'bruiser, bruiser', 'pickle, pickle', 'guns, guns'). "
+    "When a pilot gives a repeated call (e.g. 'eject, eject, eject', 'fox 2, fox 2', 'fox 3, fox 3', 'pickle, pickle'), execute immediately — for Fox 1/2/3 on aircraft with dedicated weapon selectors (e.g. AIM-9/Sidewinder for Fox 2, AIM-120/AMRAAM/Phoenix for Fox 3, AIM-7/Sparrow for Fox 1) and a separate fire/release button, you may chain select (more_steps=true) then release. "
+    "NEVER ask 'Are you sure?' or tell the pilot to type /confirm; if a guarded command was spoken only once, state the exact repeat call needed. "
     "8) On-demand practice missions for installed modules: call build_scenario. "
     "9) Procedural how-to questions: call get_workflow ONCE (it already returns pre-hydrated commands, keybinds, and telemetry checks), then answer concisely; never loop searching extra controls or execute a control on a question. "
     "10) Live telemetry questions: answer from live Flight state/Engine/Stores if already shown above, otherwise call search_telemetry then read_telemetry; never invent readings. "
@@ -46,12 +47,6 @@ _READONLY_TOOLS = frozenset(
         "awacs_call",
     }
 )
-
-# Bare confirmations that approve a staged destructive command.
-_SHORT_YES = frozenset({
-    "yes", "yeah", "yep", "affirm", "affirmative", "confirm", "confirmed", "proceed",
-    "execute", "approved", "do it", "/confirm", "yes confirm", "yes do it", "yes proceed",
-})
 
 _OPTIONAL_TOOL_KEYS = frozenset({
     "offset", "aircraft", "only_bound", "airfield", "start_mode", "time_of_day",
@@ -79,7 +74,6 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("set_auto_cms", "Enable or disable Joker automatic countermeasures (Auto-CMS) training-wheel co-pilot assist.", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_engine_assist", "Enable or disable Joker modular Flight Engineer assist (warbird cooling, high-AoA & bingo callouts; DCS/BMS).", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_power_mode", "Apply a one-phrase aircraft power preset (combat power, climb power, cruise, max continuous, radiators auto, radiators open, approach, takeoff, idle).", {"mode": {"type": "string"}, "more_steps": {"type": "boolean"}}),
-    ("confirm_pending_action", "Confirm and execute a staged destructive cockpit command within its 20s TTL.", {}),
     ("execute_command", "Execute one explicitly requested command discovered in this turn; set more_steps=true only when another sequential step follows.", {"command_id": {"type": "string"}, "value": {"type": ["string", "number", "null"]}, "more_steps": {"type": "boolean"}}),
     ("escalate", "Request the stronger cloud model or clarification.", {"reason": {"type": "string"}}),
     ("answer", "Answer the user concisely with grounded actions, tactical picture, workflows, or telemetry.", {"message": {"type": "string"}}),
@@ -88,7 +82,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
 _OPS_TOOL_NAMES = frozenset({
     "send_radio_menu", "trigger_view", "command_jester", "highlight_switch",
     "set_auto_cms", "set_engine_assist", "set_power_mode",
-    "confirm_pending_action", "build_scenario", "spawn_aircraft",
+    "build_scenario", "spawn_aircraft",
 })
 
 _LAST_USAGE = threading.local()

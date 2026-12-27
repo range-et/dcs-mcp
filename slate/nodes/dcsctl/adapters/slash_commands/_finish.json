@@ -1,19 +1,22 @@
 {
   "slate": 3,
   "name": "_finish",
-  "intent": "Finish a slash-command control dispatch, staging destructive controls with 2-step confirmation when confirm_destructive is enabled.",
-  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). NEVER use numpy or np — return str directly! Signature: def _finish(store: ChatStore, key: tuple[str, str], prompt: Prompt, tool: Tool, value_text: str | None, stop: threading.Event) -> str:. reason = dcs_tools.describe(tool)['unavailable']. If reason: return f'{tool.label}: unavailable — {reason}.'. If tool.value_schema and value_text is None: prompt.tools, prompt.value = (tool,), True; _remember(key, prompt); return f'{tool.label} — enter value: {tool.value_schema}\\n/cancel to cancel.'. value = _value(value_text, tool) if value_text is not None and tool.value_schema else None. With _lock: _pending.pop(key, None). settings = store.settings(). cid = dcs_tools.command_id(tool). If getattr(settings, 'confirm_destructive', True) and is_destructive_request('', tool.label, value): return cockpit_ops.stage_destructive(key[1], cid, prompt.aircraft, prompt.session, tool.label, value). Return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop). Unit Check ONLY: def test_fin(tmp_path, monkeypatch): s = ChatStore(tmp_path); monkeypatch.setattr(dcs_tools, 'execute', lambda *a: 'ok'); assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'",
+  "intent": "Finish a slash-command control dispatch, enforcing repeat-call safety (eject x3; jettison/cutoff/weapon release x2) when Guard: Repeat is enabled.",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). NEVER use numpy or np — return str directly! Signature: def _finish(store: ChatStore, key: tuple[str, str], prompt: Prompt, tool: Tool, value_text: str | None, stop: threading.Event, user_text: str = '') -> str:. reason = dcs_tools.describe(tool)['unavailable']. If reason: return f'{tool.label}: unavailable — {reason}.'. If tool.value_schema and value_text is None: prompt.tools, prompt.value = (tool,), True; _remember(key, prompt); return f'{tool.label} — enter value: {tool.value_schema}\\n/cancel to cancel.'. value = _value(value_text, tool) if value_text is not None and tool.value_schema else None. With _lock: _pending.pop(key, None). settings = store.settings(). cid = dcs_tools.command_id(tool). g_st, g_msg = evaluate_repeat_guard(user_text, tool.label, value). If g_st == 'mismatch': return f'{tool.label}: blocked ({g_msg}).'. If g_st == 'repeat_required' and getattr(settings, 'confirm_destructive', True): return g_msg. Return dcs_tools.execute(settings, cid, value, prompt.aircraft, prompt.session, stop, user_text=user_text). Unit Check ONLY: def test_fin(tmp_path, monkeypatch): s = ChatStore(tmp_path); monkeypatch.setattr(dcs_tools, 'execute', lambda *a, **kw: 'ok'); assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'",
   "check": [
     "def test__finish(tmp_path, monkeypatch):",
     "    s = ChatStore(tmp_path)",
-    "    monkeypatch.setattr(dcs_tools, 'execute', lambda *a: 'ok')",
-    "    assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'"
+    "    monkeypatch.setattr(dcs_tools, 'execute', lambda *a, **kw: 'ok')",
+    "    assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), Tool('native', 'd1', 'bind', 'Lights', 'Cat'), None, threading.Event()) == 'ok'",
+    "    ej = Tool('native', 'd83', 'bind', 'Eject (3 times)', 'Emergency')",
+    "    assert 'Repeat call required' in _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), ej, None, threading.Event(), 'eject')",
+    "    assert _finish(s, ('k', 'c1'), Prompt('F-15C', 's1', (), 9e9), ej, None, threading.Event(), 'eject eject eject') == 'ok'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/slash_commands/_finish",
     "state": "passed",
-    "timestamp": 1798312563060,
-    "sourceHash": "sha256:9f5e691925aefa82906354f179f1c46097a3f8766d65b3d504441369b8fde55b",
+    "timestamp": 1798356131497,
+    "sourceHash": "sha256:cd25d1cbb6a4525edd24f2027d9dd44e4c3236cfa71b4e5638b2d5755d0b3401",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -21,13 +24,14 @@
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
     ]
   },
+  "describedBy": "human",
   "locked": false,
   "order": 5,
   "imports": [
     "import threading",
-    "from dcsctl.adapters import cockpit_ops, dcs_tools",
+    "from dcsctl.adapters import dcs_tools",
     "from dcsctl.adapters.chat_store import ChatStore",
-    "from dcsctl.core.semantic_guard import is_destructive_request"
+    "from dcsctl.core.semantic_guard import evaluate_repeat_guard"
   ],
   "uses": [
     "dcsctl/adapters/slash_commands/_prelude",
@@ -37,5 +41,5 @@
     "dcsctl/adapters/slash_commands/_value"
   ],
   "codeFile": "_finish.py",
-  "codeHash": "sha256:9f5e691925aefa82906354f179f1c46097a3f8766d65b3d504441369b8fde55b"
+  "codeHash": "sha256:cd25d1cbb6a4525edd24f2027d9dd44e4c3236cfa71b4e5638b2d5755d0b3401"
 }

@@ -1,9 +1,4 @@
-def reply(
-    store: ChatStore,
-    chat: str,
-    text: str,
-    stop: threading.Event,
-) -> str | None:
+def reply(store: ChatStore, chat: str, text: str, stop: threading.Event) -> str | None:
     key = (str(store.path.resolve()), chat)
     text = text.strip()
     with _lock:
@@ -16,11 +11,10 @@ def reply(
     if low == '/cancel':
         with _lock:
             _pending.pop(key, None)
-        cockpit_ops.cancel_destructive(chat)
         return 'Cancelled.'
     settings = store.settings()
     profile = Path(settings.dcs_dir) if settings.dcs_dir else Path('.')
-    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power', '/confirm') or low.startswith(('/feedback ', '/assist ', '/power ', '/confirm '))) else None
+    offline = _offline_slash(store, profile, chat, text, stop) if (settings.dcs_dir or low in ('/debrief', '/feedback', '/assist', '/power') or low.startswith(('/feedback ', '/assist ', '/power '))) else None
     if offline is not None:
         with _lock:
             _pending.pop(key, None)
@@ -45,14 +39,14 @@ def reply(
     if exact_id:
         if tail and not exact_id[0].value_schema:
             return 'This command takes no value.'
-        return _finish(store, key, prompt, exact_id[0], tail or None, stop)
+        return _finish(store, key, prompt, exact_id[0], tail or None, stop, query)
     selected = _choose(tools, query) or tuple(t for t in tools if dcs_tools.matches(t.label, query))
     if head not in ("commands", "help") and query and len(selected) == 1:
-        return _finish(store, key, prompt, selected[0], None, stop)
+        return _finish(store, key, prompt, selected[0], None, stop, query)
     if not selected and tail and head not in ('commands', 'help'):
         inl = _inline_value_match(tools, query, head, tail)
         if inl is not None:
-            return _finish(store, key, prompt, inl[0], inl[1], stop)
+            return _finish(store, key, prompt, inl[0], inl[1], stop, query)
     if not selected:
         return 'No matching installed control. Use /workflow, /commands, /bindings, or /<control words>.'
     prompt.tools = selected[:30]

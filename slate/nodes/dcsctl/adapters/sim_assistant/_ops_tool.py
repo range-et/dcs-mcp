@@ -11,9 +11,9 @@ def _ops_tool(
         return None, None
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'confirm_pending_action') and user_text.strip() and is_question_or_negated_action(user_text):
-        raise ValueError('Do not execute cockpit ops on a question or negated request.')
     more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
+    if name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and user_text.strip() and is_question_or_negated_action(user_text):
+        raise ValueError('Do not execute cockpit ops on a question or negated request.')
     if name in ('set_auto_cms', 'set_engine_assist'):
         en = arguments.get('enabled')
         if not isinstance(en, bool):
@@ -41,20 +41,11 @@ def _ops_tool(
             raise ValueError(f'{name} requires a {key} string.')
         out = fn(settings, val, stop)
         return (None, {'executed': out}) if more else (out, {})
-    if name == 'confirm_pending_action':
-        clean = user_text.strip().lower().rstrip('.! ').strip()
-        has_yes = clean in _SHORT_YES or bool(re.fullmatch(r'/confirm|(?:yes[\s,]+)?(?:i\s+)?confirm(?:ed)?(?:\s+(?:it|that|this|eject(?:ion)?|jettison|cutoff|shutoff|action|command))?', clean))
-        if not has_yes:
-            raise ValueError('Pilot must explicitly confirm before executing a pending destructive command.')
-        return cockpit_ops.confirm_destructive(settings, chat_id, stop), {}
-    if name == 'spawn_aircraft':
-        if not settings.commands_enabled:
-            raise ValueError('Enable cockpit commands in Settings first.')
-        ac = arguments.get('aircraft')
-        if not isinstance(ac, str) or not ac.strip():
-            raise ValueError(f'{name} requires an aircraft string.')
-        return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}
     ac = arguments.get('aircraft')
     if not isinstance(ac, str) or not ac.strip():
         raise ValueError(f'{name} requires an aircraft string.')
+    if name == 'spawn_aircraft':
+        if not settings.commands_enabled:
+            raise ValueError('Enable cockpit commands in Settings first.')
+        return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}
     return None, _scenario_tool(settings, ac, arguments)

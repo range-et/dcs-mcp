@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Verified DCS radio comms menu steps, desktop view commands (no VR), and 2-step confirmation."""
+"""Verified DCS radio comms menu steps and desktop view commands (no VR)."""
 
 RADIO_MENU_IDS: dict[str, int] = {
     "open": 179,
@@ -64,4 +64,3 @@ DESKTOP_VIEW_COMMANDS: dict[str, tuple[int, str]] = {
 }
 
 MAX_RADIO_STEPS = 6
-DEFAULT_CONFIRM_TTL_S = 20.0

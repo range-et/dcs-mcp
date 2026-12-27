@@ -7,7 +7,7 @@ language into catalogue-backed commands. Explicit slash commands, prompted argum
 terminal clients and MCP tools use the same command and observation service.
 Mission-level agents may plan and act using that interface. CLI-only takeoff/landing
 and an agent-driven simulated drone engagement are acceptance targets, not completed
-capabilities. See [the backlog](https://github.com/range-et/dcs-mcp/issues/50).
+capabilities. See [the backlog](https://github.com/range-et/joker_2/issues/50).
 
 Earlier implementation slices and their test counts are retained below as history.
 They do not supersede this contract or establish current end-to-end acceptance.

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "Unified adapter boundary for live radio menu, desktop views, F-14 Jester, AWACS brevity, 2-step destructive confirmation, and .miz scenario building.",
+  "intent": "Unified adapter boundary for live radio menu, desktop views, F-14 Jester, AWACS brevity, 3D highlighting, and .miz scenario building.",
   "contract": "Deterministic typed prelude for dcsctl/adapters/cockpit_ops.",
   "describedBy": "human",
   "locked": false,
@@ -13,9 +13,8 @@
     "from pathlib import Path",
     "from typing import Any",
     "from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical",
-    "from dcsctl.core.radio_views import PendingConfirmation",
     "from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:116d5b630a221215c0c1f4b5a2933b76fd121007e81ea96eea7b619c212ba03b"
+  "codeHash": "sha256:83f66be31fa5590c13d458d97d356bb0a9da6a867ff31440ad87d9f93896856b"
 }

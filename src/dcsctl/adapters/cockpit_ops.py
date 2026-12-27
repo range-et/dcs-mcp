@@ -4,8 +4,7 @@ import math
 import threading
 from pathlib import Path
 from typing import Any
-from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, sim_registry, highlight
-from dcsctl.core.radio_views import PendingConfirmation
+from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight, sim_registry
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
 from dcsctl.adapters.dcs_tools import random_scenario_flow
 from dcsctl.core.assists import SimId
@@ -15,20 +14,18 @@ from dcsctl.core import errors as core_errors
 from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError, DcsctlError
-from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command, stage_confirmation, consume_confirmation, cancel_confirmation
+from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command
 from dcsctl.core.crew_ai import resolve_jester_action
 from dcsctl.core.tactical import format_awacs_call, normalize_fuel_kg
 from dcsctl.core.scenario_builder import ScenarioSpec, write_scenario_miz
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/_prelude
-# intent: Unified adapter boundary for live radio menu, desktop views, F-14 Jester, AWACS brevity, 2-step destructive confirmation, and .miz scenario building.
+# intent: Unified adapter boundary for live radio menu, desktop views, F-14 Jester, AWACS brevity, 3D highlighting, and .miz scenario building.
 # contract: Deterministic typed prelude for dcsctl/adapters/cockpit_ops.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Shared Joker cockpit ops adapter tools for chat, slash commands, LLM, and MCP."""
 
-_CONFIRM_LOCK = threading.Lock()
-_PENDING_CONFIRMATIONS: dict[tuple[str, str], PendingConfirmation] = {}
 _AWACS_MODES = frozenset({"picture", "bogey_dope", "declare", "bullseye", "divert"})
 
 
@@ -152,75 +149,6 @@ def build_scenario(
         raise InvalidInputError(str(exc)) from None
     target = write_scenario_miz(spec, profile / "Missions" / "Joker", filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile))
     return {"path": str(target), "aircraft": spec.aircraft, "airfield": spec.airfield, "start_mode": spec.start_mode, "time_of_day": spec.time_of_day, "weather": spec.weather, "situation": spec.situation, "use_carrier": spec.use_carrier, "bandit_aircraft": spec.bandit_aircraft, "bandit_count": spec.bandit_count if spec.bandit_aircraft else 0, "include_awacs": spec.include_awacs, "include_tanker": spec.include_tanker}
-
-
-# slate: nodes/dcsctl/adapters/cockpit_ops/stage_destructive
-# intent: Thread-safely stage a 2-step pending destructive cockpit command confirmation for a conversation and live aircraft session.
-# contract: Keep <12 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def stage_destructive(conversation_id: str, command_id: str, aircraft: str, session: str, label: str, value: Any = None) -> str:. With _CONFIRM_LOCK: item = stage_confirmation(_PENDING_CONFIRMATIONS, conversation_id, command_id, aircraft, session, label, value). val_note = '' if item.value is None else f' (value={item.value})'. Return f'CONFIRM REQUIRED (20s): {item.label}{val_note} on {item.aircraft}. Reply /confirm to execute, or /cancel to abort.'. ZERO imports! In Unit Check, write ONLY: def test_sd(): msg = stage_destructive('c1', 'id1', 'F-16C_50', 's1', 'Jettison', 1); assert 'CONFIRM REQUIRED' in msg and cancel_destructive('c1') is True
-def stage_destructive(
-    conversation_id: str,
-    command_id: str,
-    aircraft: str,
-    session: str,
-    label: str,
-    value: Any = None,
-) -> str:
-    with _CONFIRM_LOCK:
-        item = stage_confirmation(
-            _PENDING_CONFIRMATIONS,
-            conversation_id,
-            command_id,
-            aircraft,
-            session,
-            label,
-            value,
-        )
-    val_note = "" if item.value is None else f" (value={item.value})"
-    return f"CONFIRM REQUIRED (20s): {item.label}{val_note} on {item.aircraft}. Reply /confirm to execute, or /cancel to abort."
-
-
-# slate: nodes/dcsctl/adapters/cockpit_ops/confirm_destructive
-# intent: Consume and execute a staged destructive cockpit command for the live DCS or optional simulator (BMS / Nuclear Option) session upon explicit pilot confirmation.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 4 return statements! Use dcs_tools, sim_registry, consume_confirmation, _CONFIRM_LOCK, _PENDING_CONFIRMATIONS, ChatSettings, DcsctlError, InvalidInputError (all in scope). Signature: def confirm_destructive(settings: ChatSettings, conversation_id: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir). Try: session = dcs_tools.identity(profile)['session']; except DcsctlError: active = sim_registry.active_optional_sim(settings.enabled_sims); (if active is None: raise); session = active[1].session or f'{active[0].sim_id}-live'. With _CONFIRM_LOCK: item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, session). If item is None: return 'No pending confirmation (none staged or expired).'. If item.command_id.startswith('sim:'): return sim_registry.execute_sim_control(item.command_id, settings.enabled_sims, aircraft=item.aircraft, session=item.session, user_text='', allow_destructive=True). Return dcs_tools.execute(settings, item.command_id, item.value, item.aircraft, item.session, stop, user_text=''). Unit Check ONLY: def test_cd(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, confirm_destructive, ChatSettings(), 'c1', ev)
-def confirm_destructive(
-    settings: ChatSettings,
-    conversation_id: str,
-    stop: threading.Event,
-) -> str:
-    if stop.is_set():
-        raise InterruptedError('Command cancelled.')
-    if not settings.commands_enabled:
-        raise InvalidInputError('Enable cockpit commands in Settings first.')
-    profile = Path(settings.dcs_dir)
-    try:
-        session = dcs_tools.identity(profile)['session']
-    except DcsctlError:
-        active = sim_registry.active_optional_sim(settings.enabled_sims)
-        if active is None:
-            raise
-        session = active[1].session or f'{active[0].sim_id}-live'
-    with _CONFIRM_LOCK:
-        item = consume_confirmation(_PENDING_CONFIRMATIONS, conversation_id, session)
-    if item is None:
-        return 'No pending confirmation (none staged or expired).'
-    if item.command_id.startswith('sim:'):
-        return sim_registry.execute_sim_control(
-            item.command_id, settings.enabled_sims,
-            aircraft=item.aircraft, session=item.session,
-            user_text='', allow_destructive=True
-        )
-    return dcs_tools.execute(
-        settings, item.command_id, item.value,
-        item.aircraft, item.session, stop, user_text=''
-    )
-
-
-# slate: nodes/dcsctl/adapters/cockpit_ops/cancel_destructive
-# intent: Thread-safely cancel any staged pending destructive confirmation for a conversation.
-# contract: Keep <8 lines. Signature: def cancel_destructive(conversation_id: str) -> bool:. With _CONFIRM_LOCK: return cancel_confirmation(_PENDING_CONFIRMATIONS, conversation_id). ZERO imports! In Unit Check, write ONLY: def test_cand(): assert cancel_destructive('none') is False
-def cancel_destructive(conversation_id: str) -> bool:
-    with _CONFIRM_LOCK:
-        return cancel_confirmation(_PENDING_CONFIRMATIONS, conversation_id)
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/highlight_switch

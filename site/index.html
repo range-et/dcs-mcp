@@ -35,7 +35,7 @@
 
     <div class="monad-header__actions">
       <button type="button" class="strata-toggle" data-mn-theme-toggle aria-label="Toggle light or dark theme">◑</button>
-      <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/range-et/joker_2" class="atomos-btn atomos-btn--ghost atomos-btn--sm" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
 
@@ -61,7 +61,7 @@
         <div class="cover__actions">
           <a href="#quickstart" class="atomos-btn atomos-btn--primary atomos-btn--lg">Quickstart</a>
           <a href="build-log.html" class="atomos-btn atomos-btn--secondary atomos-btn--lg">Build log</a>
-          <a href="https://github.com/range-et/dcs-mcp" class="atomos-btn atomos-btn--ghost atomos-btn--lg" target="_blank" rel="noopener">GitHub ↗</a>
+          <a href="https://github.com/range-et/joker_2" class="atomos-btn atomos-btn--ghost atomos-btn--lg" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
       </div>
 
@@ -90,14 +90,14 @@
           <div class="specs__note">JPL-60 atoms &amp; 7 core/adapter + 2 script flows compiled to <code>src/dcsctl</code></div>
         </div>
         <div class="specs__item">
-          <div class="specs__label">Live coverage &amp; carrier</div>
-          <div class="specs__value">300/300 · 6/6 CV</div>
-          <div class="specs__note">228 DCS · 11 BMS · 7 NO · 6/6 live cat/ski-jump launches</div>
+          <div class="specs__label">Live coverage &amp; voice</div>
+          <div class="specs__value">300/300 · 32/32 · 16/16</div>
+          <div class="specs__note">16 DCS situations · Repeat-Call Guard · 6/6 CV launches</div>
         </div>
         <div class="specs__item">
           <div class="specs__label">Static &amp; unit gates</div>
           <div class="specs__value">100% branch cov</div>
-          <div class="specs__note">1,383 tests · 29/29 mutants · Strict Mypy · Slate CI</div>
+          <div class="specs__note">1,405 tests · 32/32 mutants · Strict Mypy · Slate CI</div>
         </div>
       </div>
     </section>
@@ -145,7 +145,7 @@
               <tr>
                 <td class="nowrap"><strong>Nuclear Option</strong><br><span class="atomos-tag atomos-tag--neutral">Optional plugin</span></td>
                 <td>Optional read-only single-player BepInEx 5 plugin (<code>JokerTelemetryPlugin.cs</code>) exporting 5 Hz atomic JSON (<code>Aircraft</code>, <code>MissileWarning</code>, stations).</td>
-                <td>Live Rewired XML binding parser from registry + default map + Win32 <code>SendInput</code> (Eject gated by confirmation mode).</td>
+                <td>Live Rewired XML binding parser from registry + default map + Win32 <code>SendInput</code> (eject &amp; weapon release guarded by Repeat-Call / Eager mode).</td>
                 <td><code>plan_nuclear_option_cms</code> matches seeker (<code>IR</code> vs <code>ARH</code>/<code>SARH</code>), cycles station if needed, then dispenses.</td>
               </tr>
             </tbody>
@@ -195,14 +195,17 @@
 
         <div class="entry">
           <div class="entry__n">2.3</div>
-          <h3 class="entry__title">Structural safety &amp; Ask / Eager toggle</h3>
-          <div class="entry__code">command_safety_flow · Confirm: Ask / Eager</div>
+          <h3 class="entry__title">Repeat-Call Safety Guard (no Ask/Confirm)</h3>
+          <div class="entry__code">command_safety_flow · Guard: Repeat / Eager</div>
           <p class="entry__text">
             Questions and negations never actuate controls or power modes. Non-radar aircraft
-            refuse combat target-lock against mechanical friction locks or gun triggers. Destructive
-            actions (including 3×-pulse DCS voice eject) default to <code>Confirm: Ask</code> (2-step
-            <code>/confirm</code> on DCS, blocked on BMS/Nuclear Option) and can be toggled to
-            <code>Confirm: Eager</code> in Joker 2's sidebar.
+            refuse combat target-lock against mechanical friction locks or gun triggers. Guarded
+            actions use aviation-native verbal repetition with zero modal confirmation: bailout
+            requires <strong>3× repeat</strong> (<code>"eject, eject, eject"</code> → 3×-pulse DCS eject),
+            while live weapons (<code>"fox 1/2/3"</code>, <code>"rifle"</code>, <code>"pickle"</code>,
+            <code>"guns"</code>) and destructive switches (<code>"jettison"</code>, <code>"fire ext"</code>,
+            <code>"cut engine"</code>) require <strong>2× repeat</strong> — or switch to
+            <code>Guard: Eager</code> in Joker 2's sidebar (cross-mismatches stay hard-blocked).
           </p>
         </div>
 
@@ -266,10 +269,10 @@
             width="762"
             height="572"
             loading="lazy"
-            alt="Joker 2 unified Monad Dark desktop companion window with dark Win32 titlebar, Confirm: Ask toggle, wake-word listening status, and Kokoro TTS enabled"
+            alt="Joker 2 unified Monad Dark desktop companion window with dark Win32 titlebar, sidebar guard toggle, wake-word listening status, and Kokoro TTS enabled"
           >
           <figcaption>
-            <span>Unified Monad Dark desktop companion (<code>chat_ui.py</code> + Win32 dark DWM titlebar/borders) showing the sidebar <code>Confirm: Ask</code> toggle, wake-word intake, and Kokoro-82M neural TTS.</span>
+            <span>Unified Monad Dark desktop companion (<code>chat_ui.py</code> + Win32 dark DWM titlebar/borders) with sidebar safety-guard toggle (<code>Guard: Repeat</code> ↔ <code>Guard: Eager</code>), wake-word intake, and Kokoro-82M neural TTS.</span>
             <span class="hero-figure__tag">Monad Dark · Tk + DWM</span>
           </figcaption>
         </figure>
@@ -492,7 +495,17 @@
               <tr>
                 <td>Python core, adapters, Lua &amp; Slate CI</td>
                 <td class="nowrap"><span class="atomos-tag atomos-tag--success">Automated CI</span></td>
-                <td>1,383 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, Ruff, strict Mypy (145/145), 29/29 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+                <td>1,405 tests at 100.00% statement/branch coverage, 499 Slate nodes &amp; 21 flows (7 wired in <code>src/dcsctl/</code> + 2 in <code>scripts/</code>), 56 Chuck's Guide workflows, 16 DCS tactical situations / 36 multi-sim archetypes, Ruff, dual-platform strict Mypy (146/146), 32/32 mutants killed across all 4 campaigns, 0-warning Release C# DLL, and wheel smoke test.</td>
+              </tr>
+              <tr>
+                <td>Aviation-native Repeat-Call Safety Guard (eject ×3, Fox/weapons ×2)</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>16/16</strong> live DCS World voice trials passed across <code>F-16C_50</code> (7/7), <code>FA-18C_hornet</code> (5/5), and <code>F-15C</code> (4/4) via Kokoro-82M → Faster-Whisper → Option B Hybrid: single <code>eject</code>/<code>fox 2</code>/<code>fox 3</code>/<code>jettison tanks</code> refused in 0.00 s (0 seq change); <code>eject, eject, eject</code> executed locally in 0.47–0.55 s (<code>3x eject</code>); <code>fox 2, fox 2</code> / <code>fox 3, fox 3</code> selected and released weapons with zero Ask/Confirm friction and zero <code>Fire Warning/Extinguisher</code> misfires.</td>
+              </tr>
+              <tr>
+                <td>Expanded 16-situation DCS tactical trials &amp; power-switch guard</td>
+                <td class="nowrap"><span class="atomos-tag atomos-tag--success">Live DCS E2E</span></td>
+                <td><strong>32/32</strong> live DCS World tactical missions passed across all <strong>16 situations</strong> (A/A BVR, WVR Fox-2, guns BFM, Tu-95MS bomber intercept, A/G CAS armor convoy, SEAD vs live Kub/Osa SAMs, anti-ship vs frigate, Stennis/Kuznetsov launch, Case I &amp; Case III night/IMC carrier approaches, KC-135/KC135MPRS AAR, low-fuel divert, land approach, cold start, airshow, free flight; 241 unique <code>.miz</code> generated under <code>%LOCALAPPDATA%\dcsctl\tactical_corpus_v2</code>, 2,238 pruned). Live trial audit caught and fixed airborne <code>Electric Power Switch</code> actuation under ASR garble via a holistic pre-filter + semantic guard + <code>semantic-electrical-power-guard</code> mutant (30/30 killed).</td>
               </tr>
               <tr>
                 <td>Live DCS carrier catapult/ski-jump launches &amp; deck telemetry</td>
@@ -568,14 +581,14 @@ make plugin-install</code></pre>
         </div>
 
         <div class="code-block">
-          <div class="code-block__label">6.3 MCP client configuration (<code>dcs-mcp</code>)</div>
+          <div class="code-block__label">6.3 MCP client configuration (<code>joker2-mcp</code>)</div>
           <pre><code>{
   "mcpServers": {
     "joker": {
       "command": "uv",
       "args": [
-        "run", "--directory", "C:/path/to/dcs-mcp",
-        "dcs-mcp", "--dcs-dir", "C:/Users/you/Saved Games/DCS"
+        "run", "--directory", "C:/path/to/joker_2",
+        "joker2-mcp", "--dcs-dir", "C:/Users/you/Saved Games/DCS"
       ]
     }
   }
@@ -585,7 +598,7 @@ make plugin-install</code></pre>
         <p>
           Full target documentation, Windows NVM auto-discovery, optional Nuclear Option plugin build
           flags, and CI parity checks are documented in
-          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a>.
+          <a href="https://github.com/range-et/joker_2/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a>.
         </p>
       </div>
     </section>
@@ -601,7 +614,7 @@ make plugin-install</code></pre>
         <p>
           Every milestone, field feedback batch, live simulator trial, and verification gate is recorded
           reverse-chronologically in the <a href="build-log.html">Joker 2 build log</a> and mirrored in
-          <a href="https://github.com/range-et/dcs-mcp/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a>.
+          <a href="https://github.com/range-et/joker_2/blob/main/BUILDLOG.md" target="_blank" rel="noopener">BUILDLOG.md ↗</a>.
         </p>
 
         <div class="entries">
@@ -610,7 +623,7 @@ make plugin-install</code></pre>
             <h3 class="entry__title">License</h3>
             <div class="entry__code">GPL-3.0-or-later</div>
             <p class="entry__text">
-              Original code in <code>dcs-mcp</code> is licensed under the GNU General Public License v3
+              Original code in <code>joker_2</code> is licensed under the GNU General Public License v3
               or later. Covers only this repository's code; grants no rights to any flight simulator.
             </p>
           </div>
@@ -662,9 +675,9 @@ make plugin-install</code></pre>
       <div>
         <strong>Repository</strong>
         <ul class="colophon__links">
-          <li><a href="https://github.com/range-et/dcs-mcp" target="_blank" rel="noopener">github.com/range-et/dcs-mcp ↗</a></li>
-          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
-          <li><a href="https://github.com/range-et/dcs-mcp/blob/main/docs/product-scope.md" target="_blank" rel="noopener">Product scope ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2" target="_blank" rel="noopener">github.com/range-et/joker_2 ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2/blob/main/BUILD.md" target="_blank" rel="noopener">BUILD.md ↗</a></li>
+          <li><a href="https://github.com/range-et/joker_2/blob/main/docs/product-scope.md" target="_blank" rel="noopener">Product scope ↗</a></li>
         </ul>
       </div>
     </footer>

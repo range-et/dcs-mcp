@@ -23,8 +23,8 @@ def _resolve_live_context(
     else:
         query = text
     if found is None or str(found.get('session', '')) in ('', 'offline'):
-        eager = not getattr(settings, 'confirm_destructive', True)
-        opt = sim_registry.list_active_sim_controls(enabled, query, CONTEXT_CANDIDATES, allow_destructive=eager)
+        allow_g = (not getattr(settings, 'confirm_destructive', True)) or (evaluate_repeat_guard(text)[0] == 'satisfied')
+        opt = sim_registry.list_active_sim_controls(enabled, query, CONTEXT_CANDIDATES, allow_destructive=allow_g)
         if opt is not None:
             found = opt
             live_ctx = str(opt.get('live_ctx', ''))

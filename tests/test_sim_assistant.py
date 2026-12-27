@@ -233,7 +233,6 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "flight_context",
             "recent_traces",
             "ask_joker",
-            "confirm_pending_action",
         }
         response = await session.call_tool("simulator_status")
         assert not response.isError
@@ -260,7 +259,7 @@ async def test_mcp_tools_share_the_chat_service(
         "observe",
     ):
         monkeypatch.setattr(dcs_tools, target, lambda *_a: {"observed": "true"})
-    monkeypatch.setattr(dcs_tools, "execute", lambda *_a: "sent")
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "sent")
     monkeypatch.setattr(slash_commands, "reply", lambda *_a: "choose an option")
     cases: list[tuple[str, dict[str, Any]]] = [
         ("simulator_status", {}),
@@ -573,3 +572,36 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
     monkeypatch.setattr(dcs_tools, "execute", execute_mock)
     assert "Combat flaps" in agent.reply(store, chat, "flaps copmbat", "key", threading.Event())
     execute_mock.assert_not_called()
+
+    # Local LFM runs step 1 (more_steps=True) then escalates to Cloud without clearing history.
+    store.save_settings(
+        store.settings().model_copy(
+            update={"dcs_dir": str(tmp_path), "cockpit_commands": True, "local_interpreter": "lfm"}
+        )
+    )
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "s1",
+            "commands": [
+                {"id": "c_arm", "label": "Master Arm", "interface": "bind", "unavailable": ""}
+            ],
+        },
+    )
+    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Master Arm: sent.")
+    chain_esc = iter(
+        [
+            invocation(
+                "execute_command", {"command_id": "c_arm", "value": None, "more_steps": True}
+            ),
+            invocation("escalate", {"reason": "need cloud"}),
+            {"content": "Master arm set and checked."},
+        ]
+    )
+    monkeypatch.setattr(agent, "_complete", lambda *_a: next(chain_esc))
+    assert (
+        agent.reply(store, chat, "master arm on", "key", threading.Event())
+        == "Master arm set and checked."
+    )

@@ -937,7 +937,11 @@ def _binding_to_entry(binding: BmsKeyBinding, *, allow_destructive: bool = False
         label=label,
         category=category,
         bindings=(binding.combo_label,) if binding.combo_label else (),
-        unavailable="blocked destructive control" if blocked else "",
+        unavailable=(
+            "guarded action blocked (repeat call required, or switch Guard: Eager in Settings)"
+            if blocked
+            else ""
+        ),
     )
 
 

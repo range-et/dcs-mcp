@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "evaluate_repeat_guard",
+  "intent": "Enforce aviation-native repeat-call safety guards (eject 3x; jettison, fire ext, engine/fuel cutoff, and weapon release Fox 1/2/3/rifle/magnum/bruiser/pickle/guns 2x) while hard-blocking mismatched/hallucinated guarded actuations.",
+  "contract": "Keep <38 lines, ZERO blank lines, ZERO imports, MAX 4 return statements (NO PLR0911!). Format EVERY if-return across 2 lines (NO E701!). Use re, _classify_guarded_kind (all in scope). Signature: def evaluate_repeat_guard(user_text: str, control_label: str = '', control_value: Any = None) -> tuple[str, str]:. uk, ck, u = _classify_guarded_kind(user_text, control_label, control_value). If not uk and not ck: return 'none', ''. If ck and user_text.strip() and uk != ck: return 'mismatch', 'weapon_release_blocked' if ck == 'weapon_release' else 'destructive_command_blocked'. kind = ck or uk; ok = False; cue = ''. If kind == 'eject': ok = max(len(re.findall(r'\\beject\\b', u)), len(re.findall(r'\\bbail\\s*out\\b', u))) >= 3; cue = \"Repeat call required: say 'eject, eject, eject' to eject.\". Elif kind == 'jettison': ok = len(re.findall(r'\\bjettison\\b', u)) >= 2; cue = \"Repeat call required: say 'jettison, jettison' to jettison.\". Elif kind == 'fire_ext': ok = len(re.findall(r'\\bfire\\s*(?:ext(?:inguisher)?|agent)\\b', u)) >= 2; cue = \"Repeat call required: say 'fire ext, fire ext' to discharge.\". Elif kind == 'engine_cutoff': ok = len(re.findall(r'\\b(?:shut[\\s-]*off|cut[\\s-]*off|shut[\\s-]*down|shutdown|kill|stop|cut|throttle\\s+(?:to\\s+)?off)\\b', u)) >= 2; cue = \"Repeat call required: say 'cut engine, cut engine' or 'fuel cutoff, fuel cutoff' to shut down.\". Else: fox = re.findall(r'\\b(fox[123])\\b', u); brev = re.findall(r'\\b(rifle|magnum|bruiser|pickle)\\b', u); (if fox: ok = any(fox.count(tok) >= 2 for tok in set(fox)); tag = f'fox {fox[0][-1]}'; cue = f\"Repeat call required: say '{tag}, {tag}' to fire.\"); (elif brev: ok = any(brev.count(tok) >= 2 for tok in set(brev)); cue = f\"Repeat call required: say '{brev[0]}, {brev[0]}' to release.\"); (else: ok = len(re.findall(r'\\bguns\\b', u)) >= 2 or len(re.findall(r'\\b(?:fire|shoot|launch|release)\\b', u)) >= 2; cue = \"Repeat call required: say 'fox 2, fox 2', 'fox 3, fox 3', or 'pickle, pickle' to release.\"). Return ('satisfied', '') if ok else ('repeat_required', cue). Unit Check ONLY: def test_erg(): assert evaluate_repeat_guard('eject')[0] == 'repeat_required' and evaluate_repeat_guard('eject, eject, eject')[0] == 'satisfied' and evaluate_repeat_guard('fox 2, fox 2', 'Weapon Release Button')[0] == 'satisfied' and evaluate_repeat_guard('fox 2', 'Weapon Release Button')[0] == 'repeat_required'",
+  "check": [
+    "def test_evaluate_repeat_guard():",
+    "    assert evaluate_repeat_guard('gear down', 'LG Handle - DN') == ('none', '')",
+    "    assert evaluate_repeat_guard('eject', 'Eject (3 times)')[0] == 'repeat_required'",
+    "    assert evaluate_repeat_guard('eject eject', 'Eject (3 times)')[0] == 'repeat_required'",
+    "    assert evaluate_repeat_guard('eject, eject, eject', 'Eject (3 times)') == ('satisfied', '')",
+    "    assert evaluate_repeat_guard('fox 2', 'WPN REL Button - Depress')[0] == 'repeat_required'",
+    "    assert evaluate_repeat_guard('fox 2, fox 3', 'WPN REL Button - Depress')[0] == 'repeat_required'",
+    "    assert evaluate_repeat_guard('fox 2, fox 2', 'WPN REL Button - Depress') == ('satisfied', '')",
+    "    assert evaluate_repeat_guard('fox 3, fox 3', 'Weapon Release Button') == ('satisfied', '')",
+    "    assert evaluate_repeat_guard('turn on nav lights', 'Eject (3 times)') == ('mismatch', 'destructive_command_blocked')",
+    "    assert evaluate_repeat_guard('turn on nav lights', 'Weapon Release Button') == ('mismatch', 'weapon_release_blocked')",
+    "    assert evaluate_repeat_guard('fox 2, fox 2', 'Eject (3 times)') == ('mismatch', 'destructive_command_blocked')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/evaluate_repeat_guard",
+    "state": "passed",
+    "timestamp": 1798355897979,
+    "sourceHash": "sha256:40983e9fde797e73ab6f49fd4399415dc3799455b975c34ee60045862044a823",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/semantic_guard/_classify_guarded_kind"
+  ],
+  "codeFile": "evaluate_repeat_guard.py",
+  "codeHash": "sha256:40983e9fde797e73ab6f49fd4399415dc3799455b975c34ee60045862044a823"
+}

@@ -52,6 +52,26 @@ MUTATIONS = [
         "\n        return ''",
     ),
     (
+        "semantic-electrical-power-guard",
+        SEMANTIC_GUARD,
+        "\n        return 'electrical_power_mismatch'",
+        "\n        return ''",
+    ),
+    (
+        "semantic-repeat-eject-guard",
+        SEMANTIC_GUARD,
+        "\n        ok = max(len(re.findall(r'\\beject\\b', u)), "
+        "len(re.findall(r'\\bbail\\s*out\\b', u))) >= 3",
+        "\n        ok = max(len(re.findall(r'\\beject\\b', u)), "
+        "len(re.findall(r'\\bbail\\s*out\\b', u))) >= 1",
+    ),
+    (
+        "semantic-repeat-weapon-guard",
+        SEMANTIC_GUARD,
+        "\n            ok = any(fox.count(tok) >= 2 for tok in set(fox))",
+        "\n            ok = any(fox.count(tok) >= 1 for tok in set(fox))",
+    ),
+    (
         "throttle-percent-range",
         SEMANTIC_GUARD,
         "\n    if percent < 0.0 or percent > 100.0:",

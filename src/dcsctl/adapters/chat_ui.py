@@ -47,8 +47,8 @@ VOICE_MODE_LABELS = {
     "wake": "Wake word 'Joker' (always listening)",
 }
 CONFIRM_MODE_LABELS = {
-    True: "Ask for confirmation (eject, jettison, fuel/engine cutoff)",
-    False: "Eager execution (execute immediately without confirmation)",
+    True: "Repeat-call guard (eject x3; fox 2/3, pickle, jettison x2)",
+    False: "Single-call eager (execute destructive & weapon release on 1 call)",
 }
 
 
@@ -518,7 +518,7 @@ class ChatWindow:
 
     def _sync_toggle_labels(self, settings: ChatSettings) -> None:
         self.tts_label.set("TTS: On" if settings.voice_tts_enabled else "TTS: Off")
-        self.confirm_label.set("Confirm: Ask" if settings.confirm_destructive else "Confirm: Eager")
+        self.confirm_label.set("Guard: Repeat" if settings.confirm_destructive else "Guard: Eager")
 
     def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
         updated = self.store.settings().model_copy(update={"voice_tts_enabled": enabled})
@@ -534,14 +534,14 @@ class ChatWindow:
         )
 
     def _toggle_confirm_mode(self) -> None:
-        ask = not self.store.settings().confirm_destructive
-        updated = self.store.settings().model_copy(update={"confirm_destructive": ask})
+        repeat_guard = not self.store.settings().confirm_destructive
+        updated = self.store.settings().model_copy(update={"confirm_destructive": repeat_guard})
         self.store.save_settings(updated)
         self._sync_toggle_labels(updated)
         self.status.set(
-            "Execution mode: ask for confirmation on destructive actions."
-            if ask
-            else "Execution mode: eager (no confirmation)."
+            "Guard mode: repeat-call (eject x3; fox 2/3, pickle, jettison x2)."
+            if repeat_guard
+            else "Guard mode: single-call eager (no repeat required)."
         )
 
     def _deliver_transcript(self, text: str) -> None:

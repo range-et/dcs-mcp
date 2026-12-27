@@ -72,32 +72,6 @@ def test_radio_views_and_two_step_confirmation() -> None:
     with pytest.raises(InvalidInputError, match="Unknown desktop view command"):
         radio_views.resolve_view_command("vr_recenter")
 
-    # 2-step confirmation store: staging, pruning, cap, consume, expiry, cancel
-    store: dict[tuple[str, str], radio_views.PendingConfirmation] = {}
-    for i in range(65):
-        radio_views.stage_confirmation(
-            store, f"c{i}", f"id{i}", "F-16C_50", "s1", "Jettison", 1, ttl_s=20.0, now=100.0
-        )
-    assert len(store) == 64
-    # Expired entries pruned on next stage
-    staged = radio_views.stage_confirmation(
-        store, "live", "id_live", "F-16C_50", "s1", "Jettison", 1, ttl_s=20.0, now=150.0
-    )
-    assert len(store) == 1
-    assert staged.expires_at == 170.0
-    assert radio_views.consume_confirmation(store, "live", "s1", now=160.0) == staged
-    assert radio_views.consume_confirmation(store, "live", "s1", now=160.0) is None
-    radio_views.stage_confirmation(
-        store, "exp", "id_exp", "F-16C_50", "s1", "Jettison", None, ttl_s=5.0, now=200.0
-    )
-    assert radio_views.consume_confirmation(store, "exp", "s1", now=210.0) is None
-    # Default monotonic clock path + cancel
-    item = radio_views.stage_confirmation(store, "m1", "id_m", "F-16C_50", "s1", "Eject")
-    assert item.command_id == "id_m"
-    assert radio_views.cancel_confirmation(store, "m1") is True
-    assert radio_views.cancel_confirmation(store, "m1") is False
-    assert radio_views.consume_confirmation(store, "missing", "s1") is None
-
 
 def test_f14_jester_crew_ai_and_safety_exclusions() -> None:
     assert "10023" not in {cid for cid, _v, _lbl in crew_ai.JESTER_ACTIONS.values()}
@@ -371,16 +345,12 @@ def _check_cockpit_ops_adapters(
         cockpit_ops.send_view(settings_on, "map", cancelled)
     with pytest.raises(InterruptedError):
         cockpit_ops.send_jester(settings_on, "break_lock", cancelled)
-    with pytest.raises(InterruptedError):
-        cockpit_ops.confirm_destructive(settings_on, "c1", cancelled)
     with pytest.raises(InvalidInputError, match="Enable cockpit"):
         cockpit_ops.send_radio(settings_off, "atc", stop)
     with pytest.raises(InvalidInputError, match="Enable cockpit"):
         cockpit_ops.send_view(settings_off, "map", stop)
     with pytest.raises(InvalidInputError, match="Enable cockpit"):
         cockpit_ops.send_jester(settings_off, "break_lock", stop)
-    with pytest.raises(InvalidInputError, match="Enable cockpit"):
-        cockpit_ops.confirm_destructive(settings_off, "c1", stop)
 
     monkeypatch.setattr(native_commands, "_wait", lambda _d, _s, _q, pfx, _st: pfx)
     assert "sent." in cockpit_ops.send_radio(settings_on, "atc,1", stop)
@@ -490,55 +460,6 @@ def _check_awacs_scenario_and_confirm_adapters(
     with pytest.raises(InvalidInputError):
         cockpit_ops.build_scenario(tmp_path, "f16", airfield="mars")
 
-    # 2-step destructive confirmation end-to-end
-    assert "No pending" in cockpit_ops.confirm_destructive(settings_on, "c_none", stop)
-    msg = cockpit_ops.stage_destructive("c_ok", "cid1", "F-14B", "s1", "Jettison", 1)
-    assert "CONFIRM REQUIRED" in msg
-    monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Jettison: executed.")
-    assert cockpit_ops.confirm_destructive(settings_on, "c_ok", stop) == "Jettison: executed."
-
-
-def test_confirm_destructive_optional_sim_fallback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from dcsctl.adapters import sim_registry  # noqa: PLC0415
-    from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
-
-    settings_on = ChatSettings(
-        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "bms")
-    )
-    stop = threading.Event()
-    monkeypatch.setattr(
-        dcs_tools,
-        "identity",
-        lambda _p: (_ for _ in ()).throw(InvalidInputError("DCS offline")),
-    )
-    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _sims: None)
-    with pytest.raises(InvalidInputError, match="DCS offline"):
-        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop)
-
-    fake_plug = SimpleNamespace(sim_id="bms")
-    monkeypatch.setattr(
-        sim_registry,
-        "active_optional_sim",
-        lambda _sims: (
-            fake_plug,
-            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-live"),
-            ThreatState(),
-        ),
-    )
-    cockpit_ops.stage_destructive(
-        "c_opt", "sim:bms:SimEject", "F-16C_50", "bms-live", "Eject", None
-    )
-    monkeypatch.setattr(
-        sim_registry,
-        "execute_sim_control",
-        lambda cid, _sims, **_kw: f"executed {cid}",
-    )
-    assert (
-        cockpit_ops.confirm_destructive(settings_on, "c_opt", stop) == "executed sim:bms:SimEject"
-    )
-
 
 def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -588,7 +509,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 22
+    assert len(sim_assistant.schemas()) == 21
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }
@@ -607,22 +528,6 @@ def _check_assistant_and_mcp_ops_wiring(
     assert sim_assistant._ops_tool(
         store, settings, "command_jester", {"action": "break_lock"}, stop
     ) == ("Jester ok", {})
-    # confirm_pending_action rejects questions, negations, and non-confirmation phrases
-    for bad_q in ("what is my fuel?", "don't confirm", "can you confirm fuel state?"):
-        with pytest.raises(ValueError, match="question or negated"):
-            sim_assistant._ops_tool(
-                store, settings, "confirm_pending_action", {}, stop, "c1", bad_q
-            )
-    for bad_c in (
-        "yes check my fuel",
-        "confirm my altitude",
-        "can you confirm fuel state",
-        "confirm gear down",
-    ):
-        with pytest.raises(ValueError, match="explicitly confirm"):
-            sim_assistant._ops_tool(
-                store, settings, "confirm_pending_action", {}, stop, "c1", bad_c
-            )
     _, sc_res = sim_assistant._ops_tool(
         store, settings, "build_scenario", {"aircraft": "f16"}, stop
     )
@@ -649,14 +554,16 @@ def _check_assistant_and_mcp_ops_wiring(
         with pytest.raises(ValueError, match="requires"):
             sim_assistant._ops_tool(store, settings, bad_name, bad_args, stop)
 
-    # Stale settings rejected before ops tool dispatch and destructive staging
+    # Stale settings rejected before ops tool dispatch and guarded execute_command
     stale = settings.model_copy(update={"cockpit_commands": False})
     with pytest.raises(ValueError, match="Settings changed"):
         sim_assistant._ops_tool(store, stale, "trigger_view", {"name": "map"}, stop)
 
-    # Disabled cockpit commands never stage destructive confirmation
+    # Disabled cockpit commands never execute guarded commands (both reply & _step_tool)
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False))
     disabled_settings = store.settings()
+    cid_off_chat = store.new_chat()
+    assert "Enable cockpit commands" in sim_assistant.reply(store, cid_off_chat, "eject", "k", stop)
     disc_off = {"cid_off": ("F-14B", "s1", "Jettison Stores", "bind")}
     msg_off, _, _ = sim_assistant._step_tool(
         store,
@@ -676,8 +583,7 @@ def _check_assistant_and_mcp_ops_wiring(
     )
     assert msg_off is not None
     assert "Enable cockpit commands" in msg_off
-    assert cockpit_ops.cancel_destructive("chat_off") is False
-    # Stale settings during destructive execute_command also refuse staging
+    # Stale settings during guarded execute_command also refuse execution
     disc_stale = {"cid_stale": ("F-14B", "s1", "Jettison Stores", "bind")}
     done_s, _, res_s = sim_assistant._step_tool(
         store,
@@ -708,7 +614,7 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     stop: threading.Event,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Chat-scoped destructive staging in _step_tool works seamlessly with /confirm and /cancel
+    # Repeat-call safety guard in _step_tool, reply, slash_commands, and MCP (zero ask/confirm!)
     discovered = {"cid1": ("F-14B", "s1", "Jettison Stores", "bind")}
     msg, _, _ = sim_assistant._step_tool(
         store,
@@ -727,23 +633,34 @@ def _check_chat_confirm_and_mcp_ops_wiring(
         chat="chat_a",
     )
     assert msg is not None
-    assert "CONFIRM REQUIRED" in msg
+    assert "Repeat call required" in msg
     monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Jettison: executed.")
-    # Chat B does not see Chat A's proposal
-    assert "No pending" in (slash_commands.reply(store, "chat_b", "/confirm", stop) or "")
-    # Chat A confirms via /confirm OR via confirm_pending_action with explicit confirmation
-    assert slash_commands.reply(store, "chat_a", "/confirm", stop) == "Jettison: executed."
-    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
-    assert sim_assistant._ops_tool(
-        store, settings, "confirm_pending_action", {}, stop, "chat_a", "yes confirm"
-    ) == ("Jettison: executed.", {})
-    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
-    assert sim_assistant._ops_tool(
-        store, settings, "confirm_pending_action", {}, stop, "chat_a", "I confirm eject"
-    ) == ("Jettison: executed.", {})
-    cockpit_ops.stage_destructive("chat_a", "cid1", "F-14B", "s1", "Jettison Stores", None)
+    # Repeated call executes immediately with zero staging
+    disc_rep = {"cid1": ("F-14B", "s1", "Jettison Stores", "bind")}
+    msg_rep, _, _ = sim_assistant._step_tool(
+        store,
+        settings,
+        {
+            "function": {
+                "name": "execute_command",
+                "arguments": json.dumps({"command_id": "cid1", "value": None}),
+            }
+        },
+        "k",
+        False,
+        disc_rep,
+        stop,
+        user_text="jettison, jettison",
+        chat="chat_a",
+    )
+    assert msg_rep == "Jettison: executed."
+
+    # Zero-latency reply short-circuit refuses single eject/fox calls deterministically
+    chat_fast = store.new_chat()
+    assert "eject, eject, eject" in sim_assistant.reply(store, chat_fast, "eject", "k", stop)
+    assert "fox 2, fox 2" in sim_assistant.reply(store, chat_fast, "fox 2", "k", stop)
+    assert "fox 3, fox 3" in sim_assistant.reply(store, chat_fast, "fox 3", "k", stop)
     assert slash_commands.reply(store, "chat_a", "/cancel", stop) == "Cancelled."
-    assert cockpit_ops.cancel_destructive("chat_a") is False
 
     # _step_tool dispatch through _ops_tool
     msg_v, _, _ = sim_assistant._step_tool(
@@ -756,10 +673,19 @@ def _check_chat_confirm_and_mcp_ops_wiring(
         stop,
     )
     assert msg_v == "View ok"
+    _check_mcp_repeat_guard_wiring(store, settings, stop, monkeypatch)
 
-    # MCP server ops tools + 2-step destructive confirmation + empty profile guard
+
+def _check_mcp_repeat_guard_wiring(
+    store: ChatStore,
+    settings: ChatSettings,
+    stop: threading.Event,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # MCP server ops tools + repeat-call guard + slash repeat support
     server = mcp_server.create_server(store)
     tools_map = {t.name: t.fn for t in server._tool_manager.list_tools()}
+    assert "confirm_pending_action" not in tools_map
     assert tools_map["send_radio_menu"](steps="atc") == "Radio ok"
     assert tools_map["trigger_view"](name="map") == "View ok"
     assert tools_map["command_jester"](action="break_lock") == "Jester ok"
@@ -767,25 +693,49 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     assert tools_map["build_scenario"](aircraft="f16")["aircraft"] == "F-16C_50"
     jettison_tool = catalog_tools.Tool("native", "j1", "bind", "Emergency Jettison", "Weapons")
     safe_tool = catalog_tools.Tool("native", "s1", "bind", "Navigation Lights", "Lights")
+    eject_tool = catalog_tools.Tool("native", "d83", "bind", "Eject (3 times)", "Emergency")
     jid = dcs_tools.command_id(jettison_tool)
     sid = dcs_tools.command_id(safe_tool)
-    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (jettison_tool, safe_tool))
+    monkeypatch.setattr(dcs_tools, "commands", lambda *_a: (jettison_tool, safe_tool, eject_tool))
+    # Slash /eject blocked on 1x and executes on /eject eject eject
+    assert "Repeat call required" in (slash_commands.reply(store, "chat_a", "/eject", stop) or "")
     assert (
-        tools_map["execute_command"](
-            command_id=sid, aircraft="F-14B", session="s1", conversation_id="m1"
-        )
+        slash_commands.reply(store, "chat_a", "/eject eject eject", stop) == "Jettison: executed."
+    )
+    assert "blocked" in slash_commands._finish(
+        store,
+        ("k", "chat_a"),
+        slash_commands.Prompt("F-14B", "s1", (), 9e9),
+        eject_tool,
+        None,
+        stop,
+        "nav lights",
+    )
+    assert (
+        tools_map["execute_command"](command_id=sid, aircraft="F-14B", session="s1")
+        == "Jettison: executed."
+    )
+    assert (
+        tools_map["execute_command"](command_id="unknown_id", aircraft="F-14B", session="s1")
         == "Jettison: executed."
     )
     with pytest.raises(InvalidInputError, match="Aircraft/session changed"):
+        tools_map["execute_command"](command_id=jid, aircraft="F-14B", session="wrong")
+    with pytest.raises(InvalidInputError, match="destructive_command_blocked"):
         tools_map["execute_command"](
-            command_id=jid, aircraft="F-14B", session="wrong", conversation_id="m1"
+            command_id=jid, aircraft="F-14B", session="s1", user_text="turn on nav lights"
         )
-    staged_mcp = tools_map["execute_command"](
-        command_id=jid, aircraft="F-14B", session="s1", conversation_id="m1"
+    refused_mcp = tools_map["execute_command"](
+        command_id=jid, aircraft="F-14B", session="s1", user_text="jettison"
     )
-    assert "CONFIRM REQUIRED" in staged_mcp
-    assert tools_map["confirm_pending_action"](conversation_id="m1") == "Jettison: executed."
-    # Eager execution mode skips 2-step confirmation in both chat/voice and MCP
+    assert "Repeat call required" in refused_mcp
+    assert (
+        tools_map["execute_command"](
+            command_id=jid, aircraft="F-14B", session="s1", user_text="jettison, jettison"
+        )
+        == "Jettison: executed."
+    )
+    # Eager execution mode skips repeat requirement in both chat/voice and MCP
     eager_settings = settings.model_copy(update={"confirm_destructive": False})
     store.save_settings(eager_settings)
     eager_disc = {"cid_eager": ("F-14B", "s1", "Jettison Stores", "bind")}
@@ -807,9 +757,7 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     )
     assert eager_msg == "Jettison: executed."
     assert (
-        tools_map["execute_command"](
-            command_id=jid, aircraft="F-14B", session="s1", conversation_id="m_eager"
-        )
+        tools_map["execute_command"](command_id=jid, aircraft="F-14B", session="s1")
         == "Jettison: executed."
     )
     store.save_settings(settings)
@@ -937,26 +885,31 @@ def test_format_awacs_call_coalition_and_bullseye_property(
 
 
 @given(
-    chat=st.text(min_size=1, max_size=20),
-    session=st.text(min_size=1, max_size=20),
-    ttl=st.floats(1.0, 60.0, allow_nan=False, allow_infinity=False),
-    dt=st.floats(0.0, 120.0, allow_nan=False, allow_infinity=False),
+    n_eject=st.integers(1, 5),
+    fox_code=st.sampled_from(["1", "2", "3"]),
+    n_fox=st.integers(1, 4),
+    sep=st.sampled_from([" ", ", ", ". ", "! "]),
 )
-def test_two_step_confirmation_ttl_and_oneshot_property(
-    chat: str, session: str, ttl: float, dt: float
+def test_repeat_call_guard_thresholds_property(
+    n_eject: int, fox_code: str, n_fox: int, sep: str
 ) -> None:
-    store: dict[tuple[str, str], radio_views.PendingConfirmation] = {}
-    staged = radio_views.stage_confirmation(
-        store, chat, "cid", "F-16C_50", session, "Jettison", 1, ttl_s=ttl, now=100.0
-    )
-    got = radio_views.consume_confirmation(store, chat, session, now=100.0 + dt)
-    if dt >= ttl:
-        assert got is None
+    from dcsctl.core.semantic_guard import evaluate_repeat_guard  # noqa: PLC0415
+
+    ej_phrase = sep.join(["eject"] * n_eject)
+    ej_st, ej_msg = evaluate_repeat_guard(ej_phrase, "Eject (3 times)")
+    if n_eject >= 3:
+        assert (ej_st, ej_msg) == ("satisfied", "")
     else:
-        assert got == staged
-        # One-shot: second consume always returns None
-        assert radio_views.consume_confirmation(store, chat, session, now=100.0 + dt) is None
-    assert radio_views.cancel_confirmation(store, chat) is False
+        assert ej_st == "repeat_required"
+        assert "eject, eject, eject" in ej_msg
+
+    fox_phrase = sep.join([f"fox {fox_code}"] * n_fox)
+    fox_st, fox_msg = evaluate_repeat_guard(fox_phrase, "WPN REL Button - Depress")
+    if n_fox >= 2:
+        assert (fox_st, fox_msg) == ("satisfied", "")
+    else:
+        assert fox_st == "repeat_required"
+        assert f"fox {fox_code}, fox {fox_code}" in fox_msg
 
 
 @given(
@@ -1221,10 +1174,37 @@ def test_c1_eager_destructive_guard_and_h4_offline_confirm(
     )
     assert out == "Eject: executed."
 
-    # H4: /confirm succeeds for optional sims when dcs_dir is blank OR DCS is offline.
-    monkeypatch.setattr(cockpit_ops, "confirm_destructive", lambda _s, cid, _st: f"confirmed:{cid}")
-    for dcs_dir in ("", str(tmp_path)):
-        store.save_settings(
-            ChatSettings(dcs_dir=dcs_dir, cockpit_commands=True, enabled_sims=("nuclear_option",))
-        )
-        assert slash_commands.reply(store, "chat_opt", "/confirm", stop) == "confirmed:chat_opt"
+    # Repeat-call eject executes immediately in Repeat-Call mode without any /confirm round-trip
+    store.save_settings(ask)
+    out_rep, _ = sim_assistant._exec_command(
+        store,
+        ask,
+        {"command_id": "ej", "value": None},
+        {"ej": ("F-14B", "s1", "Eject (3 times)", "bind")},
+        stop,
+        "eject, eject, eject",
+        "c",
+    )
+    assert out_rep == "Eject: executed."
+    # Weapon release Fox 2/3 blocked on 1x and executes immediately on 2x
+    out_f2_1x, _ = sim_assistant._exec_command(
+        store,
+        ask,
+        {"command_id": "wpn", "value": None},
+        {"wpn": ("F-16C_50", "s1", "WPN REL Button - Depress", "bind")},
+        stop,
+        "fox 2",
+        "c",
+    )
+    assert out_f2_1x is not None
+    assert "fox 2, fox 2" in out_f2_1x
+    out_f2_2x, _ = sim_assistant._exec_command(
+        store,
+        ask,
+        {"command_id": "wpn", "value": None},
+        {"wpn": ("F-16C_50", "s1", "WPN REL Button - Depress", "bind")},
+        stop,
+        "fox 2, fox 2",
+        "c",
+    )
+    assert out_f2_2x == "Eject: executed."

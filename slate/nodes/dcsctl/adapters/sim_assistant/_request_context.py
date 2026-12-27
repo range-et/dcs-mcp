@@ -1,10 +1,6 @@
-def _request_context(
-    settings: Any,
-    text: str,
-    discovered: dict[str, tuple[str, str, str, str]],
-) -> tuple[str, list[dict[str, Any]]]:
-    found, live_ctx, air_brk, profile = _resolve_live_context(settings, text)
+def _request_context(settings: Any, text: str, discovered: dict[str, tuple[str, str, str, str]]) -> tuple[str, list[dict[str, Any]]]:
     tools = schemas()
+    found, live_ctx, air_brk, profile = _resolve_live_context(settings, text)
     if found is None:
         return SYSTEM, tools
     ac, sess = str(found.get('aircraft', '')), str(found.get('session', ''))
@@ -23,7 +19,7 @@ def _request_context(
                 if 'destructive' in unav.lower() or 'blocked' in unav.lower():
                     lines.append(f'- [BLOCKED] {lbl}: {unav}')
                 continue
-            if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))):
+            if row['id'] in discovered or is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or (air_brk and any(g in lbl.lower() for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel'))) or (brk_in and 'on/off' not in lbl.lower() and bool(re.search(r'\b(?:off|retract|close|stow|in|decrease)\b', lbl.lower()))):
                 continue
             iface = str(row.get('interface', ''))
             val_p = (row.get('arguments') or {}).get('properties', {}).get('value', {}) if isinstance(row.get('arguments'), dict) else {}
@@ -40,7 +36,7 @@ def _request_context(
             added = 0
             for row in wf.get('commands', []):
                 wlbl = str(row.get('label', ''))
-                if row.get('unavailable') or row['id'] in discovered or is_mechanical_lock_mismatch(text, wlbl, ac):
+                if row.get('unavailable') or row['id'] in discovered or is_mechanical_lock_mismatch(text, wlbl, ac) or evaluate_repeat_guard(text, wlbl)[0] == 'mismatch':
                     continue
                 wf_if, wf_vh = str(row.get('interface', '')), str(row.get('value_hint') or '')
                 tag = f'workflow {wf_if} {wf_vh}'.strip() if wf_if in ('set_state', 'axis', 'jester') and wf_vh else 'workflow'

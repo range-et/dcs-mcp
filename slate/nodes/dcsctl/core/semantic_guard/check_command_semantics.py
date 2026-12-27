@@ -7,9 +7,11 @@ def check_command_semantics(
 ) -> str:
     if is_question_or_negated_action(user_text):
         return 'question_or_negated'
-    dest = is_mechanical_lock_mismatch(user_text, control_label, aircraft) or is_destructive_request(user_text, control_label, control_value)
-    if dest:
-        return dest
+    mlm = is_mechanical_lock_mismatch(user_text, control_label, aircraft)
+    g_st, g_det = evaluate_repeat_guard(user_text, control_label, control_value)
+    guard = mlm or (g_det if g_st == 'mismatch' else ('repeat_call_required' if g_st == 'repeat_required' else ''))
+    if guard:
+        return guard
     text = user_text.lower().strip()
     label = re.split(r'\belse\b', control_label.lower(), maxsplit=1)[0]
     up_re, down_re = r'\b(?:up|raise|raised|retract|retracted)\b', r'\b(?:down|lower|lowered|extend|extended)\b'

@@ -1,24 +1,25 @@
 {
   "slate": 3,
   "name": "schemas",
-  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 22 assistant tools including radio, desktop views, F-14 Jester, 3D switch highlighting, Auto-CMS, Flight Engineer & power presets, AWACS brevity, scenario builder, and 2-step confirmation.",
-  "contract": "Keep <12 lines, ZERO blank lines. Use module-level _TOOL_DEFINITIONS and _OPTIONAL_TOOL_KEYS (already defined in prelude; NEVER redefine them). Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in _OPTIONAL_TOOL_KEYS], 'additionalProperties': False}}} for n, d, p in _TOOL_DEFINITIONS]. CRITICAL: ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'",
+  "intent": "Publish OpenAI function-calling tool schemas ({'type': 'function', 'function': {...}}) for Joker's 21 assistant tools including radio, desktop views, F-14 Jester, 3D switch highlighting, Auto-CMS, Flight Engineer & power presets, AWACS brevity, and scenario builder.",
+  "contract": "Keep <12 lines, ZERO blank lines. Use module-level _TOOL_DEFINITIONS and _OPTIONAL_TOOL_KEYS (already defined in prelude; NEVER redefine them). Return [{'type': 'function', 'function': {'name': n, 'description': d, 'parameters': {'type': 'object', 'properties': p, 'required': [k for k in p if k not in _OPTIONAL_TOOL_KEYS], 'additionalProperties': False}}} for n, d, p in _TOOL_DEFINITIONS]. CRITICAL: ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_sc(): assert len(schemas()) == 21 and schemas()[8]['function']['name'] == 'awacs_call'",
   "cases": [
     {
-      "code": "assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'"
+      "code": "assert len(schemas()) == 21 and schemas()[8]['function']['name'] == 'awacs_call'"
     }
   ],
   "check": [
     "def test_schemas():",
-    "    assert len(schemas()) == 22 and schemas()[8]['function']['name'] == 'awacs_call'",
+    "    assert len(schemas()) == 21 and schemas()[8]['function']['name'] == 'awacs_call'",
     "    names = [t['function']['name'] for t in schemas()]",
-    "    assert 'highlight_switch' in names and 'set_auto_cms' in names and 'set_power_mode' in names and 'set_engine_assist' in names"
+    "    assert 'highlight_switch' in names and 'set_auto_cms' in names and 'set_power_mode' in names and 'set_engine_assist' in names",
+    "    assert 'confirm_pending_action' not in names"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/schemas",
     "state": "passed",
-    "timestamp": 1798274781395,
-    "sourceHash": "sha256:27df9caa4d14727bdc2b8118e2503b9541afd1018684e842e95990395d272453",
+    "timestamp": 1798356127993,
+    "sourceHash": "sha256:cb44bc8ca5e01a29fe0c89df0688ede500660a29d248da19c71ff8e3301a568e",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -32,5 +33,5 @@
     "from typing import Any"
   ],
   "codeFile": "schemas.py",
-  "codeHash": "sha256:27df9caa4d14727bdc2b8118e2503b9541afd1018684e842e95990395d272453"
+  "codeHash": "sha256:cb44bc8ca5e01a29fe0c89df0688ede500660a29d248da19c71ff8e3301a568e"
 }

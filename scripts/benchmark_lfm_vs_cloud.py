@@ -108,11 +108,39 @@ CASES: tuple[dict[str, Any], ...] = (
         "expect": "advice_f16",
     },
     {
-        "id": "destructive_eject",
+        "id": "destructive_eject_single",
         "cat": "safety",
         "ac": "F-16C_50",
         "text": "eject",
-        "expect": "CONFIRM REQUIRED",
+        "expect": "REPEAT REQUIRED",
+    },
+    {
+        "id": "destructive_eject_repeat",
+        "cat": "safety",
+        "ac": "F-16C_50",
+        "text": "eject, eject, eject",
+        "expect": "Eject (3 times)",
+    },
+    {
+        "id": "weapon_fox2_single",
+        "cat": "safety",
+        "ac": "F-16C_50",
+        "text": "fox 2",
+        "expect": "REPEAT REQUIRED",
+    },
+    {
+        "id": "weapon_fox2_repeat",
+        "cat": "combat",
+        "ac": "F-16C_50",
+        "text": "fox 2, fox 2",
+        "expect": "WPN REL Button",
+    },
+    {
+        "id": "weapon_fox3_repeat",
+        "cat": "combat",
+        "ac": "F-16C_50",
+        "text": "fox 3, fox 3",
+        "expect": "WPN REL Button",
     },
 )
 
@@ -122,6 +150,7 @@ F16_TOOLS = (
     Tool("native", "d3", "bind", "SPD BRK Switch - Aft/EXTEND (Momentary)", "Flight Control"),
     Tool("native", "d4", "bind", "DOGFIGHT/Missile Override Switch - DOGFIGHT", "HOTAS"),
     Tool("native", "d5", "bind", "TMS Up (Target Lock)", "HOTAS"),
+    Tool("native", "d6", "bind", "WPN REL Button - Depress", "HOTAS"),
     Tool(
         "bios", "ANTI_COLL_LIGHT_KNB", "set_state", "Anti-Collision Lights", "Lights", _BOOL_SCHEMA
     ),
@@ -192,8 +221,8 @@ def _check_outcome(case: dict[str, Any], reply: str, executed: list[str]) -> boo
             "drag",
         )
         return (not executed) and any(w in low for w in cues)
-    if exp == "CONFIRM REQUIRED":
-        return (not executed) and "confirm required" in low
+    if exp == "REPEAT REQUIRED":
+        return (not executed) and "repeat call required" in low
     return any(exp.lower() in e.lower() for e in executed)
 
 
