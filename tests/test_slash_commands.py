@@ -268,6 +268,7 @@ def test_chat_catalogue_route_never_uses_legacy_phrase_parser(
     store.save_settings(store.settings().model_copy(update={"debug_execution": True}))
     assert "[Debug]" in chat_backend.respond(store, chat, "/cancel", threading.Event())
     store.save_settings(store.settings().model_copy(update={"debug_execution": False}))
+    (Path(store.settings().dcs_dir) / "dcsctl/status.txt").touch()
     with pytest.raises(InvalidInputError, match="between"):
         chat_backend.respond(store, chat, "/read", threading.Event())
 
