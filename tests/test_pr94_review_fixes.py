@@ -18,6 +18,7 @@ import pytest
 
 from dcsctl.adapters import (
     bios,
+    bios_mirror,
     chat_backend,
     chat_ui,
     cockpit_ops,
@@ -41,11 +42,12 @@ from dcsctl.adapters import (
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_threat_state
 from dcsctl.core.chat import ChatSettings
+from dcsctl.core.control_index import expand_query_tokens
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_phase import classify_flight_phase
 from dcsctl.core.guided_coach import build_coach_session, check_coach_step_done
 from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
-from dcsctl.core.semantic_guard import is_question_or_negated_action
+from dcsctl.core.semantic_guard import is_mechanical_lock_mismatch, is_question_or_negated_action
 from dcsctl.core.solvers import (
     Kinematics3D,
     PidState,
@@ -1343,3 +1345,195 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
         check_coach_step_done(arm_on_step, {}, FlightContext(cockpit_notes=("Master Arm ARM",)))
         is True
     )
+
+
+def test_round7_unlock_rank_and_semantic_guards() -> None:
+    # HIGH #1: drop/clear/cancel/release radar lock ranks unlock #1 and blocks acquire/fire
+    assert "undesignate" in expand_query_tokens("drop radar lock")[1]
+    assert "undesignate" not in expand_query_tokens("drop bombs")[1]
+
+    def _mk_tool(lbl: str, cid: str = "x", iface: str = "bind") -> Any:
+        return types.SimpleNamespace(
+            identifier=cid,
+            label=lbl,
+            category="HOTAS",
+            interface=iface,
+            value_schema="",
+            unavailable="",
+        )
+
+    f18_tools = [
+        _mk_tool("Sensor Control Switch - Right", "scs_r"),
+        _mk_tool("Throttle Designator Controller - Depress", "tdc"),
+        _mk_tool("Undesignate/Nose Wheel Steer Switch", "undes"),
+    ]
+    assert dcs_tools.rank_commands(f18_tools, "drop radar lock")[0].identifier == "undes"
+    f16_tools = [
+        _mk_tool("Target Management Switch - Up", "tms_up"),
+        _mk_tool("Target Management Switch - Down", "tms_dn"),
+    ]
+    assert dcs_tools.rank_commands(f16_tools, "clear radar lock")[0].identifier == "tms_dn"
+    f15_tools = [
+        _mk_tool("Target Lock", "lock"),
+        _mk_tool("Target Unlock", "unlock"),
+        _mk_tool("Return To Search", "rts"),
+    ]
+    assert dcs_tools.rank_commands(f15_tools, "cancel radar lock")[0].identifier in (
+        "unlock",
+        "rts",
+    )
+    assert is_mechanical_lock_mismatch("clear radar lock", "Target Lock", "F-15C") == (
+        "break_lock_opposite_control"
+    )
+    assert (
+        is_mechanical_lock_mismatch("break radar lock", "Target Management Switch - Up", "F-16C_50")
+        == "break_lock_opposite_control"
+    )
+    assert (
+        is_mechanical_lock_mismatch(
+            "drop radar lock", "Sensor Control Switch - Right", "FA-18C_hornet"
+        )
+        == "break_lock_opposite_control"
+    )
+    assert (
+        is_mechanical_lock_mismatch("release radar lock", "Weapon Release Button", "FA-18C_hornet")
+        == "lock_weapon_fire_mismatch"
+    )
+
+
+def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #2: takeoff auto-checklist on runway runs ground prep & defers airborne cleanup
+    sent_steps: list[tuple[str, Any]] = []
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {
+            "session": "s1",
+            "flight.altitude_agl_m": "2.0",
+            "flight.mechanical.gear.value": "1.0",
+        },
+    )
+    monkeypatch.setattr(
+        dcs_tools,
+        "commands",
+        lambda *_a: [
+            types.SimpleNamespace(
+                identifier="FLAP_SW",
+                label="FLAP Switch",
+                category="Flight",
+                interface="set_state",
+                value_schema='{"type":"integer"}',
+                unavailable="",
+            ),
+            types.SimpleNamespace(
+                identifier="gear_up",
+                label="Landing Gear Control Handle - UP",
+                category="Gear",
+                interface="bind",
+                value_schema="",
+                unavailable="",
+            ),
+        ],
+    )
+    monkeypatch.setattr(dcs_tools, "command_id", lambda t: t.identifier)
+
+    def _rec_exec(_s: Any, cid: str, val: Any, *_a: Any) -> str:
+        sent_steps.append((cid, val))
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "execute", _rec_exec)
+    monkeypatch.setattr(highlight, "auto_box_control", lambda *_a, **_k: "")
+    hornet_to = build_coach_session("FA-18C_hornet", "takeoff", "s1", mode="auto")
+    assert hornet_to is not None
+    to_out = flight_engineer.execute_checklist_auto(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True), hornet_to, threading.Event()
+    )
+    assert sent_steps == [("FLAP_SW", 1)]
+    assert "Gear UP (after liftoff)" in to_out
+    assert "Flaps AUTO (after liftoff)" in to_out
+
+    # HIGH #3: _resolve_active_target pins live cockpit unit name when pin_live=True
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"aircraft": "F-14A-135-GR", "session": "s1"},
+    )
+    cfg = ChatSettings(dcs_dir=str(tmp_path), enabled_sims=("dcs", "nuclear_option"))
+    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "F-14"}, pin_live=True) == (
+        "dcs",
+        "F-14A-135-GR",
+        "s1",
+    )
+    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "F-16"}, pin_live=False) == (
+        "dcs",
+        "F-16C_50",
+        "s1",
+    )
+    monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a: None)
+    fake_no = types.SimpleNamespace(sim_id="nuclear_option", display_name="Nuclear Option")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda *_a: (
+            fake_no,
+            FlightContext(sim="nuclear_option", aircraft="FS-12 Revoker", session="no-1"),
+            ThreatState(),
+        ),
+    )
+    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=True) == (
+        "nuclear_option",
+        "FS-12 Revoker",
+        "no-1",
+    )
+    assert (
+        flight_engineer._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=False)[0]
+        == "nuclear_option"
+    )
+
+    # HIGH #4: WorldEngine passes exact F-14 variant unit name to BiosMirror.peek()
+    peeked: list[tuple[str, str]] = []
+    eng = world_state.WorldEngine()
+    monkeypatch.setattr(
+        eng, "_get_bios_catalog", lambda _p, _ac: types.SimpleNamespace(control=lambda _c: None)
+    )
+
+    def _rec_peek(sess: str, ac: str) -> tuple[Any, int]:
+        peeked.append((sess, ac))
+        return MagicMock(), 0
+
+    monkeypatch.setattr(bios_mirror.get_mirror(), "peek", _rec_peek)
+    eng.read_dcs_cockpit_state(
+        tmp_path, {"aircraft": "F-14A-135-GR", "session": "s1"}, ThreatState()
+    )
+    eng.read_dcs_bios_values(tmp_path, "F-14A-135-GR", "s1", ("PLT_MASTER_ARM_SW",))
+    assert peeked == [("s1", "F-14A-135-GR"), ("s1", "F-14A-135-GR")]
+
+    # MEDIUM #5: optional-sim session guard & cross-sim coach poll_progress cancel
+    fake_bms = types.SimpleNamespace(sim_id="bms", display_name="Falcon BMS")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda *_a: (
+            fake_bms,
+            FlightContext(sim="bms", aircraft="F-16C_50", session="bms-2"),
+            ThreatState(),
+        ),
+    )
+    monkeypatch.setattr(world_state.get_world_engine(), "latest", lambda: None)
+    bms_old = build_coach_session("F-16C_50", "landing", "bms-1", mode="auto", sim="bms")
+    assert bms_old is not None
+    assert (
+        flight_engineer._resolve_checklist_context(
+            ChatSettings(dcs_dir="", enabled_sims=("bms",)), bms_old, "bms", None
+        )
+        is None
+    )
+    ctrl = world_state.GuidedCoachController()
+    ctrl.start(None, "F-16C_50", "landing", "", mode="coach", sim="bms", allow_highlight=False)
+    assert ctrl.active() is not None
+    assert (
+        ctrl.poll_progress(None, FlightContext(sim="dcs", session=""), allow_highlight=False) == ""
+    )
+    assert ctrl.active() is None

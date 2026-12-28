@@ -307,7 +307,7 @@ class FlightEngineerController:
 
 
 def _resolve_active_target(
-    settings: ChatSettings, arguments: dict[str, Any]
+    settings: ChatSettings, arguments: dict[str, Any], *, pin_live: bool = True
 ) -> tuple[str, str, str]:
     raw_ac = arguments.get("aircraft", "")
     dcs_dir = str(settings.dcs_dir).strip()
@@ -315,13 +315,15 @@ def _resolve_active_target(
     if dcs_dir and "dcs" in enabled:
         st = dcs_runtime.fresh_bridge_status(Path(dcs_dir), 5.0)
         if st and st.get("aircraft") and st.get("session"):
-            ac = world_state._strip_aircraft_arg(raw_ac, st["aircraft"].strip(), "dcs")
+            live_ac = st["aircraft"].strip()
+            ac = live_ac if pin_live else world_state._strip_aircraft_arg(raw_ac, live_ac, "dcs")
             return "dcs", ac, st["session"].strip()
     opt = sim_registry.active_optional_sim(enabled)
     if opt is not None:
         plugin, ctx, _ = opt
-        ac = world_state._strip_aircraft_arg(
-            raw_ac, ctx.aircraft or plugin.display_name, plugin.sim_id
+        live_ac = ctx.aircraft or plugin.display_name
+        ac = (
+            live_ac if pin_live else world_state._strip_aircraft_arg(raw_ac, live_ac, plugin.sim_id)
         )
         return plugin.sim_id, ac, ctx.session
     return "dcs", world_state._strip_aircraft_arg(raw_ac, "", "dcs"), ""
@@ -513,7 +515,7 @@ def _resolve_checklist_context(
             s for s in settings.enabled_sims if s == sim and s != "dcs"
         )
         opt = sim_registry.active_optional_sim(opt_sims) if opt_sims else None
-        if opt is not None:
+        if opt is not None and (not coach.session or opt[1].session == coach.session):
             return opt[1]
     latest = world_state.get_world_engine().latest()
     if (
@@ -523,6 +525,29 @@ def _resolve_checklist_context(
         and latest.session == coach.session
     ):
         return latest.context
+    return None
+
+
+def _precheck_step(
+    coach: CoachSession,
+    step: CoachStep,
+    bios_vals: dict[str, int],
+    ctx: FlightContext | None,
+) -> str | None:
+    if check_coach_step_done(step, bios_vals, ctx):
+        return f"{step.title} (ok)"
+    airborne_cleanup = step.flight_check in ("gear_up", "flaps_up") or (
+        coach.procedure_id == "takeoff" and step.bios_field == "FLAP_SW" and step.bios_target == "2"
+    )
+    if ctx is not None and not ctx.airborne and airborne_cleanup:
+        return f"{step.title} (after liftoff)"
+    if (
+        "salute" in step.command_query.lower()
+        and ctx is not None
+        and ctx.rpm_pct is not None
+        and ctx.rpm_pct < 90.0
+    ):
+        raise ValueError("Spool throttles to MIL/AB (RPM >= 90%) before Pilot Salute.")
     return None
 
 
@@ -569,16 +594,10 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
             if sim == "dcs" and profile is not None and step.bios_field and coach.session
             else {}
         )
-        if check_coach_step_done(step, bios_vals, ctx):
-            done_notes.append(f"{step.title} (ok)")
+        note = _precheck_step(coach, step, bios_vals, ctx)
+        if note is not None:
+            done_notes.append(note)
             continue
-        if (
-            "salute" in step.command_query.lower()
-            and ctx is not None
-            and ctx.rpm_pct is not None
-            and ctx.rpm_pct < 90.0
-        ):
-            raise ValueError("Spool throttles to MIL/AB (RPM >= 90%) before Pilot Salute.")
         try:
             ran = _execute_checklist_step(
                 settings, coach, step, radar_plan, stop, elev_override=elev_override
@@ -607,7 +626,7 @@ def handle_checklist_tool(
     dcs_dir = settings.dcs_dir.strip()
     profile: Path | None = Path(dcs_dir) if dcs_dir else None
     action = str(arguments.get("action", "start")).strip().lower()
-    sim, ac, sess = _resolve_active_target(settings, arguments)
+    sim, ac, sess = _resolve_active_target(settings, arguments, pin_live=action != "list")
     if action == "do_it":
         cur = world_state.get_coach_controller().active()
         if cur is None:

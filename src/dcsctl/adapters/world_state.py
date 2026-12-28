@@ -411,7 +411,7 @@ class WorldEngine:
         catalog = self._get_bios_catalog(profile, bios_ac)
         if catalog is None:
             return (), base_threat
-        memory, frames = bios_mirror.get_mirror().peek(session, bios_ac)
+        memory, frames = bios_mirror.get_mirror().peek(session, aircraft)
         if frames <= 0:
             return (), base_threat
         actual = memory.string(ACFT_NAME)
@@ -440,7 +440,7 @@ class WorldEngine:
         catalog = self._get_bios_catalog(profile, bios_ac)
         if catalog is None:
             return {}
-        memory, frames = bios_mirror.get_mirror().peek(session, bios_ac)
+        memory, frames = bios_mirror.get_mirror().peek(session, aircraft)
         if frames <= 0:
             return {}
         out: dict[str, int] = {}
@@ -821,7 +821,9 @@ class GuidedCoachController:
             cur = self._session
         if cur is None or cur.completed or cur.current_index >= len(cur.steps):
             return ""
-        if cur.session and context.session and cur.session != context.session:
+        if cur.sim != context.sim or (
+            cur.session and context.session and cur.session != context.session
+        ):
             self.cancel(profile, allow_highlight=allow_highlight)
             return ""
         step = cur.steps[cur.current_index]
