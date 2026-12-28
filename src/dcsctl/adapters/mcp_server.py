@@ -373,6 +373,11 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         return trace_store.recent_traces(store, max(1, min(limit, 100)))
 
     @server.tool()
+    def spend_report() -> dict[str, Any]:
+        """Return 4-tier (zero-LLM, local LFM, cloud mini, frontier) token spend and top cloud-leaking intents."""
+        return trace_store.usage_summary(store)
+
+    @server.tool()
     def ask_joker(text: str, conversation_id: str = "default") -> str:
         """Route a live natural-language or slash request through Joker's OpenRouter loop."""
         if store.settings().router == "relay":

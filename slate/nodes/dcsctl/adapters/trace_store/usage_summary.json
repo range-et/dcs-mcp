@@ -1,22 +1,23 @@
 {
   "slate": 3,
   "name": "usage_summary",
-  "intent": "Aggregate local LFM vs OpenRouter call counts, token totals, and USD spend from ChatStore into a dictionary and concise display summary.",
-  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: row = db.execute(\"SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd FROM llm_usage\").fetchone(). n = int(row['n']); lfm = int(row['lfm']); cloud = int(row['cloud']); pt = int(row['pt']); ct = int(row['ct']); usd = round(float(row['usd']), 6). summary = 'LLM spend: $0.0000 (0 calls)' if n == 0 else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'. Return {'total_calls': n, 'lfm_calls': lfm, 'cloud_calls': cloud, 'prompt_tokens': pt, 'completion_tokens': ct, 'cost_usd': usd, 'summary': summary}. In Unit Check, write ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0",
+  "intent": "Aggregate 4-tier (zero_llm, local_lfm, cloud_mini, frontier) call counts, token splits, USD spend, local offload percentage, and top cloud-leaking intents from ChatStore.",
+  "contract": "CRITICAL JPL-60 <= 40 lines! Keep def line, SQL call, list comprehensions, and the final return dict EACH on ONE SINGLE LINE (NEVER split dict keys onto separate lines!). Multi-line PEP-8 (NO semicolons, NO single-line if:), 0 blank lines, 0 imports. Use _ensure_schema, classify_llm_tier (both in scope). def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: rows = db.execute('SELECT provider, model, prompt_tokens, completion_tokens, cost_usd, tier, route_reason, utterance_key FROM llm_usage').fetchall(). buckets: dict[str, list[float]] = {k: [0, 0, 0, 0.0] for k in ('zero_llm', 'local_lfm', 'cloud_mini', 'frontier')}. leaks: dict[tuple[str, str], list[float]] = {}. For r in rows: t = str(r['tier'] or '') or classify_llm_tier(str(r['provider']), str(r['model'])); b = buckets.get(t) or buckets['frontier']; pt_i = int(r['prompt_tokens'] or 0); ct_i = int(r['completion_tokens'] or 0); u_f = float(r['cost_usd'] or 0.0); b[0] += 1; b[1] += pt_i; b[2] += ct_i; b[3] += u_f; if t in ('cloud_mini', 'frontier'): cur = leaks.setdefault((str(r['utterance_key'] or '') or str(r['route_reason'] or '(untagged)'), str(r['route_reason'] or '')), [0, 0, 0.0]); cur[0] += 1; cur[1] += pt_i + ct_i; cur[2] += u_f. zero_c, lfm_c, mini_c, front_c = int(buckets['zero_llm'][0]), int(buckets['local_lfm'][0]), int(buckets['cloud_mini'][0]), int(buckets['frontier'][0]). cloud_c = mini_c + front_c. n = lfm_c + cloud_c. all_turns = n + zero_c. pt = int(sum(v[1] for v in buckets.values())). ct = int(sum(v[2] for v in buckets.values())). usd = round(sum(v[3] for v in buckets.values()), 6). offload_pct = round(100.0 * (zero_c + lfm_c) / all_turns, 1) if all_turns > 0 else 0.0. top_leaks = [{'intent': k[0], 'reason': k[1], 'calls': int(v[0]), 'tokens': int(v[1]), 'cost_usd': round(v[2], 5)} for k, v in sorted(leaks.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))[:8]]. summary = 'LLM spend: $0.0000 (0 calls)' if all_turns == 0 else (f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM / {zero_c} zero-LLM, {offload_pct:.0f}% free, {pt + ct} tokens)' if zero_c > 0 else f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM calls, {pt + ct} tokens)'). Return on ONE SINGLE LINE: {'total_calls': n, 'zero_llm_calls': zero_c, 'lfm_calls': lfm_c, 'cloud_calls': cloud_c, 'cloud_mini_calls': mini_c, 'frontier_calls': front_c, 'prompt_tokens': pt, 'completion_tokens': ct, 'local_tokens': int(buckets['local_lfm'][1] + buckets['local_lfm'][2]), 'cloud_mini_tokens': int(buckets['cloud_mini'][1] + buckets['cloud_mini'][2]), 'frontier_tokens': int(buckets['frontier'][1] + buckets['frontier'][2]), 'cloud_mini_cost_usd': round(buckets['cloud_mini'][3], 6), 'frontier_cost_usd': round(buckets['frontier'][3], 6), 'cost_usd': usd, 'offload_pct': offload_pct, 'top_cloud_intents': top_leaks, 'summary': summary}. Unit Check ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0",
   "check": [
     "def test_us(tmp_path):",
     "    s = ChatStore(tmp_path)",
     "    assert usage_summary(s)['total_calls'] == 0",
-    "    with s.connect() as db:",
-    "        db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', ('openrouter', 'm', (1 << 63) - 1, 0, 0.0, 1.0))",
-    "        db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', ('lfm', 'lfm', 10, 5, 0.0, 2.0))",
-    "    assert usage_summary(s)['total_calls'] == 2"
+    "    record_llm_usage(s, 'zero_llm', 'auto_cms', None, route_reason='cms')",
+    "    record_llm_usage(s, 'lfm', 'lfm', {'prompt_tokens': 300, 'completion_tokens': 20})",
+    "    record_llm_usage(s, 'openrouter', 'anthropic/claude-sonnet-4.6', {'prompt_tokens': 4000, 'completion_tokens': 100, 'cost': 0.02}, route_reason='ops', utterance='lock target')",
+    "    u = usage_summary(s)",
+    "    assert u['total_calls'] == 2 and u['zero_llm_calls'] == 1 and u['frontier_calls'] == 1 and u['offload_pct'] > 60.0"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/trace_store/usage_summary",
-    "state": "passed",
-    "timestamp": 1798346693969,
-    "sourceHash": "sha256:56950fc6216bcc6e00099016340733a3abfcd07300b793c24af7cdf6836db408",
+    "state": "stale",
+    "timestamp": 1798457392516,
+    "sourceHash": "sha256:8efb4d309b455dd6da5957ee1da93393c2432c8772b0d8d7ee15bd710c97bb92",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,8 +32,10 @@
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "uses": [
-    "dcsctl/adapters/trace_store/_ensure_schema"
+    "dcsctl/adapters/trace_store/_ensure_schema",
+    "dcsctl/adapters/trace_store/classify_llm_tier",
+    "dcsctl/adapters/trace_store/record_llm_usage"
   ],
   "codeFile": "usage_summary.py",
-  "codeHash": "sha256:56950fc6216bcc6e00099016340733a3abfcd07300b793c24af7cdf6836db408"
+  "codeHash": "sha256:51c6399b4344c6c31cb9a3ff4470b976dd7ea502612cb9b6cb1104a327a57916"
 }

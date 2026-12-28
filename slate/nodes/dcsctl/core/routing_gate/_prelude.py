@@ -2,7 +2,7 @@
 """Zero-latency deterministic complexity gate routing turns to slimmed local LLM or cloud."""
 
 RouteTarget = Literal["local", "cloud"]
-LocalMode = Literal["none", "command", "power"]
+LocalMode = Literal["none", "command", "power", "checklist", "vector"]
 
 LOCAL_MAX_WORDS = 8
 LOCAL_MAX_CANDIDATES = 5
@@ -36,4 +36,13 @@ LOCAL_SYSTEM_COMMAND = (
 LOCAL_SYSTEM_POWER = (
     "You map one short aircraft power preset phrase to set_power_mode. "
     "Call set_power_mode with the exact normalized mode shown below, or call escalate if uncertain."
+)
+LOCAL_SYSTEM_CHECKLIST = (
+    "You map a pilot cockpit workflow request to coach_procedure. "
+    "Call coach_procedure with the exact suggested action, procedure, and coach_mode below, "
+    "or call escalate ONLY if the request does not match."
+)
+LOCAL_SYSTEM_VECTOR = (
+    "You map a navigation vector/heading/range request to get_vector. "
+    "Call get_vector with the exact suggested target below, or call escalate if uncertain."
 )

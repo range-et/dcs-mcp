@@ -29,6 +29,7 @@
     "src/dcsctl/adapters/native_commands.py",
     "src/dcsctl/adapters/sapi_worker.py",
     "src/dcsctl/adapters/sim_registry.py",
+    "src/dcsctl/adapters/solver_runner.py",
     "src/dcsctl/adapters/transactions.py",
     "src/dcsctl/adapters/tx16s_hid.py",
     "src/dcsctl/adapters/ui_tokens.py",

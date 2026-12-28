@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "WaypointTarget",
+  "kind": "class",
+  "intent": "3D static waypoint or moving intercept target for the unified PID flight solver.",
+  "contract": "Immutable StrictModel for WaypointTarget.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/solvers/_prelude"
+  ],
+  "codeFile": "WaypointTarget.py",
+  "codeHash": "sha256:7f95a181da546d4e1622cf4373b17f16c2d0b35562b6c80fa8e1337413568038"
+}

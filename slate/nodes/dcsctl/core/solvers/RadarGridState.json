@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "RadarGridState",
+  "kind": "class",
+  "intent": "Persistent closed-loop parameter grid-search state for simulator-invariant radar acquisition.",
+  "contract": "Immutable StrictModel for RadarGridState.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "RadarGridState.py",
+  "codeHash": "sha256:05961ca5aa620ebe32fd8ecd118c2a2bd41171a0e7b13a7e74bd85c247f0ef95"
+}

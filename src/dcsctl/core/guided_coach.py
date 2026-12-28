@@ -22,12 +22,17 @@ COACH_AIRCRAFT_ALIASES: dict[str, str] = {
     "MiG-29A": "F-15C",
     "MiG-29S": "F-15C",
     "MiG-29G": "F-15C",
-    "A-10A": "F-15C",
-    "Su-25": "F-15C",
-    "Su-25T": "F-15C",
+    "A-10A": "FC3_ATTACK",
+    "Su-25": "FC3_ATTACK",
+    "Su-25T": "FC3_ATTACK",
     "P-51D-30-NA": "P-51D",
     "TF-51D": "P-51D",
+    "F-5E-3_FC": "F-5E-3_FC",
+    "F-86F_FC": "FC2024_GUN",
+    "MiG-15bis_FC": "FC2024_GUN",
     "BMS_F16": "BMS_F16",
+    "BMS_F15C": "BMS_F16",
+    "BMS_FA18C": "BMS_F16",
     "bms:F-16C_50": "BMS_F16",
     "NUCLEAR_OPTION": "NUCLEAR_OPTION",
 }
@@ -173,7 +178,6 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "RF Switch NORM", "instruction": "Confirm RF Switch is UP in NORM (left aux panel).", "control_query": "RF Switch", "command_query": "RF Switch - NORM", "bios_field": "RF_SW", "bios_target": "2"},
                 {"title": "ICP Master Mode A-A", "instruction": "Press ICP A-A Master Mode button.", "control_query": "ICP Master Mode Button - A-A", "command_query": "ICP Master Mode Button - A-A"},
                 {"title": "Master Arm ARM", "instruction": "Flip MASTER ARM switch UP to ARM.", "control_query": "MASTER ARM Switch", "command_query": "MASTER ARM Switch - MASTER ARM", "bios_field": "MASTER_ARM_SW", "bios_target": "2"},
-                {"title": "Slew Antenna Elevation", "instruction": "Slew ANT ELEV wheel toward bandit altitude band.", "command_query": "ANT ELEV", "command_value": "auto_elev", "optional": "1"},
                 {"title": "Bug & Lock Target (TMS Right / Up)", "instruction": "Press TMS Right (TWS/ACM 30x20) then TMS Up (STT/Bore).", "command_query": "Target Management Switch - Right", "keybind": "TMS Right / TMS Up"},
             ),
         ),
@@ -183,7 +187,6 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Verify FCR & RF Emit", "instruction": "Ensure FCR Switch FCR and RF Switch NORM.", "control_query": "FCR Switch", "command_query": "FCR Switch - FCR", "bios_field": "FCR_PWR_SW", "bios_target": "1"},
                 {"title": "ICP A-A Mode", "instruction": "Ensure ICP A-A Master Mode is selected.", "control_query": "ICP Master Mode Button - A-A", "command_query": "ICP Master Mode Button - A-A"},
-                {"title": "Slew Antenna Elevation", "instruction": "Slew ANT ELEV toward the next bandit's altitude.", "command_query": "ANT ELEV", "command_value": "auto_elev", "optional": "1"},
                 {"title": "Step Next TWS Track (TMS Right)", "instruction": "Press TMS Right to cycle bugged track to the next TWS bandit.", "command_query": "Target Management Switch - Right", "keybind": "TMS Right"},
                 {"title": "Lock Track (TMS Up)", "instruction": "Press TMS Up to promote bugged target to STT if needed.", "command_query": "Target Management Switch - Up", "keybind": "TMS Up"},
             ),
@@ -289,7 +292,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "Tomcat Case I / Airfield Recovery",
             "gear_down",
             (
-                {"title": "Tailhook DOWN", "instruction": "Lower Hook Lever for carrier trap.", "control_query": "PILOT Hook Lever", "command_query": "PILOT Hook Lever", "optional": "1"},
+                {"title": "Tailhook DOWN", "instruction": "Lower Hook Lever for carrier trap.", "control_query": "PILOT Hook Lever", "command_query": "PILOT Hook Lever", "bios_field": "PLT_HOOK_LEVER", "bios_target": "1", "optional": "1"},
                 {"title": "Landing Gear DOWN", "instruction": "Slow <250 kt and lower Gears Down.", "control_query": "PILOT Landing Gear Lever", "command_query": "Gears Down", "flight_check": "gear_down"},
                 {"title": "Flaps DOWN", "instruction": "Lower Flaps Down (<225 kt).", "control_query": "Flap Lever", "command_query": "Flaps Down", "flight_check": "flaps_down"},
             ),
@@ -351,12 +354,168 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
             ),
         ),
+        "a2g_strike": (
+            "FC3 Air-to-Ground Strike Setup",
+            "airborne",
+            (
+                {"title": "Air-to-Ground Mode", "instruction": "Select (7) Air-to-Ground Modes.", "command_query": "(7) Air-to-Ground Modes", "optional": "1"},
+                {"title": "Electro-Optical / Shkval ON", "instruction": "Activate Electro-Optical System (Shkval/TV) if equipped.", "command_query": "Electro-Optical System On/Off", "optional": "1"},
+                {"title": "Laser Ranger / Designator ON", "instruction": "Activate Laser Ranger On/Off for CCIP/guided release.", "command_query": "Laser Ranger On/Off", "optional": "1"},
+                {"title": "Lock Ground Target", "instruction": "Command Target Lock on designated ground target.", "command_query": "Target Lock", "optional": "1"},
+            ),
+        ),
         "defensive_cms": (
             "FC3 Countermeasures Dispense",
             "cms_on",
             (
                 {"title": "Dispense Flares", "instruction": "Release IR flares.", "command_query": "Countermeasures Flares Dispense", "optional": "1"},
                 {"title": "Dispense Chaff", "instruction": "Release radar chaff.", "command_query": "Countermeasures Chaff Dispense", "optional": "1"},
+            ),
+        ),
+    },
+    "FC3_ATTACK": {
+        "cold_start": (
+            "Attacker Cold Start",
+            "rpm>=60",
+            (
+                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch"},
+                {"title": "Close Canopy", "instruction": "Close the canopy.", "command_query": "Canopy Open/Close", "optional": "1"},
+                {"title": "Start Engines", "instruction": "Command Engines Start and wait for RPM > 60%.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
+            ),
+        ),
+        "takeoff": (
+            "Attacker Takeoff & Clean Up",
+            "airborne",
+            (
+                {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
+                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
+            ),
+        ),
+        "a2g_strike": (
+            "Attacker Air-to-Ground Strike Setup",
+            "airborne",
+            (
+                {"title": "Air-to-Ground Mode", "instruction": "Select (7) Air-to-Ground Modes.", "command_query": "(7) Air-to-Ground Modes"},
+                {"title": "Electro-Optical / Shkval ON", "instruction": "Activate Electro-Optical System (Shkval/TV) if equipped.", "command_query": "Electro-Optical System On/Off", "optional": "1"},
+                {"title": "Laser Ranger / Designator ON", "instruction": "Activate Laser Ranger/Designator if equipped.", "command_query": "Laser Ranger On/Off", "optional": "1"},
+                {"title": "Lock Ground Target", "instruction": "Command Target Lock on designated ground target.", "command_query": "Target Lock", "optional": "1"},
+            ),
+        ),
+        "bfm_dogfight": (
+            "Attacker Visual Guns / IR Self-Defense",
+            "airborne",
+            (
+                {"title": "Select Cannon", "instruction": "Select Cannon for visual/guns defense (no A/A radar).", "command_query": "Cannon"},
+            ),
+        ),
+        "landing": (
+            "Attacker Approach & Landing Setup",
+            "gear_down",
+            (
+                {"title": "Navigation Mode", "instruction": "Select (1) Navigation Modes.", "command_query": "(1) Navigation Modes", "optional": "1"},
+                {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On to decelerate.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
+                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
+                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
+            ),
+        ),
+        "defensive_cms": (
+            "Attacker Countermeasures Dispense",
+            "cms_on",
+            (
+                {"title": "Dispense Flares", "instruction": "Release IR flares.", "command_query": "Countermeasures Flares Dispense", "optional": "1"},
+                {"title": "Dispense Chaff", "instruction": "Release radar chaff.", "command_query": "Countermeasures Chaff Dispense", "optional": "1"},
+            ),
+        ),
+    },
+    "F-5E-3_FC": {
+        "cold_start": (
+            "F-5E FC Cold Start",
+            "rpm>=60",
+            (
+                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch", "optional": "1"},
+                {"title": "Start Engines", "instruction": "Command Engines Start.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
+            ),
+        ),
+        "takeoff": (
+            "F-5E FC Takeoff & Clean Up",
+            "airborne",
+            (
+                {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
+                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
+            ),
+        ),
+        "aa_lock": (
+            "F-5E FC Search Radar & Lock",
+            "radar_lock",
+            (
+                {"title": "BVR Air-to-Air Mode", "instruction": "Select (2) Air-to-Air Beyond Visual Range Modes.", "command_query": "(2) Air-to-Air Beyond Visual Range Modes"},
+                {"title": "Radar Emit ON", "instruction": "Toggle Radar On/Off.", "command_query": "Radar On/Off"},
+                {"title": "Lock Target", "instruction": "Command Target Lock on radar return.", "command_query": "Target Lock"},
+            ),
+        ),
+        "lock_next_target": (
+            "F-5E FC Drop & Lock Next Target",
+            "radar_lock",
+            (
+                {"title": "Return To Search", "instruction": "Drop current lock.", "command_query": "Radar - Return To Search", "optional": "1"},
+                {"title": "Lock Next Target", "instruction": "Lock next target.", "command_query": "Target Lock"},
+            ),
+        ),
+        "bfm_dogfight": (
+            "F-5E FC WVR Dogfight Bore & Gun",
+            "radar_lock",
+            (
+                {"title": "Close Air Combat Bore Mode", "instruction": "Select (4) Close Air Combat Bore Mode.", "command_query": "(4) Close Air Combat Bore Mode"},
+                {"title": "Select Cannon", "instruction": "Select Cannon.", "command_query": "Cannon", "optional": "1"},
+            ),
+        ),
+        "a2g_strike": (
+            "F-5E FC Air-to-Ground Strike Setup",
+            "airborne",
+            (
+                {"title": "Air-to-Ground Mode", "instruction": "Select (7) Air-to-Ground Modes.", "command_query": "(7) Air-to-Ground Modes"},
+            ),
+        ),
+        "landing": (
+            "F-5E FC Approach & Landing Setup",
+            "gear_down",
+            (
+                {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
+                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
+                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
+            ),
+        ),
+    },
+    "FC2024_GUN": {
+        "cold_start": (
+            "FC2024 Classic Jet Cold Start",
+            "rpm>=60",
+            (
+                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch", "optional": "1"},
+                {"title": "Start Engines", "instruction": "Command Engines Start.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
+            ),
+        ),
+        "takeoff": (
+            "FC2024 Classic Jet Takeoff",
+            "airborne",
+            (
+                {"title": "Gear UP", "instruction": "Retract Landing Gear Up.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
+                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
+            ),
+        ),
+        "a2g_strike": (
+            "FC2024 Classic Jet Guns / Attack",
+            "airborne",
+            (
+                {"title": "Select Cannon", "instruction": "Select Cannon / Gunsight.", "command_query": "Cannon"},
+            ),
+        ),
+        "landing": (
+            "FC2024 Classic Jet Landing Setup",
+            "gear_down",
+            (
+                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
+                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
             ),
         ),
     },
@@ -389,8 +548,8 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "A-4E-C Skyhawk Weapons Arm",
             "armed",
             (
-                {"title": "Master Arm ON", "instruction": "Flip Master Arm Switch ON.", "control_query": "Master Arm", "command_query": "Master Arm"},
-                {"title": "Gunsight Power", "instruction": "Enable Gunsight for attack run.", "control_query": "Gunsight", "command_query": "Gunsight", "optional": "1"},
+                {"title": "Master Arm ON", "instruction": "Flip Master Arm Switch ON.", "control_query": "Master Arm", "command_query": "Master Armament Switch - ON"},
+                {"title": "Gunsight Power", "instruction": "Increase Gunsight Light brightness for attack run.", "control_query": "Gunsight", "command_query": "Gunsight Light Control - Rotary Increment", "optional": "1"},
             ),
         ),
         "landing": (
@@ -492,7 +651,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "ICP Master Mode A-A", "instruction": "Press ICP A-A Master Mode.", "command_query": "sim:bms:SimICPAA"},
-                {"title": "Master Arm ON", "instruction": "Arm Master Arm.", "command_query": "sim:bms:SimMasterArmOn"},
+                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
                 {"title": "Radar Range Scale", "instruction": "Step FCR radar range to match bandit picture.", "command_query": "sim:bms:SimRadarRangeStepUp", "optional": "1"},
                 {"title": "TMS Right (TWS / ACM Bug)", "instruction": "Press TMS Right to bug/track contact.", "command_query": "sim:bms:SimTMSRight", "keybind": "TMS Right"},
                 {"title": "TMS Up (STT Lock)", "instruction": "Press TMS Up to lock bugged target.", "command_query": "sim:bms:SimTMSUp", "keybind": "TMS Up"},
@@ -513,7 +672,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Dogfight Override", "instruction": "Enter Dogfight Override (SRM/Gun funnel).", "command_query": "sim:bms:SimSelectSRMOverride"},
                 {"title": "ACM 30x20 HUD Scan", "instruction": "Press TMS Right for 30x20 HUD auto-lock.", "command_query": "sim:bms:SimTMSRight"},
-                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "command_query": "sim:bms:SimMasterArmOn"},
+                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
             ),
         ),
         "a2g_strike": (
@@ -522,7 +681,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "ICP A-G Mode", "instruction": "Select ICP A-G Master Mode.", "command_query": "sim:bms:SimICPAG"},
                 {"title": "Right HDPT Power", "instruction": "Power Right Hardpoint TGP.", "command_query": "sim:bms:SimRightHptPower", "optional": "1"},
-                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "command_query": "sim:bms:SimMasterArmOn"},
+                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
             ),
         ),
         "landing": (
@@ -531,7 +690,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Airbrake OUT", "instruction": "Extend Speedbrake below 250 kt.", "command_query": "sim:bms:AFBrakesOut", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower Landing Gear.", "command_query": "sim:bms:AFGearToggle", "flight_check": "gear_down", "keybind": "G"},
-                {"title": "Master Arm SAFE", "instruction": "Set Master Arm SAFE.", "command_query": "sim:bms:SimMasterArmSafe"},
+                {"title": "Master Arm SAFE", "instruction": "Verify Master Arm SAFE.", "command_query": "sim:bms:SimStepMasterArm", "optional": "1"},
             ),
         ),
         "defensive_cms": (

@@ -349,7 +349,7 @@ def test_multisim_37_tactical_scenarios_and_router_sanity() -> None:
             assert dec.reason
             if not ctx.candidates:
                 assert dec.target in ("local", "cloud")
-                assert dec.local_mode == "power" or dec.target == "cloud"
+                assert dec.local_mode in ("power", "checklist", "vector") or dec.target == "cloud"
 
     # Verify build_mission_lua rejects invalid bandit aircraft (neither SUPPORTED nor RED_BOMBERS)
     with pytest.raises(InvalidInputError, match="Unsupported bandit aircraft"):

@@ -17,15 +17,52 @@ import uuid
 
 
 # slate: nodes/dcsctl/adapters/trace_store/_ensure_schema
-# intent: Ensure bounded traces, feedback, and llm_usage tables exist in ChatStore SQLite DB (#60).
-# contract: Keep <18 lines. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL);'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()
+# intent: Ensure bounded traces, feedback, and 4-tier llm_usage tables and migrated columns exist in ChatStore SQLite DB (#60).
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=28 lines, 0 blank lines, 0 imports. Signature: def _ensure_schema(store: ChatStore) -> None:. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL, tier TEXT DEFAULT "", route_reason TEXT DEFAULT "", local_mode TEXT DEFAULT "", aircraft TEXT DEFAULT "", sim TEXT DEFAULT "", utterance_key TEXT DEFAULT "", escalated INTEGER DEFAULT 0);'); cols = {str(r[1]) for r in db.execute('PRAGMA table_info(llm_usage)').fetchall()}; for col, ddl in (('tier', "TEXT DEFAULT ''"), ('route_reason', "TEXT DEFAULT ''"), ('local_mode', "TEXT DEFAULT ''"), ('aircraft', "TEXT DEFAULT ''"), ('sim', "TEXT DEFAULT ''"), ('utterance_key', "TEXT DEFAULT ''"), ('escalated', 'INTEGER DEFAULT 0')): if col not in cols: db.execute(f'ALTER TABLE llm_usage ADD COLUMN {col} {ddl}'). In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()
 def _ensure_schema(store: ChatStore) -> None:
     with store.connect() as db:
         db.executescript(
-            'CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); '
-            'CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); '
-            'CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL);'
+            "CREATE TABLE IF NOT EXISTS traces("
+            "id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, "
+            "route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); "
+            "CREATE TABLE IF NOT EXISTS feedback("
+            "seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, "
+            "verdict TEXT, note TEXT, created REAL); "
+            "CREATE TABLE IF NOT EXISTS llm_usage("
+            "seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, "
+            "prompt_tokens INTEGER, completion_tokens INTEGER, "
+            "cost_usd REAL, created REAL, tier TEXT DEFAULT '', "
+            "route_reason TEXT DEFAULT '', local_mode TEXT DEFAULT '', "
+            "aircraft TEXT DEFAULT '', sim TEXT DEFAULT '', "
+            "utterance_key TEXT DEFAULT '', escalated INTEGER DEFAULT 0);"
         )
+        cols = {str(r[1]) for r in db.execute("PRAGMA table_info(llm_usage)").fetchall()}
+        for col, ddl in (
+            ("tier", "TEXT DEFAULT ''"),
+            ("route_reason", "TEXT DEFAULT ''"),
+            ("local_mode", "TEXT DEFAULT ''"),
+            ("aircraft", "TEXT DEFAULT ''"),
+            ("sim", "TEXT DEFAULT ''"),
+            ("utterance_key", "TEXT DEFAULT ''"),
+            ("escalated", "INTEGER DEFAULT 0"),
+        ):
+            if col not in cols:
+                db.execute(f"ALTER TABLE llm_usage ADD COLUMN {col} {ddl}")
+
+
+# slate: nodes/dcsctl/adapters/trace_store/classify_llm_tier
+# intent: Classify an LLM or fast-path invocation into zero_llm, local_lfm, cloud_mini, or frontier based on provider and model ID.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=18 lines, 0 blank lines, 0 imports. Signature: def classify_llm_tier(provider: str, model: str) -> str:. p = provider.strip().lower(); m = model.strip().lower(). If p in ('zero_llm', 'fast_path', 'slash', 'solver'): return 'zero_llm'. If p == 'lfm': return 'local_lfm'. If any(tok in m for tok in ('mini', 'flash', 'haiku', 'nano', 'free', 'small', 'lite', '1.2b', '3b', '7b', '8b')): return 'cloud_mini'. Return 'frontier'. In Unit Check, write ONLY: def test_clt(): assert classify_llm_tier('zero_llm', 'cms') == 'zero_llm' and classify_llm_tier('lfm', 'lfm') == 'local_lfm' and classify_llm_tier('openrouter', 'openai/gpt-4.1-mini') == 'cloud_mini' and classify_llm_tier('openrouter', 'anthropic/claude-sonnet-4.6') == 'frontier'
+def classify_llm_tier(provider: str, model: str) -> str:
+    p = provider.strip().lower()
+    m = model.strip().lower()
+    if p in ('zero_llm', 'fast_path', 'slash', 'solver'):
+        return 'zero_llm'
+    if p == 'lfm':
+        return 'local_lfm'
+    if any(tok in m for tok in ('mini', 'flash', 'haiku', 'nano', 'free', 'small', 'lite', '1.2b', '3b', '7b', '8b')):
+        return 'cloud_mini'
+    return 'frontier'
 
 
 # slate: nodes/dcsctl/adapters/trace_store/debrief_report
@@ -43,6 +80,31 @@ def debrief_report(store: ChatStore, chat: str) -> str:
     base = format_debrief(tr_rows, fb_rows)
     u = usage_summary(store)
     return f"{base}\n{u['summary']}" if u['total_calls'] > 0 else base
+
+
+# slate: nodes/dcsctl/adapters/trace_store/format_spend_report
+# intent: Format a concise human-readable 4-tier token spend and power-law cloud-leak report for /spend and /debrief.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=26 lines, 0 blank lines, 0 imports. Use usage_summary (in scope). Signature: def format_spend_report(store: ChatStore) -> str:. u = usage_summary(store). lines = [str(u['summary']), f"  Zero-LLM fast-path: {u['zero_llm_calls']} turns (0 tok, $0.0000)", f"  Local LFM:          {u['lfm_calls']} calls ({u['local_tokens']} tok, $0.0000)", f"  Cloud Mini:         {u['cloud_mini_calls']} calls ({u['cloud_mini_tokens']} tok, ${u['cloud_mini_cost_usd']:.4f})", f"  Frontier:           {u['frontier_calls']} calls ({u['frontier_tokens']} tok, ${u['frontier_cost_usd']:.4f})", f"  Local/Free offload: {u['offload_pct']:.1f}% of turns"]. leaks = u.get('top_cloud_intents', []). If isinstance(leaks, list) and leaks: lines.append('Top cloud-leaking intents (lift candidates):'); for item in leaks[:5]: lines.append(f"  - {item['calls']}x '{item['intent']}' ({item['tokens']} tok, ${item['cost_usd']:.4f}) [{item['reason'] or 'cloud'}]"). Return '\n'.join(lines). Unit Check ONLY: def test_fsr(tmp_path): s = ChatStore(tmp_path); assert 'Zero-LLM' in format_spend_report(s)
+def format_spend_report(store: ChatStore) -> str:
+    u = usage_summary(store)
+    lines = [
+        str(u['summary']),
+        f"  Zero-LLM fast-path: {u['zero_llm_calls']} turns (0 tok, $0.0000)",
+        f"  Local LFM:          {u['lfm_calls']} calls ({u['local_tokens']} tok, $0.0000)",
+        f"  Cloud Mini:         {u['cloud_mini_calls']} calls ({u['cloud_mini_tokens']} tok, ${u['cloud_mini_cost_usd']:.4f})",
+        f"  Frontier:           {u['frontier_calls']} calls ({u['frontier_tokens']} tok, ${u['frontier_cost_usd']:.4f})",
+        f"  Local/Free offload: {u['offload_pct']:.1f}% of turns",
+    ]
+    leaks = u.get('top_cloud_intents', [])
+    if isinstance(leaks, list) and leaks:
+        lines.append('Top cloud-leaking intents (lift candidates):')
+        for item in leaks[:5]:
+            lines.append(
+                f"  - {item['calls']}x '{item['intent']}' "
+                f"({item['tokens']} tok, ${item['cost_usd']:.4f}) "
+                f"[{item['reason'] or 'cloud'}]"
+            )
+    return '\n'.join(lines)
 
 
 # slate: nodes/dcsctl/adapters/trace_store/recent_traces
@@ -98,13 +160,20 @@ def record_feedback(store: ChatStore, chat: str, raw_args: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/trace_store/record_llm_usage
-# intent: Record one bounded LLM completion call (provider lfm|openrouter, model, prompt/completion tokens, and USD cost) into ChatStore.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None) -> None:. max_tok = 1_000_000_000. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'); pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'); ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time())); except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 10**25, 'cost': float('inf')}); record_llm_usage(s, 'lfm', 'lfm', {'prompt_tokens': 10}); assert s.path.is_file()
+# intent: Record one bounded LLM or zero-LLM completion call with tier, routing reason, local mode, aircraft, sim, normalized utterance key, tokens, and USD cost into ChatStore.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=36 lines, 0 blank lines, 0 imports. Use _ensure_schema, classify_llm_tier, redact_secrets, math, sqlite3, time (all in scope). Signature: def record_llm_usage(store: ChatStore, provider: str, model: str, usage: dict[str, Any] | None = None, *, route_reason: str = '', local_mode: str = '', aircraft: str = '', sim: str = '', utterance: str = '', escalated: bool = False) -> None:. max_tok = 1_000_000_000. u = usage if isinstance(usage, dict) else {}. raw_pt = u.get('prompt_tokens'). pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0. raw_ct = u.get('completion_tokens'). ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0. tier = classify_llm_tier(provider, model). raw_cost = u.get('cost'). If isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)): cost = max(0.0, float(raw_cost)). Elif tier in ('zero_llm', 'local_lfm') or model == 'openrouter/free' or model.endswith(':free'): cost = 0.0. Else: cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0. ukey = ' '.join(redact_secrets(utterance).lower().split())[:64]. Try: _ensure_schema(store); with store.connect() as db: db.execute('INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created, tier, route_reason, local_mode, aircraft, sim, utterance_key, escalated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', (provider[:32], model[:120], pt, ct, cost, time.time(), tier, route_reason[:48], local_mode[:24], aircraft[:48], sim[:24], ukey, 1 if escalated else 0)). Except (OSError, sqlite3.Error, OverflowError, ValueError): return. In Unit Check, write ONLY: def test_rlu(tmp_path): s = ChatStore(tmp_path); record_llm_usage(s, 'openrouter', 'openrouter/free', {'prompt_tokens': 10**25, 'cost': float('inf')}, route_reason='ops', utterance='Lock next'); record_llm_usage(s, 'zero_llm', 'auto_cms', None, aircraft='FA-18C_hornet'); assert s.path.is_file()
 def record_llm_usage(
     store: ChatStore,
     provider: str,
     model: str,
     usage: dict[str, Any] | None = None,
+    *,
+    route_reason: str = "",
+    local_mode: str = "",
+    aircraft: str = "",
+    sim: str = "",
+    utterance: str = "",
+    escalated: bool = False,
 ) -> None:
     max_tok = 1_000_000_000
     u = usage if isinstance(usage, dict) else {}
@@ -112,19 +181,21 @@ def record_llm_usage(
     pt = min(max(0, int(raw_pt)), max_tok) if isinstance(raw_pt, (int, float)) and not isinstance(raw_pt, bool) and math.isfinite(float(raw_pt)) else 0
     raw_ct = u.get('completion_tokens')
     ct = min(max(0, int(raw_ct)), max_tok) if isinstance(raw_ct, (int, float)) and not isinstance(raw_ct, bool) and math.isfinite(float(raw_ct)) else 0
+    tier = classify_llm_tier(provider, model)
     raw_cost = u.get('cost')
     if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool) and math.isfinite(float(raw_cost)):
         cost = max(0.0, float(raw_cost))
-    elif provider == 'lfm' or model == 'openrouter/free' or model.endswith(':free'):
+    elif tier in ('zero_llm', 'local_lfm') or model == 'openrouter/free' or model.endswith(':free'):
         cost = 0.0
     else:
         cost = (pt * 0.4 + ct * 1.6) / 1_000_000.0
+    ukey = ' '.join(redact_secrets(utterance).lower().split())[:64]
     try:
         _ensure_schema(store)
         with store.connect() as db:
             db.execute(
-                'INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created) VALUES(?,?,?,?,?,?)',
-                (provider[:32], model[:120], pt, ct, cost, time.time())
+                'INSERT INTO llm_usage(provider, model, prompt_tokens, completion_tokens, cost_usd, created, tier, route_reason, local_mode, aircraft, sim, utterance_key, escalated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (provider[:32], model[:120], pt, ct, cost, time.time(), tier, route_reason[:48], local_mode[:24], aircraft[:48], sim[:24], ukey, 1 if escalated else 0)
             )
     except (OSError, sqlite3.Error, OverflowError, ValueError):
         return
@@ -151,33 +222,35 @@ def record_trace(store: ChatStore, chat: str, aircraft: str, session: str, route
 
 
 # slate: nodes/dcsctl/adapters/trace_store/usage_summary
-# intent: Aggregate local LFM vs OpenRouter call counts, token totals, and USD spend from ChatStore into a dictionary and concise display summary.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: row = db.execute("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd FROM llm_usage").fetchone(). n = int(row['n']); lfm = int(row['lfm']); cloud = int(row['cloud']); pt = int(row['pt']); ct = int(row['ct']); usd = round(float(row['usd']), 6). summary = 'LLM spend: $0.0000 (0 calls)' if n == 0 else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'. Return {'total_calls': n, 'lfm_calls': lfm, 'cloud_calls': cloud, 'prompt_tokens': pt, 'completion_tokens': ct, 'cost_usd': usd, 'summary': summary}. In Unit Check, write ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0
+# intent: Aggregate 4-tier (zero_llm, local_lfm, cloud_mini, frontier) call counts, token splits, USD spend, local offload percentage, and top cloud-leaking intents from ChatStore.
+# contract: CRITICAL JPL-60 <= 40 lines! Keep def line, SQL call, list comprehensions, and the final return dict EACH on ONE SINGLE LINE (NEVER split dict keys onto separate lines!). Multi-line PEP-8 (NO semicolons, NO single-line if:), 0 blank lines, 0 imports. Use _ensure_schema, classify_llm_tier (both in scope). def usage_summary(store: ChatStore) -> dict[str, Any]:. Call _ensure_schema(store). With store.connect() as db: rows = db.execute('SELECT provider, model, prompt_tokens, completion_tokens, cost_usd, tier, route_reason, utterance_key FROM llm_usage').fetchall(). buckets: dict[str, list[float]] = {k: [0, 0, 0, 0.0] for k in ('zero_llm', 'local_lfm', 'cloud_mini', 'frontier')}. leaks: dict[tuple[str, str], list[float]] = {}. For r in rows: t = str(r['tier'] or '') or classify_llm_tier(str(r['provider']), str(r['model'])); b = buckets.get(t) or buckets['frontier']; pt_i = int(r['prompt_tokens'] or 0); ct_i = int(r['completion_tokens'] or 0); u_f = float(r['cost_usd'] or 0.0); b[0] += 1; b[1] += pt_i; b[2] += ct_i; b[3] += u_f; if t in ('cloud_mini', 'frontier'): cur = leaks.setdefault((str(r['utterance_key'] or '') or str(r['route_reason'] or '(untagged)'), str(r['route_reason'] or '')), [0, 0, 0.0]); cur[0] += 1; cur[1] += pt_i + ct_i; cur[2] += u_f. zero_c, lfm_c, mini_c, front_c = int(buckets['zero_llm'][0]), int(buckets['local_lfm'][0]), int(buckets['cloud_mini'][0]), int(buckets['frontier'][0]). cloud_c = mini_c + front_c. n = lfm_c + cloud_c. all_turns = n + zero_c. pt = int(sum(v[1] for v in buckets.values())). ct = int(sum(v[2] for v in buckets.values())). usd = round(sum(v[3] for v in buckets.values()), 6). offload_pct = round(100.0 * (zero_c + lfm_c) / all_turns, 1) if all_turns > 0 else 0.0. top_leaks = [{'intent': k[0], 'reason': k[1], 'calls': int(v[0]), 'tokens': int(v[1]), 'cost_usd': round(v[2], 5)} for k, v in sorted(leaks.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))[:8]]. summary = 'LLM spend: $0.0000 (0 calls)' if all_turns == 0 else (f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM / {zero_c} zero-LLM, {offload_pct:.0f}% free, {pt + ct} tokens)' if zero_c > 0 else f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM calls, {pt + ct} tokens)'). Return on ONE SINGLE LINE: {'total_calls': n, 'zero_llm_calls': zero_c, 'lfm_calls': lfm_c, 'cloud_calls': cloud_c, 'cloud_mini_calls': mini_c, 'frontier_calls': front_c, 'prompt_tokens': pt, 'completion_tokens': ct, 'local_tokens': int(buckets['local_lfm'][1] + buckets['local_lfm'][2]), 'cloud_mini_tokens': int(buckets['cloud_mini'][1] + buckets['cloud_mini'][2]), 'frontier_tokens': int(buckets['frontier'][1] + buckets['frontier'][2]), 'cloud_mini_cost_usd': round(buckets['cloud_mini'][3], 6), 'frontier_cost_usd': round(buckets['frontier'][3], 6), 'cost_usd': usd, 'offload_pct': offload_pct, 'top_cloud_intents': top_leaks, 'summary': summary}. Unit Check ONLY: def test_us(tmp_path): s = ChatStore(tmp_path); assert usage_summary(s)['total_calls'] == 0
 def usage_summary(store: ChatStore) -> dict[str, Any]:
     _ensure_schema(store)
     with store.connect() as db:
-        row = db.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN provider='lfm' THEN 1 ELSE 0 END), 0) AS lfm, "
-            "COALESCE(SUM(CASE WHEN provider!='lfm' THEN 1 ELSE 0 END), 0) AS cloud, "
-            "TOTAL(prompt_tokens) AS pt, TOTAL(completion_tokens) AS ct, TOTAL(cost_usd) AS usd "
-            "FROM llm_usage"
-        ).fetchone()
-    n = int(row['n'])
-    lfm = int(row['lfm'])
-    cloud = int(row['cloud'])
-    pt = int(row['pt'])
-    ct = int(row['ct'])
-    usd = round(float(row['usd']), 6)
-    summary = (
-        'LLM spend: $0.0000 (0 calls)' if n == 0
-        else f'LLM spend: ${usd:.4f} ({cloud} cloud / {lfm} local LFM calls, {pt + ct} tokens)'
-    )
-    return {
-        'total_calls': n,
-        'lfm_calls': lfm,
-        'cloud_calls': cloud,
-        'prompt_tokens': pt,
-        'completion_tokens': ct,
-        'cost_usd': usd,
-        'summary': summary
-    }
+        rows = db.execute('SELECT provider, model, prompt_tokens, completion_tokens, cost_usd, tier, route_reason, utterance_key FROM llm_usage').fetchall()
+    buckets: dict[str, list[float]] = {k: [0, 0, 0, 0.0] for k in ('zero_llm', 'local_lfm', 'cloud_mini', 'frontier')}
+    leaks: dict[tuple[str, str], list[float]] = {}
+    for r in rows:
+        t = str(r['tier'] or '') or classify_llm_tier(str(r['provider']), str(r['model']))
+        b = buckets.get(t) or buckets['frontier']
+        pt_i, ct_i = int(r['prompt_tokens'] or 0), int(r['completion_tokens'] or 0)
+        u_f = float(r['cost_usd'] or 0.0)
+        b[0] += 1
+        b[1] += pt_i
+        b[2] += ct_i
+        b[3] += u_f
+        if t in ('cloud_mini', 'frontier'):
+            cur = leaks.setdefault(((str(r['utterance_key'] or '') or str(r['route_reason'] or '(untagged)')), str(r['route_reason'] or '')), [0, 0, 0.0])
+            cur[0] += 1
+            cur[1] += pt_i + ct_i
+            cur[2] += u_f
+    zero_c, lfm_c, mini_c, front_c = int(buckets['zero_llm'][0]), int(buckets['local_lfm'][0]), int(buckets['cloud_mini'][0]), int(buckets['frontier'][0])
+    cloud_c = mini_c + front_c
+    n = lfm_c + cloud_c
+    all_turns = n + zero_c
+    pt, ct = int(sum(v[1] for v in buckets.values())), int(sum(v[2] for v in buckets.values()))
+    usd = round(sum(v[3] for v in buckets.values()), 6)
+    offload_pct = round(100.0 * (zero_c + lfm_c) / all_turns, 1) if all_turns > 0 else 0.0
+    top_leaks = [{'intent': k[0], 'reason': k[1], 'calls': int(v[0]), 'tokens': int(v[1]), 'cost_usd': round(v[2], 5)} for k, v in sorted(leaks.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))[:8]]
+    summary = 'LLM spend: $0.0000 (0 calls)' if all_turns == 0 else (f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM / {zero_c} zero-LLM, {offload_pct:.0f}% free, {pt + ct} tokens)' if zero_c > 0 else f'LLM spend: ${usd:.4f} ({cloud_c} cloud / {lfm_c} local LFM calls, {pt + ct} tokens)')
+    return {'total_calls': n, 'zero_llm_calls': zero_c, 'lfm_calls': lfm_c, 'cloud_calls': cloud_c, 'cloud_mini_calls': mini_c, 'frontier_calls': front_c, 'prompt_tokens': pt, 'completion_tokens': ct, 'local_tokens': int(buckets['local_lfm'][1] + buckets['local_lfm'][2]), 'cloud_mini_tokens': int(buckets['cloud_mini'][1] + buckets['cloud_mini'][2]), 'frontier_tokens': int(buckets['frontier'][1] + buckets['frontier'][2]), 'cloud_mini_cost_usd': round(buckets['cloud_mini'][3], 6), 'frontier_cost_usd': round(buckets['frontier'][3], 6), 'cost_usd': usd, 'offload_pct': offload_pct, 'top_cloud_intents': top_leaks, 'summary': summary}

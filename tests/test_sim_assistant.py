@@ -232,6 +232,7 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "set_power_mode",
             "flight_context",
             "recent_traces",
+            "spend_report",
             "ask_joker",
         }
         # Refresh mtime right before simulator_status to avoid a cold-start 3s TTL race.

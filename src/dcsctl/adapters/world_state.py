@@ -825,7 +825,10 @@ def handle_coach_tool(
     if action == "status":
         return ctrl.status()
     if action == "list":
-        ac = str(arguments.get("aircraft", "")).strip() or aircraft
+        ac = (
+            str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
+            or aircraft
+        )
         if not ac:
             st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
             ac = st.get("aircraft", "").strip()
@@ -841,7 +844,7 @@ def handle_coach_tool(
     proc = str(arguments.get("procedure", "")).strip()
     if not proc:
         raise ValueError("coach_procedure start requires a procedure string.")
-    ac = str(arguments.get("aircraft", "")).strip() or aircraft
+    ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip() or aircraft
     sess = session
     if not ac:
         st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}

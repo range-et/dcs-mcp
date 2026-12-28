@@ -154,7 +154,7 @@ class NativeMailbox:
 
 # slate: nodes/dcsctl/adapters/chat_backend/respond
 # intent: Route user messages through slash commands or sim_assistant with request-linked trace recording (#60), live progress callback, and sim-aware optional debug footer.
-# contract: Keep <44 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). settings = store.settings(); route = 'chat'. Inside try: if stop.is_set(): raise InterruptedError('Request cancelled.'). key = credentials.load(store.path.parent) or api_key.strip(). If settings.router == 'relay': route = 'relay'; result = _relay_reply(store, chat, text, stop). Else: (if on_progress: on_progress('Checking command…')); slashed = slash_commands.reply(store, chat, text, stop); route = 'slash' if slashed is not None else 'assistant'; result = slashed if slashed is not None else sim_assistant.reply(store, chat, text, key, stop, on_progress=on_progress). Catch InterruptedError: raise. Catch (DcsctlError, ValueError, OSError) as exc: (if not settings.debug_execution: raise); result = f'Blocked: {exc}'. result = '\n'.join(ln for ln in result.splitlines() if not ln.lstrip().startswith('[Debug]')).strip() or result. low = text.strip().lower(). If not low.startswith(('/feedback', '/debrief')): ac, sess = 'offline', 'offline'; (if settings.dcs_dir: (try: st = bridge_status(Path(settings.dcs_dir)); ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'; except (DcsctlError, OSError, ValueError): ac, sess = 'offline', 'offline')); trace_store.record_trace(store, chat, ac, sess, route, text, result). If settings.debug_execution: return result + '\n[Debug] ' + detected_module(settings.dcs_dir, settings.enabled_sims). Return result. Unit Check ONLY: def test_respond(tmp_path): store = ChatStore(tmp_path); cid = store.new_chat(); assert respond(store, cid, '/cancel', threading.Event()) == 'Cancelled.'
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=46 lines, ZERO blank lines, ZERO imports. settings = store.settings(); route = 'chat'. Inside try: if stop.is_set(): raise InterruptedError('Request cancelled.'). key = credentials.load(store.path.parent) or api_key.strip(). If settings.router == 'relay': route = 'relay'; result = _relay_reply(store, chat, text, stop). Else: (if on_progress: on_progress('Checking command…')); slashed = slash_commands.reply(store, chat, text, stop); route = 'slash' if slashed is not None else 'assistant'; result = slashed if slashed is not None else sim_assistant.reply(store, chat, text, key, stop, on_progress=on_progress). Catch InterruptedError: raise. Catch (DcsctlError, ValueError, OSError) as exc: (if not settings.debug_execution: raise); result = f'Blocked: {exc}'. result = '\n'.join(ln for ln in result.splitlines() if not ln.lstrip().startswith('[Debug]')).strip() or result. low = text.strip().lower(). If not low.startswith(('/feedback', '/debrief', '/spend')): ac, sess = 'offline', 'offline'; (if settings.dcs_dir: (try: st = bridge_status(Path(settings.dcs_dir)); ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'; except (DcsctlError, OSError, ValueError): ac, sess = 'offline', 'offline')); trace_store.record_trace(store, chat, ac, sess, route, text, result); (if route == 'slash': trace_store.record_llm_usage(store, 'zero_llm', 'slash', None, route_reason='slash', aircraft=ac, utterance=text)). If settings.debug_execution: return result + '\n[Debug] ' + detected_module(settings.dcs_dir, settings.enabled_sims). Return result. Unit Check ONLY: def test_respond(tmp_path): store = ChatStore(tmp_path); cid = store.new_chat(); assert respond(store, cid, '/cancel', threading.Event()) == 'Cancelled.'
 def respond(
     store: ChatStore,
     chat: str,
@@ -187,16 +187,17 @@ def respond(
         result = f'Blocked: {exc}'
     result = '\n'.join(ln for ln in result.splitlines() if not ln.lstrip().startswith('[Debug]')).strip() or result
     low = text.strip().lower()
-    if not low.startswith(('/feedback', '/debrief')):
+    if not low.startswith(('/feedback', '/debrief', '/spend')):
         ac, sess = 'offline', 'offline'
         if settings.dcs_dir:
             try:
                 st = bridge_status(Path(settings.dcs_dir))
-                ac = st.get('aircraft', '') or 'offline'
-                sess = st.get('session', '') or 'offline'
+                ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'
             except (DcsctlError, OSError, ValueError):
                 ac, sess = 'offline', 'offline'
         trace_store.record_trace(store, chat, ac, sess, route, text, result)
+        if route == 'slash':
+            trace_store.record_llm_usage(store, 'zero_llm', 'slash', None, route_reason='slash', aircraft=ac, utterance=text)
     if settings.debug_execution:
         return result + '\n[Debug] ' + detected_module(settings.dcs_dir, settings.enabled_sims)
     return result

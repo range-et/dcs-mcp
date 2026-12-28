@@ -115,6 +115,7 @@ exclude = [
   "src/dcsctl/core/routing_gate.py",
   "src/dcsctl/core/scenario_builder.py",
   "src/dcsctl/core/semantic_guard.py",
+  "src/dcsctl/core/solvers.py",
   "src/dcsctl/core/tactical.py",
   "src/dcsctl/core/trace_record.py",
   "src/dcsctl/core/trackir.py",

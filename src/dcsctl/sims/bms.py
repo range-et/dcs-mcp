@@ -1295,11 +1295,16 @@ class BmsSimPlugin:
     def list_controls(
         self, query: str = "", limit: int = 25, *, allow_destructive: bool = False
     ) -> list[ControlEntry]:
-        """Search parsed Falcon BMS keyboard controls ranked via shared control_index scoring."""
+        """Search BMS keyboard controls ranked by callback and control_index."""
         entries = [
             _binding_to_entry(binding, allow_destructive=allow_destructive)
             for binding in self.bindings().values()
         ]
+        q_cb = strip_sim_prefix(query.strip(), "bms").lower()
+        if q_cb:
+            cb_hits = [e for e in entries if e.identifier.lower() == q_cb]
+            if cb_hits:
+                return cb_hits[:limit]
         return search_entries(entries, query, limit=limit)
 
     def _find_binding(self, name: str) -> BmsKeyBinding | None:

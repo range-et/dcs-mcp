@@ -30,16 +30,17 @@ def respond(
         result = f'Blocked: {exc}'
     result = '\n'.join(ln for ln in result.splitlines() if not ln.lstrip().startswith('[Debug]')).strip() or result
     low = text.strip().lower()
-    if not low.startswith(('/feedback', '/debrief')):
+    if not low.startswith(('/feedback', '/debrief', '/spend')):
         ac, sess = 'offline', 'offline'
         if settings.dcs_dir:
             try:
                 st = bridge_status(Path(settings.dcs_dir))
-                ac = st.get('aircraft', '') or 'offline'
-                sess = st.get('session', '') or 'offline'
+                ac, sess = st.get('aircraft', '') or 'offline', st.get('session', '') or 'offline'
             except (DcsctlError, OSError, ValueError):
                 ac, sess = 'offline', 'offline'
         trace_store.record_trace(store, chat, ac, sess, route, text, result)
+        if route == 'slash':
+            trace_store.record_llm_usage(store, 'zero_llm', 'slash', None, route_reason='slash', aircraft=ac, utterance=text)
     if settings.debug_execution:
         return result + '\n[Debug] ' + detected_module(settings.dcs_dir, settings.enabled_sims)
     return result

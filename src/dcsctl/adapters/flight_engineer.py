@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from pathlib import Path
@@ -306,7 +307,7 @@ class FlightEngineerController:
 def _resolve_active_target(
     settings: ChatSettings, arguments: dict[str, Any]
 ) -> tuple[str, str, str]:
-    req_ac = str(arguments.get("aircraft", "")).strip()
+    req_ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
     dcs_dir = str(settings.dcs_dir).strip()
     enabled = settings.enabled_sims
     if dcs_dir and "dcs" in enabled:
@@ -336,6 +337,15 @@ def _read_dcs_radar_plan(profile: Path, target_index: int) -> dict[str, object] 
     return compute_radar_plan(snap, ox, oz, oh, alt_ft, target_index)
 
 
+_STEP_STOPWORDS = frozenset(
+    {"the", "and", "for", "off", "mode", "modes", "switch", "button", "handle", "control", "toggle"}
+)
+
+
+def _norm_label(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
 def _pick_dcs_step_tool(
     profile: Path,
     aircraft: str,
@@ -349,6 +359,7 @@ def _pick_dcs_step_tool(
         for t in dcs_tools.commands(profile, aircraft)
         if (not t.unavailable or dcs_tools.gear_state(t) is not None)
         and not is_destructive_request("", t.label)
+        and " else " not in t.label.lower()
     ]
     if bios_field:
         exact = next(
@@ -366,8 +377,23 @@ def _pick_dcs_step_tool(
         pool = [t for t in tools if getattr(t, "value_schema", "")] or tools
     else:
         pool = [t for t in tools if not getattr(t, "value_schema", "")]
+    nq = _norm_label(query)
+    if nq:
+        exact_lbl = [t for t in pool if _norm_label(t.label) == nq]
+        if not exact_lbl and nq == "radar on off":
+            exact_lbl = [t for t in pool if _norm_label(t.label) == "radar"]
+        if exact_lbl:
+            exact_lbl.sort(key=lambda t: 0 if getattr(t, "interface", "") == "bind" else 1)
+            return exact_lbl[0], False
+    q_toks = [tok for tok in nq.split() if len(tok) >= 3 and tok not in _STEP_STOPWORDS]
+    if not q_toks:
+        return None, False
     ranked = dcs_tools.rank_commands(pool, query)
-    return (ranked[0] if ranked else None), False
+    for cand in ranked[:6]:
+        ctoks = set(_norm_label(cand.label).split())
+        if any(tok in ctoks for tok in q_toks):
+            return cand, False
+    return None, False
 
 
 def _execute_elev_slew(

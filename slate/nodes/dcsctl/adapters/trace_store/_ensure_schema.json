@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_ensure_schema",
-  "intent": "Ensure bounded traces, feedback, and llm_usage tables exist in ChatStore SQLite DB (#60).",
-  "contract": "Keep <18 lines. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL);'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()",
+  "intent": "Ensure bounded traces, feedback, and 4-tier llm_usage tables and migrated columns exist in ChatStore SQLite DB (#60).",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=28 lines, 0 blank lines, 0 imports. Signature: def _ensure_schema(store: ChatStore) -> None:. With store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL, tier TEXT DEFAULT \"\", route_reason TEXT DEFAULT \"\", local_mode TEXT DEFAULT \"\", aircraft TEXT DEFAULT \"\", sim TEXT DEFAULT \"\", utterance_key TEXT DEFAULT \"\", escalated INTEGER DEFAULT 0);'); cols = {str(r[1]) for r in db.execute('PRAGMA table_info(llm_usage)').fetchall()}; for col, ddl in (('tier', \"TEXT DEFAULT ''\"), ('route_reason', \"TEXT DEFAULT ''\"), ('local_mode', \"TEXT DEFAULT ''\"), ('aircraft', \"TEXT DEFAULT ''\"), ('sim', \"TEXT DEFAULT ''\"), ('utterance_key', \"TEXT DEFAULT ''\"), ('escalated', 'INTEGER DEFAULT 0')): if col not in cols: db.execute(f'ALTER TABLE llm_usage ADD COLUMN {col} {ddl}'). In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); assert s.path.is_file()",
   "check": [
     "def test__ensure_schema(tmp_path):",
     "    s = ChatStore(tmp_path)",
@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/trace_store/_ensure_schema",
     "state": "passed",
-    "timestamp": 1798309743732,
-    "sourceHash": "sha256:9d95e7220341ef0d2f11470fc2567a62bc6b7bd82e32326fe78610eb4b89b64d",
+    "timestamp": 1798457161329,
+    "sourceHash": "sha256:3b55b4f5dbe185a90796bd369990bb65ef27801fd344008a515162c2a7a65846",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,5 +27,5 @@
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "codeFile": "_ensure_schema.py",
-  "codeHash": "sha256:9d95e7220341ef0d2f11470fc2567a62bc6b7bd82e32326fe78610eb4b89b64d"
+  "codeHash": "sha256:3b55b4f5dbe185a90796bd369990bb65ef27801fd344008a515162c2a7a65846"
 }

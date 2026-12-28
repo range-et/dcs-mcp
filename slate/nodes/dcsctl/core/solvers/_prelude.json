@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Unified simulator-invariant 3D waypoint PID, Auto-Dodge evasion, and radar parameter grid-search solvers.",
+  "contract": "Deterministic typed prelude for dcsctl/core/solvers.",
+  "locked": false,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:bc00a7e6a3148b99c4a1b6849c4d4ca174acb643ecdb261d542ef5cf523949e8"
+}

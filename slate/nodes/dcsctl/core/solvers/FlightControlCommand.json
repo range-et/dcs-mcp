@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "FlightControlCommand",
+  "kind": "class",
+  "intent": "Normalized simulator-agnostic flight control command (roll, pitch, throttle 0..1, airbrake, desired attitude).",
+  "contract": "Immutable StrictModel for FlightControlCommand.",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/solvers/_prelude"
+  ],
+  "codeFile": "FlightControlCommand.py",
+  "codeHash": "sha256:4f5e9e74b981aff3ae7293d89477ccabee5cafc0ffb0113e1f45b60037fe0219"
+}

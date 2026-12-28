@@ -15,7 +15,7 @@ from dcsctl.core.models import StrictModel
 """Zero-latency deterministic complexity gate routing turns to slimmed local LLM or cloud."""
 
 RouteTarget = Literal["local", "cloud"]
-LocalMode = Literal["none", "command", "power"]
+LocalMode = Literal["none", "command", "power", "checklist", "vector"]
 
 LOCAL_MAX_WORDS = 8
 LOCAL_MAX_CANDIDATES = 5
@@ -50,6 +50,15 @@ LOCAL_SYSTEM_POWER = (
     "You map one short aircraft power preset phrase to set_power_mode. "
     "Call set_power_mode with the exact normalized mode shown below, or call escalate if uncertain."
 )
+LOCAL_SYSTEM_CHECKLIST = (
+    "You map a pilot cockpit workflow request to coach_procedure. "
+    "Call coach_procedure with the exact suggested action, procedure, and coach_mode below, "
+    "or call escalate ONLY if the request does not match."
+)
+LOCAL_SYSTEM_VECTOR = (
+    "You map a navigation vector/heading/range request to get_vector. "
+    "Call get_vector with the exact suggested target below, or call escalate if uncertain."
+)
 
 
 # slate: nodes/dcsctl/core/routing_gate/RouteContext
@@ -72,6 +81,7 @@ class RouteDecision(StrictModel):
     local_mode: LocalMode = "none"
     reason: str
     power_mode: str = ""
+    shortcut_hint: str = ""
     allowed_tools: tuple[str, ...] = ()
 
 
@@ -102,31 +112,71 @@ def extract_route_signals(system: str) -> RouteContext:
     return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands))
 
 
+# slate: nodes/dcsctl/core/routing_gate/match_local_shortcut
+# intent: Deterministically detect high-frequency cockpit checklist and navigation vector utterances so slim local LFM can handle them at ~300 tokens instead of leaking to cloud.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=48 lines, 0 blank lines, 0 imports, <=10 branches (use tuple tables, NOT long if-elif chains!). Use re (in scope). Signature: def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:. low = ' '.join(user_text.strip().lower().split()). If not low: return ('', ''). If re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|bullseye|ip|bandit|bandits|bogey|wp\d*))\b', low): tgt = 'bandit'; (for pat, val in ((r'\b(?:home|base|airfield|divert|batumi|vaziani|kobuleti)\b', 'home'), (r'\b(?:carrier|boat|mom|stennis|cvn)\b', 'home'), (r'\bbullseye\b', 'bullseye'), (r'\b(wp\d+|ip|st\d*|target|steerpoint)\b', '__group__')): m = re.search(pat, low); if m: tgt = m.group(1) if val == '__group__' else val; break); return ('vector', tgt). coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me)\b', low) else 'auto'. ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'), (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'), (r'\b(?:cancel\s+coach|stop\s+coach|cancel\s+checklist)\b', 'cancel||coach'), (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto')). For pat, hint in ctrl_hits: if re.search(pat, low): return ('checklist', hint). proc_rules = ((r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True), (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True), (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True), (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False), (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False), (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False), (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False), (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False)). For pat, proc, needs_rad in proc_rules: if re.search(pat, low): if needs_rad and no_aa_radar: return ('', ''); return ('checklist', f'start|{proc}|{coach_mode}'). Return ('', ''). Unit Check ONLY: def test_mls(): assert match_local_shortcut('walk me through carrier launch') == ('checklist', 'start|carrier_launch|coach') and match_local_shortcut('lock the next target') == ('checklist', 'start|lock_next_target|auto') and match_local_shortcut('where is the closest bandit?') == ('vector', 'bandit')
+def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:
+    low = ' '.join(user_text.strip().lower().split())
+    if not low:
+        return ('', '')
+    if re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|bullseye|ip|bandit|bandits|bogey|wp\d*))\b', low):
+        tgt = 'bandit'
+        for pat, val in (
+            (r'\b(?:home|base|airfield|divert|batumi|vaziani|kobuleti)\b', 'home'),
+            (r'\b(?:carrier|boat|mom|stennis|cvn)\b', 'home'),
+            (r'\bbullseye\b', 'bullseye'),
+            (r'\b(wp\d+|ip|st\d*|target|steerpoint)\b', '__group__')
+        ):
+            m = re.search(pat, low)
+            if m:
+                tgt = m.group(1) if val == '__group__' else val
+                break
+        return ('vector', tgt)
+    coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me)\b', low) else 'auto'
+    for pat, hint in (
+        (r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'),
+        (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'),
+        (r'\b(?:cancel\s+coach|stop\s+coach|cancel\s+checklist)\b', 'cancel||coach'),
+        (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto')
+    ):
+        if re.search(pat, low):
+            return ('checklist', hint)
+    for pat, proc, needs_rad in (
+        (r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True),
+        (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True),
+        (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True),
+        (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False),
+        (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False),
+        (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False),
+        (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False),
+        (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False)
+    ):
+        if re.search(pat, low):
+            if needs_rad and no_aa_radar:
+                return ('', '')
+            return ('checklist', f'start|{proc}|{coach_mode}')
+    return ('', '')
+
+
 # slate: nodes/dcsctl/core/routing_gate/decide_route
-# intent: Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative, satisfied repeat bailout, or DCS/BMS power preset) or directly to cloud for questions, negations, compounds, weapon brevity (Fox 1/2/3/rifle/magnum/bruiser), ops/tactical, axis requests, offline/non-power-sim turns, or non-radar lock safety.
-# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 5 return statements and MAX 9 branches (avoid PLR0912)! Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, _AXIS_REQUEST_RE, is_question_or_negated_action, is_destructive_request, evaluate_repeat_guard, normalize_power_mode, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'. is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I)). is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok). power = None if is_destructive_request(user_text) else normalize_power_mode(user_text). checks = ((is_question_or_negated_action(user_text), 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft')). reason = next((r for cond, r in checks if cond), ''). If not reason: (if power is not None: (if context.supports_power: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')); reason = 'non_power_sim'); elif _AXIS_REQUEST_RE.search(user_text): reason = 'axis_request'; elif not context.candidates: reason = 'no_candidates'; else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))). If cloud_configured: return RouteDecision(target='cloud', local_mode='none', reason=reason). Return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(aircraft='F-16C_50', candidates=('- d83: Eject (3 times)',)); assert decide_route('eject, eject, eject', True, True, c).local_mode == 'command' and decide_route('pickle, pickle', True, True, c).reason == 'weapon_brevity'
-def decide_route(
-    user_text: str,
-    local_enabled: bool,
-    cloud_configured: bool,
-    context: RouteContext,
-) -> RouteDecision:
+# intent: Deterministically route a pilot utterance to slimmed 2-tool local LLM (simple imperative, satisfied repeat bailout, DCS/BMS power preset, unified checklist, or instant navigation vector) or directly to cloud for complex/novel turns.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=46 lines, ZERO blank lines, ZERO imports. STRICT MAX 6 return statements (NO PLR0911!) and MAX 11 branches (avoid PLR0912)! Use LOCAL_MAX_WORDS, _COMPOUND_RE, _OPS_OR_COMPLEX_RE, _LOCK_QUERY_RE, _AXIS_REQUEST_RE, is_question_or_negated_action, is_destructive_request, evaluate_repeat_guard, normalize_power_mode, match_local_shortcut, RouteContext, RouteDecision (all in scope). Signature: def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:. If not local_enabled: return RouteDecision(target='cloud', local_mode='none', reason='local_disabled'). words = re.findall(r"[A-Za-z0-9']+", user_text). is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'. is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I)). is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok). is_q_neg = is_question_or_negated_action(user_text). sc_kind, sc_hint = match_local_shortcut(user_text, context.no_aa_radar) if (context.aircraft and not is_compound and not is_fox and 0 < len(words) <= 10) else ('', ''). If sc_kind == 'vector': return RouteDecision(target='local', local_mode='vector', reason='vector_shortcut', shortcut_hint=sc_hint, allowed_tools=('get_vector', 'escalate')). coach_ok = not is_q_neg or sc_hint.startswith('cancel|') or (is_q_neg == 'question' and sc_hint.endswith('|coach')). If sc_kind == 'checklist' and coach_ok: return RouteDecision(target='local', local_mode='checklist', reason='checklist_shortcut', shortcut_hint=sc_hint, allowed_tools=('coach_procedure', 'escalate')). power = None if is_destructive_request(user_text) else normalize_power_mode(user_text). checks = ((is_q_neg, 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft')). reason = next((r for cond, r in checks if cond), ''). If not reason: (if power is not None: (if context.supports_power: return RouteDecision(target='local', local_mode='power', reason='power_preset', power_mode=power, allowed_tools=('set_power_mode', 'escalate')); reason = 'non_power_sim'); elif _AXIS_REQUEST_RE.search(user_text): reason = 'axis_request'; elif not context.candidates: reason = 'no_candidates'; else: return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))). SINGLE final return (MUST combine cloud_configured ternary so total returns == 6!): return RouteDecision(target='cloud' if cloud_configured else 'local', local_mode='none', reason=reason if cloud_configured else f'local_only_{reason}'). Unit Check ONLY: def test_dr(): c = RouteContext(aircraft='F-16C_50', candidates=('- d83: Eject (3 times)',)); assert decide_route('walk me through carrier launch', True, True, c).local_mode == 'checklist' and decide_route('cancel coach', True, True, c).local_mode == 'checklist' and decide_route('vector to IP', True, True, c).local_mode == 'vector'
+def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, context: RouteContext) -> RouteDecision:
     if not local_enabled:
         return RouteDecision(target='cloud', local_mode='none', reason='local_disabled')
     words = re.findall(r"[A-Za-z0-9']+", user_text)
     is_repeat_ok = evaluate_repeat_guard(user_text)[0] == 'satisfied'
     is_fox = bool(re.search(r'\bfox[\s-]*(?:1|2|3|one|two|to|too|three)\b|\b(?:rifle|magnum|bruiser|pickle)\b', user_text, re.I))
     is_compound = bool(_COMPOUND_RE.search(user_text)) or ((',' in user_text) and not is_repeat_ok)
+    is_q_neg = is_question_or_negated_action(user_text)
+    sc_kind, sc_hint = match_local_shortcut(user_text, context.no_aa_radar) if (context.aircraft and not is_compound and not is_fox and 0 < len(words) <= 10) else ('', '')
+    if sc_kind == 'vector':
+        return RouteDecision(target='local', local_mode='vector', reason='vector_shortcut', shortcut_hint=sc_hint, allowed_tools=('get_vector', 'escalate'))
+    coach_ok = not is_q_neg or sc_hint.startswith('cancel|') or (is_q_neg == 'question' and sc_hint.endswith('|coach'))
+    if sc_kind == 'checklist' and coach_ok:
+        return RouteDecision(target='local', local_mode='checklist', reason='checklist_shortcut', shortcut_hint=sc_hint, allowed_tools=('coach_procedure', 'escalate'))
     power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)
-    checks = (
-        (is_question_or_negated_action(user_text), 'question_or_negated'),
-        (is_compound, 'compound_request'),
-        (is_fox, 'weapon_brevity'),
-        (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'),
-        (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'),
-        (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'),
-        (not context.aircraft, 'no_aircraft'),
-    )
+    checks = ((is_q_neg, 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft'))
     reason = next((r for cond, r in checks if cond), '')
     if not reason:
         if power is not None:
@@ -139,35 +189,50 @@ def decide_route(
             reason = 'no_candidates'
         else:
             return RouteDecision(target='local', local_mode='command', reason='simple_imperative', allowed_tools=('execute_command', 'escalate'))
-    if cloud_configured:
-        return RouteDecision(target='cloud', local_mode='none', reason=reason)
-    return RouteDecision(target='local', local_mode='none', reason=f'local_only_{reason}')
+    return RouteDecision(target='cloud' if cloud_configured else 'local', local_mode='none', reason=reason if cloud_configured else f'local_only_{reason}')
 
 
 # slate: nodes/dcsctl/core/routing_gate/build_local_prompt
 # intent: Build an ultra-compact local LLM system prompt containing only direct matching candidates (falling back to workflow candidates only when direct candidates are empty) or normalized power preset for fast, accurate 2-tool routing.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); c = RouteContext(candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]')); out = build_local_prompt(d, c, 'unfold wings'); assert 'Folding Wings' in out and 'Flaps Landing Position' not in out
-def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:
-    if decision.local_mode == 'power':
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=36 lines, ZERO blank lines, ZERO imports. Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, LOCAL_SYSTEM_CHECKLIST, LOCAL_SYSTEM_VECTOR, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\n'.join(parts). If decision.local_mode == 'checklist': act, proc, cmode = (decision.shortcut_hint.split('|') + ['', '', 'coach'])[:3]; parts = [LOCAL_SYSTEM_CHECKLIST]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested call: action={act!r}, procedure={proc!r}, coach_mode={cmode!r}'); return '\n'.join(parts). If decision.local_mode == 'vector': parts = [LOCAL_SYSTEM_VECTOR]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested target: {decision.shortcut_hint or "bandit"}'); return '\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='checklist', reason='ok', shortcut_hint='start|aa_lock|auto'); assert 'aa_lock' in build_local_prompt(d, RouteContext(aircraft='FA-18C_hornet'))
+def build_local_prompt(
+    decision: RouteDecision,
+    context: RouteContext,
+    user_text: str = "",
+) -> str:
+    if decision.local_mode == "power":
         parts = [LOCAL_SYSTEM_POWER]
         if context.aircraft:
-            parts.append(f'Aircraft: {context.aircraft}')
-        parts.append(f'Normalized mode: {decision.power_mode}')
-        return '\n'.join(parts)
-    if decision.local_mode == 'command':
+            parts.append(f"Aircraft: {context.aircraft}")
+        parts.append(f"Normalized mode: {decision.power_mode}")
+        return "\n".join(parts)
+    if decision.local_mode == "checklist":
+        act, proc, cmode = [*decision.shortcut_hint.split("|"), "", "", "coach"][:3]
+        parts = [LOCAL_SYSTEM_CHECKLIST]
+        if context.aircraft:
+            parts.append(f"Aircraft: {context.aircraft}")
+        parts.append(f"Suggested call: action={act!r}, procedure={proc!r}, coach_mode={cmode!r}")
+        return "\n".join(parts)
+    if decision.local_mode == "vector":
+        parts = [LOCAL_SYSTEM_VECTOR]
+        if context.aircraft:
+            parts.append(f"Aircraft: {context.aircraft}")
+        parts.append(f"Suggested target: {decision.shortcut_hint or 'bandit'}")
+        return "\n".join(parts)
+    if decision.local_mode == "command":
         parts = [LOCAL_SYSTEM_COMMAND]
         if context.aircraft:
-            parts.append(f'Aircraft: {context.aircraft}')
+            parts.append(f"Aircraft: {context.aircraft}")
         if context.flight_state:
-            parts.append(context.flight_state.split(',', 1)[0])
-        parts.append('Installed controls:')
+            parts.append(context.flight_state.split(",", 1)[0])
+        parts.append("Installed controls:")
         want_axis = bool(_AXIS_REQUEST_RE.search(user_text))
-        direct = [c for c in context.candidates if '[workflow' not in c]
-        non_axis = [c for c in context.candidates if '[workflow axis' not in c]
+        direct = [c for c in context.candidates if "[workflow" not in c]
+        non_axis = [c for c in context.candidates if "[workflow axis" not in c]
         pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis)
         parts.extend(pool[:LOCAL_MAX_CANDIDATES])
-        return '\n'.join(parts)
-    return ''
+        return "\n".join(parts)
+    return ""
 
 
 # slate: nodes/dcsctl/core/routing_gate/filter_tools_for_route
