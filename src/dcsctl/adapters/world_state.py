@@ -20,6 +20,7 @@ from dcsctl.adapters import (
     bios,
     bios_mirror,
     dcs_runtime,
+    highlight,
     tactical,
 )
 from dcsctl.core.assists import (
@@ -43,8 +44,21 @@ from dcsctl.core.flight_phase import (
     append_telemetry_sample,
     world_context_flow,
 )
+from dcsctl.core.guided_coach import (
+    CoachSession,
+    advance_coach_session,
+    build_coach_session,
+    check_coach_step_done,
+    format_coach_prompt,
+)
 from dcsctl.core.models import StrictModel
-from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
+from dcsctl.core.tactical import (
+    TacticalSnapshot,
+    find_player_shot_threats,
+    format_gci_picture,
+    nearest_friendly_divert,
+    parse_tactical_tsv,
+)
 
 TACTICAL_REFRESH_INTERVAL_S = 5.0
 TACTICAL_STALE_MAX_S = 30.0
@@ -82,6 +96,20 @@ _F16_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
     ("LIGHT_RWR_MSL_LAUNCH", "RWR MISSILE LAUNCH", True),
     ("LIGHT_RWR_ACTIVITY", "RWR ACTIVITY", False),
 )
+_F14_ALERT_LAMPS: tuple[tuple[str, str], ...] = (
+    ("PLT_MASTER_CAUTION_LIGHT", "MASTER CAUTION"),
+    ("PLT_ENG_FIRE_L_LIGHT", "LEFT ENGINE FIRE"),
+    ("PLT_ENG_FIRE_R_LIGHT", "RIGHT ENGINE FIRE"),
+    ("PLT_FUEL_LOW_LIGHT", "FUEL LOW"),
+    ("PLT_HOOK_LIGHT", "HOOK WARN"),
+    ("PLT_GEAR_TRANS_LIGHT", "GEAR TRANSIT"),
+)
+_F14_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
+    ("PLT_RWR_LAUNCH_LIGHT", "RWR MISSILE LAUNCH", True),
+    ("PLT_RWR_SAM_LIGHT", "RWR SAM", False),
+    ("PLT_RWR_AI_LIGHT", "RWR AI LOCK", False),
+)
+_COACH_HIGHLIGHT_ID = 9
 
 
 class WorldSnapshot(StrictModel):
@@ -198,10 +226,29 @@ def _extract_f16_cockpit(
     return alerts, threat
 
 
-def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
+def _extract_f14_cockpit(
+    catalog: BiosCatalog,
+    memory: Any,
+    base_threat: ThreatState,
+) -> tuple[list[str], ThreatState]:
+    alerts = [
+        label for cid, label in _F14_ALERT_LAMPS if _read_int_field(catalog, memory, cid) == 1
+    ]
+    threat = _apply_rwr_lamps(
+        catalog, memory, _F14_RWR_LAMPS, base_threat, alerts, lock_on_any=True
+    )
+    m_arm = _read_int_field(catalog, memory, "PLT_MASTER_ARM_SW")
+    if m_arm is not None:
+        alerts.append("Master Arm ON" if m_arm > 0 else "Master Arm SAFE")
+    return alerts, threat
+
+
+def _load_fresh_tactical_snapshot(
+    profile: Path, status: dict[str, str]
+) -> tuple[TacticalSnapshot, float, float, float] | None:
     tpath = profile / "dcsctl" / "tactical.tsv"
     if not tpath.is_file():
-        return ""
+        return None
     try:
         snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode("utf-8", errors="replace"))
         raw_mt = status.get("model_time", "")
@@ -209,27 +256,62 @@ def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
             abs(float(raw_mt) - snap.model_time_s) <= TACTICAL_STALE_MAX_S if raw_mt else True
         )
         if snap.session != status.get("session", "") or not fresh_tac:
-            return ""
+            return None
         raw_x = status.get("flight.self.Position.x", "")
         raw_z = status.get("flight.self.Position.z", "")
         raw_h = status.get("flight.self.Heading", "")
         if not (raw_x and raw_z and raw_h):
-            return ""
+            return None
         ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0
         if not all(math.isfinite(v) for v in (ox, oz, oh)):
-            return ""
-        pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
-        div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
-        dtxt = (
-            f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
-            f"brg {round(float(str(div['bearing_deg']))):03d})."
-            if div
-            else ""
-        )
-        brief = f"Mission brief: {snap.mission_brief} | " if snap.mission_brief else ""
-        return f"{brief}{pic}{dtxt}"
+            return None
+        return snap, ox, oz, oh
     except (DcsctlError, OSError, ValueError):
+        return None
+
+
+def read_dcs_shot_threat(
+    profile: Path, status: dict[str, str], base_threat: ThreatState
+) -> tuple[ThreatState, str]:
+    """Merge universal S_EVENT_SHOT missile-launch events targeting the player into ThreatState."""
+    loaded = _load_fresh_tactical_snapshot(profile, status)
+    if loaded is None:
+        return base_threat, ""
+    snap, ox, oz, oh = loaded
+    shot = find_player_shot_threats(snap, ox, oz, oh)
+    if not shot.get("active"):
+        return base_threat, ""
+    count = int(str(shot.get("count", 1)))
+    brg_val = shot.get("bearing_deg")
+    brg = float(str(brg_val)) if brg_val is not None else None
+    updates: dict[str, Any] = {
+        "missile_launch": True,
+        "radar_lock": True,
+        "emitters": max(base_threat.emitters, count),
+    }
+    if base_threat.bearing_deg is None and brg is not None:
+        updates["bearing_deg"] = brg
+        updates["bearing_frame"] = "compass"
+    weapon = str(shot.get("latest_weapon", "") or "missile")
+    shooter = str(shot.get("shooter", "") or "hostile")
+    return base_threat.model_copy(update=updates), f"MISSILE LAUNCH ({weapon} from {shooter})"
+
+
+def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
+    loaded = _load_fresh_tactical_snapshot(profile, status)
+    if loaded is None:
         return ""
+    snap, ox, oz, oh = loaded
+    pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
+    div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
+    dtxt = (
+        f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
+        f"brg {round(float(str(div['bearing_deg']))):03d})."
+        if div
+        else ""
+    )
+    brief = f"Mission brief: {snap.mission_brief} | " if snap.mission_brief else ""
+    return f"{brief}{pic}{dtxt}"
 
 
 def _parse_optional_deg(status: dict[str, str], key: str) -> float | None:
@@ -298,22 +380,51 @@ class WorldEngine:
         session = status.get("session", "").strip()
         if not aircraft or not session:
             return (), base_threat
-        if aircraft not in ("FA-18C_hornet", "F-16C_50"):
+        is_f14 = aircraft.startswith("F-14")
+        if aircraft not in ("FA-18C_hornet", "F-16C_50") and not is_f14:
             return (), base_threat
-        catalog = self._get_bios_catalog(profile, aircraft)
+        bios_ac = "F-14B" if is_f14 else aircraft
+        catalog = self._get_bios_catalog(profile, bios_ac)
         if catalog is None:
             return (), base_threat
-        memory, frames = bios_mirror.get_mirror().peek(session, aircraft)
+        memory, frames = bios_mirror.get_mirror().peek(session, bios_ac)
         if frames <= 0:
             return (), base_threat
         actual = memory.string(ACFT_NAME)
-        if actual and actual != aircraft:
+        if actual and actual != aircraft and not (is_f14 and actual.startswith("F-14")):
             return (), base_threat
         if aircraft == "FA-18C_hornet":
             alerts, threat = _extract_fa18_cockpit(catalog, memory, base_threat)
-        else:
+        elif aircraft == "F-16C_50":
             alerts, threat = _extract_f16_cockpit(catalog, memory, base_threat)
+        else:
+            alerts, threat = _extract_f14_cockpit(catalog, memory, base_threat)
         return tuple(alerts), threat
+
+    def read_dcs_bios_values(
+        self,
+        profile: Path,
+        aircraft: str,
+        session: str,
+        fields: tuple[str, ...],
+    ) -> dict[str, int]:
+        """Non-blocking read of specific DCS-BIOS integer fields for guided-coach detection."""
+        clean_fields = tuple(f for f in fields if f)
+        if not aircraft or not session or not clean_fields:
+            return {}
+        bios_ac = "F-14B" if aircraft.startswith("F-14") else aircraft
+        catalog = self._get_bios_catalog(profile, bios_ac)
+        if catalog is None:
+            return {}
+        memory, frames = bios_mirror.get_mirror().peek(session, bios_ac)
+        if frames <= 0:
+            return {}
+        out: dict[str, int] = {}
+        for cid in clean_fields:
+            val = _read_int_field(catalog, memory, cid)
+            if val is not None:
+                out[cid] = val
+        return out
 
     def maybe_refresh_tactical_async(self, profile: Path, status: dict[str, str]) -> None:
         """Kick off a non-blocking DCS tactical.tsv refresh when unpaused in SP and stale."""
@@ -407,6 +518,21 @@ class WorldEngine:
         ctx = parse_dcs_flight_state(status)
         base_threat = parse_dcs_threat_state(status)
         cockpit_alerts, threat = self.read_dcs_cockpit_state(profile, status, base_threat)
+        alert_list = list(cockpit_alerts)
+        threat, shot_alert = read_dcs_shot_threat(profile, status, threat)
+        if shot_alert:
+            alert_list.insert(0, shot_alert)
+        raw_gear = status.get("flight.mechanical.gear.value", "")
+        if raw_gear:
+            with contextlib.suppress(ValueError):
+                g_val = float(raw_gear)
+                if (
+                    math.isfinite(g_val)
+                    and 0.05 < g_val < 0.95
+                    and (ctx.airborne or "GEAR WARN" in alert_list)
+                ):
+                    alert_list.append(f"GEAR JAMMED/TRANSIT ({round(g_val * 100)}%)")
+        cockpit_alerts = tuple(alert_list)
         tac_summary = _parse_dcs_tactical_file(profile, status)
         if allow_tactical_refresh:
             if (
@@ -514,3 +640,156 @@ def live_world_context(
         return "", PhaseAssessment()
     parts = [p for p in (snap.flight_text, snap.world_text) if p]
     return "\n".join(parts), snap.assessment
+
+
+class GuidedCoachController:
+    """Interactive click-to-proceed 3D switch coach boxing ONE switch at a time."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._session: CoachSession | None = None
+        self._boxed_element: str = ""
+        self._pending_notice: str = ""
+
+    def active(self) -> CoachSession | None:
+        with self._lock:
+            return self._session
+
+    def _box_step(self, profile: Path, coach: CoachSession) -> str:
+        with contextlib.suppress(DcsctlError, OSError):
+            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
+        if coach.completed or coach.current_index >= len(coach.steps):
+            return ""
+        step = coach.steps[coach.current_index]
+        if not step.control_query:
+            return ""
+        return highlight.auto_box_control(
+            profile, coach.aircraft, step.control_query, highlight_id=_COACH_HIGHLIGHT_ID
+        )
+
+    def start(self, profile: Path, aircraft: str, procedure: str, session: str = "") -> str:
+        coach = build_coach_session(aircraft, procedure, session)
+        if coach is None:
+            return (
+                f"No guided clickable checklist for {aircraft!r} / {procedure!r}. "
+                "Try aa_lock, carrier_launch, or landing."
+            )
+        boxed = self._box_step(profile, coach)
+        with self._lock:
+            self._session = coach
+            self._boxed_element = boxed
+            self._pending_notice = ""
+        return format_coach_prompt(coach, boxed)
+
+    def advance(self, profile: Path) -> str:
+        with self._lock:
+            cur = self._session
+        if cur is None:
+            return "No active guided coaching checklist."
+        nxt = advance_coach_session(cur)
+        boxed = self._box_step(profile, nxt)
+        with self._lock:
+            self._session = None if nxt.completed else nxt
+            self._boxed_element = boxed
+        return format_coach_prompt(nxt, boxed)
+
+    def cancel(self, profile: Path) -> str:
+        with contextlib.suppress(DcsctlError, OSError):
+            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
+        with self._lock:
+            self._session = None
+            self._boxed_element = ""
+            self._pending_notice = ""
+        return "Guided coach cancelled."
+
+    def status(self) -> str:
+        with self._lock:
+            cur = self._session
+            boxed = self._boxed_element
+        if cur is None:
+            return "No active guided coaching checklist."
+        return format_coach_prompt(cur, boxed)
+
+    def poll_progress(self, profile: Path, context: FlightContext) -> str:
+        """Check live BIOS/flight state and auto-advance when the pilot flips the boxed switch."""
+        with self._lock:
+            cur = self._session
+        if cur is None or cur.completed or cur.current_index >= len(cur.steps):
+            return ""
+        if cur.session and context.session and cur.session != context.session:
+            self.cancel(profile)
+            return ""
+        step = cur.steps[cur.current_index]
+        bios_vals = (
+            get_world_engine().read_dcs_bios_values(
+                profile, cur.aircraft, context.session or cur.session, (step.bios_field,)
+            )
+            if step.bios_field
+            else {}
+        )
+        if not check_coach_step_done(step, bios_vals, context):
+            return ""
+        nxt = advance_coach_session(cur)
+        boxed = self._box_step(profile, nxt)
+        msg = f"Confirmed {step.title}. {format_coach_prompt(nxt, boxed)}"
+        with self._lock:
+            self._session = None if nxt.completed else nxt
+            self._boxed_element = boxed
+            self._pending_notice = msg
+        return msg
+
+    def pop_notification(self) -> str:
+        with self._lock:
+            msg = self._pending_notice
+            self._pending_notice = ""
+            return msg
+
+
+_COACH_LOCK = threading.Lock()
+_COACH: GuidedCoachController | None = None
+
+
+def get_coach_controller() -> GuidedCoachController:
+    """Return the process-wide shared GuidedCoachController."""
+    global _COACH  # noqa: PLW0603 - single process-wide guided coaching controller
+    with _COACH_LOCK:
+        if _COACH is None:
+            _COACH = GuidedCoachController()
+        return _COACH
+
+
+def reset_coach_controller() -> None:
+    """Reset the process-wide GuidedCoachController (used by tests and clean restarts)."""
+    global _COACH  # noqa: PLW0603 - single process-wide guided coaching controller
+    with _COACH_LOCK:
+        _COACH = None
+
+
+def handle_coach_tool(
+    profile: Path,
+    arguments: dict[str, Any],
+    *,
+    aircraft: str = "",
+    session: str = "",
+) -> str:
+    """Dispatch the LLM coach_procedure tool (start, next/skip, status, cancel)."""
+    action = str(arguments.get("action", "start")).strip().lower()
+    ctrl = get_coach_controller()
+    if action in ("next", "skip"):
+        return ctrl.advance(profile)
+    if action == "cancel":
+        return ctrl.cancel(profile)
+    if action == "status":
+        return ctrl.status()
+    if action != "start":
+        raise ValueError("coach_procedure action must be start, next, skip, status, or cancel.")
+    proc = str(arguments.get("procedure", "")).strip()
+    if not proc:
+        raise ValueError("coach_procedure start requires a procedure string.")
+    ac = str(arguments.get("aircraft", "")).strip() or aircraft
+    sess = session
+    if not ac:
+        st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
+        ac = st.get("aircraft", "").strip()
+        sess = sess or st.get("session", "").strip()
+    return ctrl.start(profile, ac, proc, sess)

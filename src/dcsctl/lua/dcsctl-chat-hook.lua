@@ -15,14 +15,14 @@ local strata = {
 -- No cockpit commands. One bounded request at a time to the local companion.
 local window, entry, transcript, send, dismiss, normalSkin
 local focusStatus, typingSkin, flightSkin, completionHint
-local hudWindow, hudTitle, hudBody, hudSkins, hudBodySkin
+local hudWindow, hudTitle, hudBody, hudSkins, hudBodySkin, hudRows, hudRowSkins
 local statusWindow, statusLabel, statusSeen
 local completionText, completionId, completionChoice = '', '', ''
 local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
 local hudSeen, hudExpires = '', 0
-local hudLines = {}
+local hudLines, hudEntries = {}, {}
 local api = DCS or Sim
 local dir = lfs.writedir() .. 'dcsctl\\chat\\'
 local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-response.txt'
@@ -55,9 +55,13 @@ end
 local function hideHud()
     hudExpires = 0
     hudLines = {}
+    hudEntries = {}
     if hudWindow then hudWindow:setVisible(false) end
     if hudTitle then hudTitle:setVisible(false) end
     if hudBody then hudBody:setVisible(false) end
+    if hudRows then
+        for _, row in ipairs(hudRows) do row:setVisible(false) end
+    end
 end
 
 local function scrollHudToLatest()
@@ -124,6 +128,29 @@ local function wrapHudText(text, maxCols, maxLines)
     return table.concat(out, '\n'), #out
 end
 
+local function classifyHudRole(tone, title, body)
+    local tLow = (title or ''):lower()
+    local bLow = (body or ''):lower()
+    if tone == 'error'
+            or tLow:find('cms', 1, true) or tLow:find('alert', 1, true)
+            or tLow:find('block', 1, true) or tLow:find('warn', 1, true)
+            or bLow:find('missile launch', 1, true) or bLow:find('spiked', 1, true) then
+        return 'alert'
+    end
+    if tLow == 'you' or tLow == 'pilot' or tLow:find('heard', 1, true)
+            or tLow:find('voice', 1, true) or tLow == 'mic' then
+        return 'pilot'
+    end
+    if tLow:find('cmd', 1, true) or tLow:find('exec', 1, true)
+            or tLow:find('coach', 1, true) or tLow:find('box', 1, true)
+            or bLow:find('[cmd]', 1, true) or bLow:find('boxed ', 1, true) then
+        return 'cmd'
+    end
+    if tone == 'thinking' or tone == 'listening' then return 'info' end
+    if tone == 'warn' then return 'alert' end
+    return 'joker'
+end
+
 local function showHud(tone, title, body, ttl)
     if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
@@ -132,22 +159,54 @@ local function showHud(tone, title, body, ttl)
     local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
     if #cleanBody > 480 then cleanBody = truncateUtf8(cleanBody, 477):gsub('%s+$', '') .. '...' end
     local persist = (ttl or 18) >= 120
+    local role = classifyHudRole(tone, cleanTitle, cleanBody)
     if persist then
         local wrapped = wrapHudText(cleanBody, 84, 5)
         hudLines[#hudLines + 1] = cleanTitle .. ': ' .. wrapped
         while #hudLines > 10 do table.remove(hudLines, 1) end
+        local rowText, rowLineCount = wrapHudText(cleanTitle .. ': ' .. cleanBody, 86, 2)
+        hudEntries[#hudEntries + 1] = {role = role, text = rowText, lines = rowLineCount}
+        while #hudEntries > 6 do table.remove(hudEntries, 1) end
+        hudTitle:setText(truncateUtf8(cleanTitle, 80))
+        hudBody:setText(table.concat(hudLines, '\n'))
+        scrollHudToLatest()
+        if hudRows and #hudRows > 0 then
+            hudBody:setVisible(false)
+            local y = 32
+            for idx = 1, #hudRows do
+                local w = hudRows[idx]
+                local entry = hudEntries[idx]
+                if entry then
+                    local rh = entry.lines * 20 + 6
+                    local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
+                    if rskin then w:setSkin(rskin) end
+                    w:setBounds(14, y, hudW - 28, rh)
+                    w:setText(entry.text)
+                    w:setVisible(true)
+                    y = y + rh + 2
+                else
+                    w:setVisible(false)
+                end
+            end
+            hudWindow:setBounds(hudX, 46, hudW, math.max(76, y + 8))
+            hudTitle:setBounds(14, 6, hudW - 28, 24)
+            hudTitle:setVisible(true)
+            hudWindow:setVisible(true)
+            hudExpires = 0
+            return
+        end
         local bodyH = 156
         hudWindow:setBounds(hudX, 46, hudW, 38 + bodyH)
         hudTitle:setBounds(14, 6, hudW - 28, 24)
         hudBody:setBounds(14, 32, hudW - 28, bodyH)
-        hudTitle:setText(truncateUtf8(cleanTitle, 80))
-        hudBody:setText(table.concat(hudLines, '\n'))
-        scrollHudToLatest()
         hudTitle:setVisible(true)
         hudBody:setVisible(true)
         hudWindow:setVisible(true)
         hudExpires = 0
         return
+    end
+    if hudRows then
+        for _, row in ipairs(hudRows) do row:setVisible(false) end
     end
     local wrapped, lines = wrapHudText(cleanBody, 72, 6)
     local bodyH = 24 * lines + 16
@@ -458,6 +517,37 @@ local function create()
     statusLabel:setSkin(hudSkins.ok)
     hudWindow:insertWidget(hudTitle)
     hudWindow:insertWidget(hudBody)
+    hudRowSkins = {}
+    local rowColors = {
+        pilot = strata['strata-text-primary'],
+        cmd = strata['strata-warning'],
+        joker = strata['strata-success'],
+        alert = strata['strata-warning'],
+        info = strata['strata-info'],
+    }
+    for role, color in pairs(rowColors) do
+        local rs = Skin.staticSkin()
+        local rst = rs.skinData and rs.skinData.states
+            and rs.skinData.states.released and rs.skinData.states.released[1]
+        if rst and rst.text then
+            rst.text.color = color
+            rst.text.fontSize = (role == 'alert') and 15 or 14
+            rst.text.lineHeight = 1.12
+            rst.text.horzAlign = {type = 'min'}
+            rst.text.vertAlign = {type = 'min'}
+            rst.bkg = {center_center = (role == 'alert') and strata['strata-layer-01'] or hudBg}
+        end
+        hudRowSkins[role] = rs
+    end
+    hudRows = {}
+    for idx = 1, 6 do
+        local rw = Static.new('')
+        rw:setBounds(14, 32 + (idx - 1) * 24, hudW - 28, 22)
+        rw:setSkin(hudRowSkins.joker)
+        rw:setVisible(false)
+        hudWindow:insertWidget(rw)
+        hudRows[idx] = rw
+    end
     hideHud()
     hideStatus()
     dxgui.AddMouseCallback('down', guard(function(x, y)

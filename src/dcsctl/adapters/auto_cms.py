@@ -159,6 +159,7 @@ def read_dcs_state(
         return None
     ctx, threat = parse_dcs_flight_context(status)
     _, enriched = world_state.get_world_engine().read_dcs_cockpit_state(profile, status, threat)
+    enriched, _ = world_state.read_dcs_shot_threat(profile, status, enriched)
     return ctx, enriched
 
 

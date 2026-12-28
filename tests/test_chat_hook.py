@@ -706,3 +706,39 @@ def test_top_hud_persistent_scrolling_log_and_status_underscore_cleanup(chat_lua
     g.now = 601.0
     g.callbacks.onSimulationFrame()
     assert not hud_window.visible
+
+
+def test_top_hud_color_coded_multi_row_roles(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    # Stacked role-colored Static rows live at widget indices 13..18 (after status_label at 12).
+    hud_rows = [g.widgets[i] for i in range(13, 19)]
+    entries = [
+        ("500-1", "thinking", "YOU", "Vector me to IP"),
+        ("500-2", "ok", "JOKER · CMD", "Executed Master Arm ARM"),
+        ("500-3", "ok", "JOKER · COACH", "Step 1/4: Press A/A"),
+        ("500-4", "ok", "JOKER", "IP is heading 090, 20 NM."),
+        ("500-5", "warn", "JOKER · CMS", "MISSILE LAUNCH 2 o'clock!"),
+        ("500-6", "thinking", "JOKER · MIC LIVE", "Listening..."),
+    ]
+    for idx, (ident, tone, title, body) in enumerate(entries):
+        g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"{ident}\n120\n{tone}\n{title}\n{body}"
+        g.now = 700.0 + idx * 0.5
+        g.callbacks.onSimulationFrame()
+    visible_rows = [r for r in hud_rows if r.visible]
+    assert len(visible_rows) == 6
+    # Distinct Monad token colors / alert styling for pilot, cmd/coach, joker, alert, info
+    styles = [
+        (
+            r.skin.skinData.states.released[1].text.color,
+            r.skin.skinData.states.released[1].text.fontSize,
+        )
+        for r in visible_rows
+    ]
+    assert styles[0] != styles[1]
+    assert styles[1] == styles[2]
+    assert styles[3] != styles[1]
+    assert styles[4] != styles[1]
+    assert styles[4][1] == 15
+    assert styles[5] != styles[0]
+    assert "YOU: Vector me to IP" in visible_rows[0].text
+    assert "JOKER · CMS: MISSILE LAUNCH" in visible_rows[4].text

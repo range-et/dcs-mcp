@@ -5,7 +5,7 @@ from typing import Any
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
 from pathlib import Path
-from dcsctl.adapters import cockpit_ops, flight_engineer, tactical, dcs_tools, sim_registry, trace_store
+from dcsctl.adapters import cockpit_ops, flight_engineer, tactical, world_state, dcs_tools, sim_registry, trace_store
 import re
 from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_question_or_negated_action, check_command_semantics, is_mechanical_lock_mismatch, answer_grounding_flow, format_guard_error
 from dcsctl.core.errors import DcsctlError, InvalidInputError
@@ -43,11 +43,11 @@ SYSTEM = (
     "countermeasures, airbrake, carrier launch, airshow, or spawn requests — execute immediately. "
     "Answer missile/ammo/stores/flare/caution/beeping questions directly from Stores and Cockpit state/alerts when shown; if the pilot states a broad goal (like wanting to land or prep for a carrier shot), give brief actionable step-by-step guidance or highlight the key switch rather than flipping a random switch. "
     "2) Unified Virtual RIO & F-14 Jester delegation: on F-14 variants, ALWAYS call command_jester (never execute_command with raw Jester IDs) for RIO/radar/LANTIRN/A-G ordnance/TID/WCS/CASE I/Iceman tasks; if the pilot asks you to take over for Jester or mute Jester, call command_jester with 'silent' so only Joker's voice handles callouts while driving Jester's controls. "
-    "3) Clickable-cockpit coaching & graceful fallback (all aircraft): when a pilot asks what to click or where a panel switch is, call highlight_switch to box clickable 3D switches (e.g. Master Arm, A/A, HMD, Flaps, RWR, Hook) in the cockpit and tell the pilot where it is plus its keybind in 1 crisp sentence. Never invent console locations for HOTAS stick/throttle buttons (like Sensor Control Switch or TDC) — report their HOTAS/keyboard keybind or press them directly. "
+    "3) Clickable-cockpit coaching & graceful fallback (all aircraft): when a pilot asks what to click or where a panel switch is, call highlight_switch to box clickable 3D switches (e.g. Master Arm, A/A, HMD, Flaps, RWR, Hook) in the cockpit and tell the pilot where it is plus its keybind in 1 crisp sentence. When the pilot wants step-by-step hands-on learning ('walk me through locking a target', 'coach me through carrier launch/landing', 'box one switch at a time'), call coach_procedure (action='start', procedure='aa_lock'|'carrier_launch'|'case1_landing'|'landing'); when they say 'next', 'skip', or 'cancel coach', call coach_procedure with that action. Never invent console locations for HOTAS stick/throttle buttons (like Sensor Control Switch or TDC) — report their HOTAS/keyboard keybind or press them directly. "
     "4) Radio comms menu (ATC, tanker, AWACS, wingman, ground crew, F10 menus): call send_radio_menu "
     "(e.g. 'atc,1,1' or 'open,f10,f2'). Desktop camera/utility views (cockpit, external, flyby, chase, map, "
     "kneeboard, active_pause; no VR): call trigger_view. "
-    "5) AWACS/GCI brevity (bogey dope, picture, declare, bullseye, divert, closest friendly airport, closest bandit): answer from Tactical if shown, or call awacs_call / tactical_picture. "
+    "5) Instant Navigation Vectors, Command-Tree Pivot & AWACS/GCI: for ANY heading, vector, turn, range, or ETA question to a waypoint (IP, ST, WP1..N), bullseye, nearest bandit, or airbase/carrier, ALWAYS call get_vector FIRST for exact instant numbers. When the current shortlist lacks commands for a domain pivot (e.g. landing, dogfight, BVR, countermeasures, lights), call browse_command_tree to load that overlapping command branch. For full AWACS/GCI brevity calls, answer from Tactical if shown, or call awacs_call / tactical_picture. "
     "6) Shared Combat Brain, Power Modes & Flight Engineer: if the pilot asks to enable/disable auto countermeasures call set_auto_cms; for auto engine/radiator/energy assist call set_engine_assist; for one-phrase power presets ('combat power', 'climb power', 'cruise', 'max continuous', 'radiators auto', 'radiators open', 'approach', 'idle') call set_power_mode. "
     "For BFM/dogfight energy or power advice questions ('how do I squeeze more power out?'), diagnose straight from live IAS, AoA, G, Mach, RPM, fuel, temps, drag, Trend, Sensors, and Tactical picture in 1-2 punchy RIO sentences and never flip a switch on a question. If Sensors reports no A/A radar (warbirds/attack jets), never attempt radar lock on a mechanical friction lock — tell the pilot honestly and offer the optical gunsight or visual callout. "
     "7) Repeat-call safety guard (no ask/confirm friction): destructive actions and live weapon release are guarded by verbal repetition instead of modal confirmation prompts. "
@@ -69,10 +69,12 @@ _READONLY_TOOLS = frozenset(
         "list_workflows",
         "get_workflow",
         "search_commands",
+        "browse_command_tree",
         "search_bindings",
         "search_telemetry",
         "read_telemetry",
         "tactical_picture",
+        "get_vector",
         "awacs_call",
     }
 )
@@ -82,6 +84,7 @@ _OPTIONAL_TOOL_KEYS = frozenset({
     "weather", "situation", "use_carrier", "seed",
     "bandit_aircraft", "bandit_count", "include_awacs", "include_tanker",
     "side", "distance_nm", "more_steps",
+    "target", "branch", "phase", "limit", "procedure",
 })
 
 _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
@@ -89,10 +92,12 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("list_workflows", "List manual-grounded aircraft workflows (cold start, carrier launch, takeoff, landing, radar lock).", {"aircraft": {"type": "string"}}),
     ("get_workflow", "Get a workflow protocol pre-hydrated with installed command IDs, physical keybinds, and telemetry checks in one call.", {"workflow": {"type": "string"}, "aircraft": {"type": "string"}}),
     ("search_commands", "Find installed aircraft commands, Jester/RIO radar controls, slash IDs, and keybinds.", {"query": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}, "aircraft": {"type": "string"}}),
+    ("browse_command_tree", "Browse overlapping cockpit command branches (takeoff_deck, landing_recovery, navigation_autopilot, bvr_radar, bfm_guns, a2g_weapons, sensors_lighting, countermeasures, comms_radio, emergency_safety); omit branch to list branches or pass a branch to load its discoverable commands.", {"branch": {"type": "string"}, "phase": {"type": "string"}, "aircraft": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 30}}),
     ("search_bindings", "Search physical keyboard/HOTAS keybinds and controls offline or live.", {"query": {"type": "string"}, "aircraft": {"type": "string"}, "only_bound": {"type": "boolean"}}),
     ("search_telemetry", "Discover DCS-BIOS output fields by description, ID or category.", {"query": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}}),
     ("read_telemetry", "Read fresh values for discovered DCS-BIOS field IDs.", {"identifiers": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 30}}),
     ("tactical_picture", "Read live GCI hostile picture (BRA/clock) or nearest friendly divert airbase.", {"mode": {"type": "string", "enum": ["picture", "divert"]}}),
+    ("get_vector", "Get instant heading, turn direction/degrees, range NM, clock, altitude delta, and ETA to any mission waypoint (IP, ST, WPn), bullseye, nearest bandit, or friendly airbase/carrier (DCS & Falcon BMS).", {"target": {"type": "string"}}),
     ("awacs_call", "NATO brevity AWACS/GCI call (picture, bogey_dope, declare, bullseye, divert).", {"mode": {"type": "string", "enum": ["picture", "bogey_dope", "declare", "bullseye", "divert"]}}),
     ("send_radio_menu", "Send a bounded DCS radio comms menu sequence or preset (e.g. atc,1,1 or open,f10,f2).", {"steps": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("trigger_view", "Switch desktop DCS camera view or utility (cockpit, external, flyby, chase, map, kneeboard, active_pause; no VR).", {"name": {"type": "string"}, "more_steps": {"type": "boolean"}}),
@@ -100,6 +105,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("build_scenario", "Generate a launchable Caucasus .miz scenario (explicit or seeded random situation with weather/carrier/night) for an installed aircraft.", {"aircraft": {"type": "string"}, "airfield": {"type": "string"}, "start_mode": {"type": "string"}, "time_of_day": {"type": "string"}, "weather": {"type": "string"}, "situation": {"type": "string"}, "use_carrier": {"type": "boolean"}, "seed": {"type": "integer"}, "bandit_aircraft": {"type": "string"}, "bandit_count": {"type": "integer", "minimum": 1, "maximum": 4}, "include_awacs": {"type": "boolean"}, "include_tanker": {"type": "boolean"}}),
     ("spawn_aircraft", "Spawn one AI aircraft ahead of the player in the running mission (hostile unless the pilot says friendly) for lock or intercept practice, e.g. F-4E, MiG-29, Su-27.", {"aircraft": {"type": "string"}, "side": {"type": "string", "enum": ["hostile", "friendly"]}, "distance_nm": {"type": "number", "minimum": 0.5, "maximum": 20}}),
     ("highlight_switch", "Highlight/box a clickable 3D cockpit switch when Joker cannot actuate it directly, or report its physical keybind.", {"query": {"type": "string"}, "more_steps": {"type": "boolean"}}),
+    ("coach_procedure", "Start or control an interactive click-to-proceed 3D cockpit checklist boxing ONE switch at a time and advancing automatically when clicked (action: start, next, skip, status, cancel; procedure: aa_lock, carrier_launch, case1_landing, landing).", {"action": {"type": "string", "enum": ["start", "next", "skip", "status", "cancel"]}, "procedure": {"type": "string"}, "aircraft": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("set_auto_cms", "Enable or disable Joker automatic countermeasures (Auto-CMS) training-wheel co-pilot assist.", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_engine_assist", "Enable or disable Joker modular Flight Engineer assist (warbird cooling, high-AoA & bingo callouts; DCS/BMS).", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_power_mode", "Apply a one-phrase aircraft power preset (combat power, climb power, cruise, max continuous, radiators auto, radiators open, approach, takeoff, idle).", {"mode": {"type": "string"}, "more_steps": {"type": "boolean"}}),
@@ -110,7 +116,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
 
 _OPS_TOOL_NAMES = frozenset({
     "send_radio_menu", "trigger_view", "command_jester", "highlight_switch",
-    "set_auto_cms", "set_engine_assist", "set_power_mode",
+    "coach_procedure", "set_auto_cms", "set_engine_assist", "set_power_mode",
     "build_scenario", "spawn_aircraft",
 })
 
@@ -155,8 +161,8 @@ def _scenario_tool(settings: Any, ac: str, arguments: dict[str, Any]) -> dict[st
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_ops_tool
-# intent: Dispatch Joker cockpit ops LLM tool calls (send_radio_menu, trigger_view, command_jester, highlight_switch, set_auto_cms, set_engine_assist, set_power_mode, build_scenario, spawn_aircraft) with settings staleness check, multi-sim highlight fallback, question/negation guard, and guarded weapon/destructive-call block.
-# contract: <=54 lines, ZERO blank lines, ZERO inline imports, NO E701. Use _OPS_TOOL_NAMES, _settings_stale, _scenario_tool, is_question_or_negated_action, evaluate_repeat_guard (all in scope). def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = 'assistant', user_text: str = '') -> tuple[str | None, dict[str, Any] | None]:. _ = chat_id. If name not in _OPS_TOOL_NAMES: return None, None. If _settings_stale(store, settings): raise ValueError('Settings changed during interpretation. Repeat the request.'). mut_ops = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and bool(user_text.strip()). If mut_ops and is_question_or_negated_action(user_text): raise ValueError('Do not execute cockpit ops on a question or negated request.'). If mut_ops and evaluate_repeat_guard(user_text)[0] != 'none': raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.'). more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower())). If name in ('set_auto_cms', 'set_engine_assist'): en = arguments.get('enabled'); if not isinstance(en, bool): raise ValueError(f'{name} requires a boolean enabled flag.'); field, label = ('auto_countermeasures', 'Auto countermeasures') if name == 'set_auto_cms' else ('auto_engine_management', 'Flight Engineer assist'); store.save_settings(store.settings().model_copy(update={field: en})); out = f'{label} enabled.' if en else f'{label} disabled.'; return (None, {'executed': out}) if more else (out, {}). If name == 'set_power_mode': mode = arguments.get('mode'); if not isinstance(mode, str) or not mode.strip(): raise ValueError('set_power_mode requires a mode string.'); out = flight_engineer.execute_power_mode(settings, mode, stop); return (None, {'executed': out}) if more else (out, {}). If name == 'highlight_switch': q = arguments.get('query'); if not isinstance(q, str) or not q.strip(): raise ValueError('highlight_switch requires a query string.'); out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)), allow_send=bool(getattr(settings, 'commands_enabled', False))); return (None, {'executed': out}) if more else (out, {}). If name in ('send_radio_menu', 'trigger_view', 'command_jester'): key, fn = {'send_radio_menu': ('steps', cockpit_ops.send_radio), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]; val = arguments.get(key); if not isinstance(val, str) or not val.strip(): raise ValueError(f'{name} requires a {key} string.'); out = fn(settings, val, stop); return (None, {'executed': out}) if more else (out, {}). ac = arguments.get('aircraft'); if not isinstance(ac, str) or not ac.strip(): raise ValueError(f'{name} requires an aircraft string.'). If name == 'spawn_aircraft': if not settings.commands_enabled: raise ValueError('Enable cockpit commands in Settings first.'); return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}. Return None, _scenario_tool(settings, ac, arguments). Unit Check ONLY: def test_wt(tmp_path): s = ChatStore(tmp_path); assert _ops_tool(s, s.settings(), 'other', {}, threading.Event()) == (None, None); pytest.raises(ValueError, _ops_tool, s, s.settings(), 'command_jester', {'action': 'wpn_attk_man'}, threading.Event(), 'c', 'pickle, pickle')
+# intent: Dispatch Joker cockpit ops LLM tool calls (send_radio_menu, trigger_view, command_jester, highlight_switch, coach_procedure, set_auto_cms, set_engine_assist, set_power_mode, build_scenario, spawn_aircraft) with settings staleness, question/negation, and guarded-call checks.
+# contract: JPL-60 <=56 lines, ZERO blank lines/imports, NO E701. All deps in scope. _ = chat_id. If name not in _OPS_TOOL_NAMES: return None, None. If _settings_stale(store, settings): raise ValueError('Settings changed during interpretation. Repeat the request.'). mut = name in ('set_auto_cms','set_engine_assist','set_power_mode','send_radio_menu','trigger_view','command_jester','spawn_aircraft') and bool(user_text.strip()). If mut and is_question_or_negated_action(user_text): raise ValueError('Do not execute cockpit ops on a question or negated request.'). If mut and evaluate_repeat_guard(user_text)[0] != 'none': raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.'). more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower())). If name == 'coach_procedure': out = world_state.handle_coach_tool(Path(settings.dcs_dir), arguments); return (None, {'executed': out}) if more else (out, {}). If name in ('set_auto_cms','set_engine_assist'): en = arguments.get('enabled'); if not isinstance(en, bool): raise ValueError(f'{name} requires a boolean enabled flag.'); f, lbl = ('auto_countermeasures','Auto countermeasures') if name=='set_auto_cms' else ('auto_engine_management','Flight Engineer assist'); store.save_settings(store.settings().model_copy(update={f: en})); out = f'{lbl} enabled.' if en else f'{lbl} disabled.'; return (None, {'executed': out}) if more else (out, {}). If name == 'set_power_mode': m = arguments.get('mode'); if not isinstance(m, str) or not m.strip(): raise ValueError('set_power_mode requires a mode string.'); out = flight_engineer.execute_power_mode(settings, m, stop); return (None, {'executed': out}) if more else (out, {}). If name == 'highlight_switch': q = arguments.get('query'); if not isinstance(q, str) or not q.strip(): raise ValueError('highlight_switch requires a query string.'); out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings,'enabled_sims',('dcs',)), allow_send=bool(getattr(settings,'commands_enabled',False))); return (None, {'executed': out}) if more else (out, {}). If name in ('send_radio_menu','trigger_view','command_jester'): k, fn = {'send_radio_menu':('steps',cockpit_ops.send_radio),'trigger_view':('name',cockpit_ops.send_view),'command_jester':('action',cockpit_ops.send_jester)}[name]; v = arguments.get(k); if not isinstance(v, str) or not v.strip(): raise ValueError(f'{name} requires a {k} string.'); out = fn(settings, v, stop); return (None, {'executed': out}) if more else (out, {}). ac = arguments.get('aircraft'); if not isinstance(ac, str) or not ac.strip(): raise ValueError(f'{name} requires an aircraft string.'). If name == 'spawn_aircraft': if not settings.commands_enabled: raise ValueError('Enable cockpit commands in Settings first.'); return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side','hostile')), float(arguments.get('distance_nm',5))), {}. Return None, _scenario_tool(settings, ac, arguments).
 def _ops_tool(
     store: ChatStore,
     settings: Any,
@@ -170,39 +176,41 @@ def _ops_tool(
         return None, None
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    mut_ops = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft') and bool(user_text.strip())
-    if mut_ops and is_question_or_negated_action(user_text):
+    mut = name in ('set_auto_cms','set_engine_assist','set_power_mode','send_radio_menu','trigger_view','command_jester','spawn_aircraft') and bool(user_text.strip())
+    if mut and is_question_or_negated_action(user_text):
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
-    if mut_ops and evaluate_repeat_guard(user_text)[0] != 'none':
+    if mut and evaluate_repeat_guard(user_text)[0] != 'none':
         raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.')
     more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
-    if name in ('set_auto_cms', 'set_engine_assist'):
+    if name == 'coach_procedure':
+        out = world_state.handle_coach_tool(Path(settings.dcs_dir), arguments)
+        return (None, {'executed': out}) if more else (out, {})
+    if name in ('set_auto_cms','set_engine_assist'):
         en = arguments.get('enabled')
         if not isinstance(en, bool):
             raise ValueError(f'{name} requires a boolean enabled flag.')
-        field = 'auto_countermeasures' if name == 'set_auto_cms' else 'auto_engine_management'
-        label = 'Auto countermeasures' if name == 'set_auto_cms' else 'Flight Engineer assist'
-        store.save_settings(store.settings().model_copy(update={field: en}))
-        out = f'{label} enabled.' if en else f'{label} disabled.'
+        f, lbl = ('auto_countermeasures','Auto countermeasures') if name=='set_auto_cms' else ('auto_engine_management','Flight Engineer assist')
+        store.save_settings(store.settings().model_copy(update={f: en}))
+        out = f'{lbl} enabled.' if en else f'{lbl} disabled.'
         return (None, {'executed': out}) if more else (out, {})
     if name == 'set_power_mode':
-        mode = arguments.get('mode')
-        if not isinstance(mode, str) or not mode.strip():
+        m = arguments.get('mode')
+        if not isinstance(m, str) or not m.strip():
             raise ValueError('set_power_mode requires a mode string.')
-        out = flight_engineer.execute_power_mode(settings, mode, stop)
+        out = flight_engineer.execute_power_mode(settings, m, stop)
         return (None, {'executed': out}) if more else (out, {})
     if name == 'highlight_switch':
         q = arguments.get('query')
         if not isinstance(q, str) or not q.strip():
             raise ValueError('highlight_switch requires a query string.')
-        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)), allow_send=bool(getattr(settings, 'commands_enabled', False)))
+        out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings,'enabled_sims',('dcs',)), allow_send=bool(getattr(settings,'commands_enabled',False)))
         return (None, {'executed': out}) if more else (out, {})
-    if name in ('send_radio_menu', 'trigger_view', 'command_jester'):
-        key, fn = {'send_radio_menu': ('steps', cockpit_ops.send_radio), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]
-        val = arguments.get(key)
-        if not isinstance(val, str) or not val.strip():
-            raise ValueError(f'{name} requires a {key} string.')
-        out = fn(settings, val, stop)
+    if name in ('send_radio_menu','trigger_view','command_jester'):
+        k, fn = {'send_radio_menu':('steps',cockpit_ops.send_radio),'trigger_view':('name',cockpit_ops.send_view),'command_jester':('action',cockpit_ops.send_jester)}[name]
+        v = arguments.get(k)
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError(f'{name} requires a {k} string.')
+        out = fn(settings, v, stop)
         return (None, {'executed': out}) if more else (out, {})
     ac = arguments.get('aircraft')
     if not isinstance(ac, str) or not ac.strip():
@@ -210,7 +218,7 @@ def _ops_tool(
     if name == 'spawn_aircraft':
         if not settings.commands_enabled:
             raise ValueError('Enable cockpit commands in Settings first.')
-        return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}
+        return tactical.spawn_aircraft(Path(settings.dcs_dir), ac, str(arguments.get('side','hostile')), float(arguments.get('distance_nm',5))), {}
     return None, _scenario_tool(settings, ac, arguments)
 
 
@@ -728,8 +736,8 @@ def _valid_tool_calls(calls: Any, allowed: set[str] | None = None) -> bool:
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/call
-# intent: Validate arguments and dispatch read-only assistant tool calls (including workflows and tactical_picture) to dcs_tools.
-# contract: Keep <56 lines. IMPORTANT: reject boolean offsets explicitly using 'type(offset) is int'. 1) If name == 'simulator_status' and not arguments: return dcs_tools.identity(profile). 2) If name == 'list_workflows' and set(arguments) <= {'aircraft'}: ac = arguments.get('aircraft', ''); require isinstance(ac, str) else raise ValueError('Aircraft must be a string.'); return dcs_tools.list_workflows(profile, ac). 3) If name == 'get_workflow' and set(arguments) <= {'workflow', 'aircraft'}: wf, ac = arguments.get('workflow'), arguments.get('aircraft', ''); require isinstance(wf, str) and wf.strip() and isinstance(ac, str) else raise ValueError('Workflow lookup requires a workflow string.'); return dcs_tools.get_workflow(profile, wf, ac). 4) If name == 'search_commands' and set(arguments) <= {'query', 'offset', 'aircraft'}: query, offset, ac = arguments.get('query'), arguments.get('offset', 0), arguments.get('aircraft', ''); require isinstance(query, str) and type(offset) is int and isinstance(ac, str) else raise ValueError('Search needs a query and integer offset.'); return dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset). 5) If name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}: query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False); require isinstance(query, str) and isinstance(ac, str) and isinstance(ob, bool) else raise ValueError('Search bindings requires string query/aircraft and boolean only_bound.'); return dcs_tools.search_bindings(profile, query, ac, ob). 6) If name == 'search_telemetry' and set(arguments) <= {'query', 'offset'}: query, offset = arguments.get('query'), arguments.get('offset', 0); require isinstance(query, str) and type(offset) is int else raise ValueError('Search needs a query and integer offset.'); return dcs_tools.telemetry_fields(profile, query, offset). 7) If name == 'read_telemetry' and set(arguments) == {'identifiers'}: ids = arguments['identifiers']; require isinstance(ids, list) and all(isinstance(i, str) for i in ids) else raise ValueError('Telemetry identifiers must be a list of strings.'); return dcs_tools.observe(profile, ids). 8) If name == 'tactical_picture' and set(arguments) == {'mode'}: mode = arguments['mode']; require isinstance(mode, str) and mode in ('picture', 'divert') else raise ValueError('tactical_picture requires mode picture or divert.'); return dcs_tools.tactical_brief(profile, mode). 9) If name == 'awacs_call' and set(arguments) == {'mode'}: mode = arguments['mode']; require isinstance(mode, str) else raise ValueError('awacs_call requires a mode string.'); return cockpit_ops.awacs_call(profile, mode). Otherwise raise ValueError('Unknown read tool or invalid arguments.'). CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_c(tmp_path): assert call(tmp_path, 'list_workflows', {'aircraft': 'F-15C'})['total'] == 8 and pytest.raises(ValueError, call, tmp_path, 'tactical_picture', {'mode': 'bad'})
+# intent: Validate arguments with defaults and exact error messages, then dispatch read-only assistant tool calls (including workflows, browse_command_tree, get_vector, tactical_picture, and awacs_call) to dcs_tools and cockpit_ops.
+# contract: STRICT JPL-60 <= 56 lines, ZERO blank lines, ZERO import statements in Implementation or Unit Check! Format EVERY if-return/if-raise across 2 lines (NO E701!). CRITICAL: Preserve ALL defaults AND exact ValueError messages below! Reject boolean ints with `type(x) is int`. 1) `if name == 'simulator_status' and not arguments:` -> `return dcs_tools.identity(profile)`. 2) `if name == 'list_workflows' and set(arguments) <= {'aircraft'}:` -> `ac = arguments.get('aircraft', '')`; if not isinstance(ac, str): `raise ValueError('Aircraft must be a string.')`; return `dcs_tools.list_workflows(profile, ac)`. 3) `if name == 'get_workflow' and set(arguments) <= {'workflow', 'aircraft'}:` -> `wf, ac = arguments.get('workflow'), arguments.get('aircraft', '')`; if not (isinstance(wf, str) and wf.strip()) or not isinstance(ac, str): `raise ValueError('Workflow lookup requires a workflow string.')`; return `dcs_tools.get_workflow(profile, wf, ac)`. 4) `if name == 'search_commands' and set(arguments) <= {'query', 'offset', 'aircraft'}:` -> `query, offset, ac = arguments.get('query'), arguments.get('offset', 0), arguments.get('aircraft', '')`; if not isinstance(query, str) or type(offset) is not int or not isinstance(ac, str): `raise ValueError('Search needs a query and integer offset.')`; return `dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset)`. 5) `if name == 'browse_command_tree' and set(arguments) <= {'branch', 'phase', 'aircraft', 'limit'}:` -> `br, ph, ac, lim = arguments.get('branch', ''), arguments.get('phase', ''), arguments.get('aircraft', ''), arguments.get('limit', 24)`; if not (isinstance(br, str) and isinstance(ph, str) and isinstance(ac, str) and type(lim) is int): `raise ValueError('browse_command_tree requires string args and integer limit.')`; return `dcs_tools.browse_command_tree(profile, br, ph, ac, lim)`. 6) `if name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}:` -> `query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False)`; if not (isinstance(query, str) and isinstance(ac, str) and isinstance(ob, bool)): `raise ValueError('Search bindings requires string query/aircraft and boolean only_bound.')`; return `dcs_tools.search_bindings(profile, query, ac, ob)`. 7) `if name == 'search_telemetry' and set(arguments) <= {'query', 'offset'}:` -> `query, offset = arguments.get('query'), arguments.get('offset', 0)`; if not isinstance(query, str) or type(offset) is not int: `raise ValueError('Search needs a query and integer offset.')`; return `dcs_tools.telemetry_fields(profile, query, offset)`. 8) `if name == 'read_telemetry' and set(arguments) == {'identifiers'}:` -> `ids = arguments['identifiers']`; if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids): `raise ValueError('Telemetry identifiers must be a list of strings.')`; return `dcs_tools.observe(profile, ids)`. 9) `if name == 'tactical_picture' and set(arguments) == {'mode'}:` -> `mode = arguments['mode']`; if not isinstance(mode, str) or mode not in ('picture', 'divert'): `raise ValueError('tactical_picture requires mode picture or divert.')`; return `dcs_tools.tactical_brief(profile, mode)`. 10) `if name == 'get_vector' and set(arguments) <= {'target'}:` -> `tgt = arguments.get('target', 'bandit')`; if not isinstance(tgt, str): `raise ValueError('get_vector target must be a string.')`; return `dcs_tools.get_vector(profile, tgt)`. 11) `if name == 'awacs_call' and set(arguments) == {'mode'}:` -> `mode = arguments['mode']`; if not isinstance(mode, str): `raise ValueError('awacs_call requires a mode string.')`; return `cockpit_ops.awacs_call(profile, mode)`. Otherwise `raise ValueError('Unknown read tool or invalid arguments.')`.
 def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == 'simulator_status' and not arguments:
         return dcs_tools.identity(profile)
@@ -748,6 +756,11 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(query, str) or type(offset) is not int or not isinstance(ac, str):
             raise ValueError('Search needs a query and integer offset.')
         return dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset)
+    if name == 'browse_command_tree' and set(arguments) <= {'branch', 'phase', 'aircraft', 'limit'}:
+        br, ph, ac, lim = arguments.get('branch', ''), arguments.get('phase', ''), arguments.get('aircraft', ''), arguments.get('limit', 24)
+        if not (isinstance(br, str) and isinstance(ph, str) and isinstance(ac, str) and type(lim) is int):
+            raise ValueError('browse_command_tree requires string args and integer limit.')
+        return dcs_tools.browse_command_tree(profile, br, ph, ac, lim)
     if name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}:
         query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False)
         if not (isinstance(query, str) and isinstance(ac, str) and isinstance(ob, bool)):
@@ -768,6 +781,11 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(mode, str) or mode not in ('picture', 'divert'):
             raise ValueError('tactical_picture requires mode picture or divert.')
         return dcs_tools.tactical_brief(profile, mode)
+    if name == 'get_vector' and set(arguments) <= {'target'}:
+        tgt = arguments.get('target', 'bandit')
+        if not isinstance(tgt, str):
+            raise ValueError('get_vector target must be a string.')
+        return dcs_tools.get_vector(profile, tgt)
     if name == 'awacs_call' and set(arguments) == {'mode'}:
         mode = arguments['mode']
         if not isinstance(mode, str):

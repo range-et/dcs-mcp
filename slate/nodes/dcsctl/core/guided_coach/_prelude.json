@@ -1,0 +1,10 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Curated aircraft clickable-cockpit guided coaching procedures and aliases.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:80f1cc22790af7ae45b0760ab44112611271e241f78df1719e8b1fe1b1b66816"
+}

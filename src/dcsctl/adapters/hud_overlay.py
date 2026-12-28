@@ -37,6 +37,37 @@ _TONE_COLOR: dict[HudTone, str] = {
     "error": MONAD_DARK["strata-warning"],
 }
 
+_ROLE_COLOR: dict[str, str] = {
+    "pilot": "#5CE1F6",
+    "cmd": "#F5B938",
+    "joker": "#7CE0A0",
+    "alert": "#F25C54",
+    "info": MONAD_DARK["strata-info"],
+}
+
+
+def classify_hud_role(tone: HudTone, title: str, body: str) -> str:
+    """Map HUD event tone/title/body to a semantic color role (pilot, cmd, joker, alert, info)."""
+    t_low = title.lower()
+    b_low = body.lower()
+    if (
+        tone == "error"
+        or any(k in t_low for k in ("cms", "alert", "block", "warn"))
+        or any(k in b_low for k in ("missile launch", "spiked"))
+    ):
+        return "alert"
+    if t_low in {"you", "pilot", "mic"} or any(k in t_low for k in ("heard", "voice")):
+        return "pilot"
+    if any(k in t_low for k in ("cmd", "exec", "coach", "box")) or any(
+        k in b_low for k in ("[cmd]", "boxed ")
+    ):
+        return "cmd"
+    if tone in {"thinking", "listening"}:
+        return "info"
+    if tone == "warn":
+        return "alert"
+    return "joker"
+
 
 def nuclear_option_hud_dir() -> Path:
     """Return %LOCALAPPDATA%/dcsctl/nuclear_option for Nuclear Option's native OnGUI HUD."""
@@ -120,6 +151,8 @@ class HudOverlay:
         self._banner_frame: ttk.Frame | None = None
         self._title_lbl: ttk.Label | None = None
         self._body_lbl: ttk.Label | None = None
+        self._history: list[tuple[str, str]] = []
+        self._row_lbls: list[ttk.Label] = []
         self._banner_expires_at = 0.0
         if enabled:
             self._ensure_window()
@@ -167,11 +200,25 @@ class HudOverlay:
         )
         title.pack(fill="x")
         body.pack(fill="x", pady=(2, 0))
+        rows: list[ttk.Label] = []
+        for _ in range(6):
+            row = ttk.Label(
+                banner,
+                text="",
+                background=bg,
+                foreground=fg,
+                font=("Segoe UI", 10),
+                anchor="w",
+                justify="left",
+                wraplength=860,
+            )
+            rows.append(row)
         self._win = win
         self._pill_lbl = pill
         self._banner_frame = banner
         self._title_lbl = title
         self._body_lbl = body
+        self._row_lbls = rows
         self._reposition()
         _make_clickthrough_win32(win)
 
@@ -203,22 +250,53 @@ class HudOverlay:
             self._ensure_window()
             self._reposition()
 
+    def _render_banner_widgets(self, persist: bool, role_fg: str) -> None:
+        assert self._title_lbl is not None  # noqa: S101
+        assert self._body_lbl is not None  # noqa: S101
+        with contextlib.suppress(tk.TclError):
+            self._title_lbl.configure(foreground=role_fg)
+            if persist and self._row_lbls:
+                self._body_lbl.pack_forget()
+                for idx, row_lbl in enumerate(self._row_lbls):
+                    if idx < len(self._history):
+                        r_role, r_text = self._history[idx]
+                        row_lbl.configure(
+                            text=r_text,
+                            foreground=_ROLE_COLOR.get(r_role, MONAD_DARK["strata-text-primary"]),
+                        )
+                        if not row_lbl.winfo_ismapped():
+                            row_lbl.pack(fill="x", pady=(1, 0))
+                    elif row_lbl.winfo_ismapped():
+                        row_lbl.pack_forget()
+            else:
+                for row_lbl in self._row_lbls:
+                    if row_lbl.winfo_ismapped():
+                        row_lbl.pack_forget()
+                self._body_lbl.configure(foreground=role_fg)
+                if not self._body_lbl.winfo_ismapped():
+                    self._body_lbl.pack(fill="x", pady=(2, 0))
+
     def show_banner(self, tone: HudTone, title: str, body: str, ttl_s: int = 18) -> None:
         clean_body = compact_hud_text(body)
         if ttl_s <= 0 or not clean_body:
             self.clear_banner()
             return
-        self._title_var.set(compact_hud_text(title, 48))
+        clean_title = compact_hud_text(title, 48) or "JOKER"
+        role = classify_hud_role(tone, clean_title, clean_body)
+        role_fg = _ROLE_COLOR.get(role, MONAD_DARK["strata-text-primary"])
+        persist = int(ttl_s) >= 120
+        self._title_var.set(clean_title)
         self._body_var.set(clean_body)
-        self._banner_expires_at = time.monotonic() + max(1, min(120, int(ttl_s)))
+        if persist:
+            self._history.append((role, f"{clean_title}: {clean_body}"))
+            self._history = self._history[-6:]
+            self._banner_expires_at = 0.0
+        else:
+            self._banner_expires_at = time.monotonic() + max(1, min(119, int(ttl_s)))
         if self._enabled:
             self._ensure_window()
-            assert self._title_lbl is not None  # noqa: S101
             assert self._banner_frame is not None  # noqa: S101
-            with contextlib.suppress(tk.TclError):
-                self._title_lbl.configure(
-                    foreground=_TONE_COLOR.get(tone, MONAD_DARK["strata-success"])
-                )
+            self._render_banner_widgets(persist, role_fg)
             if not self._banner_frame.winfo_ismapped():
                 with contextlib.suppress(tk.TclError):
                     self._banner_frame.pack(fill="x")
@@ -228,6 +306,11 @@ class HudOverlay:
         self._banner_expires_at = 0.0
         self._title_var.set("")
         self._body_var.set("")
+        self._history.clear()
+        for row_lbl in self._row_lbls:
+            with contextlib.suppress(tk.TclError):
+                if row_lbl.winfo_ismapped():
+                    row_lbl.pack_forget()
         if self._banner_frame is not None and self._banner_frame.winfo_ismapped():
             with contextlib.suppress(tk.TclError):
                 self._banner_frame.pack_forget()
@@ -245,6 +328,8 @@ class HudOverlay:
         self._banner_frame = None
         self._title_lbl = None
         self._body_lbl = None
+        self._row_lbls = []
+        self._history.clear()
         if win is not None:
             with contextlib.suppress(tk.TclError):
                 win.destroy()

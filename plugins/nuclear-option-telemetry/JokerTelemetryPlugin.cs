@@ -46,6 +46,7 @@ namespace JokerTelemetry
         private string _hudBody = string.Empty;
         private string _hudTone = "ok";
         private float _hudExpiresAt;
+        private readonly List<KeyValuePair<string, string>> _hudHistory = new List<KeyValuePair<string, string>>();
         private string _statusTone = "ok";
         private string _statusText = string.Empty;
         private Texture2D _hudBgTex;
@@ -166,6 +167,7 @@ namespace JokerTelemetry
                         {
                             _hudBody = string.Empty;
                             _hudTitle = string.Empty;
+                            _hudHistory.Clear();
                             _hudExpiresAt = 0f;
                         }
                         else
@@ -173,7 +175,22 @@ namespace JokerTelemetry
                             _hudTone = bd.Tone;
                             _hudTitle = bd.Title;
                             _hudBody = bd.Body;
-                            _hudExpiresAt = now + bd.TtlSeconds;
+                            if (bd.TtlSeconds >= 120)
+                            {
+                                string role = ClassifyHudRole(bd.Tone, bd.Title, bd.Body);
+                                string lbl = string.IsNullOrEmpty(bd.Title) ? "JOKER" : bd.Title;
+                                _hudHistory.Add(new KeyValuePair<string, string>(role, lbl + ": " + bd.Body));
+                                while (_hudHistory.Count > 6)
+                                {
+                                    _hudHistory.RemoveAt(0);
+                                }
+                                _hudExpiresAt = 0f;
+                            }
+                            else
+                            {
+                                _hudHistory.Clear();
+                                _hudExpiresAt = now + bd.TtlSeconds;
+                            }
                         }
                     }
                 }
@@ -181,6 +198,48 @@ namespace JokerTelemetry
             catch
             {
                 // Ignore transient file-replacement races.
+            }
+        }
+
+        private static string ClassifyHudRole(string tone, string title, string body)
+        {
+            string t = (title ?? string.Empty).ToLowerInvariant();
+            string b = (body ?? string.Empty).ToLowerInvariant();
+            if (tone == "error" || t.Contains("cms") || t.Contains("alert") || t.Contains("block")
+                || t.Contains("warn") || b.Contains("missile launch") || b.Contains("spiked"))
+            {
+                return "alert";
+            }
+            if (t == "you" || t == "pilot" || t == "mic" || t.Contains("heard") || t.Contains("voice"))
+            {
+                return "pilot";
+            }
+            if (t.Contains("cmd") || t.Contains("exec") || t.Contains("coach") || t.Contains("box")
+                || b.Contains("[cmd]") || b.Contains("boxed "))
+            {
+                return "cmd";
+            }
+            if (tone == "thinking" || tone == "listening")
+            {
+                return "info";
+            }
+            return tone == "warn" ? "alert" : "joker";
+        }
+
+        private static Color RoleColor(string role)
+        {
+            switch (role)
+            {
+                case "pilot":
+                    return new Color(0.36f, 0.88f, 0.96f, 1f);
+                case "cmd":
+                    return new Color(0.96f, 0.73f, 0.22f, 1f);
+                case "alert":
+                    return new Color(0.95f, 0.36f, 0.33f, 1f);
+                case "info":
+                    return new Color(0.42f, 0.69f, 1.00f, 1f);
+                default:
+                    return new Color(0.49f, 0.88f, 0.63f, 1f);
             }
         }
 
@@ -264,7 +323,34 @@ namespace JokerTelemetry
                 GUI.Label(pr, pillContent, _pillStyle);
                 y += 32f;
             }
-            if (!string.IsNullOrEmpty(_hudBody))
+            if (_hudHistory.Count > 0)
+            {
+                float bw = Mathf.Min(920f, Screen.width - 40f);
+                float bx = (Screen.width - bw) * 0.5f;
+                float[] rowHeights = new float[_hudHistory.Count];
+                float totalBodyH = 0f;
+                for (int i = 0; i < _hudHistory.Count; i++)
+                {
+                    rowHeights[i] = Mathf.Clamp(
+                        _bodyStyle.CalcHeight(new GUIContent(_hudHistory[i].Value), bw - 8f),
+                        22f,
+                        56f);
+                    totalBodyH += rowHeights[i] + 2f;
+                }
+                float totalH = 26f + totalBodyH + 8f;
+                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
+                string topRole = _hudHistory[_hudHistory.Count - 1].Key;
+                _titleStyle.normal.textColor = RoleColor(topRole);
+                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
+                float ry = y + 26f;
+                for (int i = 0; i < _hudHistory.Count; i++)
+                {
+                    _bodyStyle.normal.textColor = RoleColor(_hudHistory[i].Key);
+                    GUI.Label(new Rect(bx, ry, bw, rowHeights[i] + 2f), _hudHistory[i].Value, _bodyStyle);
+                    ry += rowHeights[i] + 2f;
+                }
+            }
+            else if (!string.IsNullOrEmpty(_hudBody))
             {
                 float bw = Mathf.Min(920f, Screen.width - 40f);
                 float bx = (Screen.width - bw) * 0.5f;
@@ -272,7 +358,9 @@ namespace JokerTelemetry
                 float bodyH = Mathf.Clamp(_bodyStyle.CalcHeight(bodyContent, bw - 8f), 26f, 220f);
                 float totalH = 26f + bodyH + 6f;
                 GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
-                _titleStyle.normal.textColor = ToneColor(_hudTone);
+                string role = ClassifyHudRole(_hudTone, _hudTitle, _hudBody);
+                _titleStyle.normal.textColor = RoleColor(role);
+                _bodyStyle.normal.textColor = RoleColor(role);
                 GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
                 GUI.Label(new Rect(bx, y + 24f, bw, bodyH + 4f), bodyContent, _bodyStyle);
             }

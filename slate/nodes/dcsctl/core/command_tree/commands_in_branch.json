@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "commands_in_branch",
+  "intent": "Filter a command catalogue (objects or dicts) down to controls belonging to the requested overlapping command-tree branch.",
+  "contract": "STRICT JPL-60 <= 22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use CommandBranchId, resolve_branch_id, classify_command_branches, Sequence, Any (all in scope). Signature: def commands_in_branch(items: Sequence[Any], branch: str, limit: int = 24) -> tuple[CommandBranchId | None, list[Any]]:. bid = resolve_branch_id(branch). If bid is None: return None, []. cap = max(1, int(limit)); out: list[Any] = []. For item in items: (lbl = str(item.get('label', '')) if isinstance(item, dict) else str(getattr(item, 'label', ''))); (cat = str(item.get('category', '')) if isinstance(item, dict) else str(getattr(item, 'category', ''))); (if bid in classify_command_branches(lbl, cat): out.append(item)); (if len(out) >= cap: break). Return bid, out.",
+  "check": [
+    "def test_commands_in_branch():",
+    "    rows = [{'label': 'Master Arm - ARM', 'category': 'Weapons'}, {'label': 'Landing Gear - DN', 'category': 'Gear'}]",
+    "    bid, hit = commands_in_branch(rows, 'landing', limit=5)",
+    "    assert bid == 'landing_recovery' and len(hit) == 2",
+    "    assert commands_in_branch(rows, 'nonexistent') == (None, [])"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/command_tree/commands_in_branch",
+    "state": "passed",
+    "timestamp": 1798451023005,
+    "sourceHash": "sha256:1e2a75c735ed005f364cc6722505ac6a9e904bd75c0d6cf4a3fec5f0c557235e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "imports": [
+    "from collections.abc import Sequence",
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/command_tree/_prelude",
+    "dcsctl/core/command_tree/resolve_branch_id",
+    "dcsctl/core/command_tree/classify_command_branches"
+  ],
+  "codeFile": "commands_in_branch.py",
+  "codeHash": "sha256:1e2a75c735ed005f364cc6722505ac6a9e904bd75c0d6cf4a3fec5f0c557235e"
+}

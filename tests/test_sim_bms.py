@@ -180,7 +180,7 @@ def test_parse_shared_memory_airborne_launch_ded_and_auto_cms() -> None:
     assert "*CNI* UHF 13 ^deg" in ctx.cockpit_notes
     assert "STPT 1 HDG 275deg" in ctx.cockpit_notes
     assert "CMDS SEMI" in ctx.cockpit_notes
-    assert "Mode ILS/TCN" in ctx.cockpit_notes
+    assert "HSI ILS/TCN" in ctx.cockpit_notes
 
     assert threat.missile_launch is True
     assert threat.radar_lock is True
@@ -233,7 +233,7 @@ def test_parse_shared_memory_fallbacks_and_rwr_priority() -> None:
     assert ctx.chaff is None
     assert ctx.flare is None
     assert "RWR MISSILE LAUNCH" in ctx.cockpit_notes
-    assert "FCR OFF" in ctx.cockpit_notes
+    assert "FCR OFF" not in ctx.cockpit_notes
     # Falcon BMS 4.37/4.38 sets pilotsOnline == 1 for single-player (#89)
     fd2_sp1 = BmsFlightData2(
         AAUZ=-8000.0, pilotsOnline=1, miscBits=MISCBIT_RALT_VALID, RALT=-4000.0

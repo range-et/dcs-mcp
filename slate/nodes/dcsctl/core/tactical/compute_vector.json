@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "compute_vector",
+  "intent": "Compute instant heading, turn direction/degrees, range NM, clock, altitude delta, ETA, and concise RIO summary from ownship to any requested mission waypoint, bullseye, nearest airborne bandit, or friendly airbase/carrier.",
+  "contract": "STRICT JPL-60 <= 26 lines, <= 6 branches, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TacticalSnapshot, _pick_vector_target, compute_bra (all in scope). Signature: def compute_vector(snapshot: TacticalSnapshot, target: str, own_x: float, own_z: float, own_heading_deg: float, own_alt_ft: float | None = None, ias_kt: float | None = None) -> dict[str, object]:. q = ' '.join(target.strip().lower().split()) or 'bandit'. picked = _pick_vector_target(snapshot, q, own_x, own_z). If picked is None: return {'found': False, 'target': target, 'summary': f'No matching vector target for {target!r} in current mission.'}. lbl, kind, tx, ty, tz = picked; bra = compute_bra(own_x, own_z, own_heading_deg, tx, ty, tz); brg = round(float(bra['bearing_deg'])) % 360; rng = float(bra['range_nm']); delta = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0); tdir = 'on nose' if abs(delta) < 8 else ('right' if delta > 0 else 'left'); alt_ft = int(bra['altitude_ft']) if ty > 1.0 else None; alt_d = (alt_ft - round(own_alt_ft)) if (alt_ft is not None and own_alt_ft is not None) else None; eta = round((rng / ias_kt) * 60.0, 1) if (ias_kt is not None and ias_kt >= 40.0 and rng > 0.2) else None; turn_txt = 'dead ahead' if tdir == 'on nose' else f'turn {tdir} {abs(delta)} deg'; extra = f', {alt_ft} ft' if alt_ft is not None else ''; eta_txt = f', ETA {eta:.1f} min' if eta is not None else ''; summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{eta_txt}.'. Return {'found': True, 'label': lbl, 'kind': kind, 'bearing_deg': brg, 'range_nm': rng, 'turn_deg': delta, 'turn_dir': tdir, 'clock': int(bra['clock']), 'altitude_ft': alt_ft, 'alt_delta_ft': alt_d, 'eta_min': eta, 'summary': summary}.",
+  "check": [
+    "def test_compute_vector():",
+    "    snap = TacticalSnapshot(session='s1', model_time_s=10.0, own_coalition=2, bullseye_x=0.0, bullseye_z=18520.0, waypoints=(TacticalWaypoint(name='IP', x=0.0, y=6000.0, z=37040.0), TacticalWaypoint(name='ST', x=-18520.0, y=100.0, z=18520.0)), contacts=(TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=18520.0, y=5000.0, z=0.0),), airbases=(TacticalAirbase(name='CVN-74 Stennis', coalition=2, x=-9260.0, y=0.0, z=0.0),))",
+    "    v_ip = compute_vector(snap, 'IP', 0.0, 0.0, 60.0, 20000.0, 300.0)",
+    "    assert v_ip['found'] is True and v_ip['bearing_deg'] == 90 and v_ip['turn_dir'] == 'right' and v_ip['range_nm'] == 20.0",
+    "    assert compute_vector(snap, 'nowhere', 0.0, 0.0, 0.0)['found'] is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/compute_vector",
+    "state": "passed",
+    "timestamp": 1798451701257,
+    "sourceHash": "sha256:4e213c3de6f4b844906db3c87cec130c5a622773fc99a67f9f82c6abe5b47b04",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ],
+    "retryCount": 2
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 12,
+  "uses": [
+    "dcsctl/core/tactical/TacticalSnapshot",
+    "dcsctl/core/tactical/TacticalWaypoint",
+    "dcsctl/core/tactical/TacticalContact",
+    "dcsctl/core/tactical/TacticalAirbase",
+    "dcsctl/core/tactical/_pick_vector_target",
+    "dcsctl/core/tactical/compute_bra"
+  ],
+  "codeFile": "compute_vector.py",
+  "codeHash": "sha256:4e213c3de6f4b844906db3c87cec130c5a622773fc99a67f9f82c6abe5b47b04"
+}

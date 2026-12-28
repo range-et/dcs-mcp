@@ -16,6 +16,11 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(query, str) or type(offset) is not int or not isinstance(ac, str):
             raise ValueError('Search needs a query and integer offset.')
         return dcs_tools.list_commands(profile, query, offset, ac) if ac else dcs_tools.list_commands(profile, query, offset)
+    if name == 'browse_command_tree' and set(arguments) <= {'branch', 'phase', 'aircraft', 'limit'}:
+        br, ph, ac, lim = arguments.get('branch', ''), arguments.get('phase', ''), arguments.get('aircraft', ''), arguments.get('limit', 24)
+        if not (isinstance(br, str) and isinstance(ph, str) and isinstance(ac, str) and type(lim) is int):
+            raise ValueError('browse_command_tree requires string args and integer limit.')
+        return dcs_tools.browse_command_tree(profile, br, ph, ac, lim)
     if name == 'search_bindings' and set(arguments) <= {'query', 'aircraft', 'only_bound'}:
         query, ac, ob = arguments.get('query', ''), arguments.get('aircraft', ''), arguments.get('only_bound', False)
         if not (isinstance(query, str) and isinstance(ac, str) and isinstance(ob, bool)):
@@ -36,6 +41,11 @@ def call(profile: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(mode, str) or mode not in ('picture', 'divert'):
             raise ValueError('tactical_picture requires mode picture or divert.')
         return dcs_tools.tactical_brief(profile, mode)
+    if name == 'get_vector' and set(arguments) <= {'target'}:
+        tgt = arguments.get('target', 'bandit')
+        if not isinstance(tgt, str):
+            raise ValueError('get_vector target must be a string.')
+        return dcs_tools.get_vector(profile, tgt)
     if name == 'awacs_call' and set(arguments) == {'mode'}:
         mode = arguments['mode']
         if not isinstance(mode, str):

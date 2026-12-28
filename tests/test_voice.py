@@ -178,11 +178,13 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(DcsctlError, match="uv sync --extra voice"):
         transcriber.transcribe(_tone_pcm16(), "base.en")
 
-    loads: list[tuple[str, str, str]] = []
+    loads: list[tuple[str, str, str, int]] = []
 
     class FakeModel:
-        def __init__(self, name: str, *, device: str, compute_type: str) -> None:
-            loads.append((name, device, compute_type))
+        def __init__(
+            self, name: str, *, device: str, compute_type: str, cpu_threads: int = 0
+        ) -> None:
+            loads.append((name, device, compute_type, cpu_threads))
 
         def transcribe(self, _stream: Any, **_kwargs: Any) -> tuple[list[Any], None]:
             segs = [
@@ -215,7 +217,7 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "tiny.en") == "gear down"
-    assert loads == [("base.en", "cpu", "int8"), ("tiny.en", "cpu", "int8")]
+    assert loads == [("base.en", "cpu", "int8", 2), ("tiny.en", "cpu", "int8", 2)]
 
 
 def test_windows_key_poller(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,7 +9,8 @@ def classify_flight_phase(
         return PhaseAssessment(phase='offline', summary='Flight phase: OFFLINE.', guidance=PHASE_HINTS['offline'])
     b_nm = nearest_bandit_nm
     if b_nm is None and tactical_summary:
-        m = _BANDIT_NM_RE.search(tactical_summary)
+        air_part = tactical_summary.split('SAM/Ground', 1)[0]
+        m = _BANDIT_NM_RE.search(air_part)
         if m:
             b_nm = float(m.group(1))
     recent_t = trend is not None and trend.recent_threat_s is not None and trend.recent_threat_s <= 6.0

@@ -1152,6 +1152,7 @@ def test_concurrent_bindings_and_incoming_missile_export(lua: Any) -> None:
       Export.LoGetSelfData = function()
         return { Name='FA-18C_hornet', CoalitionID=2, Heading=0.0, Position={x=0, y=3000, z=0} }
       end
+      Export.LoIsOwnshipExportAllowed = function() return true end
       Export.LoIsObjectExportAllowed = function() return true end
       msl_x = 8000.0
       Export.LoGetWorldObjects = function()
@@ -1184,3 +1185,56 @@ def test_concurrent_bindings_and_incoming_missile_export(lua: Any) -> None:
     assert "flight.threat.missile_type=SA3M9M" in st
     assert "flight.threat.bearing_frame=relative" in st
     assert "flight.threat.missile_range_nm=" in st
+
+
+def test_hook_fps_optimizations_and_mission_waypoint_export(lua: Any) -> None:
+    lua.execute("""
+      world_calls = 0
+      self_calls = 0
+      Export.LoGetSelfData = function()
+        self_calls = self_calls + 1
+        return { Name='F-14BU', CoalitionID=2, Heading=0.0, Position={x=0, y=5000, z=0} }
+      end
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return true end
+      Export.LoGetWorldObjects = function()
+        world_calls = world_calls + 1
+        return {
+          [201] = {
+            Name='CVN-74 Stennis', CoalitionID=2,
+            Type={level1=3, level2=12, level3=12, level4=1},
+            Position={x=50, y=0, z=0}, Heading=0.0
+          }
+        }
+      end
+      net = {
+        dostring_in = function(env, code)
+          if code:find('WAYPOINT') then
+            return (
+              'PLAYER\\t2\\tPlayer - F-14\\n'
+              .. 'WAYPOINT\\tWP1\\t10000.0\\t6000.0\\t20000.0\\n'
+              .. 'WAYPOINT\\tIP\\t84721.0\\t6000.0\\t94261.0\\n'
+              .. 'WAYPOINT\\tST\\t98000.0\\t120.0\\t105000.0'
+            )
+          end
+          return ''
+        end
+      }
+      callbacks.onSimulationStart()
+      callbacks.onSimulationFrame()
+      -- 10 high-FPS frames within 0.1s after initial tick must invoke LoGetSelfData ZERO times
+      self_calls = 0
+      for i = 1, 10 do
+        now = now + 0.01
+        callbacks.onSimulationFrame()
+      end
+    """)
+    assert lua.globals().self_calls == 0
+    # One 0.5s telemetry tick calls LoGetWorldObjects ONCE (shared by carrier + missile scan)
+    lua.execute("world_calls = 0; now = now + 0.6; callbacks.onSimulationFrame()")
+    assert lua.globals().world_calls == 1
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 11 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "PLAYER\t2\tPlayer - F-14" in tsv
+    assert "WAYPOINT\tIP\t84721.0\t6000.0\t94261.0" in tsv
+    assert "WAYPOINT\tST\t98000.0\t120.0\t105000.0" in tsv

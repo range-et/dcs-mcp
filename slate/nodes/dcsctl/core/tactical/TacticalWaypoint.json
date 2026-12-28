@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "TacticalWaypoint",
+  "kind": "class",
+  "intent": "Immutable mission flightplan steerpoint or nav target point exported from DCS env.mission.",
+  "contract": "Immutable StrictModel for TacticalWaypoint.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "TacticalWaypoint.py",
+  "codeHash": "sha256:23f3c56031147579e85130a6a3c420ce488725a06d632e68d3d4971e31f9c5d0"
+}

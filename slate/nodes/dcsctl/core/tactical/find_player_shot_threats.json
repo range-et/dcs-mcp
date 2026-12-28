@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "find_player_shot_threats",
+  "intent": "Inspect tactical.tsv S_EVENT_SHOT events targeting the player unit within a recent time window to provide universal aircraft-agnostic missile launch detection and shooter bearing.",
+  "contract": "STRICT JPL-60 <= 28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TacticalSnapshot, compute_bra (in scope). Signature: def find_player_shot_threats(snapshot: TacticalSnapshot, own_x: float, own_z: float, own_heading_deg: float, window_s: float = 25.0) -> dict[str, object]:. pname = snapshot.player_name.strip().lower(). matched = []. For ev in snapshot.events: (if ev.event_id != 1: continue); age = snapshot.model_time_s - ev.model_time_s; (if age < -1.0 or age > window_s: continue); tgt = ev.target.strip().lower(); init = ev.initiator.strip().lower(); is_me = (bool(pname) and tgt == pname) or (not pname and 'player' in tgt); from_me = (bool(pname) and init == pname) or (not pname and 'player' in init); (if is_me and not from_me: matched.append((max(0.0, age), ev))). If not matched: return {'active': False, 'count': 0, 'latest_weapon': '', 'shooter': '', 'bearing_deg': None, 'age_s': None}. matched.sort(key=lambda item: item[0]); best_age, latest = matched[0]; brg: float | None = None. For c in snapshot.contacts: (if c.name == latest.initiator: brg = float(compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z)['bearing_deg']); break). Return {'active': True, 'count': len(matched), 'latest_weapon': latest.weapon, 'shooter': latest.initiator, 'bearing_deg': brg, 'age_s': round(best_age, 1)}.",
+  "check": [
+    "def test_find_player_shot_threats():",
+    "    snap = TacticalSnapshot(session='s1', model_time_s=1120.0, player_name='Player - F-14', contacts=(TacticalContact(name='SAM-SA2-4-6', type_name='SA-2', coalition=1, x=0.0, y=0.0, z=10000.0),), events=(TacticalEvent(event_id=1, kind='SHOT', model_time_s=1116.0, initiator='SAM-SA2-4-6', target='Player - F-14', weapon='SA2V755'), TacticalEvent(event_id=1, kind='SHOT', model_time_s=1050.0, initiator='SAM-SA2-4-6', target='Player - F-14', weapon='OLD')))",
+    "    res = find_player_shot_threats(snap, 0.0, 0.0, 0.0)",
+    "    assert res['active'] is True and res['count'] == 1 and res['latest_weapon'] == 'SA2V755' and res['bearing_deg'] == 90.0",
+    "    empty = find_player_shot_threats(TacticalSnapshot(session='s1', model_time_s=1200.0, player_name='Player - F-14'), 0.0, 0.0, 0.0)",
+    "    assert empty['active'] is False and empty['count'] == 0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/find_player_shot_threats",
+    "state": "passed",
+    "timestamp": 1798451013651,
+    "sourceHash": "sha256:b1d8d2969d69b7db3a3668e51b5af01f7cf6946efb6e593e144a0b69ad942bf4",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 13,
+  "uses": [
+    "dcsctl/core/tactical/TacticalSnapshot",
+    "dcsctl/core/tactical/TacticalContact",
+    "dcsctl/core/tactical/TacticalEvent",
+    "dcsctl/core/tactical/compute_bra"
+  ],
+  "codeFile": "find_player_shot_threats.py",
+  "codeHash": "sha256:b1d8d2969d69b7db3a3668e51b5af01f7cf6946efb6e593e144a0b69ad942bf4"
+}

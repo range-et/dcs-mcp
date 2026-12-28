@@ -70,6 +70,32 @@ CONFIRM_MODE_LABELS = {
 }
 
 
+def _reply_hud_title(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith(("Step ", "Checklist complete:", "Confirmed ")):
+        return "JOKER · COACH"
+    if stripped.startswith(
+        (
+            "Executed ",
+            "Sent ",
+            "Selected ",
+            "Set ",
+            "Toggled ",
+            "Highlighted ",
+            "Boxed ",
+            "Auto countermeasures ",
+            "Flight Engineer assist ",
+            "Spawned ",
+        )
+    ):
+        return "JOKER · CMD"
+    if stripped.startswith(
+        ("WARNING", "ALERT", "MISSILE", "BREAK ", "Unavailable:", "Command not confirmed:")
+    ):
+        return "JOKER · ALERT"
+    return "JOKER"
+
+
 def _style_window_chrome(window: tk.Tk | tk.Toplevel, colors: dict[str, str]) -> None:
     window.configure(background=colors["strata-bg"])
     apply_dark_titlebar(
@@ -838,6 +864,16 @@ class ChatWindow:
                         self._refresh()
                         self._render()
                     self._last_sim_session = snap.session
+                coach_note = world_state.get_coach_controller().pop_notification()
+                if coach_note:
+                    self._publish_hud(
+                        "ok",
+                        "JOKER · COACH",
+                        coach_note,
+                        ttl=max(settings.hud_banner_ttl_s, 15),
+                    )
+                    if settings.voice_tts_enabled:
+                        self._speak(coach_note)
                 self._sync_overlay_visibility()
         now = time.monotonic()
         if now < self._next_world_sample_at or self.stop.is_set():
@@ -849,6 +885,8 @@ class ChatWindow:
             snap = world_state.get_world_engine().sample_active(
                 cur, optional_live=opt, allow_tactical_refresh=True, sync_tactical=False
             )
+            if snap is not None and snap.sim == "dcs" and cur.dcs_dir.strip():
+                world_state.get_coach_controller().poll_progress(Path(cur.dcs_dir), snap.context)
             label = detected_module(cur.dcs_dir, cur.enabled_sims)
             return snap, label
 
@@ -880,8 +918,9 @@ class ChatWindow:
                 if native_id and job_mailbox:
                     job_mailbox.write(native_id, text)
                 dwell = settings.hud_banner_ttl_s
+                hud_title = _reply_hud_title(text)
                 pres = reply_presentation_flow(
-                    native_id or self._next_hud_id(), dwell, "JOKER", text
+                    native_id or self._next_hud_id(), dwell, hud_title, text
                 )
                 if same_mailbox and (native_id or not wrote_native_hud):
                     _write_hud_wire(self.mailbox, pres.hud_wire)
@@ -890,7 +929,7 @@ class ChatWindow:
                             (hud_overlay.nuclear_option_hud_dir(),), banner_wire=pres.hud_wire
                         )
                     self._sync_overlay_visibility()
-                    self.hud_overlay.show_banner(infer_hud_tone(text), "JOKER", text, dwell)
+                    self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
                     if native_id:
                         wrote_native_hud = True
                 if settings.voice_tts_enabled:

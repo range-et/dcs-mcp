@@ -21,6 +21,8 @@ local generation = 0
 local state = { phase = "menu", mission = "", aircraft = "", last = "started", seq = 0,
   session = boot .. "-0", request_seq = 0 }
 local next_poll = 0
+local next_ac_check = 0
+local airfield_cache = nil
 
 local function clean(v)
   return (tostring(v or ""):gsub("[\r\n=]", " "))
@@ -574,11 +576,15 @@ end
 
 -- Ownship flight observations from the installed Scripts/Export.lua contract.
 -- No flight policy or action sequence lives in the hook. Missing APIs stay absent.
-local function nearest_airfield()
+local function nearest_airfield(self_data)
   -- Same static terrain interfaces used by DCS MissionEditor AirdromeData/BeaconData.
-  -- No mission units, coalition intelligence or arbitrary model-supplied code.
+  -- Cached per session for 5s so terrain scans never hitch DCS's main render thread.
+  local now = api.getRealTime()
+  if airfield_cache and airfield_cache.session == state.session and now < airfield_cache.expires then
+    return airfield_cache.value
+  end
   local terrain = require('terrain')
-  local self = Export.LoGetSelfData()
+  local self = self_data or Export.LoGetSelfData()
   if not self or not self.Position then return nil end
   local nearest, distance, identifier
   for id, airfield in pairs(terrain.GetTerrainConfig('Airdromes') or {}) do
@@ -588,10 +594,11 @@ local function nearest_airfield()
       if not distance or d < distance then nearest, distance, identifier = airfield, d, id end
     end
   end
-  if not nearest then return nil end
-  return {id=identifier, name=nearest.names and nearest.names.en,
+  local out = nearest and {id=identifier, name=nearest.names and nearest.names.en,
     reference_point=nearest.reference_point, distance_m=math.sqrt(distance),
-    runways=terrain.getRunwayList(nearest.roadnet)}
+    runways=terrain.getRunwayList(nearest.roadnet)} or nil
+  airfield_cache = {session=state.session, expires=now + 5.0, value=out}
+  return out
 end
 
 local function is_carrier_obj(obj)
@@ -607,17 +614,21 @@ local function is_carrier_obj(obj)
   return false
 end
 
-local function nearest_carrier()
+local function nearest_carrier(self_data, world_objs)
   if not Export or not Export.LoGetSelfData or not Export.LoGetWorldObjects
       or not Export.LoIsObjectExportAllowed then return nil end
   local ok_allow, allowed = pcall(Export.LoIsObjectExportAllowed)
   if not ok_allow or not allowed then return nil end
-  local self = Export.LoGetSelfData()
+  local self = self_data or Export.LoGetSelfData()
   if not self or type(self.Position) ~= 'table'
       or not finite(self.Position.x) or not finite(self.Position.y)
       or not finite(self.Position.z) then return nil end
-  local ok_wo, objs = pcall(Export.LoGetWorldObjects)
-  if not ok_wo or type(objs) ~= 'table' then return nil end
+  local objs = world_objs
+  if objs == nil then
+    local ok_wo, res = pcall(Export.LoGetWorldObjects)
+    if not ok_wo or type(res) ~= 'table' then return nil end
+    objs = res
+  end
   local player_id = nil
   if type(Export.LoGetPlayerPlaneId) == 'function' then
     local ok_pid, pid = pcall(Export.LoGetPlayerPlaneId)
@@ -685,20 +696,29 @@ local function nearest_carrier()
   return out
 end
 
-local function incoming_missile()
+local function incoming_missile(self_data, world_objs)
   if state.phase ~= 'simulation' or api.isMultiplayer() or not Export
       or not Export.LoGetWorldObjects or not Export.LoGetSelfData then return nil end
   if type(Export.LoIsObjectExportAllowed) == 'function' then
     local oka, allowed = pcall(Export.LoIsObjectExportAllowed)
     if not oka or not allowed then return nil end
   end
-  local oks, me = pcall(Export.LoGetSelfData)
-  if not oks or type(me) ~= 'table' or type(me.Position) ~= 'table' then return nil end
+  local me = self_data
+  if me == nil then
+    local oks, res = pcall(Export.LoGetSelfData)
+    if not oks then return nil end
+    me = res
+  end
+  if type(me) ~= 'table' or type(me.Position) ~= 'table' then return nil end
   local sx, sy, sz = me.Position.x, me.Position.y, me.Position.z
   local hdg = finite(me.Heading) and me.Heading or 0
   if not (finite(sx) and finite(sy) and finite(sz)) then return nil end
-  local oko, objs = pcall(Export.LoGetWorldObjects)
-  if not oko or type(objs) ~= 'table' then return nil end
+  local objs = world_objs
+  if objs == nil then
+    local oko, res = pcall(Export.LoGetWorldObjects)
+    if not oko or type(res) ~= 'table' then return nil end
+    objs = res
+  end
   if missile_tracks.session ~= state.session then missile_tracks = {session=state.session, seen={}} end
   local prev_seen, next_seen = missile_tracks.seen, {}
   local count, best_dist, best_az, best_name = 0, math.huge, nil, ''
@@ -770,14 +790,26 @@ local function write_flight(f)
   }
   flatten('step', {active=flight_step ~= nil,
     remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
+  local self_data = nil
   for _, pair in ipairs(sources) do
     local name, function_name = pair[1], pair[2]
     if type(Export[function_name]) == 'function' then
       local ok, value = pcall(Export[function_name])
-      if ok then flatten(name, value, 0) end
+      if ok then
+        if name == 'self' and type(value) == 'table' then self_data = value end
+        flatten(name, value, 0)
+      end
     end
   end
-  local okc, carrier = pcall(nearest_carrier)
+  local world_objs = nil
+  if type(Export.LoGetWorldObjects) == 'function' and type(Export.LoIsObjectExportAllowed) == 'function' then
+    local oka, allowed_obj = pcall(Export.LoIsObjectExportAllowed)
+    if oka and allowed_obj then
+      local okw, wo = pcall(Export.LoGetWorldObjects)
+      if okw and type(wo) == 'table' then world_objs = wo end
+    end
+  end
+  local okc, carrier = pcall(nearest_carrier, self_data, world_objs)
   if okc and type(carrier) == 'table' then
     local ckeys = {'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}
     for _, ck in ipairs(ckeys) do
@@ -787,7 +819,7 @@ local function write_flight(f)
       end
     end
   end
-  local ok, airfield = pcall(nearest_airfield)
+  local ok, airfield = pcall(nearest_airfield, self_data)
   if ok then flatten('nearest_airfield', airfield, 0) end
   if type(Export.LoGetSnares) == 'function' then
     local oks, sn = pcall(Export.LoGetSnares)
@@ -857,7 +889,7 @@ local function write_flight(f)
       end
     end
   end
-  local okm, inc = pcall(incoming_missile)
+  local okm, inc = pcall(incoming_missile, self_data, world_objs)
   if okm and type(inc) == 'table' and inc.count and inc.count > 0 then
     launch = true
     lock = true
@@ -1125,7 +1157,9 @@ local function poll()
         end
         local okside, side = pcall(function() return player and player.getCoalition and player:getCoalition() or 2 end)
         side = (okside and side) or 2
-        lines[#lines+1] = "PLAYER\t" .. tostring(side)
+        local okpn, pname = pcall(function() return player and player.getName and player:getName() or "" end)
+        pname = (okpn and type(pname) == "string") and pname:gsub("[\t\r\n]+", " ") or ""
+        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname) or ("PLAYER\t" .. tostring(side))
         if env and env.mission then
           pcall(function()
             local function rd(k)
@@ -1142,6 +1176,57 @@ local function poll()
             local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
             if #brief > 480 then brief = brief:sub(1, 477) .. "..." end
             if brief ~= "" then lines[#lines+1] = "BRIEF\t" .. brief end
+            local okgn, gname = pcall(function()
+              local g = player and player.getGroup and player:getGroup()
+              return g and g.getName and g:getName() or ""
+            end)
+            gname = (okgn and type(gname) == "string") and gname or ""
+            local cname = (side == 1) and "red" or "blue"
+            local ctbl = env.mission.coalition and env.mission.coalition[cname]
+            local function emit_wp(lbl, x, y, z)
+              if type(x) == "number" and x == x and type(z) == "number" and z == z then
+                local alt = (type(y) == "number" and y == y) and y or 0
+                local sl = tostring(lbl or "WP"):gsub("[\t\r\n]+", " "):sub(1, 40)
+                lines[#lines+1] = string.format("WAYPOINT\t%s\t%.1f\t%.1f\t%.1f", sl, x, alt, z)
+              end
+            end
+            if ctbl and type(ctbl.country) == "table" then
+              for _, country in pairs(ctbl.country) do
+                for _, cat in ipairs({"plane", "helicopter"}) do
+                  local grps = country[cat] and country[cat].group
+                  if type(grps) == "table" then
+                    for _, grp in pairs(grps) do
+                      local matched = (gname ~= "" and rd(grp.name) == gname)
+                      if not matched and type(grp.units) == "table" then
+                        for _, u in pairs(grp.units) do
+                          if u.skill == "Player" or (pname ~= "" and rd(u.name) == pname) then
+                            matched = true; break
+                          end
+                        end
+                      end
+                      if matched then
+                        local pts = grp.route and grp.route.points
+                        if type(pts) == "table" then
+                          for idx, pt in ipairs(pts) do
+                            local wlbl = rd(pt.name)
+                            if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
+                            emit_wp(wlbl, pt.x, pt.alt, pt.y)
+                          end
+                        end
+                        if type(grp.NavTargetPoints) == "table" then
+                          for idx, ntp in ipairs(grp.NavTargetPoints) do
+                            local nlbl = rd(ntp.text_comment)
+                            if nlbl == "" then nlbl = "TP" .. tostring(idx) end
+                            emit_wp(nlbl, ntp.x, 0, ntp.y)
+                          end
+                        end
+                        return
+                      end
+                    end
+                  end
+                end
+              end
+            end
           end)
         end
         if coalition and coalition.getMainRefPoint then
@@ -1306,16 +1391,17 @@ local function poll()
   else
     state.last = "rejected: unknown request"
   end
-  write_status()
 end
 
 local cb = {}
 function cb.onSimulationFrame()
   local now = api.getRealTime()
-  if state.phase == "simulation" then
-    local ok, data = pcall(function()
-      return Export and Export.LoGetSelfData and Export.LoGetSelfData()
-    end)
+  if state.phase == "simulation" and now >= next_ac_check then
+    next_ac_check = now + 0.25
+    local ok, data = false, nil
+    if Export and Export.LoGetSelfData then
+      ok, data = pcall(Export.LoGetSelfData)
+    end
     local aircraft = ok and type(data) == "table" and data.Name or ""
     if aircraft ~= state.aircraft then
       if state.aircraft ~= "" then
@@ -1327,6 +1413,7 @@ function cb.onSimulationFrame()
         radio_queue = nil
         eject_queue = nil
         carrier_track = nil
+        airfield_cache = nil
         missile_tracks = {}
         active_highlight = nil
       end
@@ -1352,6 +1439,7 @@ function cb.onMissionLoadBegin()
   radio_queue = nil
   eject_queue = nil
   carrier_track = nil
+  airfield_cache = nil
   missile_tracks = {}
   active_highlight = nil
   generation = generation + 1
@@ -1360,10 +1448,11 @@ function cb.onMissionLoadBegin()
   state.aircraft = ""
   state.phase = "loading"
   next_poll = 0
+  next_ac_check = 0
   write_status()
 end
 function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); write_status() end
-function cb.onSimulationStart() state.phase = "simulation"; write_status() end
+function cb.onSimulationStart() state.phase = "simulation"; next_ac_check = 0; write_status() end
 function cb.onSimulationStop()
   binding_catalogues = {}
   releases = {}
@@ -1371,6 +1460,7 @@ function cb.onSimulationStop()
   radio_queue = nil
   eject_queue = nil
   carrier_track = nil
+  airfield_cache = nil
   missile_tracks = {}
   active_highlight = nil
   generation = generation + 1
@@ -1378,6 +1468,7 @@ function cb.onSimulationStop()
   state.request_seq = 0
   state.phase = "menu"
   state.aircraft = ""
+  next_ac_check = 0
   write_status()
 end
 api.setUserCallbacks(cb)

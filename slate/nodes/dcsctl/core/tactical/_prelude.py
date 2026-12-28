@@ -48,4 +48,9 @@ _GROUND_THREAT_TOKENS: tuple[str, ...] = (
     "destroyer",
     "corvette",
     "boat",
+    "ural",
+    "pbu",
+    "kamaz",
+    "zil",
+    "truck",
 )

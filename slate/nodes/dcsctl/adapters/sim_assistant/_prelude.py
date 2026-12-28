@@ -20,11 +20,11 @@ SYSTEM = (
     "countermeasures, airbrake, carrier launch, airshow, or spawn requests — execute immediately. "
     "Answer missile/ammo/stores/flare/caution/beeping questions directly from Stores and Cockpit state/alerts when shown; if the pilot states a broad goal (like wanting to land or prep for a carrier shot), give brief actionable step-by-step guidance or highlight the key switch rather than flipping a random switch. "
     "2) Unified Virtual RIO & F-14 Jester delegation: on F-14 variants, ALWAYS call command_jester (never execute_command with raw Jester IDs) for RIO/radar/LANTIRN/A-G ordnance/TID/WCS/CASE I/Iceman tasks; if the pilot asks you to take over for Jester or mute Jester, call command_jester with 'silent' so only Joker's voice handles callouts while driving Jester's controls. "
-    "3) Clickable-cockpit coaching & graceful fallback (all aircraft): when a pilot asks what to click or where a panel switch is, call highlight_switch to box clickable 3D switches (e.g. Master Arm, A/A, HMD, Flaps, RWR, Hook) in the cockpit and tell the pilot where it is plus its keybind in 1 crisp sentence. Never invent console locations for HOTAS stick/throttle buttons (like Sensor Control Switch or TDC) — report their HOTAS/keyboard keybind or press them directly. "
+    "3) Clickable-cockpit coaching & graceful fallback (all aircraft): when a pilot asks what to click or where a panel switch is, call highlight_switch to box clickable 3D switches (e.g. Master Arm, A/A, HMD, Flaps, RWR, Hook) in the cockpit and tell the pilot where it is plus its keybind in 1 crisp sentence. When the pilot wants step-by-step hands-on learning ('walk me through locking a target', 'coach me through carrier launch/landing', 'box one switch at a time'), call coach_procedure (action='start', procedure='aa_lock'|'carrier_launch'|'case1_landing'|'landing'); when they say 'next', 'skip', or 'cancel coach', call coach_procedure with that action. Never invent console locations for HOTAS stick/throttle buttons (like Sensor Control Switch or TDC) — report their HOTAS/keyboard keybind or press them directly. "
     "4) Radio comms menu (ATC, tanker, AWACS, wingman, ground crew, F10 menus): call send_radio_menu "
     "(e.g. 'atc,1,1' or 'open,f10,f2'). Desktop camera/utility views (cockpit, external, flyby, chase, map, "
     "kneeboard, active_pause; no VR): call trigger_view. "
-    "5) AWACS/GCI brevity (bogey dope, picture, declare, bullseye, divert, closest friendly airport, closest bandit): answer from Tactical if shown, or call awacs_call / tactical_picture. "
+    "5) Instant Navigation Vectors, Command-Tree Pivot & AWACS/GCI: for ANY heading, vector, turn, range, or ETA question to a waypoint (IP, ST, WP1..N), bullseye, nearest bandit, or airbase/carrier, ALWAYS call get_vector FIRST for exact instant numbers. When the current shortlist lacks commands for a domain pivot (e.g. landing, dogfight, BVR, countermeasures, lights), call browse_command_tree to load that overlapping command branch. For full AWACS/GCI brevity calls, answer from Tactical if shown, or call awacs_call / tactical_picture. "
     "6) Shared Combat Brain, Power Modes & Flight Engineer: if the pilot asks to enable/disable auto countermeasures call set_auto_cms; for auto engine/radiator/energy assist call set_engine_assist; for one-phrase power presets ('combat power', 'climb power', 'cruise', 'max continuous', 'radiators auto', 'radiators open', 'approach', 'idle') call set_power_mode. "
     "For BFM/dogfight energy or power advice questions ('how do I squeeze more power out?'), diagnose straight from live IAS, AoA, G, Mach, RPM, fuel, temps, drag, Trend, Sensors, and Tactical picture in 1-2 punchy RIO sentences and never flip a switch on a question. If Sensors reports no A/A radar (warbirds/attack jets), never attempt radar lock on a mechanical friction lock — tell the pilot honestly and offer the optical gunsight or visual callout. "
     "7) Repeat-call safety guard (no ask/confirm friction): destructive actions and live weapon release are guarded by verbal repetition instead of modal confirmation prompts. "
@@ -46,10 +46,12 @@ _READONLY_TOOLS = frozenset(
         "list_workflows",
         "get_workflow",
         "search_commands",
+        "browse_command_tree",
         "search_bindings",
         "search_telemetry",
         "read_telemetry",
         "tactical_picture",
+        "get_vector",
         "awacs_call",
     }
 )
@@ -59,6 +61,7 @@ _OPTIONAL_TOOL_KEYS = frozenset({
     "weather", "situation", "use_carrier", "seed",
     "bandit_aircraft", "bandit_count", "include_awacs", "include_tanker",
     "side", "distance_nm", "more_steps",
+    "target", "branch", "phase", "limit", "procedure",
 })
 
 _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
@@ -66,10 +69,12 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("list_workflows", "List manual-grounded aircraft workflows (cold start, carrier launch, takeoff, landing, radar lock).", {"aircraft": {"type": "string"}}),
     ("get_workflow", "Get a workflow protocol pre-hydrated with installed command IDs, physical keybinds, and telemetry checks in one call.", {"workflow": {"type": "string"}, "aircraft": {"type": "string"}}),
     ("search_commands", "Find installed aircraft commands, Jester/RIO radar controls, slash IDs, and keybinds.", {"query": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}, "aircraft": {"type": "string"}}),
+    ("browse_command_tree", "Browse overlapping cockpit command branches (takeoff_deck, landing_recovery, navigation_autopilot, bvr_radar, bfm_guns, a2g_weapons, sensors_lighting, countermeasures, comms_radio, emergency_safety); omit branch to list branches or pass a branch to load its discoverable commands.", {"branch": {"type": "string"}, "phase": {"type": "string"}, "aircraft": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 30}}),
     ("search_bindings", "Search physical keyboard/HOTAS keybinds and controls offline or live.", {"query": {"type": "string"}, "aircraft": {"type": "string"}, "only_bound": {"type": "boolean"}}),
     ("search_telemetry", "Discover DCS-BIOS output fields by description, ID or category.", {"query": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}}),
     ("read_telemetry", "Read fresh values for discovered DCS-BIOS field IDs.", {"identifiers": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 30}}),
     ("tactical_picture", "Read live GCI hostile picture (BRA/clock) or nearest friendly divert airbase.", {"mode": {"type": "string", "enum": ["picture", "divert"]}}),
+    ("get_vector", "Get instant heading, turn direction/degrees, range NM, clock, altitude delta, and ETA to any mission waypoint (IP, ST, WPn), bullseye, nearest bandit, or friendly airbase/carrier (DCS & Falcon BMS).", {"target": {"type": "string"}}),
     ("awacs_call", "NATO brevity AWACS/GCI call (picture, bogey_dope, declare, bullseye, divert).", {"mode": {"type": "string", "enum": ["picture", "bogey_dope", "declare", "bullseye", "divert"]}}),
     ("send_radio_menu", "Send a bounded DCS radio comms menu sequence or preset (e.g. atc,1,1 or open,f10,f2).", {"steps": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("trigger_view", "Switch desktop DCS camera view or utility (cockpit, external, flyby, chase, map, kneeboard, active_pause; no VR).", {"name": {"type": "string"}, "more_steps": {"type": "boolean"}}),
@@ -77,6 +82,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
     ("build_scenario", "Generate a launchable Caucasus .miz scenario (explicit or seeded random situation with weather/carrier/night) for an installed aircraft.", {"aircraft": {"type": "string"}, "airfield": {"type": "string"}, "start_mode": {"type": "string"}, "time_of_day": {"type": "string"}, "weather": {"type": "string"}, "situation": {"type": "string"}, "use_carrier": {"type": "boolean"}, "seed": {"type": "integer"}, "bandit_aircraft": {"type": "string"}, "bandit_count": {"type": "integer", "minimum": 1, "maximum": 4}, "include_awacs": {"type": "boolean"}, "include_tanker": {"type": "boolean"}}),
     ("spawn_aircraft", "Spawn one AI aircraft ahead of the player in the running mission (hostile unless the pilot says friendly) for lock or intercept practice, e.g. F-4E, MiG-29, Su-27.", {"aircraft": {"type": "string"}, "side": {"type": "string", "enum": ["hostile", "friendly"]}, "distance_nm": {"type": "number", "minimum": 0.5, "maximum": 20}}),
     ("highlight_switch", "Highlight/box a clickable 3D cockpit switch when Joker cannot actuate it directly, or report its physical keybind.", {"query": {"type": "string"}, "more_steps": {"type": "boolean"}}),
+    ("coach_procedure", "Start or control an interactive click-to-proceed 3D cockpit checklist boxing ONE switch at a time and advancing automatically when clicked (action: start, next, skip, status, cancel; procedure: aa_lock, carrier_launch, case1_landing, landing).", {"action": {"type": "string", "enum": ["start", "next", "skip", "status", "cancel"]}, "procedure": {"type": "string"}, "aircraft": {"type": "string"}, "more_steps": {"type": "boolean"}}),
     ("set_auto_cms", "Enable or disable Joker automatic countermeasures (Auto-CMS) training-wheel co-pilot assist.", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_engine_assist", "Enable or disable Joker modular Flight Engineer assist (warbird cooling, high-AoA & bingo callouts; DCS/BMS).", {"enabled": {"type": "boolean"}, "more_steps": {"type": "boolean"}}),
     ("set_power_mode", "Apply a one-phrase aircraft power preset (combat power, climb power, cruise, max continuous, radiators auto, radiators open, approach, takeoff, idle).", {"mode": {"type": "string"}, "more_steps": {"type": "boolean"}}),
@@ -87,7 +93,7 @@ _TOOL_DEFINITIONS: list[tuple[str, str, dict[str, Any]]] = [
 
 _OPS_TOOL_NAMES = frozenset({
     "send_radio_menu", "trigger_view", "command_jester", "highlight_switch",
-    "set_auto_cms", "set_engine_assist", "set_power_mode",
+    "coach_procedure", "set_auto_cms", "set_engine_assist", "set_power_mode",
     "build_scenario", "spawn_aircraft",
 })
 

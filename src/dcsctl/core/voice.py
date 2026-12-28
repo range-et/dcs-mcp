@@ -90,6 +90,39 @@ _SILENCE_TOKENS = frozenset(
     }
 )
 
+_VOICE_FIXES: tuple[tuple[str, str], ...] = (
+    (r"\bbrake\s+lock\b", "break lock"),
+    (r"\blockup\b", "lock up"),
+    (r"\bbandages?\b", "bandits"),
+    (r"\bthe\s+mix\b", "the MiGs"),
+    (r"\bvector\s+me(?:ter|et)\b", "vector me to"),
+    (r"\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b", "where are the bandits"),
+    (r"\bair\s+breaks?\b", "airbrake"),
+    (r"\bspeed\s+breaks?\b", "speedbrake"),
+    (r"\bwheel\s+breaks?\b", "wheel brakes"),
+    (r"\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)", "ILS"),
+    (r"\bfox[\s-]*(?:one|1)\b", "fox 1"),
+    (r"\bfox[\s-]*(?:two|to|too|2)\b", "fox 2"),
+    (r"\bfox[\s-]*(?:three|3)\b", "fox 3"),
+    (r"\blantern\b", "lantirn"),
+    (r"\bunsto\b", "unstow"),
+    (r"\bat\s*flier\b|\batflier\b", "atflir"),
+    (r"\bshk\s*val\s*on\b|\bskval\s*on\b|\bshk\s*valon\b", "shkval on"),
+    (r"\bshk\s*val\b|\bskval\b", "shkval"),
+    (r"\bshot\s*less\b", "shuttle"),
+    (r"\bsecond\s+make\b", "second MiG"),
+    (r"\bthe\s+board\b", "the boat"),
+    (r"\bwindow\s+i\s+turn\b", "when do I turn"),
+    (r"\btri\s+emergency\s+gear\b", "try emergency gear"),
+    (r"\b(?:tanis|stannis)\b", "Stennis"),
+    (r"\bnight\s*fishing\b", "night vision"),
+    (r"\byear\s+point\b", "steerpoint"),
+    (r"\bauto\s+arc\b", "auto alert"),
+    (r"\bfireball\b", "furball"),
+    (r"\blabel(?:'s|s)\s+gone\b", "labels on"),
+    (r"\bgun\s*fallen\b", "gun funnel"),
+)
+
 
 # slate: nodes/dcsctl/core/voice/parse_joy_ptt
 # intent: Parse a HOTAS joystick button PTT binding like 'Joy0:Btn24' into (slot, button) or None using _JOY_PTT_RE (rejecting Btn0 and zero-padded numbers).
@@ -137,33 +170,13 @@ def compute_rms_pcm16(pcm16: bytes) -> float:
 
 
 # slate: nodes/dcsctl/core/voice/clean_transcript
-# intent: Normalize speech-to-text output, recover common aviation ASR homophones (brake lock -> break lock, air/speed/wheel breaks, ills -> ILS, fox one/two/to/too/three -> fox 1/2/3, bandage/bandages -> bandits, lockup -> lock up, the mix -> the MiGs, vector meter/meet -> vector me to, vera the bandits -> where are the bandits), and filter silence tokens.
-# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _SILENCE_TOKENS and re (both in scope). Signature: def clean_transcript(text: str) -> str:. collapsed = re.sub(r'\s+', ' ', text).strip(). If not collapsed or collapsed.lower() in _SILENCE_TOKENS: return ''. fixes = ((r'\bbrake\s+lock\b', 'break lock'), (r'\blockup\b', 'lock up'), (r'\bbandages?\b', 'bandits'), (r'\bthe\s+mix\b', 'the MiGs'), (r'\bvector\s+me(?:ter|et)\b', 'vector me to'), (r'\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b', 'where are the bandits'), (r'\bair\s+breaks?\b', 'airbrake'), (r'\bspeed\s+breaks?\b', 'speedbrake'), (r'\bwheel\s+breaks?\b', 'wheel brakes'), (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS'), (r'\bfox[\s-]*(?:one|1)\b', 'fox 1'), (r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox 2'), (r'\bfox[\s-]*(?:three|3)\b', 'fox 3'), (r'\blantern\b', 'lantirn'), (r'\bunsto\b', 'unstow'), (r'\bat\s*flier\b|\batflier\b', 'atflir'), (r'\bshk\s*val\s*on\b|\bskval\s*on\b|\bshk\s*valon\b', 'shkval on'), (r'\bshk\s*val\b|\bskval\b', 'shkval')). For pat, rep in fixes: collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE). Return collapsed[:8000]. Unit Check ONLY: def test_ct(): assert clean_transcript('vector meter the mix') == 'vector me to the MiGs' and clean_transcript('vera, the bandits') == 'where are the bandits'
+# intent: Normalize speech-to-text output, apply aviation ASR homophone fixes from _VOICE_FIXES, and filter silence tokens.
+# contract: Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _SILENCE_TOKENS, _VOICE_FIXES, and re (all in scope). Signature: def clean_transcript(text: str) -> str:. collapsed = re.sub(r'\s+', ' ', text).strip(). If not collapsed or collapsed.lower() in _SILENCE_TOKENS: return ''. For pat, rep in _VOICE_FIXES: collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE). Return collapsed[:8000].
 def clean_transcript(text: str) -> str:
     collapsed = re.sub(r'\s+', ' ', text).strip()
     if not collapsed or collapsed.lower() in _SILENCE_TOKENS:
         return ''
-    fixes = (
-        (r'\bbrake\s+lock\b', 'break lock'),
-        (r'\blockup\b', 'lock up'),
-        (r'\bbandages?\b', 'bandits'),
-        (r'\bthe\s+mix\b', 'the MiGs'),
-        (r'\bvector\s+me(?:ter|et)\b', 'vector me to'),
-        (r'\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b', 'where are the bandits'),
-        (r'\bair\s+breaks?\b', 'airbrake'),
-        (r'\bspeed\s+breaks?\b', 'speedbrake'),
-        (r'\bwheel\s+breaks?\b', 'wheel brakes'),
-        (r'\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)', 'ILS'),
-        (r'\bfox[\s-]*(?:one|1)\b', 'fox 1'),
-        (r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox 2'),
-        (r'\bfox[\s-]*(?:three|3)\b', 'fox 3'),
-        (r'\blantern\b', 'lantirn'),
-        (r'\bunsto\b', 'unstow'),
-        (r'\bat\s*flier\b|\batflier\b', 'atflir'),
-        (r'\bshk\s*val\s*on\b|\bskval\s*on\b|\bshk\s*valon\b', 'shkval on'),
-        (r'\bshk\s*val\b|\bskval\b', 'shkval')
-    )
-    for pat, rep in fixes:
+    for pat, rep in _VOICE_FIXES:
         collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE)
     return collapsed[:8000]
 

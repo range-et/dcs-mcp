@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "list_command_branches",
+  "intent": "Summarize available overlapping command-tree branches for a command catalogue, prioritizing branches relevant to the active flight phase.",
+  "contract": "STRICT JPL-60 <= 20 lines, ZERO blank lines, ZERO imports. Format EVERY if across 2 lines (NO E701!). Use BRANCH_SPECS, PHASE_DEFAULT_BRANCHES, CommandBranch, CommandBranchId, classify_command_branches, Sequence (all in scope). Signature: def list_command_branches(items: Sequence[tuple[str, str]], phase: str = '') -> list[CommandBranch]:. counts: dict[CommandBranchId, int] = dict.fromkeys(BRANCH_SPECS, 0). For label, cat in items: (for bid in classify_command_branches(label, cat): counts[bid] += 1). preferred = PHASE_DEFAULT_BRANCHES.get(phase.strip().lower(), ()). out = [CommandBranch(branch_id=bid, description=desc, count=counts[bid]) for bid, (desc, _kws) in BRANCH_SPECS.items() if counts[bid] > 0]. out.sort(key=lambda b: (0 if b.branch_id in preferred else 1, preferred.index(b.branch_id) if b.branch_id in preferred else 99, -b.count, b.branch_id)). Return out.",
+  "check": [
+    "def test_list_command_branches():",
+    "    items = [('Master Arm Switch - ARM', 'Armament'), ('Landing Gear - DN', 'Gear'), ('Chaff Dispense', 'CMS')]",
+    "    res = list_command_branches(items, phase='approach_landing')",
+    "    assert res[0].branch_id == 'landing_recovery' and any(b.branch_id == 'countermeasures' for b in res)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/command_tree/list_command_branches",
+    "state": "passed",
+    "timestamp": 1798451593753,
+    "sourceHash": "sha256:6f2351090c788408fd99c7ddac3f1684f5e796321363610e09befab763035684",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from collections.abc import Sequence"
+  ],
+  "uses": [
+    "dcsctl/core/command_tree/_prelude",
+    "dcsctl/core/command_tree/CommandBranch",
+    "dcsctl/core/command_tree/classify_command_branches"
+  ],
+  "codeFile": "list_command_branches.py",
+  "codeHash": "sha256:6f2351090c788408fd99c7ddac3f1684f5e796321363610e09befab763035684"
+}

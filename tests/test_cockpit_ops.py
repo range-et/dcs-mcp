@@ -510,7 +510,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 21
+    assert len(sim_assistant.schemas()) == 24
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }

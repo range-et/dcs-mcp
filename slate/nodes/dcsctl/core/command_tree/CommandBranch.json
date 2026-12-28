@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "CommandBranch",
+  "kind": "class",
+  "intent": "Immutable summary model for one overlapping command-tree branch.",
+  "contract": "Immutable StrictModel for CommandBranch.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/command_tree/_prelude",
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "CommandBranch.py",
+  "codeHash": "sha256:81859eca6bf62387a4a0ef643409b886f6bd7066dfd96fea31b485ee526f1b26"
+}

@@ -1,10 +1,11 @@
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
-    primary, expanded = expand_query_tokens(query)
+    cleaned_q = _FILLER_RE.sub(' ', query).strip() or query
+    primary, expanded = expand_query_tokens(cleaned_q)
     prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}
     tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary)
     if not tokens:
         return list(tools)
-    q_low = query.lower()
+    q_low = cleaned_q.lower()
     q_raw = set(re.findall(r'[a-z0-9]+', q_low))
     if re.search(r'\block(?:\s+\w+){0,2}\s+up\b', q_low) and not (q_raw & _UP_KEEP):
         q_raw.discard('up')

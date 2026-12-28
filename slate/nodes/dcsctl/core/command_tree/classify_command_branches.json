@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "classify_command_branches",
+  "intent": "Assign a cockpit command (label + category) to all matching overlapping command-tree branches.",
+  "contract": "STRICT JPL-60 <= 12 lines, ZERO blank lines, ZERO imports. Format EVERY if across 2 lines (NO E701!). Use BRANCH_SPECS and CommandBranchId (in scope). Signature: def classify_command_branches(label: str, category: str = '') -> tuple[CommandBranchId, ...]:. hay = f'{label} {category}'.lower(). If not hay.strip(): return (). Return tuple(bid for bid, (_desc, kws) in BRANCH_SPECS.items() if any(kw in hay for kw in kws)).",
+  "check": [
+    "def test_classify_command_branches():",
+    "    b1 = classify_command_branches('Master Arm Switch - ARM', 'Left Vertical Panel')",
+    "    assert 'bvr_radar' in b1 and 'bfm_guns' in b1 and 'a2g_weapons' in b1",
+    "    b2 = classify_command_branches('FLAP Switch - HALF', 'Flight Control')",
+    "    assert 'takeoff_deck' in b2 and 'landing_recovery' in b2",
+    "    assert classify_command_branches('', '') == ()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/command_tree/classify_command_branches",
+    "state": "passed",
+    "timestamp": 1798450974125,
+    "sourceHash": "sha256:d29e67671cb9319a81ec198b9bd595637119b800fcccc578e5d798fd375c480a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/command_tree/_prelude"
+  ],
+  "codeFile": "classify_command_branches.py",
+  "codeHash": "sha256:d29e67671cb9319a81ec198b9bd595637119b800fcccc578e5d798fd375c480a"
+}

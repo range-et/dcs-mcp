@@ -2,16 +2,17 @@
   "slate": 3,
   "name": "TacticalSnapshot",
   "kind": "class",
-  "intent": "Complete session-tagged tactical snapshot containing own coalition, contacts, airbases, and combat events.",
+  "intent": "Complete session-tagged tactical snapshot containing own coalition, player unit name, mission waypoints, contacts, airbases, and combat events.",
   "contract": "Immutable StrictModel for TacticalSnapshot.",
   "locked": false,
-  "order": 3,
+  "order": 4,
   "uses": [
     "dcsctl/core/models/StrictModel",
     "dcsctl/core/tactical/TacticalContact",
     "dcsctl/core/tactical/TacticalAirbase",
-    "dcsctl/core/tactical/TacticalEvent"
+    "dcsctl/core/tactical/TacticalEvent",
+    "dcsctl/core/tactical/TacticalWaypoint"
   ],
   "codeFile": "TacticalSnapshot.py",
-  "codeHash": "sha256:7d6ee0c3d2e8780baa83f6c064189f74441ec0a55e276d734d40780e4ef7edf0"
+  "codeHash": "sha256:e4c3a929d20b3fdfb2d0a84e8925a0ee509bf7b8a76e0f4a4d042d5b5c763d3a"
 }

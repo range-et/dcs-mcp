@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "format_coach_prompt",
+  "intent": "Format the active step of a CoachSession into a crisp 1-sentence HUD/TTS RIO coaching instruction.",
+  "contract": "STRICT JPL-60 <= 16 lines, ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! CoachSession and CoachStep are ALREADY in scope — NEVER import them! Format EVERY if-return across 2 lines (NO E701!). Signature: def format_coach_prompt(coach: CoachSession, boxed_element: str = '') -> str:. If coach.completed or coach.current_index >= len(coach.steps): return f'Checklist complete: {coach.title}.'. step = coach.steps[coach.current_index]; total = len(coach.steps); num = coach.current_index + 1; tag = f' [3D boxed: {boxed_element}]' if boxed_element else (f' [keybind: {step.keybind}]' if step.keybind else ''); tail = ' Click it to continue, or say skip.' if (step.bios_field or step.flight_check) else ' Say next when done.'; return f'Step {num}/{total} ({step.title}){tag}: {step.instruction}{tail}'. Unit Check ONLY (ZERO imports): def test_fcp(): s = CoachSession(procedure_id='aa', title='AA', aircraft='FA-18C_hornet', completed=True); assert format_coach_prompt(s) == 'Checklist complete: AA.'",
+  "check": [
+    "def test_format_coach_prompt():",
+    "    s = CoachSession(procedure_id='aa', title='Hornet AA', aircraft='FA-18C_hornet', steps=(CoachStep(step_index=0, title='Master Arm', instruction='Flip ARM.', bios_field='MASTER_ARM_SW', bios_target='1'),))",
+    "    msg = format_coach_prompt(s, 'PNT_49')",
+    "    assert 'Step 1/1 (Master Arm) [3D boxed: PNT_49]' in msg and 'Click it to continue' in msg",
+    "    done = CoachSession(procedure_id='aa', title='Hornet AA', aircraft='FA-18C_hornet', completed=True)",
+    "    assert format_coach_prompt(done) == 'Checklist complete: Hornet AA.'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/guided_coach/format_coach_prompt",
+    "state": "passed",
+    "timestamp": 1798451068657,
+    "sourceHash": "sha256:b2fd53b5f442571713e95764a39bae54eaf76a705081aae2c088b8631dd67946",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "uses": [
+    "dcsctl/core/guided_coach/CoachStep",
+    "dcsctl/core/guided_coach/CoachSession"
+  ],
+  "codeFile": "format_coach_prompt.py",
+  "codeHash": "sha256:b2fd53b5f442571713e95764a39bae54eaf76a705081aae2c088b8631dd67946"
+}

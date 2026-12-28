@@ -17,7 +17,7 @@ FlightPhase = Literal[
 DEFAULT_RING_WINDOW_S = 12.0
 DEFAULT_RING_MAX_SAMPLES = 48
 
-_BANDIT_NM_RE = re.compile(r"\bfor\s+(\d+(?:\.\d+)?)\s*nm\b", re.IGNORECASE)
+_BANDIT_NM_RE = re.compile(r"\b(?:for|o'clock,)\s+(\d+(?:\.\d+)?)\s*nm\b", re.IGNORECASE)
 
 GROUND_ONLY_TERMS: tuple[str, ...] = (
     "wheel brake",

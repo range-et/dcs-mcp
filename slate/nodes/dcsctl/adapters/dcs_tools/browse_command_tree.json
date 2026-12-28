@@ -1,0 +1,41 @@
+{
+  "slate": 3,
+  "name": "browse_command_tree",
+  "intent": "Browse overlapping cockpit command-tree branches for the active aircraft (DCS, Falcon BMS, or Nuclear Option), listing branches or returning discoverable commands inside one requested branch.",
+  "contract": "STRICT JPL-60 <= 38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use Path, Any, DcsctlError, sim_registry, resolve_aircraft, identity, commands, load_keybind_map, describe, list_command_branches, commands_in_branch (all in scope). Signature: def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircraft: str = '', limit: int = 24) -> dict[str, Any]:. cap = max(1, min(30, int(limit))). Try: (if aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: st = identity(profile); ac, sess = st['aircraft'], st['session']); all_tools = list(commands(profile, ac)); keymap = load_keybind_map(profile, ac); rows: list[dict[str, Any]] = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools]. Except (DcsctlError, OSError): opt = sim_registry.list_active_sim_controls(('bms', 'nuclear_option'), '', 400); (if opt is None: raise); ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', [])). pairs = [(str(r.get('label', '')), str(r.get('category', ''))) for r in rows]. branches = [b.model_dump() for b in list_command_branches(pairs, phase)]. If not branch.strip(): return {'aircraft': ac, 'session': sess, 'branches': branches}. bid, hit = commands_in_branch(rows, branch, cap). If bid is None: return {'aircraft': ac, 'session': sess, 'branch': None, 'error': f'Unknown command branch: {branch!r}.', 'branches': branches}. Return {'aircraft': ac, 'session': sess, 'branch': bid, 'total': len(hit), 'commands': hit}. Unit Check ONLY (ZERO imports): def test_bct(tmp_path): res = browse_command_tree(tmp_path, aircraft='F-16'); assert res['aircraft'] == 'F-16C_50' and 'branches' in res",
+  "check": [
+    "def test_browse_command_tree(tmp_path):",
+    "    res = browse_command_tree(tmp_path, aircraft='F-16')",
+    "    assert res['aircraft'] == 'F-16C_50' and 'branches' in res"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/browse_command_tree",
+    "state": "passed",
+    "timestamp": 1798451212605,
+    "sourceHash": "sha256:8e36931410a6407a9aca96de5e15401a5bf1e3979ed32974d9ce667ce34230f2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import sim_registry",
+    "from dcsctl.core.command_tree import commands_in_branch, list_command_branches",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "uses": [
+    "dcsctl/adapters/dcs_tools/identity",
+    "dcsctl/adapters/dcs_tools/resolve_aircraft",
+    "dcsctl/adapters/dcs_tools/commands",
+    "dcsctl/adapters/dcs_tools/load_keybind_map",
+    "dcsctl/adapters/dcs_tools/describe"
+  ],
+  "codeFile": "browse_command_tree.py",
+  "codeHash": "sha256:8e36931410a6407a9aca96de5e15401a5bf1e3979ed32974d9ce667ce34230f2"
+}
