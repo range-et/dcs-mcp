@@ -15,7 +15,9 @@ def call(profile: Path, name: str, arguments: dict[str, Any], *, enabled_sims: t
         q, off, ac = arguments.get('query'), arguments.get('offset', 0), arguments.get('aircraft', '')
         if not isinstance(q, str) or type(off) is not int or not isinstance(ac, str):
             raise ValueError('Search needs a query and integer offset.')
-        return dcs_tools.list_commands(profile, q, off, ac) if ac else dcs_tools.list_commands(profile, q, off)
+        if ac:
+            return dcs_tools.list_commands(profile, q, off, ac)
+        return dcs_tools.list_commands(profile, q, off)
     if name == 'browse_command_tree' and set(arguments) <= {'branch', 'phase', 'aircraft', 'limit'}:
         br, ph, ac, lim = arguments.get('branch', ''), arguments.get('phase', ''), arguments.get('aircraft', ''), arguments.get('limit', 24)
         if not (isinstance(br, str) and isinstance(ph, str) and isinstance(ac, str) and type(lim) is int):
@@ -40,7 +42,7 @@ def call(profile: Path, name: str, arguments: dict[str, Any], *, enabled_sims: t
         mode = arguments['mode']
         if mode not in ('picture', 'divert'):
             raise ValueError('tactical_picture requires mode picture or divert.')
-        return dcs_tools.tactical_brief(profile, mode)
+        return dcs_tools.tactical_brief(profile, mode, enabled_sims=enabled_sims)
     if name == 'get_vector' and set(arguments) <= {'target'}:
         tgt = arguments.get('target', 'bandit')
         if not isinstance(tgt, str):

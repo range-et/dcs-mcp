@@ -6,7 +6,7 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
     ut, act, cmode = user_text.strip(), str(arguments.get('action', 'start')).strip().lower(), str(arguments.get('coach_mode', 'coach')).strip().lower()
     qneg, rep = (is_question_or_negated_action(ut), evaluate_repeat_guard(ut)[0]) if ut else ('', 'none')
     mut = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'build_scenario') or (name == 'coach_procedure' and (act in ('next', 'skip', 'do_it') or (act == 'start' and cmode == 'auto')))
-    allow_qneg = (qneg == 'question' and not mut and not (name == 'coach_procedure' and act == 'cancel')) or (qneg == 'negated' and name == 'coach_procedure' and act == 'cancel' and not re.search(r"\b(?:don't|do not|never)\b", ut, re.I))
+    allow_qneg = (qneg == 'question' and not mut and not (name == 'coach_procedure' and act == 'cancel')) or (qneg == 'negated' and name == 'coach_procedure' and act == 'cancel' and not re.search(r"\b(?:don'?t|do\s+not|never|not|belay|disregard|negative)\b", ut, re.I))
     if qneg and not allow_qneg:
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
     if mut and rep != 'none':

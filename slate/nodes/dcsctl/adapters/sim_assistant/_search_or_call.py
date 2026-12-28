@@ -1,7 +1,7 @@
 def _search_or_call(settings: Any, name: str, arguments: dict[str, Any], user_text: str) -> dict[str, Any]:
     enabled: Any = tuple(getattr(settings, 'enabled_sims', ('dcs',)))
     if name != 'search_commands':
-        if name in ('get_vector', 'browse_command_tree'):
+        if name in ('get_vector', 'browse_command_tree', 'tactical_picture'):
             return call(Path(settings.dcs_dir), name, arguments, enabled_sims=enabled)
         return call(Path(settings.dcs_dir), name, arguments)
     dcs_on = 'dcs' in enabled

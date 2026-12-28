@@ -267,14 +267,21 @@ class PersistentSapiWorker:
 
     def cancel(self) -> None:
         """Immediately halt active direct SAPI speech without blocking the caller on readline()."""
-        with self._lock:
-            if not self._speaking_direct:
-                return
+        if not self._speaking_direct or not self._lock.acquire(blocking=False):
+            return
+        try:
             proc = self._proc
-            if proc is not None and proc.poll() is None and proc.stdin is not None:
+            if (
+                self._speaking_direct
+                and proc is not None
+                and proc.poll() is None
+                and proc.stdin is not None
+            ):
                 with contextlib.suppress(OSError):
                     proc.stdin.write("CANCEL\n")
                     proc.stdin.flush()
+        finally:
+            self._lock.release()
 
     def close(self) -> None:
         with self._lock:

@@ -892,7 +892,9 @@ class ChatWindow:
                 cur, optional_live=opt, allow_tactical_refresh=True, sync_tactical=False
             )
             if snap is not None and snap.sim == "dcs" and cur.dcs_dir.strip():
-                world_state.get_coach_controller().poll_progress(Path(cur.dcs_dir), snap.context)
+                world_state.get_coach_controller().poll_progress(
+                    Path(cur.dcs_dir), snap.context, allow_highlight=bool(cur.commands_enabled)
+                )
             label = detected_module(cur.dcs_dir, cur.enabled_sims)
             return snap, label
 

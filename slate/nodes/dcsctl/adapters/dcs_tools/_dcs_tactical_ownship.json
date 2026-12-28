@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "_dcs_tactical_ownship",
+  "intent": "Fetch session-consistent DCS tactical snapshot and finite ownship position/heading, raising InvalidInputError instead of fabricating (0, 0) North if ownship telemetry is missing or session changed.",
+  "contract": "STRICT <= 16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, math, flight_observation, tactical, InvalidInputError (all in scope). Signature: def _dcs_tactical_ownship(profile: Path) -> tuple[Any, dict[str, Any], float, float, float]:. snap = tactical.fetch_tactical_snapshot(profile). flight = flight_observation.snapshot(profile). fl_sess = flight.get('session'). If fl_sess and fl_sess != snap.session: raise InvalidInputError('Flight session changed during tactical query; retry.'). obs = flight.get('fields', {}). raw_x, raw_z, raw_hdg = obs.get('self.Position.x'), obs.get('self.Position.z'), obs.get('self.Heading'). If any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) for v in (raw_x, raw_z, raw_hdg)): raise InvalidInputError('Ownship position and heading unavailable.'). Return snap, obs, float(raw_x), float(raw_z), (float(raw_hdg) * 57.2957795) % 360.0. Unit Check ONLY: def test_dto(tmp_path, monkeypatch): monkeypatch.setattr(tactical, 'fetch_tactical_snapshot', lambda _p: type('S', (), {'session': 's1'})()); monkeypatch.setattr(flight_observation, 'snapshot', lambda _p: {'session': 's1', 'fields': {'self.Position.x': 10.0, 'self.Position.z': 20.0, 'self.Heading': 0.0}}); assert _dcs_tactical_ownship(tmp_path)[2:] == (10.0, 20.0, 0.0)",
+  "check": [
+    "def test__dcs_tactical_ownship(tmp_path, monkeypatch):",
+    "    monkeypatch.setattr(tactical, 'fetch_tactical_snapshot', lambda _p: type('S', (), {'session': 's1'})())",
+    "    monkeypatch.setattr(flight_observation, 'snapshot', lambda _p: {'session': 's1', 'fields': {'self.Position.x': 10.0, 'self.Position.z': 20.0, 'self.Heading': 0.0}})",
+    "    assert _dcs_tactical_ownship(tmp_path)[2:] == (10.0, 20.0, 0.0)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/dcs_tools/_dcs_tactical_ownship",
+    "state": "passed",
+    "timestamp": 1798475352584,
+    "sourceHash": "sha256:8fd9c2f71c1440683aeb814ea4b2b55384cce07e591ccff86383118dc9a5925a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import math",
+    "from pathlib import Path",
+    "from typing import Any",
+    "from dcsctl.adapters import flight_observation, tactical"
+  ],
+  "uses": [
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "codeFile": "_dcs_tactical_ownship.py",
+  "codeHash": "sha256:8fd9c2f71c1440683aeb814ea4b2b55384cce07e591ccff86383118dc9a5925a"
+}

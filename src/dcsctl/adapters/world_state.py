@@ -720,9 +720,17 @@ class GuidedCoachController:
                 self._target_cursor += 1
             return self._target_cursor
 
-    def _box_step(self, profile: Path, coach: CoachSession) -> str:
-        with contextlib.suppress(DcsctlError, OSError):
-            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
+    def _clear_highlight(self, profile: Path | None, *, allow_highlight: bool, sim: str) -> None:
+        if allow_highlight and profile is not None and sim == "dcs":
+            with contextlib.suppress(DcsctlError, OSError):
+                highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
+
+    def _box_step(
+        self, profile: Path | None, coach: CoachSession, *, allow_highlight: bool = True
+    ) -> str:
+        if not allow_highlight or profile is None or coach.sim != "dcs":
+            return ""
+        self._clear_highlight(profile, allow_highlight=True, sim="dcs")
         if coach.completed or coach.current_index >= len(coach.steps):
             return ""
         step = coach.steps[coach.current_index]
@@ -752,13 +760,14 @@ class GuidedCoachController:
 
     def start(  # noqa: PLR0913 - explicit coach/auto session params
         self,
-        profile: Path,
+        profile: Path | None,
         aircraft: str,
         procedure: str,
         session: str = "",
         *,
         mode: Literal["coach", "auto"] = "coach",
         sim: str = "dcs",
+        allow_highlight: bool = True,
     ) -> str:
         coach = build_coach_session(aircraft, procedure, session, mode=mode, sim=sim)
         if coach is None:
@@ -766,36 +775,44 @@ class GuidedCoachController:
                 f"No guided clickable checklist for {aircraft!r} / {procedure!r}. "
                 "Try aa_lock, lock_next_target, carrier_launch, or landing."
             )
-        if mode == "coach" and sim == "dcs":
+        if mode == "coach" and sim == "dcs" and profile is not None:
             coach = self._skip_satisfied_steps(profile, coach)
-        boxed = self._box_step(profile, coach) if mode == "coach" else ""
+        boxed = (
+            self._box_step(profile, coach, allow_highlight=allow_highlight)
+            if mode == "coach"
+            else ""
+        )
         with self._lock:
             self._session = None if coach.completed else coach
             self._boxed_element = boxed
             self._pending_notice = ""
         return format_coach_prompt(coach, boxed)
 
-    def advance(self, profile: Path) -> str:
+    def advance(self, profile: Path | None, *, allow_highlight: bool = True) -> str:
         with self._lock:
             cur = self._session
         if cur is None:
             return "No active guided coaching checklist."
         nxt = advance_coach_session(cur)
-        boxed = self._box_step(profile, nxt)
+        boxed = self._box_step(profile, nxt, allow_highlight=allow_highlight)
         with self._lock:
-            if self._session is not cur:
-                return ""
-            self._session = None if nxt.completed else nxt
-            self._boxed_element = boxed
+            matched = self._session is cur
+            if matched:
+                self._session = None if nxt.completed else nxt
+                self._boxed_element = boxed
+        if not matched:
+            if boxed:
+                self._clear_highlight(profile, allow_highlight=allow_highlight, sim=nxt.sim)
+            return ""
         return format_coach_prompt(nxt, boxed)
 
-    def cancel(self, profile: Path) -> str:
+    def cancel(self, profile: Path | None, *, allow_highlight: bool = True) -> str:
         with self._lock:
+            prev_sim = self._session.sim if self._session is not None else "dcs"
             self._session = None
             self._boxed_element = ""
             self._pending_notice = ""
-        with contextlib.suppress(DcsctlError, OSError):
-            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
+        self._clear_highlight(profile, allow_highlight=allow_highlight, sim=prev_sim)
         return "Guided coach cancelled."
 
     def status(self) -> str:
@@ -806,34 +823,40 @@ class GuidedCoachController:
             return "No active guided coaching checklist."
         return format_coach_prompt(cur, boxed)
 
-    def poll_progress(self, profile: Path, context: FlightContext) -> str:
+    def poll_progress(
+        self, profile: Path | None, context: FlightContext, *, allow_highlight: bool = True
+    ) -> str:
         """Check live BIOS/flight state and auto-advance when the pilot flips the boxed switch."""
         with self._lock:
             cur = self._session
         if cur is None or cur.completed or cur.current_index >= len(cur.steps):
             return ""
         if cur.session and context.session and cur.session != context.session:
-            self.cancel(profile)
+            self.cancel(profile, allow_highlight=allow_highlight)
             return ""
         step = cur.steps[cur.current_index]
         bios_vals = (
             get_world_engine().read_dcs_bios_values(
                 profile, cur.aircraft, context.session or cur.session, (step.bios_field,)
             )
-            if step.bios_field
+            if step.bios_field and profile is not None
             else {}
         )
         if not check_coach_step_done(step, bios_vals, context):
             return ""
         nxt = advance_coach_session(cur)
-        boxed = self._box_step(profile, nxt)
+        boxed = self._box_step(profile, nxt, allow_highlight=allow_highlight)
         msg = f"Confirmed {step.title}. {format_coach_prompt(nxt, boxed)}"
         with self._lock:
-            if self._session is not cur:
-                return ""
-            self._session = None if nxt.completed else nxt
-            self._boxed_element = boxed
-            self._pending_notice = msg
+            matched = self._session is cur
+            if matched:
+                self._session = None if nxt.completed else nxt
+                self._boxed_element = boxed
+                self._pending_notice = msg
+        if not matched:
+            if boxed:
+                self._clear_highlight(profile, allow_highlight=allow_highlight, sim=nxt.sim)
+            return ""
         return msg
 
     def pop_notification(self) -> str:
@@ -868,26 +891,27 @@ def _strip_aircraft_arg(raw: object, fallback: str, sim: str) -> str:
     return dcs_tools.normalize_aircraft(ac) if (sim == "dcs" and ac) else ac
 
 
-def handle_coach_tool(
-    profile: Path,
+def handle_coach_tool(  # noqa: PLR0913 - explicit coach tool dispatch options
+    profile: Path | None,
     arguments: dict[str, Any],
     *,
     aircraft: str = "",
     session: str = "",
     sim: str = "dcs",
+    allow_highlight: bool = True,
 ) -> str:
     """Dispatch the LLM coach_procedure tool (list, start, next/skip, status, cancel)."""
     action = str(arguments.get("action", "start")).strip().lower()
     ctrl = get_coach_controller()
     if action in ("next", "skip"):
-        return ctrl.advance(profile)
+        return ctrl.advance(profile, allow_highlight=allow_highlight)
     if action == "cancel":
-        return ctrl.cancel(profile)
+        return ctrl.cancel(profile, allow_highlight=allow_highlight)
     if action == "status":
         return ctrl.status()
     if action == "list":
         ac = _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
-        if not ac:
+        if not ac and sim == "dcs" and profile is not None:
             st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
             ac = st.get("aircraft", "").strip()
         procs = list_coach_procedures(ac, sim)
@@ -904,8 +928,10 @@ def handle_coach_tool(
         raise ValueError("coach_procedure start requires a procedure string.")
     ac = _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
     sess = session
-    if not ac:
+    if not ac and sim == "dcs" and profile is not None:
         st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
         ac = st.get("aircraft", "").strip()
         sess = sess or st.get("session", "").strip()
-    return ctrl.start(profile, ac, proc, sess, mode="coach", sim=sim)
+    return ctrl.start(
+        profile, ac, proc, sess, mode="coach", sim=sim, allow_highlight=allow_highlight
+    )

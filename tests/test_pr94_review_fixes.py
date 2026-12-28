@@ -22,6 +22,7 @@ from dcsctl.adapters import (
     dcs_runtime,
     dcs_tools,
     flight_engineer,
+    flight_observation,
     highlight,
     hud_overlay,
     sapi_worker,
@@ -37,7 +38,7 @@ from dcsctl.adapters import (
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.errors import DcsctlError
+from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_phase import classify_flight_phase
 from dcsctl.core.guided_coach import build_coach_session
 from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
@@ -631,7 +632,7 @@ def test_world_engine_hud_overlay_and_chat_ui_poll_guards(
     monkeypatch.setattr(world_state.get_world_engine(), "read_dcs_bios_values", lambda *_a: {})
     ctrl = world_state.GuidedCoachController()
     ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1")
-    monkeypatch.setattr(ctrl, "_box_step", lambda p, _nxt: (ctrl.cancel(p), "")[1])
+    monkeypatch.setattr(ctrl, "_box_step", lambda p, _nxt, **_k: (ctrl.cancel(p), "")[1])
     assert ctrl.advance(tmp_path) == ""
 
     ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1")
@@ -686,3 +687,247 @@ def test_world_engine_hud_overlay_and_chat_ui_poll_guards(
     fake_win.stop.set()
     chat_ui.ChatWindow._poll(fake_win)  # type: ignore[arg-type]
     fake_win.root.after.assert_not_called()
+
+
+def test_round3_coach_safety_and_cas_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: coach_procedure enforces commands_enabled & dcs_dir, never touches highlight/CWD
+    hl_calls: list[str] = []
+
+    def _rec_clear(*_a: Any, **_k: Any) -> None:
+        hl_calls.append("clear")
+
+    def _rec_box(*_a: Any, **_k: Any) -> str:
+        hl_calls.append("box")
+        return "PNT_1"
+
+    monkeypatch.setattr(highlight, "clear_highlight", _rec_clear)
+    monkeypatch.setattr(highlight, "auto_box_control", _rec_box)
+    world_state.reset_coach_controller()
+    ro_settings = ChatSettings(dcs_dir="", cockpit_commands=False, enabled_sims=("dcs", "bms"))
+    out = flight_engineer.handle_checklist_tool(
+        ro_settings,
+        {
+            "action": "start",
+            "procedure": "carrier_launch",
+            "coach_mode": "coach",
+            "aircraft": "FA-18C_hornet",
+        },
+        threading.Event(),
+    )
+    assert "Step 1/" in out
+    assert hl_calls == []
+    assert flight_engineer.handle_checklist_tool(
+        ro_settings, {"action": "cancel"}, threading.Event()
+    )
+    assert hl_calls == []
+    with pytest.raises(ValueError, match="DCS Saved Games folder"):
+        flight_engineer.handle_checklist_tool(
+            ChatSettings(dcs_dir="", cockpit_commands=True, enabled_sims=("dcs",)),
+            {
+                "action": "start",
+                "procedure": "carrier_launch",
+                "coach_mode": "auto",
+                "aircraft": "FA-18C_hornet",
+            },
+            threading.Event(),
+        )
+    ctrl = world_state.GuidedCoachController()
+    ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1", allow_highlight=True)
+    hl_calls.clear()
+
+    def _box_and_cancel(p: Path | None, _nxt: Any, **_k: Any) -> str:
+        ctrl.cancel(p, allow_highlight=False)
+        return "PNT_BOXED"
+
+    monkeypatch.setattr(ctrl, "_box_step", _box_and_cancel)
+    assert ctrl.advance(tmp_path, allow_highlight=True) == ""
+    assert "clear" in hl_calls
+    ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1", allow_highlight=True)
+    hl_calls.clear()
+    monkeypatch.setattr(
+        world_state.get_world_engine(),
+        "read_dcs_bios_values",
+        lambda *_a: {"MASTER_MODE_AA_LT": 1},
+    )
+    assert ctrl.poll_progress(tmp_path, FlightContext(aircraft="FA-18C_hornet", session="s1")) == ""
+    assert "clear" in hl_calls
+
+
+def test_round3_ownship_validation_and_fallback_barge_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #2: get_vector refuses fabricated (0,0) vector when ownship fails / session mismatches
+    snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        own_coalition=2,
+        contacts=(
+            TacticalContact(name="b1", type_name="Su-27", coalition=1, x=18520.0, y=5000.0, z=0.0),
+        ),
+    )
+    monkeypatch.setattr(tactical, "fetch_tactical_snapshot", lambda _p: snap)
+    monkeypatch.setattr(
+        flight_observation,
+        "snapshot",
+        lambda _p: (_ for _ in ()).throw(InvalidInputError("ownship unavailable")),
+    )
+    with pytest.raises(InvalidInputError, match="ownship unavailable"):
+        dcs_tools.get_vector(tmp_path, "bandit", enabled_sims=("dcs",))
+    monkeypatch.setattr(flight_observation, "snapshot", lambda _p: {"session": "s2", "fields": {}})
+    with pytest.raises(InvalidInputError, match="session changed"):
+        dcs_tools.get_vector(tmp_path, "bandit", enabled_sims=("dcs",))
+    monkeypatch.setattr(
+        flight_observation,
+        "snapshot",
+        lambda _p: {"session": "s1", "fields": {"self.Position.x": True}},
+    )
+    with pytest.raises(InvalidInputError, match="Ownship position"):
+        dcs_tools.get_vector(tmp_path, "bandit", enabled_sims=("dcs",))
+
+    # HIGH #3: KokoroBackend fallback respects concurrent SpeechQueue.interrupt()
+    monkeypatch.setattr(sys, "platform", "win32")
+    sapi_spoken: list[str] = []
+
+    def _rec_sapi(_w: Any, txt: str, *_a: Any, **_k: Any) -> bool:
+        sapi_spoken.append(txt)
+        return True
+
+    monkeypatch.setattr(tts, "speak_with_persistent_sapi", _rec_sapi)
+    fb_wsb = tts.WindowsSapiBackend(female=True)
+    fb_wsb._worker = types.SimpleNamespace(cancel=lambda: None)  # type: ignore[assignment]
+    kb = tts.KokoroBackend(model_dir=tmp_path / "missing", fallback=fb_wsb)
+    sq = tts.SpeechQueue(backend=kb)
+    orig_fb_speak = fb_wsb.speak
+
+    def _raced_fb(txt: str) -> None:
+        sq.interrupt(clear_queue=False)
+        orig_fb_speak(txt)
+
+    monkeypatch.setattr(fb_wsb, "speak", _raced_fb)
+    sq.enqueue("Cancelled mid-fallback")
+    sq.speak_next()
+    assert sapi_spoken == []
+    assert not fb_wsb._cancel_armed.is_set()
+    monkeypatch.setattr(fb_wsb, "speak", orig_fb_speak)
+    kb.speak("Direct after queue")
+    assert sapi_spoken == ["Direct after queue"]
+
+
+def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # MEDIUM #4: PersistentSapiWorker.cancel is non-blocking when lock is held
+    sw = sapi_worker.PersistentSapiWorker()
+    sw._speaking_direct = True
+    sw._lock.acquire()
+    try:
+        t0 = time.monotonic()
+        sw.cancel()
+        assert time.monotonic() - t0 < 0.2
+    finally:
+        sw._lock.release()
+    sw._speaking_direct = False
+    sw.cancel()
+
+    # MEDIUM #5 & #6: airport->home, nearest tanker/friendly->cloud, dont/not/belay blocked
+    assert match_local_shortcut("where is the nearest airport?") == ("vector", "home")
+    assert match_local_shortcut("where is the nearest tanker?") == ("", "")
+    assert match_local_shortcut("where is the closest friendly?") == ("", "")
+    rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
+    for phrase in (
+        "dont cancel the checklist",
+        "better not cancel the checklist",
+        "belay cancel coach",
+    ):
+        assert decide_route(phrase, True, True, rctx).target == "cloud"
+    store = ChatStore(tmp_path)
+    s_dir = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    store.save_settings(s_dir)
+    for phrase in ("dont cancel the checklist", "better not cancel the checklist"):
+        with pytest.raises(ValueError, match="question or negated"):
+            sim_assistant._ops_tool(
+                store,
+                s_dir,
+                "coach_procedure",
+                {"action": "cancel"},
+                threading.Event(),
+                "c",
+                phrase,
+            )
+
+    # MEDIUM #7: browse_command_tree falls back to live BMS when aircraft matches & DCS is offline
+    monkeypatch.setattr(
+        dcs_tools, "resolve_aircraft", lambda _p, ac: {"aircraft": "F-16C_50", "session": "offline"}
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: [])
+    monkeypatch.setattr(dcs_tools, "load_keybind_map", lambda _p, _ac: {})
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "bms-3d-1",
+            "commands": [{"label": "Radar Range", "category": "Radar"}],
+        },
+    )
+    res_match = dcs_tools.browse_command_tree(
+        tmp_path, branch="bvr_radar", aircraft="F-16C_50", enabled_sims=("dcs", "bms")
+    )
+    assert res_match["session"] == "bms-3d-1"
+    res_other = dcs_tools.browse_command_tree(
+        tmp_path, aircraft="A-10C_2", enabled_sims=("dcs", "bms")
+    )
+    assert res_other["session"] == "offline"
+
+    # MEDIUM #8: tactical_brief respects enabled_sims (does not query disabled BMS)
+    bms_loaded: list[str] = []
+
+    def _fake_load_plugin(sim: str) -> Any:
+        bms_loaded.append(sim)
+        return types.SimpleNamespace(rwr_picture=lambda: "SA-2")
+
+    monkeypatch.setattr(
+        tactical,
+        "fetch_tactical_snapshot",
+        lambda _p: (_ for _ in ()).throw(DcsctlError("DCS offline")),
+    )
+    monkeypatch.setattr(sim_registry, "load_plugin", _fake_load_plugin)
+    with pytest.raises(DcsctlError, match="DCS offline"):
+        dcs_tools.tactical_brief(tmp_path, "picture", enabled_sims=("dcs",))
+    assert bms_loaded == []
+    with pytest.raises(DcsctlError, match="No active simulator session"):
+        dcs_tools.tactical_brief(tmp_path, "picture", enabled_sims=("nuclear_option",))
+
+    # LOW #3: local get_vector found=False escalates with cloud key, returns local without key
+    monkeypatch.setattr(
+        sim_assistant,
+        "_search_or_call",
+        lambda *_a: {"found": False, "summary": "No matching vector target."},
+    )
+    done_esc, still_local, payload = sim_assistant._step_tool(
+        store,
+        s_dir,
+        {"function": {"name": "get_vector", "arguments": '{"target": "radar"}'}},
+        "sk-key",
+        True,
+        {},
+        threading.Event(),
+        "which way to turn off the radar?",
+    )
+    assert done_esc is None
+    assert still_local is False
+    assert payload["found"] is False
+    done_loc, loc_flag, _ = sim_assistant._step_tool(
+        store,
+        s_dir,
+        {"function": {"name": "get_vector", "arguments": '{"target": "radar"}'}},
+        "",
+        True,
+        {},
+        threading.Event(),
+        "vector to radar",
+    )
+    assert done_loc == "No matching vector target."
+    assert loc_flag is True

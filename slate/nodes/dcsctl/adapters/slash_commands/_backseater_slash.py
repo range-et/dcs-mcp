@@ -1,16 +1,4 @@
-def _backseater_slash(
-    profile: Path,
-    aircraft: str,
-    head: str,
-    tail: str,
-    *,
-    chat_key: tuple[str, str] = ("", ""),
-    session: str = "",
-    state: dict[str, Any] | None = None,
-    store: ChatStore | None = None,
-    chat: str = "",
-    stop: threading.Event | None = None,
-) -> str | None:
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "", state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = "", stop: threading.Event | None = None) -> str | None:
     if head == 'status' and state is not None:
         return json.dumps(state, ensure_ascii=False, indent=2)
     if head == 'telemetry':
@@ -37,5 +25,6 @@ def _backseater_slash(
         highlight.clear_highlight(profile, 1)
         return 'Cleared 3D cockpit highlight.'
     if head in ('picture', 'divert'):
-        return str(dcs_tools.tactical_brief(profile, head)['summary'])
+        en_sims = store.settings().enabled_sims if store is not None else ('dcs', 'bms', 'nuclear_option')
+        return str(dcs_tools.tactical_brief(profile, head, enabled_sims=en_sims)['summary'])
     return None

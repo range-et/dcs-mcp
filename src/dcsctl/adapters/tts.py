@@ -88,7 +88,7 @@ class WindowsSapiBackend:
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/__init__
     # intent: Initialize WindowsSapiBackend with female persistent-worker option, radio filter profile/gain, speed, output device, and cancel event.
-    # contract: Keep <14 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), and explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'
+    # contract: Keep <14 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), self._cancel_armed = threading.Event(), and explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'
     def __init__(
         self,
         *,
@@ -180,21 +180,30 @@ class SpeechQueue:
             return len(self._items)
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/speak_next
-    # intent: Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend, atomically arming the backend cancel event under _lock so a concurrent interrupt() cannot be wiped by backend.speak().
-    # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. With self._play_lock: (with self._lock: (if self.muted or not self._items: return ''); head, self._items = self._items[0], self._items[1:]; clear_fn = getattr(getattr(self.backend, '_cancel', None), 'clear', None); set_fn = getattr(getattr(self.backend, '_cancel_armed', None), 'set', None); (if callable(clear_fn) and callable(set_fn): clear_fn(); set_fn())); self.backend.speak(head.text); return head.text. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''
+    # intent: Pop and speak the highest-priority queued utterance serially via a snapshotted SpeechBackend, atomically arming both the backend and any _fallback cancel event under _lock and clearing arm flags in finally.
+    # contract: Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. Inside `with self._play_lock:`: FIRST do `with self._lock:` ONLY containing: `if self.muted or not self._items: return ''`; `head, self._items = self._items[0], self._items[1:]`; `backend = self.backend`; `targets = (backend, getattr(backend, '_fallback', None))`; `for b in targets: clear_fn = getattr(getattr(b, '_cancel', None), 'clear', None); set_fn = getattr(getattr(b, '_cancel_armed', None), 'set', None); if callable(clear_fn) and callable(set_fn): clear_fn(); set_fn()`. CRITICAL: EXIT `with self._lock:` BEFORE `try:` (dedent `try:` to the `with self._play_lock:` level so `backend.speak` NEVER holds `self._lock`!). Then `try: backend.speak(head.text)` `finally: (for b in targets: clr = getattr(getattr(b, '_cancel_armed', None), 'clear', None); if callable(clr): clr())`; `return head.text`. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''
     def speak_next(self) -> str:
         with self._play_lock:
             with self._lock:
                 if self.muted or not self._items:
                     return ''
                 head, self._items = self._items[0], self._items[1:]
-                clear_fn = getattr(getattr(self.backend, '_cancel', None), 'clear', None)
-                set_fn = getattr(getattr(self.backend, '_cancel_armed', None), 'set', None)
-                if callable(clear_fn) and callable(set_fn):
-                    clear_fn()
-                    set_fn()
-            self.backend.speak(head.text)
-            return head.text
+                backend = self.backend
+                targets = (backend, getattr(backend, '_fallback', None))
+                for b in targets:
+                    clear_fn = getattr(getattr(b, '_cancel', None), 'clear', None)
+                    set_fn = getattr(getattr(b, '_cancel_armed', None), 'set', None)
+                    if callable(clear_fn) and callable(set_fn):
+                        clear_fn()
+                        set_fn()
+            try:
+                backend.speak(head.text)
+            finally:
+                for b in targets:
+                    clr = getattr(getattr(b, '_cancel_armed', None), 'clear', None)
+                    if callable(clr):
+                        clr()
+        return head.text
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/set_muted
     # intent: Mute (clearing pending items and interrupting active speech immediately) or resume speech playback.
@@ -242,7 +251,7 @@ class KokoroBackend:
 
     # slate: nodes/dcsctl/adapters/tts/KokoroBackend/__init__
     # intent: Initialize KokoroBackend with voice preset, intercom DSP profile/gain, output device, bounded LRU PCM cache, cancel event, and female SAPI fallback.
-    # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, profile: str = 'intercom', gain: float = 1.2, device_name: str = '', fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name), self._lock = threading.Lock(), self._cancel = threading.Event(), explicitly annotate `self._engine: Any = None`, and explicitly annotate `self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()`. Unit Check ONLY: def test_ki(tmp_path): kb = KokoroBackend('af_bella', model_dir=tmp_path); assert kb.voice == 'af_bella' and kb.profile == 'intercom'
+    # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, profile: str = 'intercom', gain: float = 1.2, device_name: str = '', fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name), self._lock = threading.Lock(), self._cancel = threading.Event(), self._cancel_armed = threading.Event(), explicitly annotate `self._engine: Any = None`, and explicitly annotate `self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()`. Unit Check ONLY: def test_ki(tmp_path): kb = KokoroBackend('af_bella', model_dir=tmp_path); assert kb.voice == 'af_bella' and kb.profile == 'intercom'
     def __init__(
         self,
         voice: str = "af_heart",

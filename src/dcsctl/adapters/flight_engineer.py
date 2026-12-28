@@ -510,11 +510,14 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
     """Execute all remaining steps of a checklist automatically with telemetry skip & radar slew."""
     if not settings.commands_enabled:
         raise ValueError("Enable cockpit commands in Settings first.")
-    profile = Path(settings.dcs_dir)
+    dcs_dir = settings.dcs_dir.strip()
+    if sim == "dcs" and not dcs_dir:
+        raise ValueError("DCS Saved Games folder is not configured.")
+    profile: Path | None = Path(dcs_dir) if dcs_dir else None
     ctrl = world_state.get_coach_controller()
     is_radar = coach.procedure_id in ("aa_lock", "lock_next_target", "bfm_dogfight")
     radar_plan: dict[str, object] | None = None
-    if sim == "dcs" and is_radar:
+    if sim == "dcs" and is_radar and profile is not None:
         t_idx = (
             target_index
             if target_index is not None
@@ -535,7 +538,7 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
             world_state.get_world_engine().read_dcs_bios_values(
                 profile, coach.aircraft, coach.session, (step.bios_field,)
             )
-            if sim == "dcs" and step.bios_field and coach.session
+            if sim == "dcs" and profile is not None and step.bios_field and coach.session
             else {}
         )
         if check_coach_step_done(step, bios_vals, ctx):
@@ -551,7 +554,7 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
             if not step.optional:
                 raise
     if clear_coach:
-        ctrl.cancel(profile)
+        ctrl.cancel(profile, allow_highlight=bool(profile is not None))
     trail = " -> ".join(done_notes) if done_notes else "no controls required"
     extras = [
         str(radar_plan[k])
@@ -566,7 +569,8 @@ def handle_checklist_tool(
     settings: ChatSettings, arguments: dict[str, Any], stop: threading.Event
 ) -> str:
     """Unified LLM entry point for coach (click-to-proceed) and auto ('do it') checklists."""
-    profile = Path(settings.dcs_dir)
+    dcs_dir = settings.dcs_dir.strip()
+    profile: Path | None = Path(dcs_dir) if dcs_dir else None
     action = str(arguments.get("action", "start")).strip().lower()
     sim, ac, sess = _resolve_active_target(settings, arguments)
     if action == "do_it":
@@ -590,4 +594,7 @@ def handle_checklist_tool(
         return execute_checklist_auto(
             settings, coach, stop, sim=sim, target_index=t_idx, elev_override=e_ov
         )
-    return world_state.handle_coach_tool(profile, arguments, aircraft=ac, session=sess, sim=sim)
+    allow_hl = bool(settings.commands_enabled and profile is not None)
+    return world_state.handle_coach_tool(
+        profile, arguments, aircraft=ac, session=sess, sim=sim, allow_highlight=allow_hl
+    )

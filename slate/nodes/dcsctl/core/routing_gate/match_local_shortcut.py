@@ -7,7 +7,7 @@ def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str
         norm_wp = re.sub(r'\b(?:waypoint|wp)\s+(\d+)\b', r'wp\1', re.sub(r'\b(?:steerpoint|sp)\s+(\d+)\b', r'sp\1', clean))
         tgt = ''
         for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'),
-                         (r'\b(?:home|base|airfield|divert)\b', 'home'),
+                         (r'\b(?:home|base|airfield|airport|runway|divert)\b', 'home'),
                          (r'\bbullseye\b', 'bullseye'),
                          (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'),
                          (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')):
@@ -17,7 +17,7 @@ def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str
                 break
         if not tgt:
             md = re.search(r'\b(?:vector(?:\s+me)?|heading|bearing|which\s+way|course)\s+to\s+(?:the\s+)?([a-z0-9][a-z0-9\s-]{1,28})$', norm_wp)
-            tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\b', norm_wp) else '')
+            tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\s*(?:target|contact|aircraft|plane|jet|fighter)?$', norm_wp) else '')
         if tgt:
             return ('vector', tgt)
     coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me|how\s+do\s+i)\b', low) else 'auto'

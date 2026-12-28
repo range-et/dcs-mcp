@@ -6,8 +6,9 @@ from pathlib import Path
 from dcsctl.adapters.dcs_runtime import bridge_status, status_mtime_ns
 import hashlib
 import json
-from dcsctl.adapters import catalog_tools, bios, sim_registry, highlight, flight_observation, tactical, dcs_runtime
+from dcsctl.adapters import catalog_tools, bios, flight_observation, tactical, sim_registry, highlight, dcs_runtime
 from typing import Literal, Any
+import math
 from dcsctl.core.command_tree import commands_in_branch, list_command_branches
 from dcsctl.core.errors import DcsctlError
 import os
@@ -20,7 +21,6 @@ from dcsctl.core.tactical import compute_vector, format_gci_picture
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
 from dcsctl.core.control_index import parse_default_lua_bindings, parse_diff_lua_bindings, parse_diff_lua_removals, expand_query_tokens
-import math
 from dcsctl import tactical_divert_flow
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.scenario_builder import generate_random_situation, ScenarioSpec
@@ -156,6 +156,22 @@ def random_scenario_flow(aircraft: str, seed: int, situation: str) -> ScenarioSp
     return v_gen
 
 
+# slate: nodes/dcsctl/adapters/dcs_tools/_dcs_tactical_ownship
+# intent: Fetch session-consistent DCS tactical snapshot and finite ownship position/heading, raising InvalidInputError instead of fabricating (0, 0) North if ownship telemetry is missing or session changed.
+# contract: STRICT <= 16 lines, ZERO blank lines, ZERO imports. Format EVERY if-raise across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, math, flight_observation, tactical, InvalidInputError (all in scope). Signature: def _dcs_tactical_ownship(profile: Path) -> tuple[Any, dict[str, Any], float, float, float]:. snap = tactical.fetch_tactical_snapshot(profile). flight = flight_observation.snapshot(profile). fl_sess = flight.get('session'). If fl_sess and fl_sess != snap.session: raise InvalidInputError('Flight session changed during tactical query; retry.'). obs = flight.get('fields', {}). raw_x, raw_z, raw_hdg = obs.get('self.Position.x'), obs.get('self.Position.z'), obs.get('self.Heading'). If any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) for v in (raw_x, raw_z, raw_hdg)): raise InvalidInputError('Ownship position and heading unavailable.'). Return snap, obs, float(raw_x), float(raw_z), (float(raw_hdg) * 57.2957795) % 360.0. Unit Check ONLY: def test_dto(tmp_path, monkeypatch): monkeypatch.setattr(tactical, 'fetch_tactical_snapshot', lambda _p: type('S', (), {'session': 's1'})()); monkeypatch.setattr(flight_observation, 'snapshot', lambda _p: {'session': 's1', 'fields': {'self.Position.x': 10.0, 'self.Position.z': 20.0, 'self.Heading': 0.0}}); assert _dcs_tactical_ownship(tmp_path)[2:] == (10.0, 20.0, 0.0)
+def _dcs_tactical_ownship(profile: Path) -> tuple[Any, dict[str, Any], float, float, float]:
+    snap = tactical.fetch_tactical_snapshot(profile)
+    flight = flight_observation.snapshot(profile)
+    fl_sess = flight.get('session')
+    if fl_sess and fl_sess != snap.session:
+        raise InvalidInputError('Flight session changed during tactical query; retry.')
+    obs = flight.get('fields', {})
+    raw_x, raw_z, raw_hdg = obs.get('self.Position.x'), obs.get('self.Position.z'), obs.get('self.Heading')
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) for v in (raw_x, raw_z, raw_hdg)):
+        raise InvalidInputError('Ownship position and heading unavailable.')
+    return snap, obs, float(raw_x), float(raw_z), (float(raw_hdg) * 57.2957795) % 360.0
+
+
 # slate: nodes/dcsctl/adapters/dcs_tools/_default_lua_paths
 # intent: Locate installed DCS base and aircraft-specific keyboard default.lua files across install and Saved Games mod roots without mixing FC2024 and full-fidelity variants.
 # contract: Keep <42 lines. EXACT signature: def _default_lua_paths(install_root: Path, aircraft: str, saved_games_dir: Path | None = None) -> list[Path]:. low = aircraft.lower(); match_keys = {low, low.replace('-', '')}. If '_fc' not in low: base = low.split('_', 1)[0]; match_keys |= {base, base.replace('-', '')}. If aircraft.upper().startswith('F-14'): match_keys |= {'f-14', 'f14', 'f-14-pilot', 'f-14b-pilot', 'f-14bu-pilot', 'f-14bucommon'}. If '18' in low or 'hornet' in low: match_keys |= {'fa-18c', 'fa-18c_hornet', 'fa18c', 'f-18c'}. If '16' in low or 'viper' in low: match_keys |= {'f-16c', 'f-16c_50', 'f16c'}. If aircraft.upper().startswith('MIG-29'): match_keys |= {'mig-29', 'mig-29a', 'mig-29c', 'mig-29g'}. If low in ('f-5e_fc', 'f-5e-3_fc'): match_keys |= {'f-5e_fc', 'f-5e-3_fc'}. If low in ('f-86_fc', 'f-86f_fc'): match_keys |= {'f-86_fc', 'f-86f_fc'}. Start candidates = [install_root / 'Config/Input/Aircrafts/base_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/common_keyboard_binding.lua', install_root / 'Config/Input/Aircrafts/Common/keyboard/default.lua']. roots = [r for r in (install_root, saved_games_dir) if r is not None]. For root in roots: for p in sorted(root.glob('Mods/aircraft/*/Input/keyboard/default.lua')): if p.parents[2].name.lower() in match_keys: candidates.append(p); for p in sorted(root.glob('Mods/aircraft/*/Input/*/keyboard/default.lua')): if p.parents[1].name.lower() in match_keys or p.parents[3].name.lower() in match_keys: candidates.append(p). Deduplicate while keeping only c.is_file() in order and return list. Standard multi-line PEP-8, ZERO trailing spaces, ZERO imports!
@@ -289,7 +305,7 @@ def _rank_tool_multiplier(tool: Any, q_raw: set[str], primary: set[str], hornet:
 
 # slate: nodes/dcsctl/adapters/dcs_tools/browse_command_tree
 # intent: Browse overlapping cockpit command-tree branches for the active aircraft (DCS, Falcon BMS, or Nuclear Option), listing branches or returning discoverable commands inside one requested branch.
-# contract: STRICT JPL-60 <= 44 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, DcsctlError, sim_registry, resolve_aircraft, identity, commands, load_keybind_map, describe, list_command_branches, commands_in_branch (all in scope). Signature: def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircraft: str = '', limit: int = 24, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. cap = max(1, min(30, int(limit))). ac = sess = ''; rows: list[dict[str, Any]] = []; err: Exception | None = None. If 'dcs' in enabled_sims: (try: (if aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: st = identity(profile); ac, sess = st['aircraft'], st['session']); all_tools = list(commands(profile, ac)); keymap = load_keybind_map(profile, ac); rows = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools] except (DcsctlError, OSError) as exc: err = exc). If not ac or (not aircraft.strip() and sess in ('', 'offline')): opt_sims = tuple(s for s in ('bms', 'nuclear_option') if s in enabled_sims); opt = sim_registry.list_active_sim_controls(opt_sims, '', 400) if opt_sims else None; (if opt is not None: ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', [])); elif not ac: (if err is not None: raise err); raise DcsctlError('No active simulator session is available to browse controls.')). pairs = [(str(r.get('label', '')), str(r.get('category', ''))) for r in rows]. branches = [b.model_dump() for b in list_command_branches(pairs, phase)]. If not branch.strip(): return {'aircraft': ac, 'session': sess, 'branches': branches}. bid, hit = commands_in_branch(rows, branch, cap). If bid is None: return {'aircraft': ac, 'session': sess, 'branch': None, 'error': f'Unknown command branch: {branch!r}.', 'branches': branches}. Return {'aircraft': ac, 'session': sess, 'branch': bid, 'total': len(hit), 'commands': hit}. Unit Check ONLY (ZERO imports): def test_bct(tmp_path): res = browse_command_tree(tmp_path, aircraft='F-16'); assert res['aircraft'] == 'F-16C_50' and 'branches' in res
+# contract: STRICT JPL-60 <= 46 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, DcsctlError, sim_registry, resolve_aircraft, identity, normalize_aircraft, commands, load_keybind_map, describe, list_command_branches, commands_in_branch (all in scope). Signature: def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircraft: str = '', limit: int = 24, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. cap = max(1, min(30, int(limit))). ac = sess = ''; rows: list[dict[str, Any]] = []; err: Exception | None = None. If 'dcs' in enabled_sims: (try: (if aircraft.strip(): ctx = resolve_aircraft(profile, aircraft); ac, sess = ctx['aircraft'], ctx['session']; else: st = identity(profile); ac, sess = st['aircraft'], st['session']); all_tools = list(commands(profile, ac)); keymap = load_keybind_map(profile, ac); rows = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools] except (DcsctlError, OSError) as exc: err = exc). If not ac or sess in ('', 'offline'): opt_sims = tuple(s for s in ('bms', 'nuclear_option') if s in enabled_sims); opt = sim_registry.list_active_sim_controls(opt_sims, '', 400) if opt_sims else None; req = aircraft.strip(); opt_ok = opt is not None and (not req or normalize_aircraft(str(opt['aircraft'])) == normalize_aircraft(req) or str(opt['aircraft']).strip().lower() == req.lower()); (if opt_ok and opt is not None: ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', [])); elif not ac: (if err is not None: raise err); raise DcsctlError('No active simulator session is available to browse controls.')). pairs = [(str(r.get('label', '')), str(r.get('category', ''))) for r in rows]. branches = [b.model_dump() for b in list_command_branches(pairs, phase)]. If not branch.strip(): return {'aircraft': ac, 'session': sess, 'branches': branches}. bid, hit = commands_in_branch(rows, branch, cap). If bid is None: return {'aircraft': ac, 'session': sess, 'branch': None, 'error': f'Unknown command branch: {branch!r}.', 'branches': branches}. Return {'aircraft': ac, 'session': sess, 'branch': bid, 'total': len(hit), 'commands': hit}. Unit Check ONLY (ZERO imports): def test_bct(tmp_path): res = browse_command_tree(tmp_path, aircraft='F-16'); assert res['aircraft'] == 'F-16C_50' and 'branches' in res
 def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircraft: str = '', limit: int = 24, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:
     cap = max(1, min(30, int(limit)))
     ac = sess = ''
@@ -308,10 +324,12 @@ def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircra
             rows = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools]
         except (DcsctlError, OSError) as exc:
             err = exc
-    if not ac or (not aircraft.strip() and sess in ('', 'offline')):
+    if not ac or sess in ('', 'offline'):
         opt_sims = tuple(s for s in ('bms', 'nuclear_option') if s in enabled_sims)
         opt = sim_registry.list_active_sim_controls(opt_sims, '', 400) if opt_sims else None
-        if opt is not None:
+        req = aircraft.strip()
+        opt_ok = opt is not None and (not req or normalize_aircraft(str(opt['aircraft'])) == normalize_aircraft(req) or str(opt['aircraft']).strip().lower() == req.lower())
+        if opt_ok and opt is not None:
             ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', []))
         elif not ac:
             if err is not None:
@@ -505,46 +523,33 @@ def execute(
 
 # slate: nodes/dcsctl/adapters/dcs_tools/get_vector
 # intent: Compute an instant navigation or intercept vector (heading, turn, range NM, clock, altitude delta, ETA) to any mission waypoint (IP, ST, WPn), bullseye, nearest bandit, or friendly airbase/carrier across DCS and Falcon BMS.
-# contract: STRICT JPL-60 <= 34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, DcsctlError, flight_observation, sim_registry, tactical, compute_vector (all in scope). Signature: def get_vector(profile: Path, target: str = 'bandit', *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. snap = None; obs: dict[str, Any] = {}; err: Exception | None = None. If 'dcs' in enabled_sims: (try: snap = tactical.fetch_tactical_snapshot(profile); obs = flight_observation.snapshot(profile).get('fields', {}) except (DcsctlError, OSError) as exc: err = exc). If snap is None: (if 'bms' in enabled_sims: bms = sim_registry.load_plugin('bms'); vec_fn = getattr(bms, 'active_vector', None); (if callable(vec_fn): bms_vec = vec_fn(target); (if isinstance(bms_vec, dict) and (bms_vec.get('found') or bms_vec.get('in_3d')): return {**bms_vec, 'session': str(bms_vec.get('session') or 'bms-3d'), 'sim': 'bms'})); if err is not None: raise err; raise DcsctlError('No active simulator session is available for vectoring.')). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. raw_alt = obs.get('altitude_msl_m') if obs.get('altitude_msl_m') is not None else obs.get('altitude_agl_m'); own_alt = float(raw_alt) * 3.28084 if raw_alt is not None else None. raw_ias = obs.get('ias_mps'); ias_kt = float(raw_ias) * 1.943844 if raw_ias is not None else None. vec = compute_vector(snap, target, own_x, own_z, own_hdg, own_alt, ias_kt). Return {**vec, 'session': snap.session, 'sim': 'dcs', 'waypoints': [w.name for w in snap.waypoints]}. Unit Check ONLY (ZERO imports): def test_gv(tmp_path, monkeypatch): monkeypatch.setattr(tactical, 'fetch_tactical_snapshot', lambda _p: (_ for _ in ()).throw(DcsctlError('off'))); monkeypatch.setattr(sim_registry, 'load_plugin', lambda _s: type('B', (), {'active_vector': lambda self, t: {'found': True, 'bearing_deg': 90, 'summary': 'STPT 090'}})()); assert get_vector(tmp_path, 'stpt')['bearing_deg'] == 90
-def get_vector(profile: Path, target: str = "bandit", *, enabled_sims: tuple[str, ...] = ("dcs", "bms", "nuclear_option")) -> dict[str, Any]:
-    snap = None
-    obs: dict[str, Any] = {}
+# contract: STRICT JPL-60 <= 30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use Path, Any, DcsctlError, sim_registry, _dcs_tactical_ownship, compute_vector (all in scope). Signature: def get_vector(profile: Path, target: str = 'bandit', *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. loaded = None; err: Exception | None = None. If 'dcs' in enabled_sims: (try: loaded = _dcs_tactical_ownship(profile) except (DcsctlError, OSError) as exc: err = exc). If loaded is None: (if 'bms' in enabled_sims: bms = sim_registry.load_plugin('bms'); vec_fn = getattr(bms, 'active_vector', None); (if callable(vec_fn): bms_vec = vec_fn(target); (if isinstance(bms_vec, dict) and (bms_vec.get('found') or bms_vec.get('in_3d')): return {**bms_vec, 'session': str(bms_vec.get('session') or 'bms-3d'), 'sim': 'bms'})); if err is not None: raise err; raise DcsctlError('No active simulator session is available for vectoring.')). snap, obs, own_x, own_z, own_hdg = loaded. raw_alt = obs.get('altitude_msl_m') if obs.get('altitude_msl_m') is not None else obs.get('altitude_agl_m'); own_alt = float(raw_alt) * 3.28084 if raw_alt is not None else None. raw_ias = obs.get('ias_mps'); ias_kt = float(raw_ias) * 1.943844 if raw_ias is not None else None. vec = compute_vector(snap, target, own_x, own_z, own_hdg, own_alt, ias_kt). Return {**vec, 'session': snap.session, 'sim': 'dcs', 'waypoints': [w.name for w in snap.waypoints]}. Unit Check ONLY (ZERO imports): def test_gv(tmp_path, monkeypatch): monkeypatch.setattr(sim_registry, 'load_plugin', lambda _s: type('B', (), {'active_vector': lambda self, t: {'found': True, 'bearing_deg': 90, 'summary': 'STPT 090'}})()); assert get_vector(tmp_path, 'stpt', enabled_sims=('bms',))['bearing_deg'] == 90
+def get_vector(profile: Path, target: str = 'bandit', *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:
+    loaded = None
     err: Exception | None = None
-    if "dcs" in enabled_sims:
+    if 'dcs' in enabled_sims:
         try:
-            snap = tactical.fetch_tactical_snapshot(profile)
-            obs = flight_observation.snapshot(profile).get("fields", {})
+            loaded = _dcs_tactical_ownship(profile)
         except (DcsctlError, OSError) as exc:
             err = exc
-    if snap is None:
-        if "bms" in enabled_sims:
-            bms = sim_registry.load_plugin("bms")
-            vec_fn = getattr(bms, "active_vector", None)
+    if loaded is None:
+        if 'bms' in enabled_sims:
+            bms = sim_registry.load_plugin('bms')
+            vec_fn = getattr(bms, 'active_vector', None)
             if callable(vec_fn):
                 bms_vec = vec_fn(target)
-                if isinstance(bms_vec, dict) and (bms_vec.get("found") or bms_vec.get("in_3d")):
-                    return {
-                        **bms_vec,
-                        "session": str(bms_vec.get("session") or "bms-3d"),
-                        "sim": "bms",
-                    }
+                if isinstance(bms_vec, dict) and (bms_vec.get('found') or bms_vec.get('in_3d')):
+                    return {**bms_vec, 'session': str(bms_vec.get('session') or 'bms-3d'), 'sim': 'bms'}
         if err is not None:
             raise err
-        raise DcsctlError("No active simulator session is available for vectoring.")
-    own_x = float(obs.get("self.Position.x", 0.0) or 0.0)
-    own_z = float(obs.get("self.Position.z", 0.0) or 0.0)
-    own_hdg = float(obs.get("self.Heading", 0.0) or 0.0) * 57.2957795 % 360.0
-    raw_alt = obs.get("altitude_msl_m") if obs.get("altitude_msl_m") is not None else obs.get("altitude_agl_m")
+        raise DcsctlError('No active simulator session is available for vectoring.')
+    snap, obs, own_x, own_z, own_hdg = loaded
+    raw_alt = obs.get('altitude_msl_m') if obs.get('altitude_msl_m') is not None else obs.get('altitude_agl_m')
     own_alt = float(raw_alt) * 3.28084 if raw_alt is not None else None
-    raw_ias = obs.get("ias_mps")
+    raw_ias = obs.get('ias_mps')
     ias_kt = float(raw_ias) * 1.943844 if raw_ias is not None else None
     vec = compute_vector(snap, target, own_x, own_z, own_hdg, own_alt, ias_kt)
-    return {
-        **vec,
-        "session": snap.session,
-        "sim": "dcs",
-        "waypoints": [w.name for w in snap.waypoints],
-    }
+    return {**vec, 'session': snap.session, 'sim': 'dcs', 'waypoints': [w.name for w in snap.waypoints]}
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/get_workflow
@@ -813,24 +818,28 @@ def search_bindings(profile: Path, query: str = "", aircraft: str = "", only_bou
 
 # slate: nodes/dcsctl/adapters/dcs_tools/tactical_brief
 # intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase, falling back cleanly to live Falcon BMS RWR picture when DCS is offline.
-# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use sim_registry, DcsctlError, tactical, flight_observation, format_gci_picture, tactical_divert_flow (all in scope). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). Try: snap = tactical.fetch_tactical_snapshot(profile); obs = flight_observation.snapshot(profile).get('fields', {}). Except (DcsctlError, OSError): (if mode == 'picture': bms = sim_registry.load_plugin('bms'); rwr = getattr(bms, 'rwr_picture', None); pic = str(rwr() or '') if callable(rwr) else ''; (if pic: return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'})); raise. own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY: def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
-def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
+# contract: Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use sim_registry, DcsctlError, _dcs_tactical_ownship, format_gci_picture, tactical_divert_flow (all in scope). Signature: def tactical_brief(profile: Path, mode: str, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). loaded = None; err: Exception | None = None. If 'dcs' in enabled_sims: (try: loaded = _dcs_tactical_ownship(profile) except (DcsctlError, OSError) as exc: err = exc). If loaded is None: (if mode == 'picture' and 'bms' in enabled_sims: bms = sim_registry.load_plugin('bms'); rwr = getattr(bms, 'rwr_picture', None); pic = str(rwr() or '') if callable(rwr) else ''; (if pic: return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'})); (if err is not None: raise err); raise DcsctlError('No active simulator session is available for tactical picture.'). snap, obs, own_x, own_z, own_hdg = loaded. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY: def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
+def tactical_brief(profile: Path, mode: str, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
-    try:
-        snap = tactical.fetch_tactical_snapshot(profile)
-        obs = flight_observation.snapshot(profile).get('fields', {})
-    except (DcsctlError, OSError):
-        if mode == 'picture':
+    loaded = None
+    err: Exception | None = None
+    if 'dcs' in enabled_sims:
+        try:
+            loaded = _dcs_tactical_ownship(profile)
+        except (DcsctlError, OSError) as exc:
+            err = exc
+    if loaded is None:
+        if mode == 'picture' and 'bms' in enabled_sims:
             bms = sim_registry.load_plugin('bms')
             rwr = getattr(bms, 'rwr_picture', None)
             pic = str(rwr() or '') if callable(rwr) else ''
             if pic:
                 return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'}
-        raise
-    own_x = float(obs.get('self.Position.x', 0.0) or 0.0)
-    own_z = float(obs.get('self.Position.z', 0.0) or 0.0)
-    own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0
+        if err is not None:
+            raise err
+        raise DcsctlError('No active simulator session is available for tactical picture.')
+    snap, obs, own_x, own_z, own_hdg = loaded
     if mode == 'picture':
         summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg)
         return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}

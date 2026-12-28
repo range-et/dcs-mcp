@@ -389,11 +389,16 @@ namespace JokerTelemetry
             float now = Time.unscaledTime;
             PollHudFiles(now);
 
-            if ((!_reflectionReady && !TryBindGameTypes()) || now < _nextSampleUnscaledTime)
+            if (now < _nextSampleUnscaledTime)
             {
                 return;
             }
             _nextSampleUnscaledTime = now + SampleIntervalSeconds;
+
+            if (!_reflectionReady && !TryBindGameTypes())
+            {
+                return;
+            }
 
             try
             {

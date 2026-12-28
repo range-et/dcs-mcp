@@ -16,10 +16,12 @@ def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircra
             rows = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools]
         except (DcsctlError, OSError) as exc:
             err = exc
-    if not ac or (not aircraft.strip() and sess in ('', 'offline')):
+    if not ac or sess in ('', 'offline'):
         opt_sims = tuple(s for s in ('bms', 'nuclear_option') if s in enabled_sims)
         opt = sim_registry.list_active_sim_controls(opt_sims, '', 400) if opt_sims else None
-        if opt is not None:
+        req = aircraft.strip()
+        opt_ok = opt is not None and (not req or normalize_aircraft(str(opt['aircraft'])) == normalize_aircraft(req) or str(opt['aircraft']).strip().lower() == req.lower())
+        if opt_ok and opt is not None:
             ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', []))
         elif not ac:
             if err is not None:

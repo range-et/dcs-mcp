@@ -167,20 +167,8 @@ def _pending_reply(store: ChatStore, key: tuple[str, str], pending: Prompt, stat
 
 # slate: nodes/dcsctl/adapters/slash_commands/_backseater_slash
 # intent: Handle live cockpit status/telemetry/read, Joker cockpit ops, and Backseater slash commands, enforcing commands_enabled opt-in and multiplayer safety on /coach, /where, /highlight, and /unhighlight.
-# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) allow_hl = True if store is None else bool(store.settings().commands_enabled); mp = state is not None and state.get('multiplayer') == 'true'. 6) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp), multiplayer=mp). 7) If head in ('where', 'highlight'): (if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'); return cockpit_ops.highlight_switch(profile, tail, aircraft, allow_send=allow_hl). 8) If head == 'unhighlight': (if not allow_hl: return 'Enable cockpit commands in Settings first.'); (if mp: return '3D cockpit highlight is unavailable in multiplayer.'); highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 9) If head in ('picture', 'divert'): return str(dcs_tools.tactical_brief(profile, head)['summary']). 10) Return None. Unit Check ONLY: def test_bs(tmp_path): s = ChatStore(tmp_path); assert _backseater_slash(tmp_path, 'F-16C_50', 'unhighlight', '', store=s) == 'Enable cockpit commands in Settings first.' and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')
-def _backseater_slash(
-    profile: Path,
-    aircraft: str,
-    head: str,
-    tail: str,
-    *,
-    chat_key: tuple[str, str] = ("", ""),
-    session: str = "",
-    state: dict[str, Any] | None = None,
-    store: ChatStore | None = None,
-    chat: str = "",
-    stop: threading.Event | None = None,
-) -> str | None:
+# contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ('', ''), session: str = '', state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = '', stop: threading.Event | None = None) -> str | None:. 1) If head == 'status' and state is not None: return json.dumps(state, ensure_ascii=False, indent=2). 2) If head == 'telemetry': return json.dumps(dcs_tools.telemetry_fields(profile, tail), ensure_ascii=False, indent=2). 3) If head == 'read': return json.dumps(dcs_tools.observe(profile, tail.split()), ensure_ascii=False, indent=2). 4) If store is not None and stop is not None: res = _ops_slash(store, profile, chat, head, tail, stop); (if res is not None: return res). 5) allow_hl = True if store is None else bool(store.settings().commands_enabled); mp = state is not None and state.get('multiplayer') == 'true'. 6) If head == 'coach': return _coach_slash(profile, chat_key, aircraft, session, tail, allow_highlight=(allow_hl and not mp), multiplayer=mp). 7) If head in ('where', 'highlight'): (if not tail: return 'Usage: /where <switch name> (e.g. /where battery switch)'); return cockpit_ops.highlight_switch(profile, tail, aircraft, allow_send=allow_hl). 8) If head == 'unhighlight': (if not allow_hl: return 'Enable cockpit commands in Settings first.'); (if mp: return '3D cockpit highlight is unavailable in multiplayer.'); highlight.clear_highlight(profile, 1); return 'Cleared 3D cockpit highlight.'. 9) If head in ('picture', 'divert'): en_sims = store.settings().enabled_sims if store is not None else ('dcs', 'bms', 'nuclear_option'); return str(dcs_tools.tactical_brief(profile, head, enabled_sims=en_sims)['summary']). 10) Return None. Unit Check ONLY: def test_bs(tmp_path): s = ChatStore(tmp_path); assert _backseater_slash(tmp_path, 'F-16C_50', 'unhighlight', '', store=s) == 'Enable cockpit commands in Settings first.' and 'Usage' in (_backseater_slash(tmp_path, 'F-16C_50', 'where', '') or '')
+def _backseater_slash(profile: Path, aircraft: str, head: str, tail: str, *, chat_key: tuple[str, str] = ("", ""), session: str = "", state: dict[str, Any] | None = None, store: ChatStore | None = None, chat: str = "", stop: threading.Event | None = None) -> str | None:
     if head == 'status' and state is not None:
         return json.dumps(state, ensure_ascii=False, indent=2)
     if head == 'telemetry':
@@ -207,7 +195,8 @@ def _backseater_slash(
         highlight.clear_highlight(profile, 1)
         return 'Cleared 3D cockpit highlight.'
     if head in ('picture', 'divert'):
-        return str(dcs_tools.tactical_brief(profile, head)['summary'])
+        en_sims = store.settings().enabled_sims if store is not None else ('dcs', 'bms', 'nuclear_option')
+        return str(dcs_tools.tactical_brief(profile, head, enabled_sims=en_sims)['summary'])
     return None
 
 
