@@ -16,11 +16,13 @@ HUD_MAX_CHARS = 480
 HUD_MAX_TITLE_CHARS = 48
 HUD_MAX_TTL_S = 120
 _ID_RE = re.compile(r"^[0-9-]{1,64}$")
+_UNVERIFIED_RE = re.compile(r"\s*Aircraft effect unverified;\s*no retry\.?", re.IGNORECASE)
+_SENT_RELEASED_RE = re.compile(r":\s*sent and released\.?", re.IGNORECASE)
 
 
 # slate: nodes/dcsctl/core/hud_banner/compact_hud_text
 # intent: Strip [Debug] lines, markdown formatting, and verbose unverified/keybind boilerplate, collapse whitespace, and cap at max_chars (default 480) for the adaptive cross-sim HUD banner.
-# contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use HUD_MAX_CHARS, re (in scope). Signature: def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' '. Strip verbose boilerplate: `cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', cleaned)`, `cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE)`, `cleaned = re.sub(r':\s*sent and released\.?', ': sent.', cleaned, flags=re.IGNORECASE)`. Strip boundary underscores FIRST (preserving internal underscores like FA-18C_hornet or CRUISE_NAV) with `cleaned = re.sub(r'(?:^|(?<=[\s(\["\x27`*#]))_+|_+(?=[\s)\].,!?;:"\x27`*#]|$)', '', cleaned)`, then strip markdown chars with `cleaned = re.sub(r'[`*#]+', '', cleaned)`. Collapse whitespace with `re.sub(r'\s+', ' ', cleaned).strip()`. If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. Unit Check ONLY: def test_compact(): assert compact_hud_text('Use `/commands` or **bold** _FA-18C_hornet_\n[Debug] x') == 'Use /commands or bold FA-18C_hornet' and compact_hud_text('a _b_#c*d   e') == 'a bcd e'
+# contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use HUD_MAX_CHARS, _UNVERIFIED_RE, _SENT_RELEASED_RE, re (in scope). Signature: def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' '. Strip verbose boilerplate: `cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', cleaned)`, `cleaned = _UNVERIFIED_RE.sub('', cleaned)`, `cleaned = _SENT_RELEASED_RE.sub(': sent.', cleaned)`. Strip boundary underscores FIRST (preserving internal underscores like FA-18C_hornet or CRUISE_NAV) with `cleaned = re.sub(r'(?:^|(?<=[\s(\["\x27`*#]))_+|_+(?=[\s)\].,!?;:"\x27`*#]|$)', '', cleaned)`, then strip markdown chars with `cleaned = re.sub(r'[`*#]+', '', cleaned)`. Collapse whitespace with `re.sub(r'\s+', ' ', cleaned).strip()`. If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. Unit Check ONLY: def test_compact(): assert compact_hud_text('Use `/commands` or **bold** _FA-18C_hornet_ [Keybind: G]\n[Debug] x') == 'Use /commands or bold FA-18C_hornet' and compact_hud_text('Gear: SENT AND RELEASED. AIRCRAFT EFFECT UNVERIFIED; NO RETRY.') == 'Gear: sent.'
 def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
     lines = text.splitlines()
     cleaned_lines = []
@@ -31,8 +33,8 @@ def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:
         cleaned_lines.append(stripped)
     cleaned = ' '.join(cleaned_lines)
     cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', cleaned)
-    cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r':\s*sent and released\.?', ': sent.', cleaned, flags=re.IGNORECASE)
+    cleaned = _UNVERIFIED_RE.sub('', cleaned)
+    cleaned = _SENT_RELEASED_RE.sub(': sent.', cleaned)
     cleaned = re.sub(r'(?:^|(?<=[\s(\["\x27`*#]))_+|_+(?=[\s)\].,!?;:"\x27`*#]|$)', '', cleaned)
     cleaned = re.sub(r'[`*#]+', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned).strip()

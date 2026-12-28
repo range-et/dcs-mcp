@@ -59,6 +59,7 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
         "Request timed out.",
         "Hook did not accept command.",
         "No speech detected.",
+        "Repeat call required: say 'fox 2, fox 2'.",
     ):
         assert infer_hud_tone(warn_msg) == "warn"
     assert infer_hud_tone("Radar - STT Lock Enemy Ahead: sent.") == "ok"
@@ -77,6 +78,16 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
         compact_hud_text("F-18 Radar: sent and released. Aircraft effect unverified; no retry.")
         == "F-18 Radar: sent."
     )
+    assert (
+        compact_hud_text(
+            "Gear [Keybind: G]: SENT AND RELEASED. "
+            "AIRCRAFT EFFECT UNVERIFIED; NO RETRY. [Keybind: Shift+G]"
+        )
+        == "Gear: sent."
+    )
+    assert compact_hud_text("Gear [Keybind: G]") == "Gear"
+    assert compact_hud_text("x" * 480) == "x" * 480
+    assert compact_hud_text("x" * 481) == "x" * 477 + "..."
     assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 520).split("\n") == [
         "1-0",
         "0",
@@ -164,7 +175,7 @@ def test_compact_hud_text_properties(text: str, max_chars: int) -> None:
     ttl=st.integers(min_value=0, max_value=30),
     tone=st.sampled_from(["listening", "thinking", "ok", "warn", "error"]),
     title=st.text(max_size=80),
-    body=st.text(max_size=300),
+    body=st.text(max_size=550),
 )
 def test_format_hud_wire_properties(
     banner_id: str, ttl: int, tone: HudTone, title: str, body: str
@@ -176,7 +187,7 @@ def test_format_hud_wire_properties(
     assert int(parts[1]) == ttl
     assert parts[2] == tone
     assert len(parts[3]) <= 48
-    assert len(parts[4]) <= 220
+    assert len(parts[4]) <= 480
 
 
 @given(slot=st.integers(min_value=0, max_value=15), btn=st.integers(min_value=1, max_value=32))
