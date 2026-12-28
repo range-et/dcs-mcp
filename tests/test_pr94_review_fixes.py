@@ -42,9 +42,10 @@ from dcsctl.adapters import (
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_threat_state
 from dcsctl.core.chat import ChatSettings
+from dcsctl.core.clickable import ClickableSwitch, find_clickable_switch
 from dcsctl.core.control_index import expand_query_tokens
 from dcsctl.core.errors import DcsctlError, InvalidInputError
-from dcsctl.core.flight_phase import classify_flight_phase
+from dcsctl.core.flight_phase import FlightPhase, classify_flight_phase, phase_control_relevance
 from dcsctl.core.guided_coach import build_coach_session, check_coach_step_done
 from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
 from dcsctl.core.semantic_guard import is_mechanical_lock_mismatch, is_question_or_negated_action
@@ -1734,3 +1735,77 @@ def test_round9_f14_bms_routing_cancel_ground_threats_p51_and_do_it_guard(
     )
     assert "Cleared stale checklist" in out
     assert ctrl.active() is None
+
+
+def test_round10_dual_airborne_clickable_safety_a4e_f16_jfs_and_do_it_hl(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: dual-purpose airborne controls (Undesignate/NWS, Paddle, MSL STEP) never suppressed
+    dual_cases: tuple[tuple[FlightPhase, str, str], ...] = (
+        ("bvr_combat", "Undesignate/Nose Wheel Steer Switch", "break radar lock"),
+        ("wvr_dogfight", "Autopilot/Nosewheel Steering Disengage (Paddle) Switch", "autopilot off"),
+        ("bvr_combat", "NWS A/R DISC MSL STEP Button", "missile step"),
+        ("cruise_nav", "Autopilot Reference / Nosewheel Steering Toggle", "autopilot engage"),
+    )
+    for phase, lbl, ut in dual_cases:
+        assert phase_control_relevance(phase, lbl, ut, under_threat=True) >= 0
+
+    # HIGH #2: find_clickable_switch never boxes Jettison/Emergency/Disconnect/Wrong HUD mode
+    sws = (
+        ClickableSwitch(element_name="PTR-LARMS-CNPJETT-601", hint="CANOPY JETTISON T-Handle"),
+        ClickableSwitch(element_name="PTR-LARMS-CNPOPN-600", hint="Canopy Handle, UP/DOWN"),
+        ClickableSwitch(element_name="PNT_1240", hint="Emergency Landing Gear Release Handle"),
+        ClickableSwitch(element_name="PNT_8", hint="Landing Gear Handle"),
+        ClickableSwitch(element_name="PNT_1012", hint="HUD Air-to-Ground Mode"),
+        ClickableSwitch(element_name="PNT_1013", hint="HUD Air-to-Air Mode"),
+        ClickableSwitch(element_name="PNT_TACAN_LEVER_PILOT", hint="TACAN Channel Lever (Ones)"),
+        ClickableSwitch(element_name="PNT_238", hint="Hook Lever"),
+        ClickableSwitch(element_name="pnt_103", hint="Battery Disconnect"),
+        ClickableSwitch(element_name="pnt_103_1", hint="Battery Connect"),
+        ClickableSwitch(element_name="pnt_67_0", hint="Gun And Camera Off"),
+        ClickableSwitch(element_name="pnt_67_1", hint="Gun And Camera On"),
+    )
+    assert find_clickable_switch(sws, "Canopy Handle")[0].element_name == "PTR-LARMS-CNPOPN-600"
+    assert find_clickable_switch(sws, "Landing Gear")[0].element_name == "PNT_8"
+    assert find_clickable_switch(sws, "HUD Air-to-Air Mode")[0].element_name == "PNT_1013"
+    assert find_clickable_switch(sws, "Hook Lever")[0].element_name == "PNT_238"
+    assert find_clickable_switch(sws, "Battery Connect")[0].element_name == "pnt_103_1"
+    assert find_clickable_switch(sws, "Gun And Camera On")[0].element_name == "pnt_67_1"
+
+    # HIGH #3 & MEDIUM #4: A-4E-C Starter uses START (not ABORT); F-16C JFS uses BIOS value 0
+    a4_cold = build_coach_session("A-4E-C", "cold_start", "s1", mode="auto")
+    assert a4_cold is not None
+    assert a4_cold.steps[0].command_query == "Engine Starter Switch - START"
+    f16_cold = build_coach_session("F-16C_50", "cold_start", "s1", mode="auto")
+    assert f16_cold is not None
+    assert f16_cold.steps[1].command_query == "JFS Switch, START 1/OFF/START 2"
+    assert f16_cold.steps[1].command_value == "0"
+
+    # MEDIUM #5: do_it stale cancel respects commands_enabled=False (no highlight clear write)
+    hl_clears: list[Any] = []
+
+    def _rec_clear(*a: Any) -> str:
+        hl_clears.append(a)
+        return ""
+
+    monkeypatch.setattr(highlight, "clear_highlight", _rec_clear)
+    ctrl = world_state.get_coach_controller()
+    ctrl.cancel(None, allow_highlight=False)
+    ctrl.start(None, "FA-18C_hornet", "aa_lock", "s-old", mode="coach", allow_highlight=False)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"aircraft": "FA-18C_hornet", "session": "s-new"},
+    )
+    out = flight_engineer.handle_checklist_tool(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False),
+        {"action": "do_it"},
+        threading.Event(),
+    )
+    assert "Cleared stale checklist" in out
+    assert hl_clears == []
+    # LOW tactical SHORAD coverage
+    for unit in ("SNR_75V", "M1097 Avenger", "M48 Chaparral", "M6 Linebacker", "Vulcan"):
+        assert is_ground_threat(
+            TacticalContact(name="s", type_name=unit, coalition=1, x=0, y=10, z=0)
+        )

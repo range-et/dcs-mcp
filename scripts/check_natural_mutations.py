@@ -133,7 +133,7 @@ MUTATIONS = [
     (
         "sim-assistant-ops-tool-guarded-bypass",
         SIM_ASSISTANT,
-        "\n    if mut_ops and evaluate_repeat_guard(user_text)[0] != 'none':",
+        "\n    if mut and rep != 'none':",
         "\n    if False:",
     ),
     (

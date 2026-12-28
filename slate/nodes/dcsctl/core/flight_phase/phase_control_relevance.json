@@ -2,18 +2,21 @@
   "slate": 3,
   "name": "phase_control_relevance",
   "intent": "Score a candidate control as -1 (suppress out-of-phase), 0 (neutral/explicit override), or +1 (phase-relevant boost) so LLMs choose from a tight phase-appropriate shortlist while honoring explicit pilot subsystem overrides.",
-  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports, STRICTLY <= 5 return statements total (use single-line ternary `return 0 if ... else -1`, NEVER split into if/else return pairs so PLR0911 passes!). Format EVERY if-return across 2 lines (NO E701!). Use FlightPhase, GROUND_ONLY_TERMS, AIRBORNE_GEAR_TERMS, COMBAT_SYSTEM_TERMS, PHASE_BOOST_TERMS (all in scope; never redefine). Signature: def phase_control_relevance(phase: FlightPhase, label: str, user_text: str, *, under_threat: bool = False) -> int:. If phase == 'offline': return 0. ll = label.lower(); ut = user_text.lower(). airborne = phase in ('takeoff_climb', 'cruise_nav', 'bvr_combat', 'wvr_dogfight', 'aar_refuel', 'approach_landing'). approach_rollout = phase == 'approach_landing' and any(t in ll for t in ('wheel brake', 'anti-skid', 'antiskid')). If airborne and not approach_rollout and any(t in ll for t in GROUND_ONLY_TERMS): return 0 if any(t in ut for t in ('wheel', 'park', 'nws', 'nose wheel', 'nosewheel', 'chock', 'salute', 'catapult', 'launch bar', 'wing fold', 'anti-skid', 'antiskid')) else -1. If (phase in ('bvr_combat', 'wvr_dogfight') and any(t in ll for t in AIRBORNE_GEAR_TERMS)) or (phase == 'carrier_deck' and 'gear' in ll and 'up' in ll): return 0 if 'gear' in ut else -1. If phase in ('cold_parking', 'taxi_ground', 'carrier_deck', 'takeoff_climb', 'approach_landing') and not under_threat and any(t in ll for t in COMBAT_SYSTEM_TERMS): explicit_c = any(w in ut for w in ('radar', 'fcr', 'tws', 'rws', 'bvr', 'chaff', 'flare', 'cms', 'countermeasure', 'jammer', 'ecm', 'master arm', 'weapon', 'amraam', 'sparrow', 'sidewinder', 'phoenix', 'aim', 'gun', 'missile', 'dogfight', 'dgft', 'acm', 'lock', 'pickle', 'fox', 'salute', 'test')); return 0 if explicit_c else -1. Return 1 if any(t in ll for t in PHASE_BOOST_TERMS.get(phase, ())) else 0. Unit Check ONLY: def test_pcr(): assert phase_control_relevance('wvr_dogfight', 'Wheel Brake Left', 'brakes') == -1 and phase_control_relevance('approach_landing', 'Anti-Skid Switch - ON', 'turn antiskid on') == 1 and phase_control_relevance('takeoff_climb', 'Radar Mode - TWS', 'switch to tws') == 0",
+  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports, STRICTLY <= 5 return statements total (use single-line ternary `return 0 if ... else -1`, NEVER split into if/else return pairs so PLR0911 passes!). Format EVERY if-return across 2 lines (NO E701!). Use FlightPhase, GROUND_ONLY_TERMS, AIRBORNE_GEAR_TERMS, COMBAT_SYSTEM_TERMS, PHASE_BOOST_TERMS (all in scope; never redefine). Signature: def phase_control_relevance(phase: FlightPhase, label: str, user_text: str, *, under_threat: bool = False) -> int:. If phase == 'offline': return 0. ll = label.lower(); ut = user_text.lower(). airborne = phase in ('takeoff_climb', 'cruise_nav', 'bvr_combat', 'wvr_dogfight', 'aar_refuel', 'approach_landing'). approach_rollout = phase == 'approach_landing' and any(t in ll for t in ('wheel brake', 'anti-skid', 'antiskid')). dual_airborne = any(t in ll for t in ('undesignate', 'autopilot', 'paddle', 'msl step', 'a/r disc', 'spoiler')). If airborne and not approach_rollout and not dual_airborne and any(t in ll for t in GROUND_ONLY_TERMS): return 0 if any(t in ut for t in ('wheel', 'park', 'nws', 'nose wheel', 'nosewheel', 'chock', 'salute', 'catapult', 'launch bar', 'wing fold', 'anti-skid', 'antiskid')) else -1. If (phase in ('bvr_combat', 'wvr_dogfight') and any(t in ll for t in AIRBORNE_GEAR_TERMS)) or (phase == 'carrier_deck' and 'gear' in ll and 'up' in ll): return 0 if 'gear' in ut else -1. If phase in ('cold_parking', 'taxi_ground', 'carrier_deck', 'takeoff_climb', 'approach_landing') and not under_threat and any(t in ll for t in COMBAT_SYSTEM_TERMS): explicit_c = any(w in ut for w in ('radar', 'fcr', 'tws', 'rws', 'bvr', 'chaff', 'flare', 'cms', 'countermeasure', 'jammer', 'ecm', 'master arm', 'weapon', 'amraam', 'sparrow', 'sidewinder', 'phoenix', 'aim', 'gun', 'missile', 'dogfight', 'dgft', 'acm', 'lock', 'pickle', 'fox', 'salute', 'test')); return 0 if explicit_c else -1. Return 1 if any(t in ll for t in PHASE_BOOST_TERMS.get(phase, ())) else 0. Unit Check ONLY: def test_pcr(): assert phase_control_relevance('bvr_combat', 'Undesignate/Nose Wheel Steer Switch', 'break radar lock') >= 0 and phase_control_relevance('wvr_dogfight', 'Wheel Brake Left', 'brakes') == -1 and phase_control_relevance('approach_landing', 'Anti-Skid Switch - ON', 'turn antiskid on') == 1",
   "check": [
     "def test_phase_control_relevance():",
     "    assert phase_control_relevance('wvr_dogfight', 'Wheel Brake Left', 'brakes') == -1",
+    "    assert phase_control_relevance('bvr_combat', 'Undesignate/Nose Wheel Steer Switch', 'break radar lock') >= 0",
+    "    assert phase_control_relevance('bvr_combat', 'NWS A/R DISC MSL STEP Button', 'missile step') >= 0",
+    "    assert phase_control_relevance('cruise_nav', 'Autopilot/Nosewheel Steering Disengage (Paddle) Switch', 'autopilot off') >= 0",
     "    assert phase_control_relevance('approach_landing', 'Anti-Skid Switch - ON', 'turn antiskid on') == 1",
     "    assert phase_control_relevance('takeoff_climb', 'Radar Mode - TWS', 'switch to tws') == 0"
   ],
   "verification": {
     "nodeId": "dcsctl/core/flight_phase/phase_control_relevance",
     "state": "passed",
-    "timestamp": 1798430787567,
-    "sourceHash": "sha256:661f63798ed6ecfd6fb10e80cd945108ce2151f61cdde04c2b810028f8701598",
+    "timestamp": 1798483848924,
+    "sourceHash": "sha256:f708190ad586940873b509f9777a9eeb73e2d83e0c42de7944f1ec254ad09567",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,5 +27,5 @@
   "locked": false,
   "order": 7,
   "codeFile": "phase_control_relevance.py",
-  "codeHash": "sha256:661f63798ed6ecfd6fb10e80cd945108ce2151f61cdde04c2b810028f8701598"
+  "codeHash": "sha256:f708190ad586940873b509f9777a9eeb73e2d83e0c42de7944f1ec254ad09567"
 }

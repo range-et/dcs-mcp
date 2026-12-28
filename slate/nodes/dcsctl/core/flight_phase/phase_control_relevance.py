@@ -11,7 +11,8 @@ def phase_control_relevance(
     ut = user_text.lower()
     airborne = phase in ('takeoff_climb', 'cruise_nav', 'bvr_combat', 'wvr_dogfight', 'aar_refuel', 'approach_landing')
     approach_rollout = phase == 'approach_landing' and any(t in ll for t in ('wheel brake', 'anti-skid', 'antiskid'))
-    if airborne and not approach_rollout and any(t in ll for t in GROUND_ONLY_TERMS):
+    dual_airborne = any(t in ll for t in ('undesignate', 'autopilot', 'paddle', 'msl step', 'a/r disc', 'spoiler'))
+    if airborne and not approach_rollout and not dual_airborne and any(t in ll for t in GROUND_ONLY_TERMS):
         return 0 if any(t in ut for t in ('wheel', 'park', 'nws', 'nose wheel', 'nosewheel', 'chock', 'salute', 'catapult', 'launch bar', 'wing fold', 'anti-skid', 'antiskid')) else -1
     if (phase in ('bvr_combat', 'wvr_dogfight') and any(t in ll for t in AIRBORNE_GEAR_TERMS)) or (phase == 'carrier_deck' and 'gear' in ll and 'up' in ll):
         return 0 if 'gear' in ut else -1

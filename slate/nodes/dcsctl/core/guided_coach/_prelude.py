@@ -166,7 +166,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "rpm>=60",
             (
                 {"title": "Main Power MAIN PWR", "instruction": "Move MAIN PWR Switch to MAIN PWR.", "control_query": "MAIN PWR Switch", "command_query": "MAIN PWR Switch - MAIN PWR", "bios_field": "MAIN_PWR_SW", "bios_target": "2"},
-                {"title": "JFS Start 2", "instruction": "Engage JFS Switch START 2 and move throttle to IDLE at 20% RPM.", "control_query": "JFS Switch", "command_query": "JFS Switch - START 2", "flight_check": "rpm>=60", "optional": "1"},
+                {"title": "JFS Start 2", "instruction": "Engage JFS Switch START 2 and move throttle to IDLE at 20% RPM.", "control_query": "JFS Switch", "command_query": "JFS Switch, START 1/OFF/START 2", "command_value": "0", "flight_check": "rpm>=60", "optional": "1"},
                 {"title": "Avionics & FCR Power", "instruction": "Turn MMC, MFD, UFC, and FCR power switches ON.", "control_query": "FCR Switch", "command_query": "FCR Switch - FCR", "bios_field": "FCR_PWR_SW", "bios_target": "1"},
                 {"title": "Close Canopy", "instruction": "Close and lock the Canopy Handle.", "control_query": "Canopy Handle", "command_query": "Canopy Handle", "optional": "1"},
             ),
@@ -267,7 +267,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "Master Arm ON", "instruction": "Open Master Arm cover and set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "==0"},
-                {"title": "HUD Display Mode A/A", "instruction": "Select A/A Display Mode on center panel.", "control_query": "HUD Mode A/A", "command_query": "Display mode air to air", "optional": "1"},
+                {"title": "HUD Display Mode A/A", "instruction": "Select A/A Display Mode on center panel.", "control_query": "HUD Air-to-Air Mode", "command_query": "Display mode air to air", "optional": "1"},
                 {"title": "Jester Radar TWS / Range", "instruction": "Set Jester WCS ON and TID range 100 NM for multi-bandit TWS.", "command_query": "jester:wcs_on", "optional": "1"},
                 {"title": "Acquire Target (PAL / Jester STT)", "instruction": "Use PAL (<15 NM forward auto-lock) or Jester STT lock.", "command_query": "Target designate fwd / PAL", "keybind": "PAL / VSL / Jester STT"},
             ),
@@ -301,7 +301,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "Tomcat Case I / Airfield Recovery",
             "gear_down",
             (
-                {"title": "Tailhook DOWN", "instruction": "Lower Hook Lever for carrier trap.", "control_query": "PILOT Hook Lever", "command_query": "PILOT Hook Lever", "bios_field": "PLT_HOOK_LEVER", "bios_target": "1", "optional": "1"},
+                {"title": "Tailhook DOWN", "instruction": "Lower Hook Lever for carrier trap.", "control_query": "Hook Lever", "command_query": "PILOT Hook Lever", "bios_field": "PLT_HOOK_LEVER", "bios_target": "1", "optional": "1"},
                 {"title": "Landing Gear DOWN", "instruction": "Slow <250 kt and lower Gears Down.", "control_query": "PILOT Landing Gear Lever", "command_query": "Gears Down", "flight_check": "gear_down"},
                 {"title": "Flaps DOWN", "instruction": "Lower Flaps Down (<225 kt).", "control_query": "Flap Lever", "command_query": "Flaps Down", "flight_check": "flaps_down"},
             ),
@@ -428,7 +428,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "A-4E-C Skyhawk Cold Start",
             "rpm>=60",
             (
-                {"title": "Starter & Fuel", "instruction": "Press Starter Button and advance throttle to IGN/IDLE.", "control_query": "Starter", "command_query": "Starter", "flight_check": "rpm>=60", "optional": "1"},
+                {"title": "Starter & Fuel", "instruction": "Press Starter Button and advance throttle to IGN/IDLE.", "control_query": "Starter", "command_query": "Engine Starter Switch - START", "flight_check": "rpm>=60", "optional": "1"},
                 {"title": "Close Canopy", "instruction": "Close Canopy.", "control_query": "Canopy", "command_query": "Canopy", "optional": "1"},
             ),
         ),
@@ -471,7 +471,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D Mustang Cold Start",
             "rpm>=60",
             (
-                {"title": "Battery & Generator ON", "instruction": "Flip Battery and Generator ON.", "control_query": "Battery", "command_query": "Battery"},
+                {"title": "Battery & Generator ON", "instruction": "Flip Battery and Generator ON.", "control_query": "Battery Connect", "command_query": "Battery"},
                 {"title": "Fuel Shut-Off & Booster", "instruction": "Open Fuel Shut-Off Valve and set Booster ON.", "control_query": "Fuel Booster", "command_query": "Fuel Booster On/Off", "optional": "1"},
                 {"title": "Starter", "instruction": "Engage Starter with Magnetos BOTH and Mixture RUN.", "control_query": "Starter Activate", "command_query": "Starter Activate", "flight_check": "rpm>=60", "optional": "1"},
             ),
@@ -487,7 +487,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D K-14 Gunsight & Arm",
             "armed",
             (
-                {"title": "Gun Control ON", "instruction": "Switch Gun/Camera Control ON.", "control_query": "Gun/Camera Control", "command_query": "Gun/Camera Control"},
+                {"title": "Gun Control ON", "instruction": "Switch Gun/Camera Control ON.", "control_query": "Gun And Camera On", "command_query": "Gun/Camera Control"},
                 {"title": "K-14 Gunsight ON", "instruction": "Power the K-14 Gyro Gunsight ON.", "control_query": "Gunsight On/Off", "command_query": "Gunsight On/Off", "optional": "1"},
             ),
         ),

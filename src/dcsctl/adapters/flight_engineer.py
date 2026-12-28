@@ -637,7 +637,9 @@ def handle_checklist_tool(
         if live_active and (
             eff_sim != sim or (sess and cur.session != sess) or (ac and cur.aircraft != ac)
         ):
-            ctrl.cancel(profile, allow_highlight=bool(profile is not None))
+            ctrl.cancel(
+                profile, allow_highlight=bool(settings.commands_enabled and profile is not None)
+            )
             return "Cleared stale checklist after simulator, aircraft, or mission change."
         return execute_checklist_auto(settings, cur, stop, sim=eff_sim, clear_coach=True)
     coach_mode = str(arguments.get("coach_mode", "coach")).strip().lower()
