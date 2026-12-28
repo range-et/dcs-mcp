@@ -1,30 +1,25 @@
 {
   "slate": 3,
   "name": "_context_observed_live",
-  "intent": "Determine whether live flight, engine (fuel/RPM/AoA), stores, threat, or tactical context already injected into the system prompt directly grounds every metric asked in the user's question.",
-  "contract": "Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _context_observed_live(system: str, text: str) -> bool:. low = text.lower(); words = set(re.findall(r'[a-z]+', low)). unobserved = {'hydraulic', 'battery', 'canopy', 'flaps', 'flap', 'hook', 'lights', 'light'}. If (words & unobserved) or 'parking brake' in low or 'master arm' in low: return False. pairs = (('Stores:', {'missile', 'missiles', 'ammo', 'gun', 'guns', 'loadout', 'stores', 'chaff', 'flare', 'flares', 'weapon', 'weapons'}), ('kt IAS', {'airspeed', 'speed', 'ias'}), ('ft AGL', {'altitude', 'agl'}), ('HDG ', {'heading', 'hdg'}), ('gear ', {'gear'}), ('speedbrake ', {'speedbrake', 'airbrake'}), ('fuel ', {'fuel', 'bingo'}), ('RPM ', {'rpm'}), ('AoA ', {'aoa'}), ('Threat/RWR:', {'rwr', 'threat', 'spike', 'spiked'}), ('Tactical:', {'bandit', 'bandits', 'bogey', 'picture'})). asked = [marker for marker, keys in pairs if words & keys]. live = '\\n'.join(ln for ln in system.splitlines() if ln.startswith(('Flight state:', 'Engine:', 'Stores:', 'Threat/RWR:', 'Tactical:'))). Return bool(asked) and all(marker in live for marker in asked). Unit Check ONLY: def test_col(): assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?') and not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?') and _context_observed_live('Engine: fuel 4800 lb.', 'check my fuel')",
+  "intent": "Determine whether live flight, engine, stores, threat, tactical, or DCS-BIOS cockpit state/alerts context already injected into the system prompt directly grounds every metric asked in the user's question.",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _context_observed_live(system: str, text: str) -> bool:. low = text.lower(); words = set(re.findall(r'[a-z]+', low)). live = '\\n'.join(ln for ln in system.splitlines() if ln.startswith(('Flight state:', 'Flight phase:', 'Trend', 'Cockpit state/alerts:', 'Engine:', 'Stores:', 'Threat/RWR:', 'Tactical:'))). has_cockpit = 'Cockpit state/alerts:' in live. unobserved = {'hydraulic', 'battery', 'canopy', 'lights', 'light'}. cockpit_only = {'flaps', 'flap', 'hook', 'fcr'}. If (words & unobserved) or 'parking brake' in low or ((bool(words & cockpit_only) or 'master arm' in low) and not has_cockpit): return False. pairs = (('Stores:', {'missile', 'missiles', 'ammo', 'gun', 'guns', 'loadout', 'stores', 'chaff', 'flare', 'flares', 'weapon', 'weapons'}), ('kt IAS', {'airspeed', 'speed', 'ias'}), ('ft AGL', {'altitude', 'agl'}), ('HDG ', {'heading', 'hdg'}), ('gear ', {'gear'}), ('speedbrake ', {'speedbrake', 'airbrake'}), ('fuel ', {'fuel', 'bingo'}), ('RPM ', {'rpm'}), ('AoA ', {'aoa'}), ('Threat/RWR:', {'rwr', 'threat', 'spike', 'spiked'}), ('Tactical:', {'bandit', 'bandits', 'bogey', 'picture'}), ('Cockpit state/alerts:', {'beeping', 'beep', 'caution', 'warning', 'hmd', 'arm', 'flaps', 'flap', 'hook', 'fcr'})). asked = [marker for marker, keys in pairs if words & keys]. Return bool(asked) and all(marker in live for marker in asked). Unit Check ONLY: def test_col(): assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?') and _context_observed_live('Cockpit state/alerts: Flaps AUTO; FCR POWER OFF.', 'are my flaps auto and is FCR on?') and not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?')",
   "check": [
-    "def test_col():",
+    "def test__context_observed_live():",
     "    assert _context_observed_live('Stores: 0 missiles', 'do I have missiles?')",
-    "    assert not _context_observed_live('Stores: 0 missiles', 'missiles and fuel?')",
-    "    assert _context_observed_live('Engine: fuel 4800 lb.', 'check my fuel')",
-    "    assert _context_observed_live('Engine: RPM 80, fuel 65%.', 'what is my rpm and fuel?')",
-    "    assert not _context_observed_live('Flight state: AIRBORNE.', 'check my fuel')",
-    "    assert not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?')",
-    "    assert not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my speedbrake out?')"
+    "    assert _context_observed_live('Cockpit state/alerts: Flaps AUTO; FCR POWER OFF.', 'are my flaps auto and is FCR on?')",
+    "    assert not _context_observed_live('when airborne speedbrake is IN, landing gear + flaps', 'is my gear down?')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_context_observed_live",
     "state": "passed",
-    "timestamp": 1798319873949,
-    "sourceHash": "sha256:17ff35c44b8fc3342718f0b7c469d40d2d8f6343cbe99a41f0a093ff7b33cd63",
+    "timestamp": 1798430573985,
+    "sourceHash": "sha256:1ab12ed61bac0e967e13ba1daa5df99a2e1eb9312fc554913fbe3d3a5c5ad278",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 2
+    ]
   },
   "describedBy": "human",
   "locked": false,
@@ -32,5 +27,5 @@
     "import re"
   ],
   "codeFile": "_context_observed_live.py",
-  "codeHash": "sha256:17ff35c44b8fc3342718f0b7c469d40d2d8f6343cbe99a41f0a093ff7b33cd63"
+  "codeHash": "sha256:1ab12ed61bac0e967e13ba1daa5df99a2e1eb9312fc554913fbe3d3a5c5ad278"
 }

@@ -9,12 +9,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from dcsctl.adapters import world_state
 from dcsctl.core.assists import (
     SUPPORTED_SIMS,
     FlightContext,
     SimId,
     ThreatState,
-    format_flight_context,
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
@@ -90,6 +90,16 @@ def active_optional_sim(
     return None
 
 
+def detected_optional_sim_label(enabled_sims: tuple[SimId, ...]) -> str:
+    """Return a concise status-bar label for any live optional sim, or empty string."""
+    live = active_optional_sim(enabled_sims)
+    if live is not None:
+        plugin, ctx, _ = live
+        ac = ctx.aircraft or plugin.display_name
+        return f"Sim: {plugin.display_name} | Aircraft: {ac}"
+    return ""
+
+
 def resolve_active_flight_state(
     settings: ChatSettings,
     read_dcs: Callable[[str, float | None], tuple[FlightContext, ThreatState] | None],
@@ -138,7 +148,10 @@ def list_active_sim_controls(
         live_ctx = f"Flight state: MULTIPLAYER ({plugin.display_name} — commands blocked)."
     else:
         sess = ctx.session or f"{plugin.sim_id}-live"
-        live_ctx = format_flight_context(ctx, threat)
+        snap = world_state.get_world_engine().record_optional_sim(
+            plugin, ctx, threat or ThreatState()
+        )
+        live_ctx = "\n".join(part for part in (snap.flight_text, snap.world_text) if part)
     prefix = f"{plugin.sim_id}:"
     return {
         "sim": plugin.sim_id,

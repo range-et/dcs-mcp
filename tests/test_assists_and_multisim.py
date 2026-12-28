@@ -505,6 +505,9 @@ def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.Monk
     assert tts.default_kokoro_dir().name == "kokoro"
 
     assert isinstance(tts.create_speech_backend("sapi", radio_effect=False), tts.WindowsSapiBackend)
+    sf = tts.create_speech_backend("sapi_female", radio_effect=True, speed=1.1, profile="intercom")
+    assert isinstance(sf, tts.WindowsSapiBackend)
+    assert sf.female is True
     kb_factory = tts.create_speech_backend("af_nova", radio_effect=True, model_dir=tmp_path)
     assert isinstance(kb_factory, tts.KokoroBackend)
     assert kb_factory.voice == "af_nova"
@@ -547,7 +550,10 @@ def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.Monk
     fake_kokoro = types.SimpleNamespace(Kokoro=FakeKokoro)
     fake_np = types.SimpleNamespace(clip=lambda s, _lo, _hi: s, frombuffer=lambda b, dtype="": b)
     fake_sd = types.SimpleNamespace(
-        play=lambda data, *, samplerate, blocking: played.append((data, samplerate, blocking))
+        play=lambda data, *, samplerate, blocking, **_kw: played.append(
+            (data, samplerate, blocking)
+        ),
+        stop=lambda: None,
     )
     real_import = importlib.import_module
 
@@ -561,17 +567,21 @@ def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.Monk
         return real_import(name, package)
 
     monkeypatch.setattr(importlib, "import_module", mock_import)
+    assert kb.warm() is True
     kb.speak("Fox three!")
+    kb.speak("Fox three!")  # LRU cache hit
     kb.speak("Splash one!")
-    assert len(played) == 2
+    assert len(played) == 3
     assert played[0][1] == 24000
-    assert played[0][2] is True
+    assert played[0][2] is False
+    kb.interrupt()
+    assert kb._cancel.is_set()
 
     kb_clean = tts.KokoroBackend(
         "af_sky", radio_effect=False, model_dir=tmp_path, fallback=FakeFallback()
     )
     kb_clean.speak("Clear audio")
-    assert len(played) == 3
+    assert len(played) == 4
 
     def fail_kokoro(name: str, package: str | None = None) -> Any:
         if name == "kokoro_onnx":
@@ -672,7 +682,9 @@ def test_cockpit_ops_live_flight_context(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(dcs_runtime, "bridge_status", lambda _p: status)
     (dcsctl_dir / "tactical.tsv").write_text("1\tother-sess\t10.0\n", encoding="utf-8")
     assert "Nearest friendly" not in cockpit_ops.live_flight_context(tmp_path)
-    monkeypatch.setattr(cockpit_ops, "parse_tactical_tsv", MagicMock(side_effect=ValueError("bad")))
+    from dcsctl.adapters import world_state  # noqa: PLC0415
+
+    monkeypatch.setattr(world_state, "parse_tactical_tsv", MagicMock(side_effect=ValueError("bad")))
     assert "510 gun rounds" in cockpit_ops.live_flight_context(tmp_path)
 
 
@@ -1018,11 +1030,20 @@ def _mock_tk_window(
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "Listbox"):
+    for name in ("Tk", "Toplevel", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: True))
-    widgets = ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton")
+    widgets = (
+        "Frame",
+        "LabelFrame",
+        "Button",
+        "Label",
+        "Entry",
+        "Combobox",
+        "Checkbutton",
+        "Scrollbar",
+    )
     for name in (*widgets, "Style"):
         monkeypatch.setattr(ttk, name, MagicMock())
     monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())
@@ -1150,6 +1171,12 @@ def test_chat_ui_settings_voice_change_and_unchanged_backend(
             "sapi",
             "F8",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(
@@ -1178,6 +1205,12 @@ def test_chat_ui_settings_voice_change_and_unchanged_backend(
             "sapi",
             "F8",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(

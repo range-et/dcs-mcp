@@ -99,6 +99,7 @@ exclude = [
   "src/dcsctl/core/env_config.py",
   "src/dcsctl/core/errors.py",
   "src/dcsctl/core/flight_engineer.py",
+  "src/dcsctl/core/flight_phase.py",
   "src/dcsctl/core/hud_banner.py",
   "src/dcsctl/core/input_export.py",
   "src/dcsctl/core/lifecycle.py",
@@ -151,9 +152,10 @@ ban-relative-imports = "all"
 "src/dcsctl/adapters/sim_assistant.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S310", "SIM102"]
 "src/dcsctl/adapters/slash_commands.py" = ["TID251", "I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/trace_store.py" = ["TID251", "I001", "E501", "PLR0913", "PLR0917"]
-"src/dcsctl/adapters/tts.py" = ["TID251", "I001", "E501", "S603", "S607"]
+"src/dcsctl/adapters/tts.py" = ["TID251", "I001", "E501", "PLR0913", "S603", "S607"]
 "src/dcsctl/adapters/version_check.py" = ["TID251", "I001", "E501", "PLR0913", "S310"]
 "src/dcsctl/core/assists.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917"]
+"src/dcsctl/core/flight_phase.py" = ["I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/core/mission_corpus.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR1714", "S311"]
 "src/dcsctl/core/scenario_builder.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S311"]
 "src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]

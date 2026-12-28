@@ -22,7 +22,7 @@ UNITS = {
     "self.Bank": "radians; verify sign from observed response",
     "engine.RPM": "percent",
     "engine.Temperature": "degrees Celsius",
-    "engine.fuel_internal": "kg",
+    "engine.fuel_internal": "kg (FC3) or 0..1 internal fuel fraction (clickable modules like F/A-18C)",
     "engine.fuel_external": "kg",
     "route": "world_point metres; speed_req m/s; point numbers as exported",
     "nearest_airfield": "static DCS terrain data; edge1/2 x/y are world x/z metres; course radians",

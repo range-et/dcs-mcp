@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Universal always-on-top click-through HUD overlay + multi-sim HUD wire fan-out.
+
+Renders a persistent listening/ready/thinking/speaking status pill and an adaptive
+word-wrapped response banner across DCS World, Nuclear Option, and Falcon BMS without
+stealing window focus or mouse input, and mirrors wire files to DCS and Nuclear Option
+native exclusive-fullscreen renderers.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import ctypes
+import sys
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import ttk
+
+from dcsctl.adapters.dcs_paths import local_data_dir
+from dcsctl.adapters.ui_tokens import THEMES
+from dcsctl.core.hud_banner import HudTone, compact_hud_text, format_hud_wire
+
+MONAD_DARK = THEMES["dark"]
+
+_GWL_EXSTYLE = -20
+_WS_EX_LAYERED = 0x00080000
+_WS_EX_TRANSPARENT = 0x00000020
+_WS_EX_NOACTIVATE = 0x08000000
+_WS_EX_TOOLWINDOW = 0x00000080
+
+_TONE_COLOR: dict[HudTone, str] = {
+    "listening": MONAD_DARK["strata-warning"],
+    "thinking": MONAD_DARK["strata-info"],
+    "ok": MONAD_DARK["strata-success"],
+    "warn": MONAD_DARK["strata-warning"],
+    "error": MONAD_DARK["strata-warning"],
+}
+
+
+def nuclear_option_hud_dir() -> Path:
+    """Return %LOCALAPPDATA%/dcsctl/nuclear_option for Nuclear Option's native OnGUI HUD."""
+    return local_data_dir("nuclear_option")
+
+
+def format_status_wire(tone: HudTone, status_text: str) -> str:
+    """Serialize compact 2-line wire payload for persistent status pills (DCS & Nuclear Option)."""
+    clean = compact_hud_text(status_text, 96)
+    return f"{tone}\n{clean}"
+
+
+def write_hud_files(
+    folders: tuple[Path, ...],
+    *,
+    banner_wire: str | None = None,
+    status_wire: str | None = None,
+) -> bool:
+    """Atomically fan out hud-banner.txt and/or hud-status.txt; return True if all wrote cleanly."""
+    all_ok = True
+    for folder in folders:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            if banner_wire is not None:
+                tmp_b = folder / "hud-banner.tmp"
+                tmp_b.write_text(banner_wire, encoding="utf-8", newline="\n")
+                tmp_b.replace(folder / "hud-banner.txt")
+            if status_wire is not None:
+                tmp_s = folder / "hud-status.tmp"
+                tmp_s.write_text(status_wire, encoding="utf-8", newline="\n")
+                tmp_s.replace(folder / "hud-status.txt")
+        except OSError:
+            all_ok = False
+    return all_ok
+
+
+def clear_hud_files(folders: tuple[Path, ...], clear_id: str) -> None:
+    """Clear native DCS/Nuclear Option HUD banner and remove status pill cleanly on exit."""
+    wire = build_hud_banner_wire(clear_id, 0, "ok", "JOKER", "")
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            if folder.is_dir():
+                tmp_b = folder / "hud-banner.tmp"
+                tmp_b.write_text(wire, encoding="utf-8", newline="\n")
+                tmp_b.replace(folder / "hud-banner.txt")
+                (folder / "hud-status.txt").unlink(missing_ok=True)
+
+
+def _make_clickthrough_win32(win: tk.Toplevel) -> None:  # pragma: no cover - Windows HWND API
+    platform: str = sys.platform
+    if platform != "win32":
+        return
+    with contextlib.suppress(Exception):
+        win.update_idletasks()
+        hwnd = int(win.winfo_id())
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return
+        user32 = windll.user32
+        parent = user32.GetParent(hwnd)
+        target = parent if parent else hwnd
+        style = user32.GetWindowLongW(target, _GWL_EXSTYLE)
+        user32.SetWindowLongW(
+            target,
+            _GWL_EXSTYLE,
+            style | _WS_EX_LAYERED | _WS_EX_TRANSPARENT | _WS_EX_NOACTIVATE | _WS_EX_TOOLWINDOW,
+        )
+
+
+class HudOverlay:
+    """Always-on-top click-through Monad Dark status pill + adaptive wrapping banner."""
+
+    def __init__(self, master: tk.Misc, *, enabled: bool = True) -> None:
+        self._master = master
+        self._enabled = enabled
+        self._win: tk.Toplevel | None = None
+        self._pill_var = tk.StringVar(value="● JOKER READY")
+        self._title_var = tk.StringVar(value="")
+        self._body_var = tk.StringVar(value="")
+        self._pill_lbl: ttk.Label | None = None
+        self._banner_frame: ttk.Frame | None = None
+        self._title_lbl: ttk.Label | None = None
+        self._body_lbl: ttk.Label | None = None
+        self._banner_expires_at = 0.0
+        if enabled:
+            self._ensure_window()
+
+    def _ensure_window(self) -> None:
+        if self._win is not None:
+            return
+        bg = MONAD_DARK["strata-bg"]
+        layer = MONAD_DARK["strata-layer-01"]
+        fg = MONAD_DARK["strata-text-primary"]
+        win = tk.Toplevel(self._master)
+        win.overrideredirect(True)
+        win.attributes("-topmost", True)
+        with contextlib.suppress(tk.TclError):
+            win.attributes("-alpha", 0.88)
+        win.configure(bg=bg)
+        pill = ttk.Label(
+            win,
+            textvariable=self._pill_var,
+            background=layer,
+            foreground=MONAD_DARK["strata-success"],
+            font=("Segoe UI", 10, "bold"),
+            padding=(12, 3),
+        )
+        pill.pack(anchor="n", pady=(0, 4))
+        banner = ttk.Frame(win, padding=(12, 6))
+        title = ttk.Label(
+            banner,
+            textvariable=self._title_var,
+            background=bg,
+            foreground=MONAD_DARK["strata-success"],
+            font=("Segoe UI", 10, "bold"),
+            anchor="w",
+            justify="left",
+        )
+        body = ttk.Label(
+            banner,
+            textvariable=self._body_var,
+            background=bg,
+            foreground=fg,
+            font=("Segoe UI", 10),
+            anchor="w",
+            justify="left",
+            wraplength=860,
+        )
+        title.pack(fill="x")
+        body.pack(fill="x", pady=(2, 0))
+        self._win = win
+        self._pill_lbl = pill
+        self._banner_frame = banner
+        self._title_lbl = title
+        self._body_lbl = body
+        self._reposition()
+        _make_clickthrough_win32(win)
+
+    def _reposition(self) -> None:
+        if self._win is None:
+            return
+        with contextlib.suppress(tk.TclError, TypeError):
+            self._win.update_idletasks()
+            sw = self._win.winfo_screenwidth()
+            w = max(220, self._win.winfo_reqwidth())
+            x = max(16, (sw - w) // 2)
+            self._win.geometry(f"+{x}+12")
+
+    def set_enabled(self, enabled: bool) -> None:
+        self._enabled = enabled
+        if not enabled:
+            self.destroy()
+        else:
+            self._ensure_window()
+
+    def set_status(self, tone: HudTone, text: str) -> None:
+        self._pill_var.set(compact_hud_text(text, 96))
+        if self._pill_lbl is not None:
+            with contextlib.suppress(tk.TclError):
+                self._pill_lbl.configure(
+                    foreground=_TONE_COLOR.get(tone, MONAD_DARK["strata-success"])
+                )
+        if self._enabled:
+            self._ensure_window()
+            self._reposition()
+
+    def show_banner(self, tone: HudTone, title: str, body: str, ttl_s: int = 18) -> None:
+        clean_body = compact_hud_text(body)
+        if ttl_s <= 0 or not clean_body:
+            self.clear_banner()
+            return
+        self._title_var.set(compact_hud_text(title, 48))
+        self._body_var.set(clean_body)
+        self._banner_expires_at = time.monotonic() + max(1, min(120, int(ttl_s)))
+        if self._enabled:
+            self._ensure_window()
+            assert self._title_lbl is not None  # noqa: S101
+            assert self._banner_frame is not None  # noqa: S101
+            with contextlib.suppress(tk.TclError):
+                self._title_lbl.configure(
+                    foreground=_TONE_COLOR.get(tone, MONAD_DARK["strata-success"])
+                )
+            if not self._banner_frame.winfo_ismapped():
+                with contextlib.suppress(tk.TclError):
+                    self._banner_frame.pack(fill="x")
+            self._reposition()
+
+    def clear_banner(self) -> None:
+        self._banner_expires_at = 0.0
+        self._title_var.set("")
+        self._body_var.set("")
+        if self._banner_frame is not None and self._banner_frame.winfo_ismapped():
+            with contextlib.suppress(tk.TclError):
+                self._banner_frame.pack_forget()
+            self._reposition()
+
+    def tick(self, now: float | None = None) -> None:
+        ts = time.monotonic() if now is None else now
+        if self._banner_expires_at > 0.0 and ts >= self._banner_expires_at:
+            self.clear_banner()
+
+    def destroy(self) -> None:
+        win = self._win
+        self._win = None
+        self._pill_lbl = None
+        self._banner_frame = None
+        self._title_lbl = None
+        self._body_lbl = None
+        if win is not None:
+            with contextlib.suppress(tk.TclError):
+                win.destroy()
+
+
+def build_hud_banner_wire(
+    banner_id: str, ttl_seconds: int, tone: HudTone, title: str, body: str
+) -> str:
+    """Clamp TTL to 0..120 and return serialized 5-line HUD wire."""
+    clamped = max(0, min(120, int(ttl_seconds)))
+    return format_hud_wire(banner_id, clamped, tone, title, body)

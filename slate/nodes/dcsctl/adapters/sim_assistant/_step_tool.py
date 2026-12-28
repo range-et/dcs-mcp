@@ -6,9 +6,9 @@ def _step_tool(
     local: bool,
     discovered: dict[str, tuple[str, str, str, str]],
     stop: threading.Event,
-    user_text: str = '',
+    user_text: str = "",
     observed_live: bool = False,
-    chat: str = 'assistant',
+    chat: str = "assistant",
     acted: bool = False,
 ) -> tuple[str | None, bool, dict[str, Any]]:
     try:
@@ -52,4 +52,4 @@ def _step_tool(
         return None, local, result
     except (DcsctlError, OSError, ValueError, KeyError, TypeError) as exc:
         next_local = False if (local and key) else local
-        return None, next_local, {'unavailable': str(exc)}
+        return None, next_local, {'unavailable': format_guard_error(str(exc))}

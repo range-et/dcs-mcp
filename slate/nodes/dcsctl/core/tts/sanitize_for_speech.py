@@ -1,7 +1,10 @@
 def sanitize_for_speech(text: str) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]
     joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines))
-    cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then ')
+    cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', joined)
+    cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r':\s*sent and released\.?', ': sent.', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'[`*_#]+', '', cleaned).replace(' -> ', ', then ')
     cleaned = re.sub(r'\bBRAA\s+(\d{3})/(\d+(?:\.\d+)?)', r'BRAA \1 for \2', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\btemp\s+(\d+(?:\.\d+)?)C\b', r'temp \1 degrees Celsius', cleaned)
     cleaned = re.sub(r'\bdist\s+(\d+(?:\.\d+)?)m\b', lambda m: f"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}", cleaned)

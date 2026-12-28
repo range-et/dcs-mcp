@@ -336,11 +336,20 @@ def test_chat_ui_tts_readback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "Listbox"):
+    for name in ("Tk", "Toplevel", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
-    widgets = ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton")
+    widgets = (
+        "Frame",
+        "LabelFrame",
+        "Button",
+        "Label",
+        "Entry",
+        "Combobox",
+        "Checkbutton",
+        "Scrollbar",
+    )
     for name in (*widgets, "Style"):
         monkeypatch.setattr(ttk, name, MagicMock())
     monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())

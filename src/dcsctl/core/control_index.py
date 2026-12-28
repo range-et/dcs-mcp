@@ -59,7 +59,7 @@ QUERY_SYNONYM_GROUPS: tuple[frozenset[str], ...] = (
     frozenset({"chaff", "flare", "cms", "cmds", "countermeasure", "dispense", "dispenser"}),
     frozenset({"airbrake", "speedbrake", "brake", "spd", "brk", "board", "boards", "drag", "slow"}),
     frozenset({"master", "arm", "hot", "safe"}),
-    frozenset({"radar", "wcs", "awg", "tid", "ddd", "lock", "fcr", "tdc", "designator", "tms", "depress", "target"}),
+    frozenset({"radar", "wcs", "awg", "tid", "ddd", "lock", "fcr", "tdc", "designator", "tms", "depress", "target", "aacq", "hacq", "scs", "sensor"}),
     frozenset({"unlock", "undesignate", "deselect", "break", "clear", "cancel"}),
     frozenset({"gun", "guns", "cannon", "dogfight", "bfm", "bore", "vertical"}),
     frozenset({"jhmcs", "hmcs", "hmd", "helmet"}),

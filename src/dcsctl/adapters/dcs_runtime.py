@@ -290,7 +290,7 @@ def fresh_bridge_status(
 
 
 @contextmanager
-def _action_lock(dcs_dir: Path) -> Iterator[None]:
+def _action_lock(dcs_dir: Path, *, wait_s: float = 0.0) -> Iterator[None]:
     folder = dcs_dir / "dcsctl"
     if folder.resolve() != dcs_dir.resolve() / "dcsctl":
         raise InvalidInputError("Linked action directories are refused.")
@@ -305,13 +305,18 @@ def _action_lock(dcs_dir: Path) -> Iterator[None]:
             handle.flush()
         handle.seek(0)
         module = importlib.import_module("msvcrt" if sys.platform == "win32" else "fcntl")
-        try:
-            if sys.platform == "win32":
-                module.locking(handle.fileno(), module.LK_NBLCK, 1)
-            else:
-                module.flock(handle.fileno(), module.LOCK_EX | module.LOCK_NB)
-        except OSError as exc:
-            raise IoError("Another cockpit action is active; no action sent.") from exc
+        deadline = (time.monotonic() + float(wait_s)) if wait_s > 0 else 0.0
+        while True:
+            try:
+                if sys.platform == "win32":
+                    module.locking(handle.fileno(), module.LK_NBLCK, 1)
+                else:
+                    module.flock(handle.fileno(), module.LOCK_EX | module.LOCK_NB)
+                break
+            except OSError as exc:
+                if wait_s <= 0 or time.monotonic() >= deadline:
+                    raise IoError("Another cockpit action is active; no action sent.") from exc
+                time.sleep(0.04)
         yield  # Closing releases the OS lock, including on exceptions or process exit.
 
 

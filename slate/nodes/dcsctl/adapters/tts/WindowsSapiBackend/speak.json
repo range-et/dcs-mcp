@@ -2,8 +2,8 @@
   "slate": 3,
   "name": "speak",
   "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
-  "intent": "Invoke Windows System.Speech via _run_powershell directly or through pure-stdlib VHF radio bandpass PCM filtering when radio_effect is enabled.",
-  "contract": "Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True",
+  "intent": "Speak via warm persistent female SAPI worker with interruptible intercom DSP when female=True, or legacy PowerShell System.Speech when female=False.",
+  "contract": "Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. self._cancel.clear(). If self.female: (if self._worker is None: self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))); played = speak_with_persistent_sapi(self._worker, text, self._cancel, radio_effect=self.radio_effect, profile=self.profile, gain=self.gain, device_name=self.device_name); (if played or self._cancel.is_set(): return). If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate, profile=self.profile, gain=self.gain) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). Unit Check ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True",
   "check": [
     "def test_speak():",
     "    b = WindowsSapiBackend(radio_effect=True)",
@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/speak",
     "state": "passed",
-    "timestamp": 1798389321538,
-    "sourceHash": "sha256:7325e5489e3abc94b9761c6deb1bd4d56d3398356560d9a7bc9caaed3369b81a",
+    "timestamp": 1798428191231,
+    "sourceHash": "sha256:6b6da367df9e21cfa00d0608b771a0286eb7bbb3126d051e2636d4437b0ca1cd",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -21,6 +21,7 @@
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
     ]
   },
+  "describedBy": "human",
   "locked": false,
   "order": 1,
   "imports": [
@@ -29,12 +30,14 @@
     "import tempfile",
     "import wave",
     "from pathlib import Path",
+    "from dcsctl.adapters.sapi_worker import PersistentSapiWorker, register_worker, speak_with_persistent_sapi",
     "from dcsctl.core.tts import apply_radio_filter_pcm"
   ],
   "uses": [
     "dcsctl/adapters/tts/_prelude",
-    "dcsctl/adapters/tts/_run_powershell"
+    "dcsctl/adapters/tts/_run_powershell",
+    "dcsctl/adapters/tts/WindowsSapiBackend/__init__"
   ],
   "codeFile": "speak.py",
-  "codeHash": "sha256:7325e5489e3abc94b9761c6deb1bd4d56d3398356560d9a7bc9caaed3369b81a"
+  "codeHash": "sha256:6b6da367df9e21cfa00d0608b771a0286eb7bbb3126d051e2636d4437b0ca1cd"
 }

@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "interrupt",
+  "classOwner": "dcsctl/adapters/tts/KokoroBackend",
+  "intent": "Immediately interrupt any active KokoroBackend or fallback playback for sub-100 ms barge-in.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def interrupt(self) -> None:. self._cancel.set(). fn = getattr(self._fallback, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_kint(tmp_path): kb = KokoroBackend(model_dir=tmp_path); kb.interrupt(); assert kb._cancel.is_set()",
+  "check": [
+    "def test_kb_interrupt(tmp_path):",
+    "    kb = KokoroBackend(model_dir=tmp_path)",
+    "    kb.interrupt()",
+    "    assert kb._cancel.is_set()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/KokoroBackend/interrupt",
+    "state": "passed",
+    "timestamp": 1798428199817,
+    "sourceHash": "sha256:c7c43c6ad322e6c206d8182e2fba95461934b430c9b519a877170d8635186fcf",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/adapters/tts/KokoroBackend/__init__"
+  ],
+  "codeFile": "interrupt.py",
+  "codeHash": "sha256:c7c43c6ad322e6c206d8182e2fba95461934b430c9b519a877170d8635186fcf"
+}

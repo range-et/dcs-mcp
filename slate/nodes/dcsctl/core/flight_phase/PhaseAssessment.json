@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "PhaseAssessment",
+  "kind": "class",
+  "intent": "Normalized flight-phase classification, tactical flags, and concise phase guidance shared across all aircraft and simulators.",
+  "contract": "Immutable StrictModel for PhaseAssessment.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "PhaseAssessment.py",
+  "codeHash": "sha256:6e0c7d2a3dbfd62db57a2cc8060ca5d7eeb1d0716cab6da609473be8521407d0"
+}

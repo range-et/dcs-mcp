@@ -310,7 +310,7 @@ def execute(  # noqa: PLR0913, PLR0917 - explicit authorization and protocol arg
         raise InvalidInputError("No advertised input control with that identifier.")
     wire, pulse, spec = _command(control, interface, argument)
     output = _output(control, spec, pulse)
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         session = expected_session or live_session(dcs_dir, aircraft)
         _session(dcs_dir, aircraft, session, cancelled)
         result: dict[str, JsonValue] = {

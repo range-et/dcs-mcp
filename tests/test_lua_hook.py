@@ -1114,3 +1114,73 @@ def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
     lua.execute("obj_allowed = false; now = now + 1.0; callbacks.onSimulationFrame()")
     st3 = lua.globals().files["test/dcsctl\\status.txt"]
     assert "flight.carrier.name=" not in st3
+
+
+def test_hornet_gun_trigger_holds_for_missile_launch_delay(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "Gun Trigger - SECOND DETENT (Press to shoot)", 1.0)
+    lua.execute(
+        "binding.category = 'Stick'; binding.cockpit_device_id = 13; binding.down = 3002; "
+        "binding.up = 3002; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    assert len(lua.globals().device_calls) == 1
+    # At +0.5 s trigger is STILL held (1.15 s dwell for AIM-7/AIM-120 launch delay)
+    lua.execute("now = now + 0.5; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 1
+    # At +1.2 s total trigger releases cleanly
+    lua.execute("now = now + 0.7; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 2
+    assert lua.globals().device_calls[2][3] == 0.0
+    assert "sent and released" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_concurrent_bindings_and_incoming_missile_export(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "Dispense Switch - Forward(CHAFF)/Center(OFF)", 1.0)
+    lua.execute("""
+      local b1 = {
+        hash='trig', name='Gun Trigger - SECOND DETENT (Press to shoot)',
+        category='Stick', cockpit_device_id=13, down=3002, value_down=1.0, up=3002, value_up=0.0
+      }
+      local b2 = {
+        hash='aacq', name='Sensor Control Switch - Right',
+        category='HOTAS', cockpit_device_id=13, down=3008, value_down=1.0, up=3008, value_up=0.0
+      }
+      package.loaded['Input.Data'].getProfileKeyCommands = function() return {b1, b2} end
+      Export.LoGetSelfData = function()
+        return { Name='FA-18C_hornet', CoalitionID=2, Heading=0.0, Position={x=0, y=3000, z=0} }
+      end
+      Export.LoIsObjectExportAllowed = function() return true end
+      msl_x = 8000.0
+      Export.LoGetWorldObjects = function()
+        return {
+          [101] = {
+            Name='SA3M9M', CoalitionID=1,
+            Type={level1=4, level2=4, level3=34, level4=1},
+            Position={x=msl_x, y=3000, z=8000.0}
+          },
+          [102] = {
+            Name='AIM_7', CoalitionID=2,
+            Type={level1=4, level2=4, level3=7, level4=1},
+            Position={x=2000, y=3000, z=0}
+          },
+        }
+      end
+    """)
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    # Concurrent bindings: aacq fires while 1.15s trigger hold is still pending release!
+    assert "bind trig pending release" in lua.globals().request("1 1234-10000-0 2 11 bind trig\n")
+    assert "bind aacq pending release" in lua.globals().request("1 1234-10000-0 3 11 bind aacq\n")
+    assert len(lua.globals().device_calls) == 2
+    lua.execute("now = now + 0.3; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 4
+
+    # Closing hostile SA3M9M exports missile_launch=true, relative bearing (~45 deg), range & type
+    lua.execute("msl_x = 7000.0; now = now + 0.6; callbacks.onSimulationFrame()")
+    st = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.threat.missile_launch=true" in st
+    assert "flight.threat.missile_type=SA3M9M" in st
+    assert "flight.threat.bearing_frame=relative" in st
+    assert "flight.threat.missile_range_nm=" in st

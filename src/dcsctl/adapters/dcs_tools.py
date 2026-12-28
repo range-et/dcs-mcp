@@ -5,7 +5,7 @@ from pathlib import Path
 from dcsctl.adapters.dcs_runtime import bridge_status, status_mtime_ns
 import hashlib
 import json
-from dcsctl.adapters import catalog_tools, bios, sim_registry, dcs_runtime, flight_observation, tactical
+from dcsctl.adapters import catalog_tools, bios, highlight, sim_registry, dcs_runtime, flight_observation, tactical
 from typing import Literal, Any
 import re
 import os
@@ -31,6 +31,15 @@ from dcsctl.core.control_index import ControlEntry, search_entries
 # contract: Deterministic typed unit for _prelude.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One catalogue/observation/execution boundary shared by chat and MCP."""
+
+_ON_SFX = ("- on", "- arm", "- master arm", "- fcr", "- opr", "- xmit", "- main pwr", "- open", "- extend", "- down", "- dn")
+_OFF_SFX = ("- off", "- safe", "- close", "- retract", "- up")
+_REL_KW = ("bomb release", "weapon release", "weapons: release", "store release", "wpn rel", "weapon fire", "gun trigger", "second trigger detent")
+_BAD_LOCK = ("harness", "down lock", "dn lock", "lock rel", "ejection safety", "le flaps", "lock view", "lock terrain", "lock pilot", "padlock", "tail wheel", "tailwheel", "canopy", "friction")
+_POS_Q = frozenset({"on", "arm", "enable", "engage", "down", "dn", "extend", "open"})
+_NEG_Q = frozenset({"off", "safe", "disable", "disengage", "up", "retract", "close"})
+_UP_KEEP = frozenset({"gear", "flap", "flaps", "hook", "elev", "elevation", "antenna", "tdc"})
+_HACQ_KW = frozenset({"visual", "visually", "helmet", "close", "dogfight", "see"})
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/identity
@@ -233,6 +242,42 @@ def _hydrate_workflow_steps(entries: tuple[ControlEntry, ...], steps: tuple[Any,
     return hydrated_steps, flat_commands
 
 
+# slate: nodes/dcsctl/adapters/dcs_tools/_rank_tool_multiplier
+# intent: Compute domain multiplier for one candidate DCS control given normalized query tokens, boosting Hornet Gun Trigger, AACQ/HACQ, Undesignate, and demoting respawn/harness/view locks.
+# contract: STRICT <=32 lines (1-line `m*=...` ternaries, ZERO blank lines/imports). _ON_SFX,_OFF_SFX,_REL_KW,_BAD_LOCK,_POS_Q,_NEG_Q,_HACQ_KW are in scope. lbl_l=tool.label.lower(); low=lbl_l+' '+tool.category.lower(); iface=getattr(tool,'interface',''). want_cb=bool(primary&{'cb','breaker','breakers','circuit'}); want_emg='emergency' in primary; want_on=bool(q_raw&_POS_Q) and not (q_raw&_NEG_Q); want_off=bool(q_raw&_NEG_Q) and not (q_raw&_POS_Q); want_ap_on=bool(primary&{'autopilot','ap'}) and not (q_raw&{'off','disengage','disconnect','paddle'}); want_fox=bool(primary&{'fox1','fox2','fox3'}); want_pickle=bool(primary&{'pickle','rifle','magnum','bruiser'}); want_wpn_rel=want_fox or want_pickle; want_unlock=bool(primary&{'unlock','undesignate','deselect'}) or ('break' in primary and 'lock' in primary); want_aacq='lock' in primary and not want_unlock and not (q_raw&{'tdc','depress'}); want_hacq=want_aacq and bool(q_raw&_HACQ_KW); want_tgp=bool(primary&{'tgp','tpod','litening','sniper','targeting'}); want_hts=bool(primary&{'hts','harm','sead'}). m=1.0. m*=0.02 if (('get new plane' in lbl_l or 'respawn' in lbl_l) and 'respawn' not in q_raw) else 1.0. m*=0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0. m*=0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0. m*=0.35 if ' else ' in lbl_l else 1.0. m*=0.85 if iface=='fixed_step' else (0.65 if (iface=='set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface=='bind' else 1.0)). m*=0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage','paddle','disconnect'))) else 1.0. m*=0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release','press/release','released'))) else (2.4 if (want_fox and hornet and 'gun trigger - second detent' in lbl_l) else (0.3 if (want_fox and hornet and 'weapon release button' in lbl_l) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in _REL_KW)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function','selector','mode'))) else 1.0)))). m*=0.03 if ((want_aacq or want_unlock) and any(b in lbl_l for b in _BAD_LOCK)) else (4.0 if (want_hacq and 'sensor control switch - fwd' in lbl_l) else (4.0 if (want_aacq and not want_hacq and ('sensor control switch - right' in lbl_l or 'target management switch - up' in lbl_l)) else (3.5 if (want_unlock and any(u in lbl_l for u in ('undesignate','unlock'))) else (0.15 if (want_aacq and 'sensor control switch - depress' in lbl_l) else (0.45 if (want_aacq and 'throttle designator controller - depress' in lbl_l) else 1.0))))). m*=0.4 if (any(v in lbl_l for v in ('volume','audio','test','fov')) and not (q_raw&{'volume','audio','test','fov'})) else 1.0. m*=1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0). m*=0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off','on/off','up/dn','up/down'))) else 1.0. m*=1.3 if ((want_on and lbl_l.endswith(_ON_SFX)) or (want_off and lbl_l.endswith(_OFF_SFX))) else (0.5 if ((want_on and lbl_l.endswith(_OFF_SFX)) or (want_off and lbl_l.endswith(_ON_SFX))) else 1.0). Return m. Unit Check ONLY: def test_rtm(): from types import SimpleNamespace as T; assert _rank_tool_multiplier(T(label='Target Management Switch - Up', category='HOTAS', interface='bind'), {'lock'}, {'lock'}, False) > 3.0 and _rank_tool_multiplier(T(label='Get new plane - respawn', category='Gen', interface='bind'), {'lock', 'new'}, {'lock', 'new'}, True) < 0.05
+def _rank_tool_multiplier(tool: Any, q_raw: set[str], primary: set[str], hornet: bool) -> float:
+    lbl_l = tool.label.lower()
+    low = lbl_l + ' ' + tool.category.lower()
+    iface = getattr(tool, 'interface', '')
+    want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
+    want_emg = 'emergency' in primary
+    want_on = bool(q_raw & _POS_Q) and not (q_raw & _NEG_Q)
+    want_off = bool(q_raw & _NEG_Q) and not (q_raw & _POS_Q)
+    want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
+    want_fox = bool(primary & {'fox1', 'fox2', 'fox3'})
+    want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'})
+    want_wpn_rel = want_fox or want_pickle
+    want_unlock = bool(primary & {'unlock', 'undesignate', 'deselect'}) or ('break' in primary and 'lock' in primary)
+    want_aacq = 'lock' in primary and not want_unlock and not (q_raw & {'tdc', 'depress'})
+    want_hacq = want_aacq and bool(q_raw & _HACQ_KW)
+    want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
+    want_hts = bool(primary & {'hts', 'harm', 'sead'})
+    m = 1.0
+    m *= 0.02 if (('get new plane' in lbl_l or 'respawn' in lbl_l) and 'respawn' not in q_raw) else 1.0
+    m *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
+    m *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
+    m *= 0.35 if ' else ' in lbl_l else 1.0
+    m *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
+    m *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
+    m *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (2.4 if (want_fox and hornet and 'gun trigger - second detent' in lbl_l) else (0.3 if (want_fox and hornet and 'weapon release button' in lbl_l) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in _REL_KW)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0))))
+    m *= 0.03 if ((want_aacq or want_unlock) and any(b in lbl_l for b in _BAD_LOCK)) else (4.0 if (want_hacq and 'sensor control switch - fwd' in lbl_l) else (4.0 if (want_aacq and not want_hacq and ('sensor control switch - right' in lbl_l or 'target management switch - up' in lbl_l)) else (3.5 if (want_unlock and any(u in lbl_l for u in ('undesignate', 'unlock'))) else (0.15 if (want_aacq and 'sensor control switch - depress' in lbl_l) else (0.45 if (want_aacq and 'throttle designator controller - depress' in lbl_l) else 1.0)))))
+    m *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
+    m *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
+    m *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0
+    m *= 1.3 if ((want_on and lbl_l.endswith(_ON_SFX)) or (want_off and lbl_l.endswith(_OFF_SFX))) else (0.5 if ((want_on and lbl_l.endswith(_OFF_SFX)) or (want_off and lbl_l.endswith(_ON_SFX))) else 1.0)
+    return float(m)
+
+
 # slate: nodes/dcsctl/adapters/dcs_tools/check_trackir
 # intent: Read TrackIR 5 profile hotkeys (read-only, safely handling profile names with or without .xml suffix and blocking path traversal) and report modifier-aware DCS binding conflicts for an aircraft.
 # contract: FORBIDDEN: Do NOT write ANY 'import ' or 'from ... import ' statement inside def check_trackir or test_ct (os, re, Path, DcsctlError, TrackIRHotkey, parse_trackir_profile_xml, find_trackir_conflicts are ALREADY imported!). Keep <42 lines, ZERO blank lines. Try: ctx = resolve_aircraft(profile, aircraft); ac = ctx['aircraft']; except (DcsctlError, OSError): ac = normalize_aircraft(aircraft) or 'F-15C'. root = trackir_dir if trackir_dir is not None else (Path(os.environ.get('APPDATA', '')) / 'NaturalPoint' / 'TrackIR 5'). prof_name = 'defaults'; hotkeys: tuple[TrackIRHotkey, ...] = (TrackIRHotkey(action='Center', combo='F12', enabled=True, trap=True), TrackIRHotkey(action='Pause', combo='F9', enabled=True, trap=True), TrackIRHotkey(action='Precision', combo='F7', enabled=True, trap=True)). settings_xml = root / 'Settings.xml'. If root.is_dir() and settings_xml.is_file(): raw_s = settings_xml.read_bytes(); txt_s = raw_s.decode('utf-16', errors='ignore') if raw_s[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_s.decode('utf-8', errors='ignore'); m = re.search(r'<ExclusiveProfile>\s*([^<]+?)\s*</ExclusiveProfile>', txt_s) or re.search(r'<LastProfile>\s*([^<]+?)\s*</LastProfile>', txt_s); cand = m.group(1).strip() if m else 'default.xml'; safe = bool(cand) and Path(cand).name == cand and '..' not in cand; pdir = root / 'Profiles'; pfile = (pdir / cand) if safe else None; (if pfile is not None and not pfile.is_file() and not cand.lower().endswith('.xml'): pfile = pdir / f'{cand}.xml'); (if pfile is not None and pfile.is_file(): raw_p = pfile.read_bytes(); txt_p = raw_p.decode('utf-16', errors='ignore') if raw_p[:2] in (b'\xff\xfe', b'\xfe\xff') else raw_p.decode('utf-8', errors='ignore'); parsed = parse_trackir_profile_xml(txt_p); (if parsed: prof_name = pfile.name; hotkeys = parsed)). entries = control_entries(profile, ac); conflicts = find_trackir_conflicts(entries, hotkeys). Return {'aircraft': ac, 'trackir_profile': prof_name, 'hotkeys': [h.model_dump(mode='json') for h in hotkeys], 'conflicts': [c.model_dump(mode='json') for c in conflicts]}. Unit Check ONLY: def test_ct(tmp_path): res = check_trackir(tmp_path, 'F-15C', tmp_path / 'none'); assert res['trackir_profile'] == 'defaults' and len(res['hotkeys']) == 3
@@ -348,8 +393,8 @@ def dump_controls(profile: Path, aircraft: str, destination: Path | None = None)
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/execute
-# intent: Validate permissions, live session, value stripping on no-schema controls, semantic & repeat-call guard (including empty user_text in Repeat mode), throttle percentage conversion, and execute control.
-# contract: Keep <54 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err == 'repeat_call_required': (if not eager: raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1]))); (elif err: raise InvalidInputError(err)). Elif not eager: g_st, g_msg = evaluate_repeat_guard('', tool.label, value); (if g_st == 'repeat_required': raise InvalidInputError(g_msg)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. Unit Check ONLY: def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
+# intent: Validate permissions, live session, value stripping on no-schema controls, semantic & repeat-call guard, throttle percentage conversion, execute control, and best-effort 3D-box clickable panel switches.
+# contract: Keep <56 lines, ZERO blank lines, ZERO imports. Format EVERY if-return/if-raise across 2 lines (NO E701!). Signature: def execute(settings: ChatSettings, identifier: str, value: Any, aircraft: str, session: str, stop: threading.Event, *, user_text: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). eager = not getattr(settings, 'confirm_destructive', True). If identifier.startswith('sim:'): return sim_registry.execute_sim_control(identifier, settings.enabled_sims, aircraft=aircraft, session=session, user_text=user_text, allow_destructive=eager). profile = Path(settings.dcs_dir); state = identity(profile). If (state['aircraft'], state['session']) != (aircraft, session): raise InvalidInputError('Aircraft/session changed. Start the command again.'). matches = [t for t in commands(profile, aircraft) if command_id(t) == identifier]; if len(matches) != 1: raise InvalidInputError('Command changed or is no longer installed. Browse again.'); tool = matches[0]. If not tool.value_schema: value = None. If user_text.strip(): err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft); (if err == 'repeat_call_required': (if not eager: raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1]))); (elif err: raise InvalidInputError(err)). Elif not eager: g_st, g_msg = evaluate_repeat_guard('', tool.label, value); (if g_st == 'repeat_required': raise InvalidInputError(g_msg)). If isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower(): value = throttle_percent_to_axis(float(value.strip()[:-1])). gear = gear_state(tool); if gear: (if value is not None or not settings.gear_enabled: raise InvalidInputError('Gear arguments or execution permission are invalid.'); result = set_gear(profile, gear, True, stop, expected_session=session, aircraft=aircraft); return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}."). action = tool.proposal({'value': value} if tool.value_schema else {}). out = catalog_tools.execute(profile, aircraft, action, stop, session). If tool.source != 'axis': highlight.auto_box_control(profile, aircraft, tool.label). key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle '); binds = load_keybind_map(profile, aircraft).get(key); return f"{out} [Keybind: {', '.join(binds)}]" if binds else out. Unit Check ONLY: def test_execute(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, execute, ChatSettings(), 'x', None, 'F-15C', 's', ev)
 def execute(
     settings: ChatSettings,
     identifier: str,
@@ -358,7 +403,7 @@ def execute(
     session: str,
     stop: threading.Event,
     *,
-    user_text: str = '',
+    user_text: str = "",
 ) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
@@ -402,6 +447,8 @@ def execute(
         return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}"
     action = tool.proposal({'value': value} if tool.value_schema else {})
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
+    if tool.source != 'axis':
+        highlight.auto_box_control(profile, aircraft, tool.label)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
     binds = load_keybind_map(profile, aircraft).get(key)
     return f"{out} [Keybind: {', '.join(binds)}]" if binds else out
@@ -593,53 +640,33 @@ def normalize_aircraft(aircraft: str) -> str:
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/rank_commands
-# intent: Rank catalogue commands for a free-form request using rarity-weighted IDF with higher weight on primary query tokens, boosting true weapon release triggers over selectors on pickle/brevity calls, and demoting circuit breakers, emergency controls, else-hold binds, fixed_step, and opposing on/off/paddle/release labels.
-# contract: <46 lines. FORBIDDEN: NEVER write ANY `import` or `from ... import` statement inside the function! math, re, Any, expand_query_tokens, words are ALREADY in scope! ZERO blank lines/lambda-vars, MAX 2 returns, <=8 branches (use ternary `s *= ...`). primary, expanded = expand_query_tokens(query); prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}; tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary). If not tokens: return list(tools). q_raw = set(re.findall(r'[a-z0-9]+', query.lower())); lbl_ws = [words(t.label) for t in tools]; cat_ws = [words(t.category) for t in tools]; lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}; ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}; n = len(tools); weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}. want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'}); want_emg = 'emergency' in primary; pos_q = {'on', 'arm', 'enable', 'engage', 'down', 'dn', 'extend', 'open'}; neg_q = {'off', 'safe', 'disable', 'disengage', 'up', 'retract', 'close'}; want_on = bool(q_raw & pos_q) and not (q_raw & neg_q); want_off = bool(q_raw & neg_q) and not (q_raw & pos_q); want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'}); want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'}); want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'}); want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'}); want_hts = bool(primary & {'hts', 'harm', 'sead'}). on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend', '- down', '- dn'); off_sfx = ('- off', '- safe', '- close', '- retract', '- up'); rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent'). scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i]); if s <= 0: continue; lbl_l = t.label.lower(); low = lbl_l + ' ' + t.category.lower(); iface = getattr(t, 'interface', ''); s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0; s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0; s *= 0.35 if ' else ' in lbl_l else 1.0; s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0)); s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0; s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0)); s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0; s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0); s *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0; s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0); scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))].
+# intent: IDF-rank candidate DCS controls against a natural-language query using _rank_tool_multiplier and stripping 'up' from 'lock up'.
+# contract: STRICT <=22 lines, ZERO blank lines, ZERO imports. _UP_KEEP, expand_query_tokens, words, _rank_tool_multiplier, math, re are in scope. primary, expanded = expand_query_tokens(query). prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}. tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary). If not tokens: return list(tools). q_low = query.lower(); q_raw = set(re.findall(r'[a-z0-9]+', q_low)). If re.search(r'\block(?:\s+\w+){0,2}\s+up\b', q_low) and not (q_raw & _UP_KEEP): q_raw.discard('up'); prim.discard('up'); tokens.discard('up'). lbl_ws = [words(t.label) for t in tools]; cat_ws = [words(t.category) for t in tools]. lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}. ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}. n = len(tools). weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}. hornet = any('gun trigger - second detent' in t.label.lower() for t in tools). scored: list[tuple[float, int]] = []. For i, t in enumerate(tools): s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i]); (if s <= 0: continue); s *= _rank_tool_multiplier(t, q_raw, primary, hornet); scored.append((s, i)). Return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))].
 def rank_commands(tools: list[Any], query: str) -> list[Any]:
     primary, expanded = expand_query_tokens(query)
     prim = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in primary}
     tokens = {t[:-1] if len(t) > 3 and t.endswith('s') else t for t in expanded if len(t) >= 2} or set(primary)
     if not tokens:
         return list(tools)
-    q_raw = set(re.findall(r'[a-z0-9]+', query.lower()))
+    q_low = query.lower()
+    q_raw = set(re.findall(r'[a-z0-9]+', q_low))
+    if re.search(r'\block(?:\s+\w+){0,2}\s+up\b', q_low) and not (q_raw & _UP_KEEP):
+        q_raw.discard('up')
+        prim.discard('up')
+        tokens.discard('up')
     lbl_ws = [words(t.label) for t in tools]
     cat_ws = [words(t.category) for t in tools]
+    n = len(tools)
     lh = {tok: [any(w.startswith(tok) for w in ws) for ws in lbl_ws] for tok in tokens}
     ch = {tok: [any(w.startswith(tok) for w in ws) for ws in cat_ws] for tok in tokens}
-    n = len(tools)
     weight = {tok: math.log(1 + n / max(1, sum(lh[tok][j] or ch[tok][j] for j in range(n)))) * (2.5 if tok in prim else 1.0) for tok in tokens}
-    want_cb = bool(primary & {'cb', 'breaker', 'breakers', 'circuit'})
-    want_emg = 'emergency' in primary
-    pos_q = {'on', 'arm', 'enable', 'engage', 'down', 'dn', 'extend', 'open'}
-    neg_q = {'off', 'safe', 'disable', 'disengage', 'up', 'retract', 'close'}
-    want_on = bool(q_raw & pos_q) and not (q_raw & neg_q)
-    want_off = bool(q_raw & neg_q) and not (q_raw & pos_q)
-    want_ap_on = bool(primary & {'autopilot', 'ap'}) and not (q_raw & {'off', 'disengage', 'disconnect', 'paddle'})
-    want_wpn_rel = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser', 'fox1', 'fox2', 'fox3'})
-    want_pickle = bool(primary & {'pickle', 'rifle', 'magnum', 'bruiser'})
-    want_tgp = bool(primary & {'tgp', 'tpod', 'litening', 'sniper', 'targeting'})
-    want_hts = bool(primary & {'hts', 'harm', 'sead'})
-    on_sfx = ('- on', '- arm', '- master arm', '- fcr', '- opr', '- xmit', '- main pwr', '- open', '- extend', '- down', '- dn')
-    off_sfx = ('- off', '- safe', '- close', '- retract', '- up')
-    rel_kw = ('bomb release', 'weapon release', 'weapons: release', 'store release', 'wpn rel', 'weapon fire', 'gun trigger', 'second trigger detent')
+    hornet = any('gun trigger - second detent' in t.label.lower() for t in tools)
     scored: list[tuple[float, int]] = []
     for i, t in enumerate(tools):
         s = sum(weight[tok] * (1.0 if lh[tok][i] else 0.35) for tok in tokens if lh[tok][i] or ch[tok][i])
         if s <= 0:
             continue
-        lbl_l = t.label.lower()
-        low = lbl_l + ' ' + t.category.lower()
-        iface = getattr(t, 'interface', '')
-        s *= 0.2 if (not want_cb and ('circuit breaker' in low or lbl_l.startswith('cb ') or ' cb ' in low)) else 1.0
-        s *= 0.4 if (not want_emg and 'emergency' in lbl_l) else 1.0
-        s *= 0.35 if ' else ' in lbl_l else 1.0
-        s *= 0.85 if iface == 'fixed_step' else (0.65 if (iface == 'set_state' and ('button' in lbl_l or 'pushbutton' in lbl_l)) else (1.12 if iface == 'bind' else 1.0))
-        s *= 0.25 if (want_ap_on and any(d in lbl_l for d in ('disengage', 'paddle', 'disconnect'))) else 1.0
-        s *= 0.2 if (want_wpn_rel and any(r in lbl_l for r in ('- release', 'press/release', 'released'))) else (1.45 if (want_wpn_rel and any(rk in lbl_l for rk in rel_kw)) else (0.35 if (want_pickle and any(sk in lbl_l for sk in ('function', 'selector', 'mode'))) else 1.0))
-        s *= 0.4 if (any(v in lbl_l for v in ('volume', 'audio', 'test', 'fov')) and not (q_raw & {'volume', 'audio', 'test', 'fov'})) else 1.0
-        s *= 1.25 if ((want_tgp and 'right hdpt' in lbl_l) or (want_hts and 'left hdpt' in lbl_l)) else (0.3 if ((want_tgp and 'left' not in q_raw and 'left hdpt' in lbl_l) or (want_hts and 'right' not in q_raw and 'right hdpt' in lbl_l)) else 1.0)
-        s *= 0.7 if ((want_on or want_off) and any(x in lbl_l for x in ('arm/off', 'on/off', 'up/dn', 'up/down'))) else 1.0
-        s *= 1.3 if ((want_on and lbl_l.endswith(on_sfx)) or (want_off and lbl_l.endswith(off_sfx))) else (0.5 if ((want_on and lbl_l.endswith(off_sfx)) or (want_off and lbl_l.endswith(on_sfx))) else 1.0)
+        s *= _rank_tool_multiplier(t, q_raw, primary, hornet)
         scored.append((s, i))
     return [tools[i] for _, i in sorted(scored, key=lambda p: (-p[0], p[1]))]
 
@@ -691,13 +718,22 @@ def search_bindings(profile: Path, query: str = "", aircraft: str = "", only_bou
 
 
 # slate: nodes/dcsctl/adapters/dcs_tools/tactical_brief
-# intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase using aircraft-aware normalized fuel units.
-# contract: Keep <26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). snap = tactical.fetch_tactical_snapshot(profile). obs = flight_observation.snapshot(profile).get('fields', {}). own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY (ZERO imports, NEVER touch sys.modules): def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
+# intent: Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase, falling back cleanly to live Falcon BMS RWR picture when DCS is offline.
+# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use sim_registry, DcsctlError, tactical, flight_observation, format_gci_picture, tactical_divert_flow (all in scope). Signature: def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). Try: snap = tactical.fetch_tactical_snapshot(profile); obs = flight_observation.snapshot(profile).get('fields', {}). Except (DcsctlError, OSError): (if mode == 'picture': bms = sim_registry.load_plugin('bms'); rwr = getattr(bms, 'rwr_picture', None); pic = str(rwr() or '') if callable(rwr) else ''; (if pic: return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'})); raise. own_x = float(obs.get('self.Position.x', 0.0) or 0.0); own_z = float(obs.get('self.Position.z', 0.0) or 0.0); own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY: def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')
 def tactical_brief(profile: Path, mode: str) -> dict[str, Any]:
     if mode not in ('picture', 'divert'):
         raise ValueError('mode must be picture or divert.')
-    snap = tactical.fetch_tactical_snapshot(profile)
-    obs = flight_observation.snapshot(profile).get('fields', {})
+    try:
+        snap = tactical.fetch_tactical_snapshot(profile)
+        obs = flight_observation.snapshot(profile).get('fields', {})
+    except (DcsctlError, OSError):
+        if mode == 'picture':
+            bms = sim_registry.load_plugin('bms')
+            rwr = getattr(bms, 'rwr_picture', None)
+            pic = str(rwr() or '') if callable(rwr) else ''
+            if pic:
+                return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'}
+        raise
     own_x = float(obs.get('self.Position.x', 0.0) or 0.0)
     own_z = float(obs.get('self.Position.z', 0.0) or 0.0)
     own_hdg = float(obs.get('self.Heading', 0.0) or 0.0) * 57.2957795 % 360.0

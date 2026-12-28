@@ -1,17 +1,18 @@
 {
   "slate": 3,
   "name": "compact_hud_text",
-  "intent": "Strip [Debug] lines and markdown formatting including backticks, collapse whitespace, and truncate to max_chars for the top-center DCS HUD box.",
-  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' ', remove characters in `[`*_#]` via `re.sub(r'[`*_#]+', '', cleaned)`, collapse whitespace with `re.sub(r'\\s+', ' ', ...).strip()`. If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. Unit Check ONLY: def test_compact(): assert compact_hud_text('Use `/commands` or **bold**\\n[Debug] x') == 'Use /commands or bold'",
+  "intent": "Strip [Debug] lines, markdown formatting, and verbose unverified/keybind boilerplate, collapse whitespace, and cap at max_chars (default 480) for the adaptive cross-sim HUD banner.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use HUD_MAX_CHARS, re (in scope). Signature: def compact_hud_text(text: str, max_chars: int = HUD_MAX_CHARS) -> str:. Drop lines whose stripped text starts with '[Debug]'. Join remaining non-empty stripped lines with ' '. Strip verbose boilerplate: `cleaned = re.sub(r'\\s*\\[Keybind:[^\\]]*\\]', '', cleaned)`, `cleaned = re.sub(r'\\s*Aircraft effect unverified;\\s*no retry\\.?', '', cleaned, flags=re.IGNORECASE)`, `cleaned = re.sub(r':\\s*sent and released\\.?', ': sent.', cleaned, flags=re.IGNORECASE)`. Remove markdown chars with `re.sub(r'[`*_#]+', '', cleaned)`, collapse whitespace with `re.sub(r'\\s+', ' ', cleaned).strip()`. If max_chars < 4: return cleaned[: max(0, max_chars)].rstrip(). If len(cleaned) <= max_chars: return cleaned. Return cleaned[: max_chars - 3].rstrip() + '...'. Unit Check ONLY: def test_compact(): assert compact_hud_text('Use `/commands` or **bold**\\n[Debug] x') == 'Use /commands or bold' and compact_hud_text('Pilot Salute: sent and released. Aircraft effect unverified; no retry. [Keybind: S]') == 'Pilot Salute: sent.'",
   "check": [
     "def test_compact_hud_text():",
-    "    assert compact_hud_text('Use `/commands` or **bold**\\n[Debug] x') == 'Use /commands or bold'"
+    "    assert compact_hud_text('Use `/commands` or **bold**\\n[Debug] x') == 'Use /commands or bold'",
+    "    assert compact_hud_text('Pilot Salute: sent and released. Aircraft effect unverified; no retry. [Keybind: S]') == 'Pilot Salute: sent.'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/hud_banner/compact_hud_text",
     "state": "passed",
-    "timestamp": 1798367921418,
-    "sourceHash": "sha256:0c3c70085c6acb0c8d07804224a469d266eceba7113a9ab36100b86a3618d98b",
+    "timestamp": 1798427626931,
+    "sourceHash": "sha256:4778ed15ceebbe68d50186c56d2905f90eb098c7ee3228c912d3d27ddd2377c5",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -25,5 +26,5 @@
     "import re"
   ],
   "codeFile": "compact_hud_text.py",
-  "codeHash": "sha256:0c3c70085c6acb0c8d07804224a469d266eceba7113a9ab36100b86a3618d98b"
+  "codeHash": "sha256:4778ed15ceebbe68d50186c56d2905f90eb098c7ee3228c912d3d27ddd2377c5"
 }

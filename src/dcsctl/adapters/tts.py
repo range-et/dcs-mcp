@@ -3,14 +3,16 @@
 from dcsctl.core.tts import SpeechPriority, apply_radio_filter_pcm
 from typing import Protocol, Any
 import subprocess
+import threading
+from dcsctl.adapters.sapi_worker import PersistentSapiWorker, register_worker, speak_with_persistent_sapi, play_pcm16_interruptible, resolve_output_device
 import os
 import sys
 import tempfile
 import wave
 from pathlib import Path
-import threading
 from dcsctl.adapters.dcs_paths import local_data_dir
 import importlib
+from collections import OrderedDict
 from dcsctl.core.tts import SpeechUtterance, enqueue_utterance
 
 
@@ -40,11 +42,13 @@ _PLAY_WAV_SCRIPT = (
     "(New-Object System.Media.SoundPlayer $env:DCSCTL_TTS_WAV).PlaySync()"
 )
 
-TTS_VOICES: tuple[str, ...] = ("af_heart", "af_bella", "af_nova", "af_sky", "sapi")
+TTS_VOICES: tuple[str, ...] = ("sapi_female", "af_heart", "af_bella", "af_nova", "af_sky", "sapi")
 KOKORO_ASSET_PAIRS: tuple[tuple[str, str], ...] = (
     ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin"),
     ("kokoro-v1.0.onnx", "voices-v1.0.bin"),
 )
+KOKORO_CACHE_MAX = 64
+KOKORO_CACHE_MAX_CHARS = 80
 
 
 # slate: nodes/dcsctl/adapters/tts/SpeechBackend
@@ -83,18 +87,41 @@ class WindowsSapiBackend:
     """Zero-dependency offline Windows SAPI speech synthesizer (CPU only)."""
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/__init__
-    # intent: Initialize WindowsSapiBackend with optional VHF radio bandpass filter mode.
-    # contract: Deterministic typed method __init__ on WindowsSapiBackend.
-    def __init__(self, *, radio_effect: bool = False) -> None:
+    # intent: Initialize WindowsSapiBackend with female persistent-worker option, radio filter profile/gain, speed, output device, and cancel event.
+    # contract: Keep <14 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), and explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'
+    def __init__(
+        self,
+        *,
+        radio_effect: bool = False,
+        female: bool = False,
+        speed: float = 1.0,
+        profile: str = "intercom",
+        gain: float = 1.2,
+        device_name: str = "",
+    ) -> None:
         self.radio_effect = radio_effect
+        self.female = female
+        self.speed = speed
+        self.profile = profile
+        self.gain = gain
+        self.device_name = device_name
+        self._cancel = threading.Event()
+        self._worker: PersistentSapiWorker | None = None
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/speak
-    # intent: Invoke Windows System.Speech via _run_powershell directly or through pure-stdlib VHF radio bandpass PCM filtering when radio_effect is enabled.
-    # contract: Keep <26 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). ZERO imports! In Unit Check, write ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
+    # intent: Speak via warm persistent female SAPI worker with interruptible intercom DSP when female=True, or legacy PowerShell System.Speech when female=False.
+    # contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. self._cancel.clear(). If self.female: (if self._worker is None: self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))); played = speak_with_persistent_sapi(self._worker, text, self._cancel, radio_effect=self.radio_effect, profile=self.profile, gain=self.gain, device_name=self.device_name); (if played or self._cancel.is_set(): return). If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate, profile=self.profile, gain=self.gain) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). Unit Check ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
     def speak(self, text: str) -> None:
         platform = sys.platform
         if platform != 'win32' or not text.strip():
             return
+        self._cancel.clear()
+        if self.female:
+            if self._worker is None:
+                self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))
+            played = speak_with_persistent_sapi(self._worker, text, self._cancel, radio_effect=self.radio_effect, profile=self.profile, gain=self.gain, device_name=self.device_name)
+            if played or self._cancel.is_set():
+                return
         if not self.radio_effect:
             _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text})
             return
@@ -105,11 +132,19 @@ class WindowsSapiBackend:
                 with wave.open(wav_path, 'rb') as wf:
                     params = wf.getparams()
                     raw = wf.readframes(wf.getnframes())
-                    filtered = apply_radio_filter_pcm(raw, params.framerate) if params.sampwidth == 2 and params.nchannels == 1 else raw
+                    filtered = apply_radio_filter_pcm(raw, params.framerate, profile=self.profile, gain=self.gain) if params.sampwidth == 2 and params.nchannels == 1 else raw
                 with wave.open(wav_path, 'wb') as out_wf:
                     out_wf.setparams(params)
                     out_wf.writeframes(filtered)
                 _run_powershell(_PLAY_WAV_SCRIPT, env)
+
+    # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/interrupt
+    # intent: Immediately interrupt any active WindowsSapiBackend speech playback for sub-100 ms barge-in.
+    # contract: Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def interrupt(self) -> None:. self._cancel.set(). If self._worker is not None: self._worker.cancel(). Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True); b.interrupt(); assert b._cancel.is_set()
+    def interrupt(self) -> None:
+        self._cancel.set()
+        if self._worker is not None:
+            self._worker.cancel()
 
 
 # slate: nodes/dcsctl/adapters/tts/SpeechQueue
@@ -151,13 +186,34 @@ class SpeechQueue:
             return head.text
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/set_muted
-    # intent: Mute (clearing pending items) or resume speech playback.
-    # contract: Deterministic typed method set_muted on SpeechQueue.
+    # intent: Mute (clearing pending items and interrupting active speech immediately) or resume speech playback.
+    # contract: Keep <10 lines, ZERO blank lines, ZERO imports. Signature: def set_muted(self, muted: bool) -> None:. With self._lock: self.muted = muted; (if muted: self._items = ()). If muted: self.interrupt(clear_queue=False). Unit Check ONLY: def test_sm(): sq = SpeechQueue(); sq.set_muted(True); assert sq.muted is True
     def set_muted(self, muted: bool) -> None:
         with self._lock:
             self.muted = muted
             if muted:
                 self._items = ()
+        if muted:
+            self.interrupt(clear_queue=False)
+
+    # slate: nodes/dcsctl/adapters/tts/SpeechQueue/interrupt
+    # intent: Non-blocking barge-in interrupt that optionally flushes pending utterances and immediately halts active backend audio without acquiring _play_lock.
+    # contract: Keep <10 lines, ZERO blank lines, ZERO imports. NEVER acquire self._play_lock! Signature: def interrupt(self, clear_queue: bool = True) -> None:. If clear_queue: with self._lock: self._items = (). fn = getattr(self.backend, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_sqi(): sq = SpeechQueue(); sq.enqueue('hi'); sq.interrupt(); assert sq.speak_next() == ''
+    def interrupt(self, clear_queue: bool = True) -> None:
+        if clear_queue:
+            with self._lock:
+                self._items = ()
+        fn = getattr(self.backend, 'interrupt', None)
+        if callable(fn):
+            fn()
+
+    # slate: nodes/dcsctl/adapters/tts/SpeechQueue/warm
+    # intent: Warm up the underlying SpeechBackend off the UI thread if it exposes a warm() method.
+    # contract: Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def warm(self) -> None:. fn = getattr(self.backend, 'warm', None). If callable(fn): fn(). Unit Check ONLY: def test_sqw(): SpeechQueue().warm()
+    def warm(self) -> None:
+        fn = getattr(self.backend, 'warm', None)
+        if callable(fn):
+            fn()
 
 
 # slate: nodes/dcsctl/adapters/tts/default_kokoro_dir
@@ -174,8 +230,8 @@ class KokoroBackend:
     """Optional local CPU neural female TTS backend with automatic SAPI fallback."""
 
     # slate: nodes/dcsctl/adapters/tts/KokoroBackend/__init__
-    # intent: Initialize KokoroBackend with voice preset, radio filter flag, model cache dir, speech speed, and fallback backend.
-    # contract: Keep <12 lines, ZERO blank lines. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect), self._lock = threading.Lock(), and CRITICAL: explicitly type-annotate `self._engine: Any = None` (including `: Any` so mypy passes!). ZERO imports! In Unit Check, write ONLY: def test_ki(): assert True
+    # intent: Initialize KokoroBackend with voice preset, intercom DSP profile/gain, output device, bounded LRU PCM cache, cancel event, and female SAPI fallback.
+    # contract: Keep <18 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, profile: str = 'intercom', gain: float = 1.2, device_name: str = '', fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name), self._lock = threading.Lock(), self._cancel = threading.Event(), explicitly annotate `self._engine: Any = None`, and explicitly annotate `self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()`. Unit Check ONLY: def test_ki(tmp_path): kb = KokoroBackend('af_bella', model_dir=tmp_path); assert kb.voice == 'af_bella' and kb.profile == 'intercom'
     def __init__(
         self,
         voice: str = "af_heart",
@@ -183,15 +239,23 @@ class KokoroBackend:
         radio_effect: bool = True,
         model_dir: Path | None = None,
         speed: float = 1.05,
+        profile: str = "intercom",
+        gain: float = 1.2,
+        device_name: str = "",
         fallback: SpeechBackend | None = None,
     ) -> None:
-        self.voice = voice or 'af_heart'
+        self.voice = voice or "af_heart"
         self.radio_effect = radio_effect
         self.model_dir = model_dir if model_dir is not None else default_kokoro_dir()
         self.speed = speed
-        self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect)
+        self.profile = profile
+        self.gain = gain
+        self.device_name = device_name
+        self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name)
         self._lock = threading.Lock()
+        self._cancel = threading.Event()
         self._engine: Any = None
+        self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()
 
     # slate: nodes/dcsctl/adapters/tts/KokoroBackend/_resolve_assets
     # intent: Locate cached Kokoro ONNX model and voices binary pair inside self.model_dir, or return None if absent.
@@ -204,47 +268,114 @@ class KokoroBackend:
                 return mp, vp
         return None
 
+    # slate: nodes/dcsctl/adapters/tts/KokoroBackend/warm
+    # intent: Pre-load the Kokoro ONNX engine once off the UI thread so the first spoken cockpit reply has no cold-start delay.
+    # contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def warm(self) -> bool:. assets = self._resolve_assets(). If assets is None: return False. Try: kokoro_mod = importlib.import_module('kokoro_onnx'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); return True. Except Exception: return False. Unit Check ONLY: def test_kw(tmp_path): assert KokoroBackend(model_dir=tmp_path).warm() is False
+    def warm(self) -> bool:
+        assets = self._resolve_assets()
+        if assets is None:
+            return False
+        try:
+            kokoro_mod = importlib.import_module('kokoro_onnx')
+            with self._lock:
+                if self._engine is None:
+                    self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))
+            return True
+        except Exception:
+            return False
+
     # slate: nodes/dcsctl/adapters/tts/KokoroBackend/speak
-    # intent: Synthesize and play speech with Kokoro ONNX (applying VHF radio filter when enabled), falling back cleanly to Windows SAPI when optional deps or model assets are absent.
-    # contract: Keep <34 lines, ZERO blank lines, MAX 4 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. If not text.strip(): return. assets = self._resolve_assets(). If assets is None: self._fallback.speak(text); return. Try: kokoro_mod = importlib.import_module('kokoro_onnx'); np = importlib.import_module('numpy'); sd = importlib.import_module('sounddevice'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); samples, sr = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us'); if self.radio_effect: pcm16 = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes(); filtered = apply_radio_filter_pcm(pcm16, sample_rate=int(sr)); sd.play(np.frombuffer(filtered, dtype='<i2'), samplerate=int(sr), blocking=True); else: sd.play(samples, samplerate=int(sr), blocking=True). Except Exception: self._fallback.speak(text). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_ks(): assert True
+    # intent: Synthesize (with bounded LRU PCM cache for short callouts), apply intercom/VHF DSP, and play interruptibly via sounddevice with automatic SAPI fallback.
+    # contract: Keep <40 lines, ZERO blank lines, ZERO imports, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. If not text.strip(): return. self._cancel.clear(). assets = self._resolve_assets(). If assets is None: self._fallback.speak(text); return. key = (text, self.voice, self.speed, self.radio_effect, self.profile, self.gain). Try: with self._lock: cached = self._cache.get(key); (if cached is not None: self._cache.move_to_end(key)); if cached is not None: pcm, sr = cached; else: kokoro_mod = importlib.import_module('kokoro_onnx'); np = importlib.import_module('numpy'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); samples, sr_raw = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us'); sr = int(sr_raw); raw_pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes(); pcm = apply_radio_filter_pcm(raw_pcm, sample_rate=sr, profile=self.profile, gain=self.gain) if self.radio_effect else raw_pcm; (if len(text) <= KOKORO_CACHE_MAX_CHARS: with self._lock: (if len(self._cache) >= KOKORO_CACHE_MAX: self._cache.popitem(last=False)); self._cache[key] = (pcm, sr)). If self._cancel.is_set(): return. dev = resolve_output_device(self.device_name). played = play_pcm16_interruptible(pcm, sr, self._cancel, device=dev). If not played and not self._cancel.is_set(): self._fallback.speak(text). Except Exception: (if not self._cancel.is_set(): self._fallback.speak(text)). Unit Check ONLY: def test_ks(tmp_path): seen = []; fb = type('F', (), {'speak': lambda self, t: seen.append(t)})(); kb = KokoroBackend(model_dir=tmp_path, fallback=fb); kb.speak('hi'); assert seen == ['hi']
     def speak(self, text: str) -> None:
         if not text.strip():
             return
+        self._cancel.clear()
         assets = self._resolve_assets()
         if assets is None:
             self._fallback.speak(text)
             return
+        key = (text, self.voice, self.speed, self.radio_effect, self.profile, self.gain)
         try:
-            kokoro_mod = importlib.import_module('kokoro_onnx')
-            np = importlib.import_module('numpy')
-            sd = importlib.import_module('sounddevice')
             with self._lock:
-                if self._engine is None:
-                    self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))
-                samples, sr = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us')
-                if self.radio_effect:
-                    pcm16 = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes()
-                    filtered = apply_radio_filter_pcm(pcm16, sample_rate=int(sr))
-                    sd.play(np.frombuffer(filtered, dtype='<i2'), samplerate=int(sr), blocking=True)
-                else:
-                    sd.play(samples, samplerate=int(sr), blocking=True)
+                cached = self._cache.get(key)
+                if cached is not None:
+                    self._cache.move_to_end(key)
+            if cached is not None:
+                pcm, sr = cached
+            else:
+                kokoro_mod = importlib.import_module('kokoro_onnx')
+                np = importlib.import_module('numpy')
+                with self._lock:
+                    if self._engine is None:
+                        self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))
+                samples, sr_raw = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us')
+                sr = int(sr_raw)
+                raw_pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes()
+                pcm = apply_radio_filter_pcm(raw_pcm, sample_rate=sr, profile=self.profile, gain=self.gain) if self.radio_effect else raw_pcm
+                if len(text) <= KOKORO_CACHE_MAX_CHARS:
+                    with self._lock:
+                        if len(self._cache) >= KOKORO_CACHE_MAX:
+                            self._cache.popitem(last=False)
+                        self._cache[key] = (pcm, sr)
+            if self._cancel.is_set():
+                return
+            dev = resolve_output_device(self.device_name)
+            played = play_pcm16_interruptible(pcm, sr, self._cancel, device=dev)
+            if not played and not self._cancel.is_set():
+                self._fallback.speak(text)
         except Exception:
-            self._fallback.speak(text)
+            if not self._cancel.is_set():
+                self._fallback.speak(text)
+
+    # slate: nodes/dcsctl/adapters/tts/KokoroBackend/interrupt
+    # intent: Immediately interrupt any active KokoroBackend or fallback playback for sub-100 ms barge-in.
+    # contract: Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def interrupt(self) -> None:. self._cancel.set(). fn = getattr(self._fallback, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_kint(tmp_path): kb = KokoroBackend(model_dir=tmp_path); kb.interrupt(); assert kb._cancel.is_set()
+    def interrupt(self) -> None:
+        self._cancel.set()
+        fn = getattr(self._fallback, 'interrupt', None)
+        if callable(fn):
+            fn()
 
 
 # slate: nodes/dcsctl/adapters/tts/create_speech_backend
-# intent: Instantiate the selected speech backend (Kokoro neural female voice or legacy Windows SAPI) with optional VHF radio filtering.
-# contract: Keep <8 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None) -> SpeechBackend:. If voice.strip().lower() == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_csb(): assert isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)
+# intent: Instantiate the selected speech backend (fast persistent female SAPI, legacy Windows SAPI, or Kokoro neural voice) with intercom DSP profile, gain, speed, and output device.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> SpeechBackend:. key = voice.strip().lower(). If key in ('sapi_female', 'zira'): return WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name). If key == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect, female=False, speed=speed, profile=profile, gain=gain, device_name=device_name). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name). Unit Check ONLY: def test_csb(): b = create_speech_backend('sapi_female'); assert isinstance(b, WindowsSapiBackend) and b.female is True and isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)
 def create_speech_backend(
     voice: str = "af_heart",
     *,
     radio_effect: bool = True,
     model_dir: Path | None = None,
+    speed: float = 1.0,
+    profile: str = "intercom",
+    gain: float = 1.2,
+    device_name: str = "",
 ) -> SpeechBackend:
-    if voice.strip().lower() == 'sapi':
-        return WindowsSapiBackend(radio_effect=radio_effect)
+    key = voice.strip().lower()
+    if key in ("sapi_female", "zira"):
+        return WindowsSapiBackend(
+            radio_effect=radio_effect,
+            female=True,
+            speed=speed,
+            profile=profile,
+            gain=gain,
+            device_name=device_name,
+        )
+    if key == "sapi":
+        return WindowsSapiBackend(
+            radio_effect=radio_effect,
+            female=False,
+            speed=speed,
+            profile=profile,
+            gain=gain,
+            device_name=device_name,
+        )
     return KokoroBackend(
-        voice=voice.strip() or 'af_heart',
+        voice=voice.strip() or "af_heart",
         radio_effect=radio_effect,
-        model_dir=model_dir
+        model_dir=model_dir,
+        speed=speed,
+        profile=profile,
+        gain=gain,
+        device_name=device_name,
     )

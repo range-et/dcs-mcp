@@ -72,8 +72,9 @@ def chat_lua() -> Any:
         return w
       end
       package.preload.Window = function() return {new=function(x,y,w,h,t)
-        local obj=widget(t); obj:setBounds(x,y,w,h); return obj end} end
-      package.preload.EditBox = function() return {new=widget} end
+        local obj=widget(t); obj:setBounds(x,y,w,h); obj.setHasCursor=noop; return obj end} end
+      package.preload.EditBox = function() return {new=function(t)
+        local obj=widget(t); obj.setHasCursor=nil; return obj end} end
       package.preload.Button = function() return {new=widget} end
       package.preload.Static = function() return {new=widget} end
       package.preload.Skin = function() return setmetatable({},
@@ -359,9 +360,23 @@ def test_native_install_independent_restore(
 def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) -> None:
     g = chat_lua.globals()
     hud_window, hud_title, hud_body = g.widgets[8], g.widgets[9], g.widgets[10]
+    status_window, status_label = g.widgets[11], g.widgets[12]
     assert not hud_window.visible
-    assert list(hud_window.bounds.values()) == [500, 16, 920, 84]
+    assert not status_window.visible
+    assert list(hud_window.bounds.values()) == [500, 46, 920, 84]
     assert not g.locked
+
+    # Persistent status pill reads hud-status.txt without locking input and hides on removal.
+    g.files["test/dcsctl\\chat\\hud-status.txt"] = "listening\n● JOKER LISTENING · FA-18C"
+    g.now = 10.3
+    g.callbacks.onSimulationFrame()
+    assert status_window.visible
+    assert status_label.text == "● JOKER LISTENING · FA-18C"
+    assert not g.locked
+    del g.files["test/dcsctl\\chat\\hud-status.txt"]
+    g.now = 10.6
+    g.callbacks.onSimulationFrame()
+    assert not status_window.visible
 
     # New HUD banner shows top-center with separate title and body without locking keyboard input.
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = (
@@ -409,19 +424,19 @@ def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) ->
 def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     g = chat_lua.globals()
     hud_title, hud_body = g.widgets[9], g.widgets[10]
-    # 104 ASCII + '°' (bytes 105..106) splits '°' -> cleanly drops it before '...'
-    utf8_split = ("A" * 104) + "°" + ("B" * 20)
+    # 476 ASCII + '°' (bytes 477..478) splits '°' at 477-byte cutoff -> drops it before '...'
+    utf8_split = ("A" * 476) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-5\n5\nok\nJOKER\n{utf8_split}"
     g.now = 22
     g.callbacks.onSimulationFrame()
-    assert hud_body.text == ("A" * 104) + "..."
+    assert hud_body.text == ("A" * 476) + "..."
     ok_skin = hud_title.skin
-    # 103 ASCII + '°' (bytes 104..105) fits complete '°' inside 105 bytes -> keeps '°'
-    utf8_exact = ("A" * 103) + "°" + ("B" * 20)
+    # 475 ASCII + '°' (bytes 476..477) fits complete '°' inside 477 bytes -> keeps '°'
+    utf8_exact = ("A" * 475) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-6\n5\nok\nJOKER\n{utf8_exact}"
     g.now = 22.5
     g.callbacks.onSimulationFrame()
-    assert hud_body.text == ("A" * 103) + "°..."
+    assert hud_body.text == ("A" * 475) + "°..."
 
     # Matching-ID blocked HUD banner written with native-response.txt is NOT overwritten by ok.
     g.hotkey()
@@ -452,14 +467,14 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     assert hud_body.text == "Blocked: destructive command"
     assert hud_title.skin != ok_skin
 
-    # Lead-byte boundary (nextByte >= 192: 105 ASCII + '°') keeps all 105 ASCII bytes,
+    # Lead-byte boundary (nextByte >= 192: 477 ASCII + '°') keeps all 477 ASCII bytes,
     # and empty title falls back to 'JOKER'.
-    utf8_lead = ("A" * 105) + "°" + ("B" * 20)
+    utf8_lead = ("A" * 477) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-7\n5\nok\n\n{utf8_lead}"
     g.now = 25
     g.callbacks.onSimulationFrame()
     assert hud_title.text == "JOKER"
-    assert hud_body.text == ("A" * 105) + "..."
+    assert hud_body.text == ("A" * 477) + "..."
 
 
 def test_hud_infer_tone_distinguishes_warn_error_and_ok(chat_lua: Any) -> None:
@@ -545,8 +560,9 @@ def test_hud_screen_size_centering_and_error_fallback(screen_fn: str, expected_x
         table.insert(widgets, w); return w
       end
       package.preload.Window = function() return {new=function(x,y,w,h,t)
-        local obj=widget(t); obj:setBounds(x,y,w,h); return obj end} end
-      package.preload.EditBox = function() return {new=widget} end
+        local obj=widget(t); obj:setBounds(x,y,w,h); obj.setHasCursor=noop; return obj end} end
+      package.preload.EditBox = function() return {new=function(t)
+        local obj=widget(t); obj.setHasCursor=nil; return obj end} end
       package.preload.Button = function() return {new=widget} end
       package.preload.Static = function() return {new=widget} end
       package.preload.Skin = function() return setmetatable({},
@@ -639,3 +655,54 @@ def test_lua_infer_hud_tone_matches_python_property(prefix: str, body: str) -> N
         assert _LUA_HUD_HELPERS.globals()._inferHudTone(non_ascii_lead) == infer_hud_tone(
             non_ascii_lead
         )
+
+
+def test_top_hud_banner_word_wraps_long_messages_without_clipping(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_window, hud_body = g.widgets[8], g.widgets[10]
+    long_msg = (
+        "Missile launch at 2 o-clock, 6.4 NM, SA-3 inbound! "
+        "Break right hard, drop nose, Auto-CMS dispensing chaff and flares automatically."
+    )
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"300-1\n18\nwarn\nJOKER · CMS\n{long_msg}"
+    g.now = 50.0
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    assert "\n" in hud_body.text
+    assert all(len(line) <= 72 for line in hud_body.text.splitlines())
+    assert list(hud_window.bounds.values())[3] >= 100
+
+
+def test_top_hud_persistent_scrolling_log_and_status_underscore_cleanup(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_window, hud_title, hud_body = g.widgets[8], g.widgets[9], g.widgets[10]
+    status_label = g.widgets[12]
+
+    # Status pill strips module suffixes and underscores so dxgui renders cleanly.
+    g.files["test/dcsctl\\chat\\hud-status.txt"] = "ok\n● JOKER READY · FA-18C_hornet [BVR_COMBAT]"
+    g.now = 60.0
+    g.callbacks.onSimulationFrame()
+    assert status_label.text == "● JOKER READY · FA-18C [BVR COMBAT]"
+
+    # Persistent ttl>=120 appends rolling YOU/JOKER entries (latest at bottom), never dissolves,
+    # and caps at 10 entries.
+    for idx in range(1, 13):
+        speaker = "YOU" if idx % 2 else "JOKER"
+        g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"400-{idx}\n120\nok\n{speaker}\nMsg {idx}"
+        g.now = 60.0 + idx * 0.5
+        g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    assert hud_title.text == "JOKER"
+    assert "YOU: Msg 1\n" not in hud_body.text
+    assert "JOKER: Msg 2\n" not in hud_body.text
+    assert "YOU: Msg 3\n" in hud_body.text
+    assert hud_body.text.endswith("JOKER: Msg 12")
+    # Never dissolves even 500s later
+    g.now = 600.0
+    g.callbacks.onSimulationFrame()
+    assert hud_window.visible
+    # Cleared explicitly with ttl=0
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "400-99\n0\nok\n\n"
+    g.now = 601.0
+    g.callbacks.onSimulationFrame()
+    assert not hud_window.visible

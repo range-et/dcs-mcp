@@ -239,12 +239,38 @@ namespace JokerTelemetry.Tests
             Check(sb.ToString() == expected, "JSON formatting and escaping exact match");
         }
 
+        private static void TestHudWireParsers()
+        {
+            Check(TelemetryHelpers.ParseHudStatusWire(null) == null, "ParseHudStatusWire null");
+            Check(TelemetryHelpers.ParseHudStatusWire("onlyone") == null, "ParseHudStatusWire single line");
+            Check(TelemetryHelpers.ParseHudStatusWire("ok\n   ") == null, "ParseHudStatusWire blank text");
+            TelemetryHelpers.HudStatusData st = TelemetryHelpers.ParseHudStatusWire("listening\r\n● JOKER LISTENING");
+            Check(st != null && st.Tone == "listening" && st.Text == "● JOKER LISTENING", "ParseHudStatusWire valid");
+            TelemetryHelpers.HudStatusData stUnknown = TelemetryHelpers.ParseHudStatusWire("weird\nREADY");
+            Check(stUnknown != null && stUnknown.Tone == "ok", "ParseHudStatusWire unknown tone falls back to ok");
+
+            Check(TelemetryHelpers.ParseHudBannerWire(null) == null, "ParseHudBannerWire null");
+            Check(TelemetryHelpers.ParseHudBannerWire("1\n5\nok\nJOKER") == null, "ParseHudBannerWire too few lines");
+            Check(TelemetryHelpers.ParseHudBannerWire("\n5\nok\nJOKER\nHi") == null, "ParseHudBannerWire blank id");
+            Check(TelemetryHelpers.ParseHudBannerWire("1\nbad\nok\nJOKER\nHi") == null, "ParseHudBannerWire non-int ttl");
+            Check(TelemetryHelpers.ParseHudBannerWire("1\n18\nok\nJOKER\n   ") == null, "ParseHudBannerWire blank body when ttl>0");
+            TelemetryHelpers.HudBannerData bdClear = TelemetryHelpers.ParseHudBannerWire("1-0\n0\nok\nJOKER\n");
+            Check(bdClear != null && bdClear.TtlSeconds == 0, "ParseHudBannerWire ttl=0 clear");
+            TelemetryHelpers.HudBannerData bd = TelemetryHelpers.ParseHudBannerWire("1-1\n18\nwarn\n\nSplash one bandit!");
+            Check(bd != null && bd.Id == "1-1" && bd.TtlSeconds == 18 && bd.Tone == "warn" && bd.Title == "JOKER" && bd.Body == "Splash one bandit!", "ParseHudBannerWire valid");
+            TelemetryHelpers.HudBannerData bdClamp = TelemetryHelpers.ParseHudBannerWire("1-2\n999\nthinking\nYOU\n" + new string('A', 600));
+            Check(bdClamp != null && bdClamp.TtlSeconds == 120 && bdClamp.Body.Length == 480, "ParseHudBannerWire clamps ttl and body");
+            TelemetryHelpers.HudBannerData bdNeg = TelemetryHelpers.ParseHudBannerWire("1-3\n-5\nerror\nERR\nDown");
+            Check(bdNeg != null && bdNeg.TtlSeconds == 0 && bdNeg.Tone == "error", "ParseHudBannerWire negative ttl clamps to 0");
+        }
+
         public static int Main()
         {
             TestResolveAndReadMember();
             TestCaches();
             TestSeekerAndCountermeasureClassifiers();
             TestAtomicJsonAndFormatting();
+            TestHudWireParsers();
             Console.WriteLine($"JokerTelemetry.Tests: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
         }

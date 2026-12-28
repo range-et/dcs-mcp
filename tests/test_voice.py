@@ -288,7 +288,7 @@ def voice_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.Cha
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "Listbox"):
+    for name in ("Tk", "Toplevel", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
@@ -300,6 +300,7 @@ def voice_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.Cha
         "Entry",
         "Combobox",
         "Checkbutton",
+        "Scrollbar",
         "Style",
     ):
         monkeypatch.setattr(ttk, name, MagicMock())
@@ -348,13 +349,17 @@ def test_chat_window_voice_auto_send_and_dictate(voice_window: chat_ui.ChatWindo
         {"role": "user", "text": "gear down"}
     ]
 
-    # Busy chat falls back to putting transcript in input box so nothing is lost.
+    # Busy auto-send queues the rapid voice command so nothing is trapped in the hidden entry box.
     voice_window._deliver_transcript("flaps half")
-    entry.insert.assert_called_with(0, "flaps half")
+    assert list(voice_window._queued_voice) == ["flaps half"]
+    voice_window._queued_voice.clear()
 
-    # Dictate-only mode appends to existing draft in entry box.
+    # Dictate-only mode inserts into empty entry box and appends to existing draft.
     voice_window.jobs.clear()
     voice_window.store.save_settings(ChatSettings(voice_auto_send=False))
+    entry.get.return_value = ""
+    voice_window._deliver_transcript("flaps half")
+    entry.insert.assert_called_with(0, "flaps half")
     entry.get.return_value = "existing"
     voice_window._deliver_transcript("command")
     entry.insert.assert_called_with(0, "existing command")
@@ -806,6 +811,12 @@ def test_chat_window_wake_start_error_and_settings_save(
             "af_heart",
             "F8",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(

@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Simulator-agnostic flight-phase constants, rolling telemetry ring defaults, and phase-scoped control keyword tables.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "import re",
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:167dd508d4b5f7df5f827229b020327e706017cea23593eedc7a6580263e45ed"
+}

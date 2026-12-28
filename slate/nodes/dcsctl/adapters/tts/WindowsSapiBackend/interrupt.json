@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "interrupt",
+  "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
+  "intent": "Immediately interrupt any active WindowsSapiBackend speech playback for sub-100 ms barge-in.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def interrupt(self) -> None:. self._cancel.set(). If self._worker is not None: self._worker.cancel(). Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True); b.interrupt(); assert b._cancel.is_set()",
+  "check": [
+    "def test_wsb_interrupt():",
+    "    b = WindowsSapiBackend(female=True)",
+    "    b.interrupt()",
+    "    assert b._cancel.is_set()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/interrupt",
+    "state": "passed",
+    "timestamp": 1798428186312,
+    "sourceHash": "sha256:362b662f4d9af82638e0e5ba646245021f4339ac530eda83b220fdbca36a397c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/adapters/tts/WindowsSapiBackend/__init__"
+  ],
+  "codeFile": "interrupt.py",
+  "codeHash": "sha256:362b662f4d9af82638e0e5ba646245021f4339ac530eda83b220fdbca36a397c"
+}

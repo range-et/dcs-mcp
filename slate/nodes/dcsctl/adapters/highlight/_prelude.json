@@ -8,6 +8,9 @@
   "imports": [
     "from dcsctl.core.clickable import CLICKABLE_MOD_DIRS"
   ],
+  "uses": [
+    "dcsctl/core/clickable/ClickableSwitch"
+  ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:ca647dd907550fe34751bb96e007a991a4ca47ee4565f6029511f030ef3d32bf"
+  "codeHash": "sha256:746799776a4dbc11217d75cd34dfc587238a9ef3859a74924bf72fb361576ae7"
 }

@@ -2,10 +2,32 @@
   "slate": 3,
   "name": "__init__",
   "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
-  "intent": "Initialize WindowsSapiBackend with optional VHF radio bandpass filter mode.",
-  "contract": "Deterministic typed method __init__ on WindowsSapiBackend.",
+  "intent": "Initialize WindowsSapiBackend with female persistent-worker option, radio filter profile/gain, speed, output device, and cancel event.",
+  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), and explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'",
+  "check": [
+    "def test_wsb_init():",
+    "    b = WindowsSapiBackend(female=True, speed=1.1, profile='vhf', gain=1.4, device_name='Headset')",
+    "    assert b.female is True and b.speed == 1.1 and b.profile == 'vhf' and b.gain == 1.4 and b.device_name == 'Headset'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/__init__",
+    "state": "passed",
+    "timestamp": 1798428183530,
+    "sourceHash": "sha256:6a1e7d3f4e6329fe6ab21175907a7d6bfc3c18cbc363e6bd2063fa51c0502db8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 0,
+  "imports": [
+    "import threading",
+    "from dcsctl.adapters.sapi_worker import PersistentSapiWorker"
+  ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:c55d862d8116c5bc617ba583219dfaf7e9a2244fec1779435fb4385fb1fc21ac"
+  "codeHash": "sha256:6a1e7d3f4e6329fe6ab21175907a7d6bfc3c18cbc363e6bd2063fa51c0502db8"
 }

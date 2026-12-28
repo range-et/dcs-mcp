@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "TelemetrySample",
+  "kind": "class",
+  "intent": "Timestamped normalized telemetry sample stored in Joker's rolling world-model ring buffer across DCS, BMS, and Nuclear Option.",
+  "contract": "Immutable StrictModel for TelemetrySample.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState"
+  ],
+  "codeFile": "TelemetrySample.py",
+  "codeHash": "sha256:8c4f3e8967e5a0650dcfe1ef7b81f786aedda1a05fbf78e51da708af678cf50c"
+}

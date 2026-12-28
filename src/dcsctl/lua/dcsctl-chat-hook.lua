@@ -16,15 +16,19 @@ local strata = {
 local window, entry, transcript, send, dismiss, normalSkin
 local focusStatus, typingSkin, flightSkin, completionHint
 local hudWindow, hudTitle, hudBody, hudSkins, hudBodySkin
+local statusWindow, statusLabel, statusSeen
 local completionText, completionId, completionChoice = '', '', ''
 local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
 local hudSeen, hudExpires = '', 0
+local hudLines = {}
 local api = DCS or Sim
 local dir = lfs.writedir() .. 'dcsctl\\chat\\'
 local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-response.txt'
 local hudPath = dir .. 'hud-banner.txt'
+local statusPath = dir .. 'hud-status.txt'
+local hudW, hudX = 920, 20
 local boot = tostring(os.time()) .. '-' .. tostring(math.floor(api.getRealTime() * 1000))
 local Input, Skin
 
@@ -50,9 +54,23 @@ end
 
 local function hideHud()
     hudExpires = 0
+    hudLines = {}
     if hudWindow then hudWindow:setVisible(false) end
     if hudTitle then hudTitle:setVisible(false) end
     if hudBody then hudBody:setVisible(false) end
+end
+
+local function scrollHudToLatest()
+    if not hudBody or not hudBody.getLineCount
+            or not hudBody.getLineTextLength or not hudBody.setSelectionNew then return end
+    local line = math.max(0, hudBody:getLineCount() - 1)
+    local column = hudBody:getLineTextLength(line)
+    hudBody:setSelectionNew(line, column, line, column)
+end
+
+local function hideStatus()
+    if statusWindow then statusWindow:setVisible(false) end
+    if statusLabel then statusLabel:setVisible(false) end
 end
 
 local function truncateUtf8(str, maxBytes)
@@ -88,26 +106,91 @@ local function inferHudTone(text)
     return 'ok'
 end
 
+local function wrapHudText(text, maxCols, maxLines)
+    local out, cur = {}, ''
+    for word in text:gmatch('%S+') do
+        if #cur == 0 then
+            cur = word
+        elseif #cur + 1 + #word <= maxCols then
+            cur = cur .. ' ' .. word
+        else
+            out[#out + 1] = cur
+            if #out >= maxLines then return table.concat(out, '\n'), #out end
+            cur = word
+        end
+    end
+    if #cur > 0 then out[#out + 1] = cur end
+    if #out == 0 then return '', 1 end
+    return table.concat(out, '\n'), #out
+end
+
 local function showHud(tone, title, body, ttl)
     if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
     if skin then hudTitle:setSkin(skin) end
     local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
     local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
-    if #cleanBody > 108 then cleanBody = truncateUtf8(cleanBody, 105):gsub('%s+$', '') .. '...' end
+    if #cleanBody > 480 then cleanBody = truncateUtf8(cleanBody, 477):gsub('%s+$', '') .. '...' end
+    local persist = (ttl or 18) >= 120
+    if persist then
+        local wrapped = wrapHudText(cleanBody, 84, 5)
+        hudLines[#hudLines + 1] = cleanTitle .. ': ' .. wrapped
+        while #hudLines > 10 do table.remove(hudLines, 1) end
+        local bodyH = 156
+        hudWindow:setBounds(hudX, 46, hudW, 38 + bodyH)
+        hudTitle:setBounds(14, 6, hudW - 28, 24)
+        hudBody:setBounds(14, 32, hudW - 28, bodyH)
+        hudTitle:setText(truncateUtf8(cleanTitle, 80))
+        hudBody:setText(table.concat(hudLines, '\n'))
+        scrollHudToLatest()
+        hudTitle:setVisible(true)
+        hudBody:setVisible(true)
+        hudWindow:setVisible(true)
+        hudExpires = 0
+        return
+    end
+    local wrapped, lines = wrapHudText(cleanBody, 72, 6)
+    local bodyH = 24 * lines + 16
+    local totalH = 38 + bodyH
+    hudWindow:setBounds(hudX, 46, hudW, totalH)
+    hudTitle:setBounds(14, 6, hudW - 28, 24)
+    hudBody:setBounds(14, 32, hudW - 28, bodyH)
     hudTitle:setText(truncateUtf8(cleanTitle, 80))
-    hudBody:setText(cleanBody)
+    hudBody:setText(wrapped)
+    scrollHudToLatest()
     hudTitle:setVisible(true)
     hudBody:setVisible(true)
     hudWindow:setVisible(true)
-    hudExpires = api.getRealTime() + math.max(1, math.min(30, ttl or 8))
+    hudExpires = api.getRealTime() + math.max(1, math.min(119, ttl or 18))
+end
+
+local function pollStatus()
+    if not statusWindow or not statusLabel then return end
+    local file = io.open(statusPath, 'rb')
+    if not file then
+        if statusSeen ~= nil then hideStatus(); statusSeen = nil end
+        return
+    end
+    local wire = file:read(256) or ''
+    file:close()
+    if wire == statusSeen then return end
+    statusSeen = wire
+    local tone, text = wire:match('^([a-z]+)\n([^\r\n]+)')
+    if not tone or not text or #text == 0 then hideStatus(); return end
+    local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
+    if skin then statusLabel:setSkin(skin) end
+    local displayText = text:gsub('_hornet', ''):gsub('_50', ''):gsub('_', ' ')
+    statusLabel:setText(truncateUtf8(displayText, 96))
+    statusLabel:setVisible(true)
+    statusWindow:setVisible(true)
 end
 
 local function pollHud(now)
+    pollStatus()
     if hudExpires > 0 and now >= hudExpires then hideHud() end
     local file = io.open(hudPath, 'rb')
     if not file then return false end
-    local wire = file:read(600) or ''
+    local wire = file:read(1024) or ''
     file:close()
     local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
     if not id or id == hudSeen then return false end
@@ -315,18 +398,32 @@ local function create()
         local ok, w = pcall(dxgui.GetScreenSize)
         if ok and type(w) == 'number' and w >= 800 then sw = w end
     end
-    local hudW, hudH = 920, 84
-    local hudX = math.max(20, math.floor((sw - hudW) / 2))
-    hudWindow = Window.new(hudX, 16, hudW, hudH, '')
+    hudW = math.min(920, sw - 80)
+    hudX = math.max(20, math.floor((sw - hudW) / 2))
+    hudWindow = Window.new(hudX, 46, hudW, 84, '')
     hudWindow:setSkin(Skin.windowSkinChatMin())
     hudWindow:setDraggable(false)
     hudWindow:setResizable(false)
     hudWindow:setHasCursor(false)
     hudWindow:setZOrder(111)
     hudTitle = Static.new('')
-    hudTitle:setBounds(14, 8, hudW - 28, 26)
-    hudBody = Static.new('')
-    hudBody:setBounds(14, 36, hudW - 28, 40)
+    hudTitle:setBounds(14, 6, hudW - 28, 24)
+    hudBody = EditBox.new('')
+    hudBody:setBounds(14, 32, hudW - 28, 44)
+    hudBody:setMultiline(true)
+    hudBody:setTextWrapping(true)
+    hudBody:setReadOnly(true)
+    local statusW = math.min(560, sw - 80)
+    local statusX = math.max(20, math.floor((sw - statusW) / 2))
+    statusWindow = Window.new(statusX, 12, statusW, 28, '')
+    statusWindow:setSkin(Skin.windowSkinChatMin())
+    statusWindow:setDraggable(false)
+    statusWindow:setResizable(false)
+    statusWindow:setHasCursor(false)
+    statusWindow:setZOrder(111)
+    statusLabel = Static.new('')
+    statusLabel:setBounds(10, 2, statusW - 20, 24)
+    statusWindow:insertWidget(statusLabel)
     hudSkins = {}
     local toneColors = {
         listening = strata['strata-warning'],
@@ -341,19 +438,28 @@ local function create()
         local st = s.skinData.states.released[1]
         st.text.color = color
         st.text.fontSize = 16
+        st.text.horzAlign = {type = 'min'}
         st.bkg = {center_center = hudBg}
         hudSkins[tone] = s
     end
-    hudBodySkin = Skin.staticSkin()
-    local bst = hudBodySkin.skinData.states.released[1]
-    bst.text.color = strata['strata-text-primary']
-    bst.text.fontSize = 15
-    bst.bkg = {center_center = hudBg}
+    hudBodySkin = Skin.editBoxNew()
+    local bst = hudBodySkin.skinData and hudBodySkin.skinData.states
+        and hudBodySkin.skinData.states.released and hudBodySkin.skinData.states.released[1]
+    if bst and bst.text then
+        bst.text.color = strata['strata-text-primary']
+        bst.text.fontSize = 14
+        bst.text.lineHeight = 1.15
+        bst.text.horzAlign = {type = 'min'}
+        bst.text.vertAlign = {type = 'min'}
+        bst.bkg = {center_center = hudBg}
+    end
     hudTitle:setSkin(hudSkins.ok)
     hudBody:setSkin(hudBodySkin)
+    statusLabel:setSkin(hudSkins.ok)
     hudWindow:insertWidget(hudTitle)
     hudWindow:insertWidget(hudBody)
     hideHud()
+    hideStatus()
     dxgui.AddMouseCallback('down', guard(function(x, y)
         if hidden then return end
         local wx, wy, ww, wh = window:getBounds()
@@ -382,7 +488,7 @@ callbacks.onSimulationFrame = guard(function()
         local id, text = wire:match('^([%d%-]+)\n(.*)$')
         if id == pending and #id <= 64 and #text <= 12000 then
             append('Assistant: ' .. text)
-            if hidden and hudSeen ~= id then showHud(inferHudTone(text), 'JOKER', truncateUtf8(text, 220), 8) end
+            if hidden and hudSeen ~= id then showHud(inferHudTone(text), 'JOKER', truncateUtf8(text, 480), 18) end
             pending = nil
         end
     end
@@ -395,10 +501,13 @@ end)
 callbacks.onSimulationStop = guard(function()
     hide()
     hideHud()
+    hideStatus()
     hudSeen = ''
+    statusSeen = nil
     pending = nil
     os.remove(requestPath)
     os.remove(responsePath)
     os.remove(hudPath)
+    os.remove(statusPath)
 end)
 api.setUserCallbacks(callbacks)

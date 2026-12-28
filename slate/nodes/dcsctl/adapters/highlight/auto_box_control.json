@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "auto_box_control",
+  "intent": "Best-effort 3D cockpit highlight for a clickable panel switch Joker just pressed, skipping HOTAS stick/throttle buttons, non-clickable modules, multiplayer, and offline/mock status files.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). CLICKABLE_MOD_DIRS, _CLICKABLE_CACHE, _HOTAS_SKIP, runtime, load_aircraft_clickable, find_clickable_switch, send_highlight, DcsctlError, Path are all in scope. Signature: def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: int = 1) -> str:. low = label.strip().lower(). If not low or aircraft not in CLICKABLE_MOD_DIRS or any(k in low for k in _HOTAS_SKIP): return ''. Try: state = runtime.bridge_status(profile); (if state.get('phase') != 'simulation' or state.get('multiplayer') == 'true' or not state.get('real_time'): return ''); install_dir = Path(runtime.find_install().path); except (DcsctlError, OSError): return ''. key = (str(install_dir), aircraft). If key not in _CLICKABLE_CACHE: _CLICKABLE_CACHE[key] = load_aircraft_clickable(install_dir, aircraft, profile). matches = find_clickable_switch(_CLICKABLE_CACHE[key], label, limit=1). If not matches: return ''. Try: send_highlight(profile, highlight_id, matches[0].element_name); return matches[0].element_name; except (DcsctlError, OSError): return ''. Unit Check ONLY: def test_abc(tmp_path): assert auto_box_control(tmp_path, 'F-15C', 'Master Arm') == '' and auto_box_control(tmp_path, 'FA-18C_hornet', 'Sensor Control Switch - Right') == ''",
+  "check": [
+    "def test_auto_box_control(tmp_path):",
+    "    assert auto_box_control(tmp_path, 'F-15C', 'Master Arm') == ''",
+    "    assert auto_box_control(tmp_path, 'FA-18C_hornet', 'Sensor Control Switch - Right') == ''",
+    "    assert auto_box_control(tmp_path, 'FA-18C_hornet', 'Master Arm Switch - ARM') == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/highlight/auto_box_control",
+    "state": "passed",
+    "timestamp": 1798438008835,
+    "sourceHash": "sha256:7394bd78e110fcfe27c9f270685b85550d6a860bdb68b0457e292d375b9a452a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_runtime as runtime",
+    "from dcsctl.core.clickable import find_clickable_switch",
+    "from dcsctl.core.errors import DcsctlError"
+  ],
+  "uses": [
+    "dcsctl/adapters/highlight/_prelude",
+    "dcsctl/adapters/highlight/load_aircraft_clickable",
+    "dcsctl/adapters/highlight/send_highlight"
+  ],
+  "codeFile": "auto_box_control.py",
+  "codeHash": "sha256:7394bd78e110fcfe27c9f270685b85550d6a860bdb68b0457e292d375b9a452a"
+}

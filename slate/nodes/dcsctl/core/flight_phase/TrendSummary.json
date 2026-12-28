@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "TrendSummary",
+  "kind": "class",
+  "intent": "Derived kinematic trends, recent threat recency, and flight-envelope hazard warnings computed over Joker's rolling telemetry ring buffer.",
+  "contract": "Immutable StrictModel for TrendSummary.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "TrendSummary.py",
+  "codeHash": "sha256:e6a0d88df3786f322586690f34a44cd5de7d15b18f3c5af4326823f57a4c9c3e"
+}

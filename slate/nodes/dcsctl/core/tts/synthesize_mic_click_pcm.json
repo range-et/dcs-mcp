@@ -1,0 +1,32 @@
+{
+  "slate": 3,
+  "name": "synthesize_mic_click_pcm",
+  "intent": "Synthesize a crisp 25 ms pure-stdlib 16-bit mono PCM cockpit intercom mic-click attention chirp (ptt/wake in or out) for zero-dependency audio feedback.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use array, math (in scope). Signature: def synthesize_mic_click_pcm(sample_rate: int = 22050, kind: str = 'in') -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). count = max(16, int(sample_rate * 0.025)); f0 = 1650.0 if kind == 'in' else 1150.0; f1 = 2250.0 if kind == 'in' else 820.0; out = array.array('h'). For i in range(count): t = i / float(count); freq = f0 + (f1 - f0) * t; env = math.sin(math.pi * t) ** 1.5; val = math.sin(2.0 * math.pi * freq * (i / float(sample_rate))) * env * 0.32; out.append(max(-32767, min(32767, int(val * 32767.0)))). Return out.tobytes(). Unit Check ONLY: def test_click(): b = synthesize_mic_click_pcm(22050, 'in'); assert len(b) >= 32 and b != synthesize_mic_click_pcm(22050, 'out')",
+  "check": [
+    "def test_synthesize_mic_click_pcm():",
+    "    b_in = synthesize_mic_click_pcm(22050, 'in')",
+    "    b_out = synthesize_mic_click_pcm(22050, 'out')",
+    "    assert len(b_in) >= 32 and b_in != b_out"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tts/synthesize_mic_click_pcm",
+    "state": "passed",
+    "timestamp": 1798427628697,
+    "sourceHash": "sha256:cd32c1f20a36fc6bad88bd206b6cbbc0eda56aa0e30ea4d424aa82d9a689ef02",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "import array",
+    "import math"
+  ],
+  "codeFile": "synthesize_mic_click_pcm.py",
+  "codeHash": "sha256:cd32c1f20a36fc6bad88bd206b6cbbc0eda56aa0e30ea4d424aa82d9a689ef02"
+}

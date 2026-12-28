@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "is_ground_threat",
+  "intent": "Classify whether a tactical contact is a ground SAM, EWR, AAA, armor, or naval unit rather than an airborne bandit.",
+  "contract": "Keep 3 lines, ZERO blank lines, ZERO imports. Module-level _GROUND_THREAT_TOKENS is already in scope (NEVER redefine it!). Signature: def is_ground_threat(contact: TacticalContact) -> bool:. low = contact.type_name.lower(); return any(tok in low for tok in _GROUND_THREAT_TOKENS). Unit Check ONLY: def test_igt(): assert is_ground_threat(TacticalContact(name='s1', type_name='Kub 1S91 str', coalition=1, x=0, y=10, z=0)) and not is_ground_threat(TacticalContact(name='a1', type_name='MiG-29A', coalition=1, x=0, y=5000, z=0))",
+  "check": [
+    "def test_is_ground_threat():",
+    "    assert is_ground_threat(TacticalContact(name='s1', type_name='Kub 1S91 str', coalition=1, x=0, y=10, z=0))",
+    "    assert is_ground_threat(TacticalContact(name='e1', type_name='1L13 EWR', coalition=1, x=0, y=20, z=0))",
+    "    assert not is_ground_threat(TacticalContact(name='a1', type_name='MiG-29A', coalition=1, x=0, y=5000, z=0))"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/is_ground_threat",
+    "state": "passed",
+    "timestamp": 1798438007983,
+    "sourceHash": "sha256:03117f0674d24c6e7a6fa74851187a630558b593ba338cd1f765045bff4ae42e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/tactical/_prelude",
+    "dcsctl/core/tactical/TacticalContact"
+  ],
+  "codeFile": "is_ground_threat.py",
+  "codeHash": "sha256:03117f0674d24c6e7a6fa74851187a630558b593ba338cd1f765045bff4ae42e"
+}

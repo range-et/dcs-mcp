@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "warm",
+  "classOwner": "dcsctl/adapters/tts/SpeechQueue",
+  "intent": "Warm up the underlying SpeechBackend off the UI thread if it exposes a warm() method.",
+  "contract": "Keep <6 lines, ZERO blank lines, ZERO imports. Signature: def warm(self) -> None:. fn = getattr(self.backend, 'warm', None). If callable(fn): fn(). Unit Check ONLY: def test_sqw(): SpeechQueue().warm()",
+  "check": [
+    "def test_sq_warm():",
+    "    SpeechQueue().warm()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/SpeechQueue/warm",
+    "state": "passed",
+    "timestamp": 1798428194052,
+    "sourceHash": "sha256:f6b9119a0619a12172ea5ad930a65d0135f876bc3cf42e878722124cd903890b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/adapters/tts/SpeechQueue/__init__"
+  ],
+  "codeFile": "warm.py",
+  "codeHash": "sha256:f6b9119a0619a12172ea5ad930a65d0135f876bc3cf42e878722124cd903890b"
+}

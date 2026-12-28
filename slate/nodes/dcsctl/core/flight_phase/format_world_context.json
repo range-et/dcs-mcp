@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "format_world_context",
+  "intent": "Format the FlightPhase assessment, rolling TrendSummary deltas/envelope warnings, and live cockpit alerts into a concise multi-line context block for Joker's prompt.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use PhaseAssessment, TrendSummary (in scope). Signature: def format_world_context(assessment: PhaseAssessment, trend: TrendSummary, cockpit_alerts: tuple[str, ...] = ()) -> str:. If assessment.phase == 'offline': return ''. lines = [f'{assessment.summary} {assessment.guidance}'.strip()]. If trend.sample_count >= 2: parts = [f'IAS {trend.ias_delta_kt:+.0f} kt', f'AGL {trend.agl_delta_ft:+.0f} ft']; (if trend.pitch_deg is not None: parts.append(f'pitch {trend.pitch_deg:.0f} deg ({trend.pitch_delta_deg:+.0f})')); lines.append(f'Trend ({trend.window_s:.0f}s): ' + ', '.join(parts) + '.'). If trend.envelope_warning: lines.append(f'Envelope warning: {trend.envelope_warning}'). alerts = [a.strip() for a in cockpit_alerts if a.strip()][:8]. If alerts: lines.append('Cockpit state/alerts: ' + '; '.join(alerts) + '.'). Return '\\n'.join(lines). Unit Check ONLY: def test_fwc(): txt = format_world_context(PhaseAssessment(phase='bvr_combat', summary='Flight phase: BVR_COMBAT.', guidance='Use AACQ.'), TrendSummary(window_s=8.0, sample_count=5, ias_delta_kt=-20.0, agl_delta_ft=400.0, pitch_deg=10.0), ('MASTER CAUTION', 'SAM RWR')); assert 'BVR_COMBAT' in txt and 'Trend (8s):' in txt and 'MASTER CAUTION' in txt",
+  "check": [
+    "def test_fwc():",
+    "    txt = format_world_context(PhaseAssessment(phase='bvr_combat', summary='Flight phase: BVR_COMBAT.', guidance='Use AACQ.'), TrendSummary(window_s=8.0, sample_count=5, ias_delta_kt=-20.0, agl_delta_ft=400.0, pitch_deg=10.0), ('MASTER CAUTION', 'SAM RWR'))",
+    "    assert 'BVR_COMBAT' in txt and 'Trend (8s):' in txt and 'MASTER CAUTION' in txt"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/flight_phase/format_world_context",
+    "state": "passed",
+    "timestamp": 1798427167968,
+    "sourceHash": "sha256:3544b116bf76fff0a91090254199721f1c2fdd47882cbd24a7bd55d28885a35a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 8,
+  "uses": [
+    "dcsctl/core/flight_phase/PhaseAssessment",
+    "dcsctl/core/flight_phase/TrendSummary"
+  ],
+  "codeFile": "format_world_context.py",
+  "codeHash": "sha256:3544b116bf76fff0a91090254199721f1c2fdd47882cbd24a7bd55d28885a35a"
+}

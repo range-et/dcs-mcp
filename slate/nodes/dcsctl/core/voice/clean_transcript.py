@@ -4,6 +4,11 @@ def clean_transcript(text: str) -> str:
         return ''
     fixes = (
         (r'\bbrake\s+lock\b', 'break lock'),
+        (r'\blockup\b', 'lock up'),
+        (r'\bbandages?\b', 'bandits'),
+        (r'\bthe\s+mix\b', 'the MiGs'),
+        (r'\bvector\s+me(?:ter|et)\b', 'vector me to'),
+        (r'\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b', 'where are the bandits'),
         (r'\bair\s+breaks?\b', 'airbrake'),
         (r'\bspeed\s+breaks?\b', 'speedbrake'),
         (r'\bwheel\s+breaks?\b', 'wheel brakes'),

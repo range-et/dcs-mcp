@@ -1,15 +1,14 @@
 {
   "slate": 3,
   "name": "_exec_command",
-  "intent": "Validate, semantically guard with repeat-call safety (eject x3; jettison/cutoff/weapon release x2 when Repeat-Call Guard is enabled, or single-call in Eager mode), and execute one discovered cockpit command without consuming discovered IDs before validation or local escalation.",
-  "contract": "JPL-60 <= 40 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. _ = chat; cid = arguments.get('command_id'); more = arguments.get('more_steps', False). If not ({'command_id', 'value'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}) or type(more) is not bool or not isinstance(cid, str) or cid not in discovered: raise ValueError('Discover the command in this turn before executing it.'). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, arguments['value'], aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'repeat_call_required': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return evaluate_repeat_guard(user_text, label, arguments['value'])[1], {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, arguments['value'], aircraft, session, stop, user_text=user_text); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: (if local and any(m in str(exc).lower() for m in ('momentary', 'numeric value', 'integer argument', 'text argument', 'outside the installed')): raise; return f'Command not confirmed: {exc}. No automatic retry.', {}). discovered.pop(cid, None). If more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')): return None, {'executed': out}. Return out, {}. Unit Check ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')",
+  "intent": "Validate (accepting omitted value for valueless binds and unique case-insensitive discovered label fallback), semantically guard with repeat-call safety, and execute one discovered cockpit command with specific self-correcting error messages.",
+  "contract": "JPL-60 <= 46 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). MAX 6 return statements! Signature: def _exec_command(store: ChatStore, settings: Any, arguments: dict[str, Any], discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str, chat: str, local: bool = False) -> tuple[str | None, dict[str, Any]]:. _ = chat; cid = arguments.get('command_id'); val = arguments.get('value'); more = arguments.get('more_steps', False). If not ({'command_id'} <= set(arguments) <= {'command_id', 'value', 'more_steps'}): raise ValueError('Invalid execute_command keys; pass command_id and optional value/more_steps.'). If type(more) is not bool: raise ValueError('more_steps must be a boolean.'). If not isinstance(cid, str) or not cid.strip(): raise ValueError('Discover the command in this turn before executing it.'). If cid not in discovered: target = cid.strip().lower(); matches = [k for k, v in discovered.items() if v[2].strip().lower() == target]; (if len(matches) == 1: cid = matches[0]; else: ids = ', '.join(list(discovered)[:6]) or 'none'; raise ValueError(f'Unknown command_id {cid!r}; discover the command in this turn (available: {ids}).')). aircraft, session, label, iface = discovered[cid]. reason = check_command_semantics(user_text, label, iface, val, aircraft) if label and user_text.strip() else ''. stale = _settings_stale(store, settings). If reason == 'repeat_call_required': (if stale: raise ValueError('Settings changed during interpretation. Repeat the request.'); if not settings.commands_enabled: return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}; if getattr(settings, 'confirm_destructive', True): discovered.pop(cid, None); return evaluate_repeat_guard(user_text, label, val)[1], {}; reason = ''). If reason: raise ValueError(reason). If stale: raise ValueError('Settings changed during interpretation. Repeat the request.'). Try: out = dcs_tools.execute(settings, cid, val, aircraft, session, stop, user_text=user_text); except ValueError as exc: (if local: raise; return f'Command not confirmed: {exc}. No automatic retry.', {}); except (DcsctlError, OSError) as exc: (if local and any(m in str(exc).lower() for m in ('momentary', 'numeric value', 'integer argument', 'text argument', 'outside the installed')): raise; return f'Command not confirmed: {exc}. No automatic retry.', {}). discovered.pop(cid, None). If more and not any(tok in out.lower() for tok in ('cancelled', 'confirmed=false', 'sent/unconfirmed', 'not confirmed', 'rejected')): return None, {'executed': out}. Return out, {}. Unit Check ONLY: def test_ec(tmp_path): s = ChatStore(tmp_path); pytest.raises(ValueError, _exec_command, s, s.settings(), {}, {}, threading.Event(), '', 'c')",
   "check": [
     "def test__exec_command():",
     "    import pytest",
-    "    import tempfile",
-    "    import threading",
     "    from pathlib import Path",
-    "    tmp_path = Path(tempfile.mkdtemp())",
+    "    tmp_path = Path('/tmp/test_slate')",
+    "    tmp_path.mkdir(parents=True, exist_ok=True)",
     "    s = ChatStore(tmp_path)",
     "    with pytest.raises(ValueError):",
     "        _exec_command(s, s.settings(), {}, {}, threading.Event(), '', 'c')"
@@ -17,14 +16,15 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_exec_command",
     "state": "passed",
-    "timestamp": 1798363188178,
-    "sourceHash": "sha256:673a68f2d87ebe0a2dfef77f45a62d5797a90080f10e71cd1ec1deb8c06c5f21",
+    "timestamp": 1798428990503,
+    "sourceHash": "sha256:31d880af4f3281f346044c12bb0103c23ed4d362cb54af85d914f93c4fa10df9",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ]
+    ],
+    "retryCount": 1
   },
   "describedBy": "human",
   "locked": false,
@@ -41,5 +41,5 @@
     "dcsctl/adapters/sim_assistant/_settings_stale"
   ],
   "codeFile": "_exec_command.py",
-  "codeHash": "sha256:673a68f2d87ebe0a2dfef77f45a62d5797a90080f10e71cd1ec1deb8c06c5f21"
+  "codeHash": "sha256:31d880af4f3281f346044c12bb0103c23ed4d362cb54af85d914f93c4fa10df9"
 }

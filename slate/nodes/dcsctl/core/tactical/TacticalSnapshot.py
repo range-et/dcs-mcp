@@ -4,6 +4,7 @@ class TacticalSnapshot(StrictModel):
     own_coalition: int = 2
     bullseye_x: float | None = None
     bullseye_z: float | None = None
+    mission_brief: str = ""
     contacts: tuple[TacticalContact, ...] = ()
     airbases: tuple[TacticalAirbase, ...] = ()
     events: tuple[TacticalEvent, ...] = ()

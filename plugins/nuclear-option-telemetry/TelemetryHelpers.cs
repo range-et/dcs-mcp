@@ -114,6 +114,93 @@ namespace JokerTelemetry
             return null;
         }
 
+        public sealed class HudBannerData
+        {
+            public string Id = string.Empty;
+            public int TtlSeconds;
+            public string Tone = "ok";
+            public string Title = "JOKER";
+            public string Body = string.Empty;
+        }
+
+        public sealed class HudStatusData
+        {
+            public string Tone = "ok";
+            public string Text = string.Empty;
+        }
+
+        private static string NormalizeHudTone(string raw)
+        {
+            string t = (raw ?? string.Empty).Trim().ToLowerInvariant();
+            switch (t)
+            {
+                case "listening":
+                case "thinking":
+                case "ok":
+                case "warn":
+                case "error":
+                    return t;
+                default:
+                    return "ok";
+            }
+        }
+
+        public static HudBannerData ParseHudBannerWire(string wire)
+        {
+            if (string.IsNullOrWhiteSpace(wire))
+            {
+                return null;
+            }
+            string[] lines = wire.Replace("\r\n", "\n").Split(new[] { '\n' }, 5);
+            if (lines.Length < 5)
+            {
+                return null;
+            }
+            string id = lines[0].Trim();
+            if (string.IsNullOrEmpty(id))
+            {
+                return null;
+            }
+            if (!int.TryParse(lines[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int ttl))
+            {
+                return null;
+            }
+            ttl = Math.Max(0, Math.Min(120, ttl));
+            string title = lines[3].Trim();
+            string body = lines[4].Trim();
+            if (ttl > 0 && string.IsNullOrEmpty(body))
+            {
+                return null;
+            }
+            return new HudBannerData
+            {
+                Id = id,
+                TtlSeconds = ttl,
+                Tone = NormalizeHudTone(lines[2]),
+                Title = string.IsNullOrEmpty(title) ? "JOKER" : title,
+                Body = body.Length > 480 ? body.Substring(0, 480) : body,
+            };
+        }
+
+        public static HudStatusData ParseHudStatusWire(string wire)
+        {
+            if (string.IsNullOrWhiteSpace(wire))
+            {
+                return null;
+            }
+            string[] lines = wire.Replace("\r\n", "\n").Split(new[] { '\n' }, 2);
+            if (lines.Length < 2 || string.IsNullOrWhiteSpace(lines[1]))
+            {
+                return null;
+            }
+            string text = lines[1].Trim();
+            return new HudStatusData
+            {
+                Tone = NormalizeHudTone(lines[0]),
+                Text = text.Length > 120 ? text.Substring(0, 120) : text,
+            };
+        }
+
         public static bool HasRadarSeeker(List<string> seekers)
         {
             if (seekers == null)

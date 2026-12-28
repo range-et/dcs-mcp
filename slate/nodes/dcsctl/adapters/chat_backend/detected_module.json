@@ -1,19 +1,37 @@
 {
   "slate": 3,
   "name": "detected_module",
-  "intent": "Read-only UI detection; never refresh a catalogue or send a bridge command.",
-  "contract": "Deterministic typed unit for detected_module.",
+  "intent": "Read-only UI/debug status detection across DCS World and enabled optional simulators (Falcon BMS / Nuclear Option) without sending any bridge command.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports, MAX 5 returns. Format EVERY if-return across 2 lines (NO E701!). Use Path, time, bridge_status, module_for, sim_registry, DcsctlError, SimId (all in scope). Signature: def detected_module(profile: str, enabled_sims: tuple[SimId, ...] = ('dcs',)) -> str:. opt_label = sim_registry.detected_optional_sim_label(enabled_sims) if any(s != 'dcs' for s in enabled_sims) else ''. If not profile: return opt_label or 'Aircraft: automatic (configure a DCS profile)'. root = Path(profile). Try: status_path = root / 'dcsctl/status.txt'; (if not status_path.is_file() or time.time() - status_path.stat().st_mtime > 3: return opt_label or 'Aircraft: automatic (waiting for fresh simulator status)'); state = bridge_status(root); aircraft = state.get('aircraft', ''); (if not aircraft: return opt_label or 'Aircraft: automatic (waiting for a cockpit)'); module = module_for(aircraft); return f\"Aircraft: {aircraft} | Module: {module.name if module else 'unsupported'}\". Except (DcsctlError, OSError, ValueError): return opt_label or 'Aircraft: automatic (simulator status unavailable)'. Unit Check ONLY: def test_dm(): assert 'configure' in detected_module('')",
+  "check": [
+    "def test_detected_module():",
+    "    assert 'configure' in detected_module('')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/chat_backend/detected_module",
+    "state": "passed",
+    "timestamp": 1798427622436,
+    "sourceHash": "sha256:0b379f6c8641266a8420e6e85c92c5c86b5e6a8cb1d6f1c50cbfa8186fa514a9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 1,
   "imports": [
     "import time",
     "from pathlib import Path",
-    "from dcsctl.adapters.dcs_runtime import bridge_status"
+    "from dcsctl.adapters import sim_registry",
+    "from dcsctl.adapters.dcs_runtime import bridge_status",
+    "from dcsctl.core.assists import SimId"
   ],
   "uses": [
     "dcsctl/core/aircraft_modules/module_for",
     "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "detected_module.py",
-  "codeHash": "sha256:4e6ed22222869dbd2274ac02ecdbc193ce9b779cb1c39c7667d1ef8a7f1774c0"
+  "codeHash": "sha256:0b379f6c8641266a8420e6e85c92c5c86b5e6a8cb1d6f1c50cbfa8186fa514a9"
 }

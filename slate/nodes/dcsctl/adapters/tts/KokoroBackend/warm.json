@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "warm",
+  "classOwner": "dcsctl/adapters/tts/KokoroBackend",
+  "intent": "Pre-load the Kokoro ONNX engine once off the UI thread so the first spoken cockpit reply has no cold-start delay.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def warm(self) -> bool:. assets = self._resolve_assets(). If assets is None: return False. Try: kokoro_mod = importlib.import_module('kokoro_onnx'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); return True. Except Exception: return False. Unit Check ONLY: def test_kw(tmp_path): assert KokoroBackend(model_dir=tmp_path).warm() is False",
+  "check": [
+    "def test_kb_warm(tmp_path):",
+    "    assert KokoroBackend(model_dir=tmp_path).warm() is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/KokoroBackend/warm",
+    "state": "passed",
+    "timestamp": 1798428201342,
+    "sourceHash": "sha256:03f39bbe2bdb873d84f41c67974d71f6822b16f384bf3ac22e0ae3c5f95693a9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import importlib"
+  ],
+  "uses": [
+    "dcsctl/adapters/tts/KokoroBackend/__init__",
+    "dcsctl/adapters/tts/KokoroBackend/_resolve_assets"
+  ],
+  "codeFile": "warm.py",
+  "codeHash": "sha256:03f39bbe2bdb873d84f41c67974d71f6822b16f384bf3ac22e0ae3c5f95693a9"
+}

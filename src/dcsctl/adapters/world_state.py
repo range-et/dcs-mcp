@@ -1,0 +1,516 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared live Joker World Engine across DCS World, Falcon BMS, and Nuclear Option.
+
+Maintains a thread-safe configurable rolling telemetry ring buffer, continuously reads
+cached DCS-BIOS cockpit warnings/modes/clickable-RWR lamps without blocking on pause,
+periodically refreshes live DCS tactical contacts in the background, and computes the
+normalized FlightPhase + TrendSummary + cockpit alerts for shortlisting and coaching.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import math
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from dcsctl.adapters import (
+    bios,
+    bios_mirror,
+    dcs_runtime,
+    tactical,
+)
+from dcsctl.core.assists import (
+    FlightContext,
+    SimId,
+    ThreatState,
+    format_flight_context,
+    parse_dcs_flight_state,
+    parse_dcs_threat_state,
+)
+from dcsctl.core.bios_catalog import BiosCatalog
+from dcsctl.core.chat import ChatSettings
+from dcsctl.core.dcsbios import ACFT_NAME
+from dcsctl.core.errors import DcsctlError
+from dcsctl.core.flight_phase import (
+    DEFAULT_RING_MAX_SAMPLES,
+    DEFAULT_RING_WINDOW_S,
+    PhaseAssessment,
+    TelemetrySample,
+    TrendSummary,
+    append_telemetry_sample,
+    world_context_flow,
+)
+from dcsctl.core.models import StrictModel
+from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
+
+TACTICAL_REFRESH_INTERVAL_S = 5.0
+TACTICAL_STALE_MAX_S = 30.0
+
+# Exact verified DCS-BIOS cockpit warning/caution/mode/clickable-RWR lamp specs.
+_FA18_ALERT_LAMPS: tuple[tuple[str, str], ...] = (
+    ("MASTER_CAUTION_LT", "MASTER CAUTION"),
+    ("FIRE_LEFT_LT", "LEFT ENGINE FIRE"),
+    ("FIRE_RIGHT_LT", "RIGHT ENGINE FIRE"),
+    ("FIRE_APU_LT", "APU FIRE"),
+    ("CLIP_FUEL_LO_LT", "FUEL LOW"),
+    ("CLIP_FCES_LT", "FCS CAUTION"),
+    ("CLIP_FCS_HOT_LT", "FCS HOT"),
+    ("CLIP_CK_SEAT_LT", "CHECK SEAT"),
+    ("CLIP_L_GEN_LT", "L GEN"),
+    ("CLIP_R_GEN_LT", "R GEN"),
+    ("LH_ADV_L_BLEED", "L BLEED"),
+    ("LH_ADV_R_BLEED", "R BLEED"),
+    ("ARRESTING_HOOK_LT", "HOOK TRANSIT/WARN"),
+    ("LANDING_GEAR_HANDLE_LT", "GEAR WARN"),
+)
+_FA18_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
+    ("RH_ADV_CW", "RWR CW LAUNCH", True),
+    ("RH_ADV_SAM", "RWR SAM", False),
+    ("RH_ADV_AI", "RWR AI LOCK", False),
+    ("RH_ADV_AAA", "RWR AAA", False),
+)
+_F16_ALERT_LAMPS: tuple[tuple[str, str], ...] = (
+    ("LIGHT_MASTER_CAUTION", "MASTER CAUTION"),
+    ("LIGHT_ENG_FIRE", "ENGINE FIRE"),
+    ("LIGHT_GEAR_WARN", "GEAR WARN"),
+    ("LIGHT_HOOK", "HOOK"),
+)
+_F16_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
+    ("LIGHT_RWR_MSL_LAUNCH", "RWR MISSILE LAUNCH", True),
+    ("LIGHT_RWR_ACTIVITY", "RWR ACTIVITY", False),
+)
+
+
+class WorldSnapshot(StrictModel):
+    """Unified normalized world-model snapshot for the active simulator session."""
+
+    sim: SimId = "dcs"
+    aircraft: str = ""
+    session: str = ""
+    context: FlightContext = FlightContext()
+    threat: ThreatState = ThreatState()
+    assessment: PhaseAssessment = PhaseAssessment()
+    trend: TrendSummary = TrendSummary()
+    cockpit_alerts: tuple[str, ...] = ()
+    tactical_summary: str = ""
+    flight_text: str = ""
+    world_text: str = ""
+
+
+def _read_int_field(catalog: BiosCatalog, memory: Any, identifier: str) -> int | None:
+    ctrl = catalog.control(identifier)
+    if ctrl is None or not ctrl.outputs:
+        return None
+    val = ctrl.outputs[0].read(memory)
+    return val if isinstance(val, int) else None
+
+
+def _apply_rwr_lamps(  # noqa: PLR0913 - shared clickable RWR extractor
+    catalog: BiosCatalog,
+    memory: Any,
+    lamps: tuple[tuple[str, str, bool], ...],
+    base_threat: ThreatState,
+    alerts: list[str],
+    *,
+    lock_on_any: bool,
+) -> ThreatState:
+    rwr_hits = 0
+    rwr_launch = base_threat.missile_launch
+    rwr_lock = base_threat.radar_lock
+    for cid, label, is_launch in lamps:
+        if _read_int_field(catalog, memory, cid) == 1:
+            alerts.append(label)
+            rwr_hits += 1
+            if lock_on_any or is_launch:
+                rwr_lock = True
+            if is_launch:
+                rwr_launch = True
+    if rwr_hits > 0:
+        return base_threat.model_copy(
+            update={
+                "radar_lock": rwr_lock,
+                "missile_launch": rwr_launch,
+                "emitters": max(base_threat.emitters, rwr_hits),
+            }
+        )
+    return base_threat
+
+
+def _extract_fa18_cockpit(
+    catalog: BiosCatalog,
+    memory: Any,
+    base_threat: ThreatState,
+) -> tuple[list[str], ThreatState]:
+    alerts = [
+        label for cid, label in _FA18_ALERT_LAMPS if _read_int_field(catalog, memory, cid) == 1
+    ]
+    threat = _apply_rwr_lamps(
+        catalog, memory, _FA18_RWR_LAMPS, base_threat, alerts, lock_on_any=True
+    )
+    if _read_int_field(catalog, memory, "LS_LOCK") == 1:
+        alerts.append("RADAR LOCKED")
+    if _read_int_field(catalog, memory, "LS_SHOOT") == 1:
+        alerts.append("SHOOT CUE")
+    m_arm = _read_int_field(catalog, memory, "MASTER_ARM_SW")
+    if m_arm is not None:
+        alerts.append("Master Arm ARM" if m_arm == 1 else "Master Arm SAFE")
+    if _read_int_field(catalog, memory, "MASTER_MODE_AA_LT") == 1:
+        alerts.append("Mode A/A")
+    elif _read_int_field(catalog, memory, "MASTER_MODE_AG_LT") == 1:
+        alerts.append("Mode A/G")
+    if _read_int_field(catalog, memory, "HMD_OFF_BRT") == 0:
+        alerts.append("HMD OFF")
+    flaps = _read_int_field(catalog, memory, "FLAP_SW")
+    if flaps in (0, 1, 2):
+        alerts.append(f"Flaps {('FULL', 'HALF', 'AUTO')[flaps]}")
+    disp = _read_int_field(catalog, memory, "CMSD_DISPENSE_SW")
+    if disp in (0, 1, 2):
+        alerts.append(f"Dispenser {('OFF', 'ON', 'BYPASS')[disp]}")
+    if _read_int_field(catalog, memory, "RWR_LOWER_LT") == 0:
+        alerts.append("RWR OFF")
+    return alerts, threat
+
+
+def _extract_f16_cockpit(
+    catalog: BiosCatalog,
+    memory: Any,
+    base_threat: ThreatState,
+) -> tuple[list[str], ThreatState]:
+    alerts = [
+        label for cid, label in _F16_ALERT_LAMPS if _read_int_field(catalog, memory, cid) == 1
+    ]
+    threat = _apply_rwr_lamps(
+        catalog, memory, _F16_RWR_LAMPS, base_threat, alerts, lock_on_any=False
+    )
+    m_arm = _read_int_field(catalog, memory, "MASTER_ARM_SW")
+    if m_arm in (0, 1, 2):
+        alerts.append(f"Master Arm {('SIM', 'OFF', 'ARM')[m_arm]}")
+    if _read_int_field(catalog, memory, "FCR_PWR_SW") == 0:
+        alerts.append("FCR POWER OFF (NO RAD)")
+    rf = _read_int_field(catalog, memory, "RF_SW")
+    if rf == 0:
+        alerts.append("RF SILENT (NO RAD)")
+    elif rf == 1:
+        alerts.append("RF QUIET (NO RAD)")
+    return alerts, threat
+
+
+def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
+    tpath = profile / "dcsctl" / "tactical.tsv"
+    if not tpath.is_file():
+        return ""
+    try:
+        snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode("utf-8", errors="replace"))
+        raw_mt = status.get("model_time", "")
+        fresh_tac = (
+            abs(float(raw_mt) - snap.model_time_s) <= TACTICAL_STALE_MAX_S if raw_mt else True
+        )
+        if snap.session != status.get("session", "") or not fresh_tac:
+            return ""
+        raw_x = status.get("flight.self.Position.x", "")
+        raw_z = status.get("flight.self.Position.z", "")
+        raw_h = status.get("flight.self.Heading", "")
+        if not (raw_x and raw_z and raw_h):
+            return ""
+        ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0
+        if not all(math.isfinite(v) for v in (ox, oz, oh)):
+            return ""
+        pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
+        div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
+        dtxt = (
+            f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
+            f"brg {round(float(str(div['bearing_deg']))):03d})."
+            if div
+            else ""
+        )
+        brief = f"Mission brief: {snap.mission_brief} | " if snap.mission_brief else ""
+        return f"{brief}{pic}{dtxt}"
+    except (DcsctlError, OSError, ValueError):
+        return ""
+
+
+def _parse_optional_deg(status: dict[str, str], key: str) -> float | None:
+    raw = status.get(key, "")
+    if not raw:
+        return None
+    try:
+        val = float(raw)
+    except ValueError:
+        return None
+    return round(math.degrees(val), 1) if math.isfinite(val) else None
+
+
+class WorldEngine:
+    """Thread-safe cross-sim rolling world model with cached BIOS alerts and tactical refresh."""
+
+    def __init__(
+        self,
+        *,
+        window_s: float = DEFAULT_RING_WINDOW_S,
+        max_samples: int = DEFAULT_RING_MAX_SAMPLES,
+        tactical_interval_s: float = TACTICAL_REFRESH_INTERVAL_S,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._window_s = max(1.0, float(window_s))
+        self._max_samples = max(2, int(max_samples))
+        self._tactical_interval_s = max(1.0, float(tactical_interval_s))
+        self._ring: tuple[TelemetrySample, ...] = ()
+        self._catalog_cache: dict[tuple[str, str], BiosCatalog | None] = {}
+        self._last_tac_refresh_at = 0.0
+        self._tac_refreshing = False
+        self._latest: WorldSnapshot | None = None
+
+    def set_window_s(self, window_s: float) -> None:
+        with self._lock:
+            self._window_s = max(1.0, float(window_s))
+
+    def latest(self) -> WorldSnapshot | None:
+        with self._lock:
+            return self._latest
+
+    def _get_bios_catalog(self, profile: Path, aircraft: str) -> BiosCatalog | None:
+        key = (str(profile), aircraft)
+        with self._lock:
+            if key in self._catalog_cache:
+                return self._catalog_cache[key]
+        cat: BiosCatalog | None = None
+        try:
+            defs = bios.definitions(profile)
+            if defs.is_dir():
+                cat = bios.load_catalog(defs, aircraft)
+        except (DcsctlError, OSError, ValueError):
+            cat = None
+        with self._lock:
+            self._catalog_cache[key] = cat
+        return cat
+
+    def read_dcs_cockpit_state(
+        self,
+        profile: Path,
+        status: dict[str, str],
+        base_threat: ThreatState,
+    ) -> tuple[tuple[str, ...], ThreatState]:
+        """Non-blocking read of cached DCS-BIOS cockpit warnings/modes/clickable RWR lamps."""
+        aircraft = status.get("aircraft", "").strip()
+        session = status.get("session", "").strip()
+        if not aircraft or not session:
+            return (), base_threat
+        if aircraft not in ("FA-18C_hornet", "F-16C_50"):
+            return (), base_threat
+        catalog = self._get_bios_catalog(profile, aircraft)
+        if catalog is None:
+            return (), base_threat
+        memory, frames = bios_mirror.get_mirror().peek(session, aircraft)
+        if frames <= 0:
+            return (), base_threat
+        actual = memory.string(ACFT_NAME)
+        if actual and actual != aircraft:
+            return (), base_threat
+        if aircraft == "FA-18C_hornet":
+            alerts, threat = _extract_fa18_cockpit(catalog, memory, base_threat)
+        else:
+            alerts, threat = _extract_f16_cockpit(catalog, memory, base_threat)
+        return tuple(alerts), threat
+
+    def maybe_refresh_tactical_async(self, profile: Path, status: dict[str, str]) -> None:
+        """Kick off a non-blocking DCS tactical.tsv refresh when unpaused in SP and stale."""
+        if (
+            status.get("phase") != "simulation"
+            or status.get("multiplayer") == "true"
+            or status.get("paused") == "true"
+            or not status.get("session")
+        ):
+            return
+        now = time.monotonic()
+        with self._lock:
+            if (
+                self._tac_refreshing
+                or (now - self._last_tac_refresh_at) < self._tactical_interval_s
+            ):
+                return
+            self._tac_refreshing = True
+            self._last_tac_refresh_at = now
+
+        def _worker() -> None:
+            try:
+                tactical.fetch_tactical_snapshot(profile)
+            except (DcsctlError, OSError, ValueError):
+                pass
+            finally:
+                with self._lock:
+                    self._tac_refreshing = False
+
+        threading.Thread(target=_worker, name="joker-tactical-refresh", daemon=True).start()
+
+    def record_sample(  # noqa: PLR0913 - explicit normalized telemetry fields
+        self,
+        context: FlightContext,
+        threat: ThreatState,
+        *,
+        timestamp_s: float | None = None,
+        pitch_deg: float | None = None,
+        bank_deg: float | None = None,
+        tactical_summary: str = "",
+        cockpit_alerts: tuple[str, ...] = (),
+    ) -> WorldSnapshot:
+        """Append one normalized sample into the rolling ring and evaluate world_context_flow."""
+        now = time.monotonic() if timestamp_s is None else float(timestamp_s)
+        sample = TelemetrySample(
+            timestamp_s=now,
+            context=context,
+            threat=threat,
+            pitch_deg=pitch_deg,
+            bank_deg=bank_deg,
+            cockpit_alerts=cockpit_alerts,
+        )
+        with self._lock:
+            self._ring = append_telemetry_sample(
+                self._ring, sample, self._window_s, self._max_samples
+            )
+            ring = self._ring
+        assessment, trend, world_text = world_context_flow(
+            ring, context, threat, None, tactical_summary, cockpit_alerts
+        )
+        flight_text = format_flight_context(context, threat, tactical_summary)
+        snap = WorldSnapshot(
+            sim=context.sim,
+            aircraft=context.aircraft,
+            session=context.session,
+            context=context,
+            threat=threat,
+            assessment=assessment,
+            trend=trend,
+            cockpit_alerts=cockpit_alerts,
+            tactical_summary=tactical_summary,
+            flight_text=flight_text,
+            world_text=world_text,
+        )
+        with self._lock:
+            self._latest = snap
+        return snap
+
+    def sample_dcs(
+        self,
+        profile: Path,
+        *,
+        allow_tactical_refresh: bool = False,
+        sync_tactical: bool = False,
+        now_s: float | None = None,
+    ) -> WorldSnapshot | None:
+        """Sample fresh DCS status, cached DCS-BIOS cockpit state, and tactical picture."""
+        status = dcs_runtime.fresh_bridge_status(profile, 5.0)
+        if not status or not status.get("aircraft") or not status.get("session"):
+            return None
+        ctx = parse_dcs_flight_state(status)
+        base_threat = parse_dcs_threat_state(status)
+        cockpit_alerts, threat = self.read_dcs_cockpit_state(profile, status, base_threat)
+        tac_summary = _parse_dcs_tactical_file(profile, status)
+        if allow_tactical_refresh:
+            if (
+                sync_tactical
+                and not tac_summary
+                and status.get("phase") == "simulation"
+                and status.get("paused") != "true"
+                and status.get("multiplayer") != "true"
+            ):
+                with contextlib.suppress(DcsctlError, OSError, ValueError):
+                    tactical.fetch_tactical_snapshot(profile)
+                    tac_summary = _parse_dcs_tactical_file(profile, status)
+            self.maybe_refresh_tactical_async(profile, status)
+        pitch_deg = _parse_optional_deg(status, "flight.self.Pitch")
+        bank_deg = _parse_optional_deg(status, "flight.self.Bank")
+        return self.record_sample(
+            ctx,
+            threat,
+            timestamp_s=now_s,
+            pitch_deg=pitch_deg,
+            bank_deg=bank_deg,
+            tactical_summary=tac_summary,
+            cockpit_alerts=cockpit_alerts,
+        )
+
+    def record_optional_sim(
+        self,
+        plugin: Any,
+        ctx: FlightContext,
+        threat: ThreatState,
+        *,
+        now_s: float | None = None,
+    ) -> WorldSnapshot:
+        """Record one live Falcon BMS or Nuclear Option sample into the shared rolling ring."""
+        tac_summary = ""
+        rwr_fn = getattr(plugin, "rwr_picture", None)
+        if callable(rwr_fn):
+            with contextlib.suppress(Exception):
+                tac_summary = str(rwr_fn() or "")
+        alerts = tuple(n for n in ctx.cockpit_notes if n.strip())[:8]
+        return self.record_sample(
+            ctx,
+            threat,
+            timestamp_s=now_s,
+            tactical_summary=tac_summary,
+            cockpit_alerts=alerts,
+        )
+
+    def sample_active(
+        self,
+        settings: ChatSettings,
+        *,
+        optional_live: tuple[Any, FlightContext, ThreatState] | None = None,
+        allow_tactical_refresh: bool = False,
+        sync_tactical: bool = False,
+        now_s: float | None = None,
+    ) -> WorldSnapshot | None:
+        """Sample the currently active simulator across DCS, Falcon BMS, and Nuclear Option."""
+        self.set_window_s(getattr(settings, "world_ring_window_s", DEFAULT_RING_WINDOW_S))
+        dcs_dir = str(getattr(settings, "dcs_dir", "")).strip()
+        enabled: tuple[SimId, ...] = getattr(settings, "enabled_sims", ("dcs",))
+        if dcs_dir and "dcs" in enabled:
+            snap = self.sample_dcs(
+                Path(dcs_dir),
+                allow_tactical_refresh=allow_tactical_refresh,
+                sync_tactical=sync_tactical,
+                now_s=now_s,
+            )
+            if snap is not None:
+                return snap
+        if optional_live is None:
+            return None
+        plugin, ctx, threat = optional_live
+        return self.record_optional_sim(plugin, ctx, threat, now_s=now_s)
+
+
+_ENGINE_LOCK = threading.Lock()
+_ENGINE: WorldEngine | None = None
+
+
+def get_world_engine() -> WorldEngine:
+    """Return the process-wide shared Joker WorldEngine."""
+    global _ENGINE  # noqa: PLW0603 - single process-wide rolling telemetry engine
+    with _ENGINE_LOCK:
+        if _ENGINE is None:
+            _ENGINE = WorldEngine()
+        return _ENGINE
+
+
+def reset_world_engine() -> None:
+    """Reset the process-wide WorldEngine (used by tests and clean session restarts)."""
+    global _ENGINE  # noqa: PLW0603 - single process-wide rolling telemetry engine
+    with _ENGINE_LOCK:
+        _ENGINE = None
+
+
+def live_world_context(
+    profile: Path,
+    *,
+    allow_tactical_refresh: bool = True,
+) -> tuple[str, PhaseAssessment]:
+    """Return enriched live DCS flight + rolling world-model context text and PhaseAssessment."""
+    snap = get_world_engine().sample_dcs(profile, allow_tactical_refresh=allow_tactical_refresh)
+    if snap is None:
+        return "", PhaseAssessment()
+    parts = [p for p in (snap.flight_text, snap.world_text) if p]
+    return "\n".join(parts), snap.assessment

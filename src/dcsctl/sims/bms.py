@@ -29,12 +29,34 @@ SHM_FLIGHT_DATA2 = "FalconSharedMemoryArea2"
 SHM_INTELLIVIBE = "FalconIntellivibeSharedMemoryArea"
 
 MAX_RWR_OBJECTS = 40
+LIGHTBIT_MASTER_CAUTION = 0x1
 LIGHTBIT_ONGROUND = 0x10
+LIGHTBIT_ECM = 0x20000000
 LIGHTBIT2_LAUNCH = 0x2
 LIGHTBIT3_ONGROUND = 0x1000
 LIGHTBIT3_SPEEDBRAKE = 0x800000
 HSIBIT_FLYING = 0x80000000
 MISCBIT_RALT_VALID = 0x01
+MISCBIT_CAT_III = 0x02
+MISCBIT_MASTER_ARM_ON = 0x08
+MISCBIT_MASTER_ARM_SIM = 0x10
+MISCBIT_LASER_ARM = 0x80
+POWERBIT_FCR = 0x100
+POWERBIT_RWR = 0x80
+POWERBIT_SMS = 0x200
+POWERBIT_HUD = 0x400
+POWERBIT_TGP = 0x1000
+
+NAV_MODE_LABELS: dict[int, str] = {
+    0: "ILS/TCN",
+    1: "TCN",
+    2: "NAV",
+    3: "ILS/NAV",
+    4: "A-A",
+    5: "A-G",
+    6: "DGFT",
+    7: "MSL",
+}
 
 _RWRINFO_SIZE = 512
 _CALLSIGN_LEN = 12
@@ -572,13 +594,51 @@ def _clean_ded_line(raw: bytes) -> str:
 
 def _extract_ded_notes(fd: BmsFlightData, fd2: BmsFlightData2 | None) -> tuple[str, ...]:
     notes: list[str] = []
+    if fd.lightBits & LIGHTBIT_MASTER_CAUTION:
+        notes.append("MASTER CAUTION")
+    if fd.lightBits2 & LIGHTBIT2_LAUNCH:
+        notes.append("RWR MISSILE LAUNCH")
+    if fd.lightBits & LIGHTBIT_ECM:
+        notes.append("ECM XMIT")
+    if fd2 is not None:
+        if fd2.navMode in NAV_MODE_LABELS:
+            notes.append(f"Mode {NAV_MODE_LABELS[fd2.navMode]}")
+        if fd2.miscBits & MISCBIT_MASTER_ARM_ON:
+            notes.append("Master Arm ARM")
+        elif fd2.miscBits & MISCBIT_MASTER_ARM_SIM:
+            notes.append("Master Arm SIM")
+        if fd2.miscBits & MISCBIT_LASER_ARM:
+            notes.append("Laser ARMED")
+        notes.append("CAT III" if (fd2.miscBits & MISCBIT_CAT_III) else "CAT I")
+        if not (fd2.powerBits & POWERBIT_FCR):
+            notes.append("FCR OFF")
+        if fd2.cmdsMode in CMDS_MODE_LABELS:
+            notes.append(f"CMDS {CMDS_MODE_LABELS[fd2.cmdsMode]}")
     for row in fd.DEDLines:
         cleaned = _clean_ded_line(bytes(row))
         if cleaned:
             notes.append(cleaned)
-    if fd2 is not None and fd2.cmdsMode in CMDS_MODE_LABELS:
-        notes.append(f"CMDS {CMDS_MODE_LABELS[fd2.cmdsMode]}")
     return tuple(notes)
+
+
+def format_rwr_picture(fd: BmsFlightData, heading_deg: float | None = None) -> str:
+    """Format active Falcon BMS RWR emitters into concise clock/bearing brevity."""
+    count = max(0, min(int(fd.RwrObjectCount), MAX_RWR_OBJECTS))
+    if count <= 0:
+        return "RWR clear: no emitters detected."
+    items: list[str] = []
+    for idx in range(count):
+        raw_bearing = float(fd.bearing[idx])
+        if not math.isfinite(raw_bearing):
+            continue
+        brg = math.degrees(raw_bearing) % 360.0
+        rel = ((brg - heading_deg + 540.0) % 360.0) - 180.0 if heading_deg is not None else brg
+        clk = (round(rel / 30.0) % 12) or 12
+        tag = (
+            "LAUNCH" if fd.missileLaunch[idx] else ("LOCK" if fd.missileActivity[idx] else "SEARCH")
+        )
+        items.append(f"Emitter {idx + 1} ({tag}): {clk} o'clock (brg {round(brg):03d})")
+    return "; ".join(items[:6]) if items else "RWR clear: no valid emitter bearings."
 
 
 def _extract_threat(fd: BmsFlightData, chaff: int | None, flare: int | None) -> ThreatState:
@@ -689,7 +749,7 @@ def parse_shared_memory_bytes(
     )
     in_3d = (not exited_or_2d) if iv is not None else bool(fd.hsiBits & HSIBIT_FLYING)
     paused = True if iv is None else bool(iv.IsPaused or iv.IsFrozen)
-    multiplayer = True if fd2 is None else fd2.pilotsOnline > 0
+    multiplayer = True if fd2 is None else fd2.pilotsOnline > 1
     chaff = _nonneg_int(fd.ChaffCount)
     flare = _nonneg_int(fd.FlareCount)
 
@@ -920,10 +980,19 @@ _CALLBACK_HINTS: dict[str, str] = {
     "SimSelectSRMOverride": "Weapons Dogfight Guns Cannon EEGS Select Override",
     "SimSelectMRMOverride": "Weapons BVR AMRAAM Missile Select Override",
     "SimDeselectOverride": "Weapons Cancel Deselect Dogfight MRM Override",
-    "SimTMSUp": "Sensors Radar Target Lock Acquire STT Point Track",
-    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear Cancel",
-    "SimTMSLeft": "Sensors Radar TGP Polarity WHOT BHOT",
-    "SimTMSRight": "Sensors Radar TGP Area Track",
+    "SimTMSUp": "Sensors Radar Target Lock Acquire STT Bore ACM Point Track",
+    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear Cancel Vertical Scan",
+    "SimTMSLeft": "Sensors Radar TGP Polarity WHOT BHOT IFF",
+    "SimTMSRight": "Sensors Radar ACM 30x20 HUD Scan TGP Area Track",
+    "SimRadarRangeStepUp": "Sensors Radar Range Increase Scale Up",
+    "SimRadarRangeStepDown": "Sensors Radar Range Decrease Scale Down",
+    "SimRadarBarScanChange": "Sensors Radar Bar Scan Azimuth Bars",
+    "SimRadarAzimuthScanChange": "Sensors Radar Azimuth Scan Width",
+    "SimMasterArmOn": "Weapons Master Arm On Hot Armed",
+    "SimMasterArmSafe": "Weapons Master Arm Safe Off",
+    "AWACSPicture": "AWACS Radio Picture Hostiles Bandits Scan",
+    "AWACSVectorToNearestThreat": "AWACS Radio Bogey Dope Vector Nearest Threat Hostile",
+    "AWACSDeclare": "AWACS Radio Declare Contact IFF",
     "SimDMSUp": "Sensors Display Management HUD SOI",
     "SimDMSDown": "Sensors Display Management Swap MFD SOI TGP HAD",
     "SimRightHptPower": "Sensors Targeting Pod TGP Litening Sniper Right Hardpoint Power",
@@ -1078,6 +1147,14 @@ class BmsSimPlugin:
             self._last_sim_time = sim_time
             seq = self._session_seq
         return ctx.model_copy(update={"session": f"bms-3d-{seq}"}), threat
+
+    def rwr_picture(self) -> str:
+        """Return a concise clock/bearing RWR emitter picture from live BMS shared memory."""
+        fd_bytes = self._reader(SHM_FLIGHT_DATA, ctypes.sizeof(BmsFlightData))
+        if fd_bytes is None or len(fd_bytes) < ctypes.sizeof(BmsFlightData):
+            return ""
+        fd = BmsFlightData.from_buffer_copy(fd_bytes)
+        return format_rwr_picture(fd, _resolve_heading(fd))
 
     def _guard_not_multiplayer(self) -> None:
         guard_singleplayer_unpaused(self.read_state(), "Falcon BMS")

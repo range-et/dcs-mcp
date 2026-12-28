@@ -53,22 +53,36 @@ def parse_clickabledata(source: str) -> tuple[ClickableSwitch, ...]:
 
 
 # slate: nodes/dcsctl/core/clickable/find_clickable_switch
-# intent: Rank clickable cockpit switches matching a natural-language query.
-# contract: Deterministic typed unit for find_clickable_switch.
+# intent: Rank clickable 3D cockpit switches matching a natural-language query with A/A & A/G normalization, plural stemming, generic hardware stop-word downweighting, and strict specific-token matching so HOTAS controls never highlight unrelated panel switches.
+# contract: Keep <34 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use re, ClickableSwitch (both in scope). Signature: def find_clickable_switch(switches: tuple[ClickableSwitch, ...], query: str, limit: int = 5) -> tuple[ClickableSwitch, ...]:. Define inner helper `def _toks(s: str) -> set[str]:` (ZERO blank lines before/after) that runs `low = re.sub(r'\ba[-/]g\b', ' ag ', re.sub(r'\ba[-/]a\b', ' aa ', s.lower()))` and returns `{w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', low)}`. q_all = _toks(query). If not q_all: return (). generic = {'switch', 'button', 'knob', 'handle', 'lever', 'control', 'panel', 'select', 'selector', 'pushbutton', 'toggle', 'left', 'right', 'up', 'down', 'fwd', 'aft', 'the', 'my', 'for', 'to', 'on', 'off', 'in', 'out', 'of'}. spec = q_all - generic. If not spec: spec = q_all. scored: list[tuple[float, str, ClickableSwitch]] = []. For sw in switches: words = _toks(f'{sw.element_name} {sw.hint}'); spec_hits = sum(1.0 for t in spec if (t in words if len(t) <= 2 else any(w.startswith(t) for w in words))); (if spec_hits <= 0: continue); (if len(spec) >= 2 and spec_hits < min(2.0, len(spec)) and not any(t in words and len(t) >= 5 for t in spec): continue); gen_hits = sum(0.2 for t in (q_all - spec) if any(w.startswith(t) for w in words)); ratio = spec_hits / len(spec); exact_bonus = sum(0.25 for t in spec if t in words); cb_pen = 0.25 if ('cb' in words and 'cb' not in spec and 'breaker' not in spec) else 1.0; scored.append(((ratio + exact_bonus + gen_hits) * cb_pen, sw.element_name, sw)). scored.sort(key=lambda item: (-item[0], item[1])). Return tuple(sw for _, _, sw in scored[: max(1, limit)]). Unit Check ONLY: def test_fcs(): sws = (ClickableSwitch(element_name='pnt_458', hint='Master Mode Button, A/A'), ClickableSwitch(element_name='pnt_107', hint='UFC ADF Function Select Switch'), ClickableSwitch(element_name='pnt_234', hint='FLAP Switch, AUTO/HALF/FULL'), ClickableSwitch(element_name='pnt_144', hint='HUD Video Control Switch')); assert find_clickable_switch(sws, 'A/A')[0].element_name == 'pnt_458' and find_clickable_switch(sws, 'flaps')[0].element_name == 'pnt_234' and find_clickable_switch(sws, 'Sensor Control Switch') == ()
 def find_clickable_switch(
     switches: tuple[ClickableSwitch, ...], query: str, limit: int = 5
 ) -> tuple[ClickableSwitch, ...]:
-    tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
-    if not tokens:
+    def _toks(s: str) -> set[str]:
+        low = re.sub(r'\ba[-/]g\b', ' ag ', re.sub(r'\ba[-/]a\b', ' aa ', s.lower()))
+        return {w[:-1] if len(w) > 3 and w.endswith('s') else w for w in re.findall(r'[a-z0-9]+', low)}
+    q_all = _toks(query)
+    if not q_all:
         return ()
-    scored: list[tuple[float, ClickableSwitch]] = []
+    generic = {'switch', 'button', 'knob', 'handle', 'lever', 'control', 'panel', 'select', 'selector', 'pushbutton', 'toggle', 'left', 'right', 'up', 'down', 'fwd', 'aft', 'the', 'my', 'for', 'to', 'on', 'off', 'in', 'out', 'of'}
+    spec = q_all - generic
+    if not spec:
+        spec = q_all
+    scored: list[tuple[float, str, ClickableSwitch]] = []
     for sw in switches:
-        words = set(re.findall(r"[a-z0-9]+", f"{sw.element_name} {sw.hint}".lower()))
-        hits = sum(1.0 for tok in tokens if any(w.startswith(tok) for w in words))
-        if hits > 0:
-            scored.append((hits / len(tokens), sw))
-    scored.sort(key=lambda item: (-item[0], item[1].element_name))
-    return tuple(sw for _, sw in scored[: max(1, limit)])
+        words = _toks(f'{sw.element_name} {sw.hint}')
+        spec_hits = sum(1.0 for t in spec if (t in words if len(t) <= 2 else any(w.startswith(t) for w in words)))
+        if spec_hits <= 0:
+            continue
+        if len(spec) >= 2 and spec_hits < min(2.0, len(spec)) and not any(t in words and len(t) >= 5 for t in spec):
+            continue
+        gen_hits = sum(0.2 for t in (q_all - spec) if any(w.startswith(t) for w in words))
+        ratio = spec_hits / len(spec)
+        exact_bonus = sum(0.25 for t in spec if t in words)
+        cb_pen = 0.25 if ('cb' in words and 'cb' not in spec and 'breaker' not in spec) else 1.0
+        scored.append(((ratio + exact_bonus + gen_hits) * cb_pen, sw.element_name, sw))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return tuple(sw for _, _, sw in scored[: max(1, limit)])
 
 
 # slate: nodes/dcsctl/core/clickable/validate_highlight_target

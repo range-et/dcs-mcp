@@ -27,15 +27,32 @@ namespace JokerTelemetry
         public const string PluginName = "Joker Nuclear Option Read-Only Telemetry";
         public const string PluginVersion = "0.1.0";
 
-        private const float SampleIntervalSeconds = 0.2f; // 5 Hz
+        private const float SampleIntervalSeconds = 0.05f; // 20 Hz + immediate missile-change flush
+        private const float HudPollIntervalSeconds = 0.15f;
         private const float MpsToKnots = 1.943844f;
         private const float MetersToFeet = 3.28084f;
         private const BindingFlags AnyMember = TelemetryHelpers.AnyMember;
 
         private string _telemetryPath = string.Empty;
+        private string _hudBannerPath = string.Empty;
+        private string _hudStatusPath = string.Empty;
         private float _nextSampleUnscaledTime;
+        private float _nextHudPollUnscaledTime;
+        private int _lastMissileCount = -1;
         private bool _reflectionReady;
         private bool _multiplayerDisabled;
+        private string _hudSeenId = string.Empty;
+        private string _hudTitle = string.Empty;
+        private string _hudBody = string.Empty;
+        private string _hudTone = "ok";
+        private float _hudExpiresAt;
+        private string _statusTone = "ok";
+        private string _statusText = string.Empty;
+        private Texture2D _hudBgTex;
+        private Texture2D _hudPillTex;
+        private GUIStyle _pillStyle;
+        private GUIStyle _titleStyle;
+        private GUIStyle _bodyStyle;
         private readonly Dictionary<Type, MemberInfo> _missionNameCache = new Dictionary<Type, MemberInfo>();
         private readonly Dictionary<Type, MemberInfo> _stationCmsListCache = new Dictionary<Type, MemberInfo>();
         private readonly Dictionary<Type, MemberInfo> _stationCmsSingleCache = new Dictionary<Type, MemberInfo>();
@@ -89,12 +106,199 @@ namespace JokerTelemetry
             string dir = Path.Combine(localAppData, "dcsctl", "nuclear_option");
             Directory.CreateDirectory(dir);
             _telemetryPath = Path.Combine(dir, "telemetry.json");
-            Logger.LogInfo("Joker read-only telemetry initialized (single-player only, 5 Hz): " + _telemetryPath);
+            _hudBannerPath = Path.Combine(dir, "hud-banner.txt");
+            _hudStatusPath = Path.Combine(dir, "hud-status.txt");
+            Logger.LogInfo("Joker read-only telemetry initialized (single-player only, 20 Hz + HUD): " + _telemetryPath);
         }
 
         private void OnDestroy()
         {
             RemoveTelemetryFileQuietly();
+            if (_hudBgTex != null)
+            {
+                Destroy(_hudBgTex);
+                _hudBgTex = null;
+            }
+            if (_hudPillTex != null)
+            {
+                Destroy(_hudPillTex);
+                _hudPillTex = null;
+            }
+        }
+
+        private void PollHudFiles(float now)
+        {
+            if (now < _nextHudPollUnscaledTime)
+            {
+                return;
+            }
+            _nextHudPollUnscaledTime = now + HudPollIntervalSeconds;
+            if (_hudExpiresAt > 0f && now >= _hudExpiresAt)
+            {
+                _hudBody = string.Empty;
+                _hudTitle = string.Empty;
+                _hudExpiresAt = 0f;
+            }
+            try
+            {
+                if (!string.IsNullOrEmpty(_hudStatusPath) && File.Exists(_hudStatusPath))
+                {
+                    TelemetryHelpers.HudStatusData st = TelemetryHelpers.ParseHudStatusWire(
+                        File.ReadAllText(_hudStatusPath, TelemetryHelpers.Utf8NoBom));
+                    if (st != null)
+                    {
+                        _statusTone = st.Tone;
+                        _statusText = st.Text;
+                    }
+                }
+                else
+                {
+                    _statusText = string.Empty;
+                }
+                if (!string.IsNullOrEmpty(_hudBannerPath) && File.Exists(_hudBannerPath))
+                {
+                    TelemetryHelpers.HudBannerData bd = TelemetryHelpers.ParseHudBannerWire(
+                        File.ReadAllText(_hudBannerPath, TelemetryHelpers.Utf8NoBom));
+                    if (bd != null && !string.Equals(bd.Id, _hudSeenId, StringComparison.Ordinal))
+                    {
+                        _hudSeenId = bd.Id;
+                        if (bd.TtlSeconds <= 0)
+                        {
+                            _hudBody = string.Empty;
+                            _hudTitle = string.Empty;
+                            _hudExpiresAt = 0f;
+                        }
+                        else
+                        {
+                            _hudTone = bd.Tone;
+                            _hudTitle = bd.Title;
+                            _hudBody = bd.Body;
+                            _hudExpiresAt = now + bd.TtlSeconds;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore transient file-replacement races.
+            }
+        }
+
+        private static Color ToneColor(string tone)
+        {
+            switch (tone)
+            {
+                case "listening":
+                case "warn":
+                case "error":
+                    return new Color(0.88f, 0.64f, 0.10f, 1f);
+                case "thinking":
+                    return new Color(0.21f, 0.53f, 0.91f, 1f);
+                default:
+                    return new Color(0.18f, 0.64f, 0.37f, 1f);
+            }
+        }
+
+        private void EnsureGuiStyles()
+        {
+            if (_hudBgTex == null)
+            {
+                _hudBgTex = new Texture2D(1, 1);
+                _hudBgTex.SetPixel(0, 0, new Color(0.05f, 0.05f, 0.05f, 0.84f));
+                _hudBgTex.Apply();
+            }
+            if (_hudPillTex == null)
+            {
+                _hudPillTex = new Texture2D(1, 1);
+                _hudPillTex.SetPixel(0, 0, new Color(0.08f, 0.08f, 0.08f, 0.88f));
+                _hudPillTex.Apply();
+            }
+            if (_pillStyle == null)
+            {
+                _pillStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 14,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    padding = new RectOffset(12, 12, 4, 4),
+                };
+                _pillStyle.normal.background = _hudPillTex;
+            }
+            if (_titleStyle == null)
+            {
+                _titleStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 15,
+                    fontStyle = FontStyle.Bold,
+                    wordWrap = false,
+                    padding = new RectOffset(12, 12, 6, 2),
+                };
+            }
+            if (_bodyStyle == null)
+            {
+                _bodyStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 15,
+                    wordWrap = true,
+                    padding = new RectOffset(12, 12, 2, 8),
+                };
+                _bodyStyle.normal.textColor = new Color(0.95f, 0.94f, 0.91f, 1f);
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (_multiplayerDisabled || (string.IsNullOrEmpty(_statusText) && string.IsNullOrEmpty(_hudBody)))
+            {
+                return;
+            }
+            EnsureGuiStyles();
+            float y = 10f;
+            if (!string.IsNullOrEmpty(_statusText))
+            {
+                _pillStyle.normal.textColor = ToneColor(_statusTone);
+                GUIContent pillContent = new GUIContent(_statusText);
+                Vector2 sz = _pillStyle.CalcSize(pillContent);
+                float pw = Mathf.Clamp(sz.x + 16f, 180f, 520f);
+                Rect pr = new Rect((Screen.width - pw) * 0.5f, y, pw, 26f);
+                GUI.Label(pr, pillContent, _pillStyle);
+                y += 32f;
+            }
+            if (!string.IsNullOrEmpty(_hudBody))
+            {
+                float bw = Mathf.Min(920f, Screen.width - 40f);
+                float bx = (Screen.width - bw) * 0.5f;
+                GUIContent bodyContent = new GUIContent(_hudBody);
+                float bodyH = Mathf.Clamp(_bodyStyle.CalcHeight(bodyContent, bw - 8f), 26f, 220f);
+                float totalH = 26f + bodyH + 6f;
+                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
+                _titleStyle.normal.textColor = ToneColor(_hudTone);
+                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
+                GUI.Label(new Rect(bx, y + 24f, bw, bodyH + 4f), bodyContent, _bodyStyle);
+            }
+        }
+
+        private int PeekMissileCount(object aircraft)
+        {
+            object mw = ReadMemberValue(_acMissileWarningField, aircraft);
+            if (!IsUnityAlive(mw))
+            {
+                return 0;
+            }
+            IEnumerable known = ReadMemberValue(_mwKnownMissilesField, mw) as IEnumerable;
+            if (known == null)
+            {
+                return 0;
+            }
+            int count = 0;
+            foreach (object m in known)
+            {
+                if (IsUnityAlive(m))
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private void Update()
@@ -105,16 +309,43 @@ namespace JokerTelemetry
             }
 
             float now = Time.unscaledTime;
-            if (now < _nextSampleUnscaledTime)
-            {
-                return;
-            }
-            _nextSampleUnscaledTime = now + SampleIntervalSeconds;
+            PollHudFiles(now);
 
             if (!_reflectionReady && !TryBindGameTypes())
             {
                 return;
             }
+
+            bool due = now >= _nextSampleUnscaledTime;
+            object cachedAircraft = null;
+            if (!due)
+            {
+                try
+                {
+                    if (string.Equals(ReadGameStateName(), "SinglePlayer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cachedAircraft = TryGetLocalAircraft();
+                        if (cachedAircraft != null)
+                        {
+                            int curMissiles = PeekMissileCount(cachedAircraft);
+                            if (curMissiles != _lastMissileCount)
+                            {
+                                _lastMissileCount = curMissiles;
+                                due = true;
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    return;
+                }
+            }
+            if (!due)
+            {
+                return;
+            }
+            _nextSampleUnscaledTime = now + SampleIntervalSeconds;
 
             try
             {
@@ -130,17 +361,20 @@ namespace JokerTelemetry
 
                 if (!string.Equals(gameState, "SinglePlayer", StringComparison.OrdinalIgnoreCase))
                 {
+                    _lastMissileCount = -1;
                     RemoveTelemetryFileQuietly();
                     return;
                 }
 
-                object aircraft = TryGetLocalAircraft();
+                object aircraft = cachedAircraft ?? TryGetLocalAircraft();
                 if (aircraft == null)
                 {
+                    _lastMissileCount = -1;
                     RemoveTelemetryFileQuietly();
                     return;
                 }
 
+                _lastMissileCount = PeekMissileCount(aircraft);
                 string json = BuildTelemetryJson(aircraft);
                 WriteAtomicJson(_telemetryPath, json);
             }

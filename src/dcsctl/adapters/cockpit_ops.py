@@ -4,14 +4,11 @@ import math
 import threading
 from pathlib import Path
 from typing import Any
-from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight, sim_registry
+from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight, sim_registry, world_state
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
 from dcsctl.adapters.dcs_tools import random_scenario_flow
 from dcsctl.core.assists import SimId
 from dcsctl.core.clickable import find_clickable_switch
-from dcsctl import dcs_flight_context_flow
-from dcsctl.core import errors as core_errors
-from dcsctl.core.tactical import format_gci_picture, nearest_friendly_divert, parse_tactical_tsv
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError, DcsctlError
 from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command
@@ -212,30 +209,8 @@ def highlight_switch(
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/live_flight_context
-# intent: Read fresh DCS status.txt via dcs_runtime.fresh_bridge_status and cached tactical.tsv (<1 ms) and format compact flight, stores, RWR/threat, and tactical context for Joker.
-# contract: Keep <34 lines, ZERO blank lines, MAX 3 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def live_flight_context(profile: Path) -> str:. status = dcs_runtime.fresh_bridge_status(profile, 5.0). If not status or not status.get('aircraft') or not status.get('session'): return ''. tac_note = ''. tpath = profile / 'dcsctl' / 'tactical.tsv'. If tpath.is_file(): try: snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace')); raw_mt = status.get('model_time', ''); fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True; (if snap.session == status.get('session', '') and fresh_tac: raw_x = status.get('flight.self.Position.x', ''); raw_z = status.get('flight.self.Position.z', ''); raw_h = status.get('flight.self.Heading', ''); (if raw_x and raw_z and raw_h: ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0; (if all(math.isfinite(v) for v in (ox, oz, oh)): pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh); div = nearest_friendly_divert(snap.airbases, ox, oz, oh); dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''; tac_note = f'{pic}{dtxt}')))); except (core_errors.DcsctlError, OSError, ValueError): tac_note = ''. Return dcs_flight_context_flow(status, tac_note). ZERO imports! Unit Check ONLY: def test_lfc(tmp_path): assert live_flight_context(tmp_path) == ''
+# intent: Read live DCS status, rolling telemetry trends, cached DCS-BIOS cockpit warnings/modes/clickable-RWR, and auto-refreshed tactical contacts via world_state.live_world_context for Joker.
+# contract: Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use world_state (already imported!). Signature: def live_flight_context(profile: Path) -> str:. ctx, _assessment = world_state.live_world_context(profile, allow_tactical_refresh=True). Return ctx. Unit Check ONLY: def test_lfc(tmp_path): assert live_flight_context(tmp_path) == ''
 def live_flight_context(profile: Path) -> str:
-    status = dcs_runtime.fresh_bridge_status(profile, 5.0)
-    if not status or not status.get('aircraft') or not status.get('session'):
-        return ''
-    tac_note = ''
-    tpath = profile / 'dcsctl' / 'tactical.tsv'
-    if tpath.is_file():
-        try:
-            snap = parse_tactical_tsv(tpath.read_bytes()[:262144].decode('utf-8', errors='replace'))
-            raw_mt = status.get('model_time', '')
-            fresh_tac = (abs(float(raw_mt) - snap.model_time_s) <= 30.0) if raw_mt else True
-            if snap.session == status.get('session', '') and fresh_tac:
-                raw_x = status.get('flight.self.Position.x', '')
-                raw_z = status.get('flight.self.Position.z', '')
-                raw_h = status.get('flight.self.Heading', '')
-                if raw_x and raw_z and raw_h:
-                    ox, oz, oh = float(raw_x), float(raw_z), (float(raw_h) * 57.2957795) % 360.0
-                    if all(math.isfinite(v) for v in (ox, oz, oh)):
-                        pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
-                        div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
-                        dtxt = f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, brg {round(float(str(div['bearing_deg']))):03d})." if div else ''
-                        tac_note = f'{pic}{dtxt}'
-        except (core_errors.DcsctlError, OSError, ValueError):
-            tac_note = ''
-    return dcs_flight_context_flow(status, tac_note)
+    ctx, _assessment = world_state.live_world_context(profile, allow_tactical_refresh=True)
+    return ctx

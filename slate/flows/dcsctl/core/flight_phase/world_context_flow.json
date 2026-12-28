@@ -1,0 +1,109 @@
+{
+  "slate": 3,
+  "name": "world_context_flow",
+  "description": "Summarize the rolling telemetry ring buffer, classify flight phase across any simulator, and format the concise world-model context block.",
+  "inputs": [
+    {
+      "name": "ring",
+      "annotation": "tuple[TelemetrySample, ...]"
+    },
+    {
+      "name": "context",
+      "annotation": "FlightContext"
+    },
+    {
+      "name": "threat",
+      "annotation": "ThreatState"
+    },
+    {
+      "name": "nearest_bandit_nm",
+      "annotation": "float | None"
+    },
+    {
+      "name": "tactical_summary",
+      "annotation": "str"
+    },
+    {
+      "name": "cockpit_alerts",
+      "annotation": "tuple[str, ...]"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "assessment",
+      "annotation": "PhaseAssessment"
+    },
+    {
+      "name": "trend",
+      "annotation": "TrendSummary"
+    },
+    {
+      "name": "world_text",
+      "annotation": "str"
+    }
+  ],
+  "instances": [
+    {
+      "id": "trend",
+      "node": "dcsctl/core/flight_phase/summarize_telemetry_trends"
+    },
+    {
+      "id": "phase",
+      "node": "dcsctl/core/flight_phase/classify_flight_phase"
+    },
+    {
+      "id": "fmt",
+      "node": "dcsctl/core/flight_phase/format_world_context"
+    }
+  ],
+  "wires": [
+    {
+      "from": "input:ring",
+      "to": "trend.in:ring"
+    },
+    {
+      "from": "input:context",
+      "to": "phase.in:context"
+    },
+    {
+      "from": "input:threat",
+      "to": "phase.in:threat"
+    },
+    {
+      "from": "trend.out",
+      "to": "phase.in:trend"
+    },
+    {
+      "from": "input:nearest_bandit_nm",
+      "to": "phase.in:nearest_bandit_nm"
+    },
+    {
+      "from": "input:tactical_summary",
+      "to": "phase.in:tactical_summary"
+    },
+    {
+      "from": "phase.out",
+      "to": "fmt.in:assessment"
+    },
+    {
+      "from": "trend.out",
+      "to": "fmt.in:trend"
+    },
+    {
+      "from": "input:cockpit_alerts",
+      "to": "fmt.in:cockpit_alerts"
+    },
+    {
+      "from": "phase.out",
+      "to": "output:assessment"
+    },
+    {
+      "from": "trend.out",
+      "to": "output:trend"
+    },
+    {
+      "from": "fmt.out",
+      "to": "output:world_text"
+    }
+  ]
+}
