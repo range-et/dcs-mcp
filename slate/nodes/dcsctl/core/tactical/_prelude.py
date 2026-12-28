@@ -5,52 +5,10 @@ METERS_PER_NM = 1852.0
 FEET_PER_METER = 3.28084
 DCS_EVENT_NAMES: dict[int, str] = {1: "SHOT", 2: "HIT", 8: "DEAD"}
 GROUP_CALLSIGNS: tuple[str, ...] = ("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot")
-_GROUND_THREAT_TOKENS: tuple[str, ...] = (
-    "1s91",
-    "1l13",
-    "55g6",
-    "kub",
-    "buk",
-    "osa",
-    "tor",
-    "tunguska",
-    "shilka",
-    "strela",
-    "igla",
-    "s-300",
-    "s-125",
-    "s-200",
-    "patriot",
-    "hawk",
-    "roland",
-    "rapier",
-    "gepard",
-    "nasams",
-    "sa-",
-    "sam",
-    "ewr",
-    " str",
-    " ln",
-    " sr",
-    " tr",
-    "radar",
-    "zu-23",
-    "zsu",
-    "aaa",
-    "btr",
-    "bmp",
-    "t-72",
-    "t-80",
-    "t-90",
-    "ship",
-    "frigate",
-    "cruiser",
-    "destroyer",
-    "corvette",
-    "boat",
-    "ural",
-    "pbu",
-    "kamaz",
-    "zil",
-    "truck",
+_GROUND_THREAT_RE = re.compile(
+    r"\b(?:1s91|1l13|55g6|kub|buk|osa|9a33\d?|tor|tunguska|shilka|strela|igla|"
+    r"s-(?:300|125|200)[a-z0-9]*|patriot|roland|rapier|gepard|nasams|sa-\d+|sam|ewr|"
+    r"hawk\s+(?:sr|tr|ln|pcp|cwar)|str|ln|sr|tr|radar|zu-23|zsu[a-z0-9]*|aaa|"
+    r"btr|bmp|t-(?:72|80|90)[a-z0-9]*|ship|frigate|cruiser|destroyer|corvette|boat|"
+    r"ural|pbu|kamaz|zil|truck)\b"
 )

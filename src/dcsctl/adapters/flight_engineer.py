@@ -534,13 +534,13 @@ def _precheck_step(
     bios_vals: dict[str, int],
     ctx: FlightContext | None,
 ) -> str | None:
-    if check_coach_step_done(step, bios_vals, ctx):
-        return f"{step.title} (ok)"
     airborne_cleanup = step.flight_check in ("gear_up", "flaps_up") or (
         coach.procedure_id == "takeoff" and step.bios_field == "FLAP_SW" and step.bios_target == "2"
     )
     if ctx is not None and not ctx.airborne and airborne_cleanup:
         return f"{step.title} (after liftoff)"
+    if check_coach_step_done(step, bios_vals, ctx):
+        return f"{step.title} (ok)"
     if (
         "salute" in step.command_query.lower()
         and ctx is not None

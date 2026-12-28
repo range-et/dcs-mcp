@@ -6,7 +6,7 @@ def is_mechanical_lock_mismatch(user_text: str, control_label: str, aircraft: st
         return 'camera_view_mismatch'
     if re.search(r'\b(?:electric(?:al)?\s+power|main\s+p(?:ow|w)r|master\s+power|battery(?:\s+switch)?|generator)\b', lbl) and not re.search(r'\b(?:power|pwr|electric(?:al)?|batt(?:ery)?|gen(?:erator)?|cold\s*start|start\s*up|startup|avionics|bus|apu)\b', u):
         return 'electrical_power_mismatch'
-    break_lock = bool(re.search(r'\b(?:break|drop|unlock|clear|cancel|release|undesignate)\s+(?:the\s+)?(?:radar\s+|target\s+)?lock\b', u))
+    break_lock = bool(re.search(r'\b(?:(?:break|drop|unlock|clear|cancel|release|undesignate|deselect)\s+(?:(?:the|my|our|that|this|current)\s+)?(?:radar\s+|target\s+)?lock|(?:unlock|undesignate|deselect)\s+(?:(?:the|my|our|that|this|current)\s+)?(?:radar|target|bandit|bogey|contact))\b', u)) or u_bare in ('unlock', 'undesignate')
     combat_lock = (not break_lock) and (bool(re.search(r'\b(?:lock\s+(?:on(?:\s*to)?\s+)?(?:the\s+|a\s+|an\s+)?(?:him|her|them|that|this|up|on|bandit|bogey|target|enemy|hostile|plane|jet|ground|tank|sam|convoy)|radar\s+lock|target\s+lock|shkval\s+lock|maverick\s+lock|acquire\s+(?:the\s+)?(?:target|lock|him|bandit))\b', u)) or u_bare in ('lock', 'lock up', 'lock him up', 'lock that guy', 'lock on'))
     reason = ''
     if combat_lock or break_lock:

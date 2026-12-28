@@ -443,6 +443,13 @@ class WorldEngine:
         memory, frames = bios_mirror.get_mirror().peek(session, aircraft)
         if frames <= 0:
             return {}
+        actual = memory.string(ACFT_NAME)
+        if (
+            actual
+            and actual != aircraft
+            and not (aircraft.startswith("F-14") and actual.startswith("F-14"))
+        ):
+            return {}
         out: dict[str, int] = {}
         for cid in clean_fields:
             val = _read_int_field(catalog, memory, cid)
@@ -919,7 +926,11 @@ def handle_coach_tool(  # noqa: PLR0913 - explicit coach tool dispatch options
     proc = str(arguments.get("procedure", "")).strip()
     if not proc:
         raise ValueError("coach_procedure start requires a procedure string.")
-    ac = _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
+    ac = (
+        aircraft
+        if (aircraft and session)
+        else _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
+    )
     sess = session
     if not ac and sim == "dcs" and profile is not None:
         st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}

@@ -64,6 +64,7 @@ from dcsctl.core.tactical import (
     TacticalSnapshot,
     TacticalWaypoint,
     _pick_vector_target,
+    is_ground_threat,
 )
 from dcsctl.core.voice import clean_transcript
 from dcsctl.sims import bms as bms_mod
@@ -1537,3 +1538,128 @@ def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
         ctrl.poll_progress(None, FlightContext(sim="dcs", session=""), allow_highlight=False) == ""
     )
     assert ctrl.active() is None
+
+
+def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: handle_coach_tool preserves live-pinned aircraft on coach start, honors list override
+    ctrl = world_state.get_coach_controller()
+    ctrl.cancel(None, allow_highlight=False)
+    monkeypatch.setattr(highlight, "auto_box_control", lambda *_a, **_k: "")
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"aircraft": "F-14A-135-GR", "session": "s1"},
+    )
+    cfg = ChatSettings(
+        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "nuclear_option")
+    )
+    flight_engineer.handle_checklist_tool(
+        cfg, {"action": "start", "procedure": "aa_lock", "aircraft": "F-14"}, threading.Event()
+    )
+    active_f14 = ctrl.active()
+    assert active_f14 is not None
+    assert active_f14.aircraft == "F-14A-135-GR"
+    listed = flight_engineer.handle_checklist_tool(
+        cfg, {"action": "list", "aircraft": "F-16"}, threading.Event()
+    )
+    assert "F-16C_50" in listed
+    monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a: None)
+    fake_no = types.SimpleNamespace(sim_id="nuclear_option", display_name="Nuclear Option")
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda *_a: (
+            fake_no,
+            FlightContext(sim="nuclear_option", aircraft="FS-12 Revoker", session="no-1"),
+            ThreatState(),
+        ),
+    )
+    flight_engineer.handle_checklist_tool(
+        cfg, {"action": "start", "procedure": "aa_lock", "aircraft": "Revoker"}, threading.Event()
+    )
+    active_no = ctrl.active()
+    assert active_no is not None
+    assert active_no.aircraft == "FS-12 Revoker"
+    ctrl.cancel(None, allow_highlight=False)
+
+    # MEDIUM #2: possessive/lock-less break-lock guards & F-16 release radar lock ranking
+    for phrase, lbl, ac in (
+        ("drop my radar lock", "Target Lock", "F-15C"),
+        ("drop my radar lock", "Target Management Switch - Up", "F-16C_50"),
+        ("drop my radar lock", "Sensor Control Switch - Right", "FA-18C_hornet"),
+        ("break my lock", "Target Lock", "F-15C"),
+        ("unlock radar", "Target Lock", "F-15C"),
+        ("undesignate target", "Sensor Control Switch - Right", "FA-18C_hornet"),
+    ):
+        assert is_mechanical_lock_mismatch(phrase, lbl, ac) == "break_lock_opposite_control"
+    assert (
+        is_mechanical_lock_mismatch(
+            "release my radar lock", "Weapon Release Button", "FA-18C_hornet"
+        )
+        == "lock_weapon_fire_mismatch"
+    )
+    f16_cat = [
+        types.SimpleNamespace(
+            identifier="wpn_rel",
+            label="Weapon Release Button",
+            category="HOTAS",
+            interface="bind",
+            value_schema="",
+            unavailable="",
+        ),
+        types.SimpleNamespace(
+            identifier="tms_dn",
+            label="Target Management Switch - Down",
+            category="HOTAS",
+            interface="bind",
+            value_schema="",
+            unavailable="",
+        ),
+    ]
+    assert dcs_tools.rank_commands(f16_cat, "release radar lock")[0].identifier == "tms_dn"
+
+    # MEDIUM #3: word-boundary ground-threat detection keeps Tornado/Predator/Strike Eagle airborne
+    for air_type in (
+        "Tornado GR4",
+        "Tornado IDS",
+        "MQ-1A Predator",
+        "RQ-1A Predator",
+        "F-22A Raptor",
+        "F-15E Strike Eagle",
+        "KC-135 Stratotanker",
+        "A-4E-C Skyhawk",
+        "UH-60L Black Hawk",
+    ):
+        assert not is_ground_threat(
+            TacticalContact(name="a", type_name=air_type, coalition=1, x=0, y=3000, z=0)
+        )
+    for sam_type in ("Tor 9A331", "Kub 1S91 str", "Hawk sr", "S-300PS 5P85C ln", "T-72B"):
+        assert is_ground_threat(
+            TacticalContact(name="s", type_name=sam_type, coalition=1, x=0, y=10, z=0)
+        )
+
+    # LOW #4a + #4b: runway Flaps AUTO defers even if BIOS=2; read_dcs_bios_values ACFT guard
+    hornet_to = build_coach_session("FA-18C_hornet", "takeoff", "s1", mode="auto")
+    assert hornet_to is not None
+    assert (
+        flight_engineer._precheck_step(
+            hornet_to, hornet_to.steps[2], {"FLAP_SW": 2}, FlightContext(airborne=False)
+        )
+        == "Flaps AUTO (after liftoff)"
+    )
+    eng = world_state.WorldEngine()
+    fake_out = types.SimpleNamespace(read=lambda _m: 1)
+    fake_cat = types.SimpleNamespace(control=lambda _c: types.SimpleNamespace(outputs=(fake_out,)))
+    monkeypatch.setattr(eng, "_get_bios_catalog", lambda _p, _ac: fake_cat)
+    wrong_mem = MagicMock()
+    wrong_mem.string.return_value = "F-16C_50"
+    monkeypatch.setattr(bios_mirror.get_mirror(), "peek", lambda _s, _a: (wrong_mem, 5))
+    assert eng.read_dcs_bios_values(tmp_path, "FA-18C_hornet", "s1", ("MASTER_ARM_SW",)) == {}
+    f14_mem = MagicMock()
+    f14_mem.string.return_value = "F-14B"
+    monkeypatch.setattr(bios_mirror.get_mirror(), "peek", lambda _s, _a: (f14_mem, 5))
+    assert eng.read_dcs_bios_values(tmp_path, "F-14A-135-GR", "s1", ("PLT_MASTER_ARM_SW",)) == {
+        "PLT_MASTER_ARM_SW": 1
+    }
