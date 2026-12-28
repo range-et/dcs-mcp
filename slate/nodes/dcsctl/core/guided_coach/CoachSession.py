@@ -5,6 +5,7 @@ class CoachSession(StrictModel):
     title: str
     aircraft: str
     session: str = ""
+    sim: str = "dcs"
     mode: Literal["coach", "auto"] = "coach"
     exit_criteria: str = ""
     steps: tuple[CoachStep, ...] = ()

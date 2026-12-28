@@ -8,4 +8,4 @@ class PidState(StrictModel):
     has_prev: bool = False
     dodge_active: bool = False
     dodge_heading_deg: float = 0.0
-    last_dispense_s: float = 0.0
+    last_dispense_s: float = -1e9

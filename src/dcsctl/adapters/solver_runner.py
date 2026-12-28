@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import threading
 import time
@@ -96,12 +97,12 @@ def extract_dcs_kinematics(status: dict[str, str], ctx: FlightContext) -> Kinema
 def extract_context_kinematics(ctx: FlightContext) -> Kinematics3D:
     """Build normalized Kinematics3D from any sim's FlightContext (BMS / Nuclear Option)."""
     return Kinematics3D(
-        altitude_msl_ft=ctx.altitude_agl_ft or 0.0,
+        altitude_msl_ft=ctx.altitude_agl_ft if ctx.altitude_agl_ft is not None else 0.0,
         altitude_agl_ft=ctx.altitude_agl_ft,
-        heading_deg=ctx.heading_deg or 0.0,
-        ias_kt=ctx.ias_kt or 250.0,
-        vertical_speed_fpm=ctx.vertical_speed_fpm or 0.0,
-        aoa_deg=ctx.aoa_deg or 0.0,
+        heading_deg=ctx.heading_deg if ctx.heading_deg is not None else 0.0,
+        ias_kt=ctx.ias_kt if ctx.ias_kt is not None else 250.0,
+        vertical_speed_fpm=ctx.vertical_speed_fpm if ctx.vertical_speed_fpm is not None else 0.0,
+        aoa_deg=ctx.aoa_deg if ctx.aoa_deg is not None else 0.0,
         airborne=ctx.airborne,
     )
 
@@ -111,6 +112,9 @@ class DcsAxisMap:
     roll_id: str = ""
     pitch_id: str = ""
     throttle_id: str = ""
+
+
+_NON_PRIMARY_AXIS = ("trim", "friction", "camera", "tdc", "radar", "left", "right", "view", "zoom")
 
 
 def resolve_dcs_axes(profile: Path, aircraft: str) -> DcsAxisMap:
@@ -124,7 +128,8 @@ def resolve_dcs_axes(profile: Path, aircraft: str) -> DcsAxisMap:
                     return dcs_tools.command_id(t)
         for needle in needles:
             for t in tools:
-                if needle in t.label.strip().lower():
+                lbl = t.label.strip().lower()
+                if needle in lbl and not any(bad in lbl for bad in _NON_PRIMARY_AXIS):
                     return dcs_tools.command_id(t)
         return ""
 
@@ -170,10 +175,13 @@ def neutral_dcs_stick(
     axes: DcsAxisMap,
     stop: threading.Event,
 ) -> None:
-    """Center DCS Roll and Pitch axes cleanly when releasing solver control."""
+    """Center DCS Roll and Pitch axes cleanly even if the caller's stop event is already set."""
+    _ = stop
+    clean_stop = threading.Event()
     for cid in (axes.roll_id, axes.pitch_id):
         if cid:
-            dcs_tools.execute(settings, cid, 0.0, aircraft, session, stop)
+            with contextlib.suppress(DcsctlError, OSError, ValueError):
+                dcs_tools.execute(settings, cid, 0.0, aircraft, session, clean_stop)
 
 
 def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loop parameters
@@ -187,18 +195,17 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
     dt_s: float = 0.2,
 ) -> dict[str, Any]:
     """Run closed-loop Auto-Dodge + 3D Waypoint PID in live DCS and return physical metrics."""
-    profile = Path(settings.dcs_dir)
-    axes = resolve_dcs_axes(profile, aircraft)
-    state = PidState()
+    profile, axes, state = (
+        Path(settings.dcs_dir),
+        resolve_dcs_axes(Path(settings.dcs_dir), aircraft),
+        PidState(),
+    )
     history: list[dict[str, Any]] = []
-    start_dist = 0.0
-    end_dist = 0.0
-    start_hdg_err = 0.0
-    end_hdg_err = 0.0
-    dodged = False
-    cms_fired = 0
+    start_dist = end_dist = start_hdg_err = end_hdg_err = 0.0
+    dodged, cms_fired = False, 0
     prev_now: float | None = None
     last_thr: float | None = None
+    wait_s = max(0.0, float(dt_s))
     try:
         for idx in range(max(1, ticks)):
             if stop.is_set():
@@ -208,10 +215,12 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
             threat, _ = world_state.read_dcs_shot_threat(profile, st, threat)
             kin = extract_dcs_kinematics(st, ctx)
             now = time.monotonic()
-            actual_dt = dt_s if prev_now is None else max(0.05, min(3.0, now - prev_now))
+            actual_dt = (
+                max(0.05, wait_s) if prev_now is None else max(0.05, min(3.0, now - prev_now))
+            )
             prev_now = now
             dodge_cmd, cms_dec, state = step_auto_dodge(ctx, kin, threat, state, now)
-            if cms_dec.action != "none":
+            if cms_dec.action != "none" and settings.auto_countermeasures:
                 picks = auto_cms.pick_dcs_cms_commands(profile, aircraft, cms_dec.action, threat)
                 for cid, _lbl in picks:
                     dcs_tools.execute(settings, cid, None, aircraft, session, stop)
@@ -228,10 +237,11 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
             if need_thr:
                 last_thr = cmd.throttle_cmd
             hdg_err = ((cmd.desired_heading_deg - kin.heading_deg + 540.0) % 360.0) - 180.0
+            wp_dist = round(math.hypot(target.x_m - kin.x_m, target.z_m - kin.z_m) / 1852.0, 2)
             if idx == 0:
-                start_dist = cmd.distance_nm
+                start_dist = wp_dist
                 start_hdg_err = abs(hdg_err)
-            end_dist = cmd.distance_nm
+            end_dist = wp_dist
             end_hdg_err = abs(hdg_err)
             history.append(
                 {
@@ -242,13 +252,12 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
                     "pitch": round(kin.pitch_deg, 1),
                     "alt_ft": round(kin.altitude_msl_ft),
                     "ias_kt": round(kin.ias_kt),
-                    "dist_nm": cmd.distance_nm,
+                    "dist_nm": wp_dist,
                     "reason": cmd.reason,
                 }
             )
-            if cmd.arrived:
+            if cmd.arrived or stop.wait(wait_s):
                 break
-            time.sleep(dt_s)
     finally:
         neutral_dcs_stick(settings, aircraft, session, axes, stop)
     return {
@@ -270,6 +279,17 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
     }
 
 
+def _read_dcs_lock_state(profile: Path, aircraft: str, session: str) -> bool:
+    if aircraft != "FA-18C_hornet":
+        return False
+    return (
+        world_state.get_world_engine()
+        .read_dcs_bios_values(profile, aircraft, session, ("LS_LOCK",))
+        .get("LS_LOCK")
+        == 1
+    )
+
+
 def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
     settings: ChatSettings,
     aircraft: str,
@@ -285,12 +305,12 @@ def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
     has_aa_radar = caps.aa_radar != "none"
     grid = RadarGridState(target_index=target_index)
     trace: list[dict[str, Any]] = []
-    for _ in range(max(1, max_attempts)):
+    attempts = max(1, max_attempts)
+    for idx in range(attempts):
+        if stop.is_set():
+            break
         st = dcs_runtime.bridge_status(profile)
-        bios_lock = world_state.get_world_engine().read_dcs_bios_values(
-            profile, aircraft, session, ("LS_LOCK",)
-        )
-        locked = bios_lock.get("LS_LOCK") == 1
+        locked = _read_dcs_lock_state(profile, aircraft, session)
         snap = tactical.fetch_tactical_snapshot(profile)
         ctx, _ = parse_dcs_flight_context(st)
         kin = extract_dcs_kinematics(st, ctx)
@@ -302,12 +322,16 @@ def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
         act = str(action.get("action", ""))
         if act in ("locked", "no_radar", "exhausted", "search_sweep", "turn_to_gimbal"):
             break
+        proc = "aa_lock" if idx == 0 else "lock_next_target"
         flight_engineer.handle_checklist_tool(
             settings,
-            {"action": "start", "procedure": "lock_next_target", "coach_mode": "auto"},
+            {"action": "start", "procedure": proc, "coach_mode": "auto"},
             stop,
         )
-        time.sleep(1.2)
+        if stop.wait(1.2):
+            break
+    if not grid.locked and grid.attempt > 0 and _read_dcs_lock_state(profile, aircraft, session):
+        grid = grid.model_copy(update={"locked": True, "diagnosis": "Target locked."})
     return {
         "aircraft": aircraft,
         "has_aa_radar": has_aa_radar,
@@ -362,17 +386,21 @@ def audit_aircraft_capabilities(
     }
 
 
-def step_optional_sim_dodge(settings: ChatSettings, sim: str) -> dict[str, Any]:
+def step_optional_sim_dodge(
+    settings: ChatSettings, sim: str, *, state: PidState | None = None
+) -> dict[str, Any]:
     """Run one unified Auto-Dodge + Auto-CMS evaluation tick on Falcon BMS or Nuclear Option."""
     plugin = sim_registry.load_plugin(sim)  # type: ignore[arg-type]
-    state = plugin.read_state() if plugin is not None else None
-    if plugin is None or state is None:
+    live = plugin.read_state() if plugin is not None else None
+    if plugin is None or live is None:
         return {"sim": sim, "online": False}
-    ctx, threat = state
+    ctx, threat = live
     kin = extract_context_kinematics(ctx)
-    dodge_cmd, cms_dec, _ = step_auto_dodge(ctx, kin, threat, PidState(), time.monotonic())
+    dodge_cmd, cms_dec, next_state = step_auto_dodge(
+        ctx, kin, threat, state if state is not None else PidState(), time.monotonic()
+    )
     dispensed = ""
-    if cms_dec.action != "none" and settings.commands_enabled:
+    if cms_dec.action != "none" and settings.commands_enabled and settings.auto_countermeasures:
         try:
             dispensed = plugin.dispense_cms(cms_dec.action, threat)
         except (DcsctlError, OSError, ValueError) as exc:
@@ -385,4 +413,5 @@ def step_optional_sim_dodge(settings: ChatSettings, sim: str) -> dict[str, Any]:
         "cms_action": cms_dec.action,
         "dispensed": dispensed,
         "dodge": None if dodge_cmd is None else dodge_cmd.model_dump(mode="json"),
+        "state": next_state.model_dump(mode="json"),
     }

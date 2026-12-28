@@ -2,10 +2,30 @@
   "slate": 3,
   "name": "speak_next",
   "classOwner": "dcsctl/adapters/tts/SpeechQueue",
-  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend.",
-  "contract": "Deterministic typed method speak_next on SpeechQueue.",
+  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend, aborting if a concurrent interrupt() bumped _gen before playback begins.",
+  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. With self._play_lock: (with self._lock: (if self.muted or not self._items: return ''); head, self._items = self._items[0], self._items[1:]; gen = self._gen); (with self._lock: (if self._gen != gen: return '')); self.backend.speak(head.text); return head.text. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''",
+  "check": [
+    "def test_sq_speak_next():",
+    "    sq = SpeechQueue()",
+    "    assert sq.speak_next() == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/SpeechQueue/speak_next",
+    "state": "passed",
+    "timestamp": 1798470693399,
+    "sourceHash": "sha256:8ad65bccbe47bd9a66909d3dfc01cf6553f70ced4dfbbb470381c8d3540e9bf1",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 2,
+  "uses": [
+    "dcsctl/adapters/tts/SpeechQueue/__init__"
+  ],
   "codeFile": "speak_next.py",
-  "codeHash": "sha256:22509d5dd6422782fa7f2a792cf13f5c39712f801637e22b410d5b3d95c2f9f9"
+  "codeHash": "sha256:8ad65bccbe47bd9a66909d3dfc01cf6553f70ced4dfbbb470381c8d3540e9bf1"
 }

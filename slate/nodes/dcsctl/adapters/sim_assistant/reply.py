@@ -9,6 +9,9 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.' if not settings.commands_enabled else g_msg
     discovered: dict[str, tuple[str, str, str, str]] = {}
     system, tools = _request_context(settings, text, discovered)
+    sig = extract_route_signals(system)
+    r_ac = sig.aircraft.split(' (', 1)[0].split(' [', 1)[0].strip()
+    r_sim = 'dcs' if sig.is_dcs else ('bms' if sig.supports_power else 'nuclear_option')
     route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)
     local = route_dec.target == 'local'
     slim = local and bool(local_sys)
@@ -30,7 +33,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
                 local = slim = False
                 continue
             return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
-        trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None), route_reason=route_dec.reason, local_mode=route_dec.local_mode, utterance=text, escalated=(_turn > 0 and not local))
+        trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None), route_reason=route_dec.reason, local_mode=route_dec.local_mode, aircraft=r_ac, sim=r_sim, utterance=text, escalated=(route_dec.target == 'local' and not local))
         if stop.is_set():
             raise InterruptedError('Request cancelled.')
         calls = message.get('tool_calls')

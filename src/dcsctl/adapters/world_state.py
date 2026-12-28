@@ -20,6 +20,7 @@ from dcsctl.adapters import (
     bios,
     bios_mirror,
     dcs_runtime,
+    dcs_tools,
     highlight,
     tactical,
 )
@@ -365,9 +366,10 @@ class WorldEngine:
             if defs.is_dir():
                 cat = bios.load_catalog(defs, aircraft)
         except (DcsctlError, OSError, ValueError):
-            cat = None
-        with self._lock:
-            self._catalog_cache[key] = cat
+            return None
+        if cat is not None:
+            with self._lock:
+                self._catalog_cache[key] = cat
         return cat
 
     def read_dcs_cockpit_state(
@@ -605,6 +607,8 @@ class WorldEngine:
             if snap is not None:
                 return snap
         if optional_live is None:
+            with self._lock:
+                self._latest = None
             return None
         plugin, ctx, threat = optional_live
         return self.record_optional_sim(plugin, ctx, threat, now_s=now_s)
@@ -731,17 +735,19 @@ class GuidedCoachController:
         nxt = advance_coach_session(cur)
         boxed = self._box_step(profile, nxt)
         with self._lock:
+            if self._session is not cur:
+                return ""
             self._session = None if nxt.completed else nxt
             self._boxed_element = boxed
         return format_coach_prompt(nxt, boxed)
 
     def cancel(self, profile: Path) -> str:
-        with contextlib.suppress(DcsctlError, OSError):
-            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
         with self._lock:
             self._session = None
             self._boxed_element = ""
             self._pending_notice = ""
+        with contextlib.suppress(DcsctlError, OSError):
+            highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
         return "Guided coach cancelled."
 
     def status(self) -> str:
@@ -775,6 +781,8 @@ class GuidedCoachController:
         boxed = self._box_step(profile, nxt)
         msg = f"Confirmed {step.title}. {format_coach_prompt(nxt, boxed)}"
         with self._lock:
+            if self._session is not cur:
+                return ""
             self._session = None if nxt.completed else nxt
             self._boxed_element = boxed
             self._pending_notice = msg
@@ -807,6 +815,11 @@ def reset_coach_controller() -> None:
         _COACH = None
 
 
+def _strip_aircraft_arg(raw: object, fallback: str, sim: str) -> str:
+    ac = str(raw or "").split(" (", 1)[0].split(" [", 1)[0].strip() or fallback
+    return dcs_tools.normalize_aircraft(ac) if (sim == "dcs" and ac) else ac
+
+
 def handle_coach_tool(
     profile: Path,
     arguments: dict[str, Any],
@@ -825,10 +838,7 @@ def handle_coach_tool(
     if action == "status":
         return ctrl.status()
     if action == "list":
-        ac = (
-            str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
-            or aircraft
-        )
+        ac = _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
         if not ac:
             st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
             ac = st.get("aircraft", "").strip()
@@ -844,7 +854,7 @@ def handle_coach_tool(
     proc = str(arguments.get("procedure", "")).strip()
     if not proc:
         raise ValueError("coach_procedure start requires a procedure string.")
-    ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip() or aircraft
+    ac = _strip_aircraft_arg(arguments.get("aircraft", ""), aircraft, sim)
     sess = session
     if not ac:
         st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}

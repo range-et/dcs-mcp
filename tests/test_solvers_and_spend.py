@@ -394,8 +394,9 @@ def test_solver_runner_dcs_kinematics_axes_and_waypoint_loop(
     monkeypatch.setattr(
         auto_cms, "pick_dcs_cms_commands", lambda *_a: (("cms_chaff", "Dispense Chaff"),)
     )
+    cms_settings = settings.model_copy(update={"auto_countermeasures": True})
     res_loop = solver_runner.run_dcs_waypoint_loop(
-        settings,
+        cms_settings,
         "FA-18C_hornet",
         "s1",
         WaypointTarget(x_m=0.0, z_m=0.0, altitude_ft=3280.0, mode="navigate"),
@@ -532,18 +533,22 @@ def test_solver_runner_radar_grid_audit_and_optional_sims(
         FlightContext(sim="bms", aircraft="F-16C_50", airborne=True, heading_deg=0.0),
         ThreatState(missile_launch=True, radar_lock=True, bearing_deg=30.0),
     )
-    d_ok = solver_runner.step_optional_sim_dodge(settings, "bms")
+    cms_opt = settings.model_copy(update={"auto_countermeasures": True})
+    d_no_cms = solver_runner.step_optional_sim_dodge(settings, "bms")
+    assert d_no_cms["online"]
+    assert d_no_cms["dispensed"] == ""
+    d_ok = solver_runner.step_optional_sim_dodge(cms_opt, "bms")
     assert d_ok["online"]
     assert d_ok["dispensed"] == "Sent CMS"
     assert d_ok["dodge"] is not None
 
     fake_plug.dispense_cms = lambda *_a: (_ for _ in ()).throw(DcsctlError("fg"))
-    assert solver_runner.step_optional_sim_dodge(settings, "bms")["dispensed"].startswith("err:")
+    assert solver_runner.step_optional_sim_dodge(cms_opt, "bms")["dispensed"].startswith("err:")
     fake_plug.read_state = lambda: (
         FlightContext(sim="bms", aircraft="F-16C_50", airborne=True, heading_deg=0.0),
         ThreatState(),
     )
-    assert solver_runner.step_optional_sim_dodge(settings, "bms")["cms_action"] == "none"
+    assert solver_runner.step_optional_sim_dodge(cms_opt, "bms")["cms_action"] == "none"
 
 
 def test_pick_dcs_step_tool_guards_and_local_vector_fast_return(

@@ -2,19 +2,20 @@
   "slate": 3,
   "name": "classify_llm_tier",
   "intent": "Classify an LLM or fast-path invocation into zero_llm, local_lfm, cloud_mini, or frontier based on provider and model ID.",
-  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=18 lines, 0 blank lines, 0 imports. Signature: def classify_llm_tier(provider: str, model: str) -> str:. p = provider.strip().lower(); m = model.strip().lower(). If p in ('zero_llm', 'fast_path', 'slash', 'solver'): return 'zero_llm'. If p == 'lfm': return 'local_lfm'. If any(tok in m for tok in ('mini', 'flash', 'haiku', 'nano', 'free', 'small', 'lite', '1.2b', '3b', '7b', '8b')): return 'cloud_mini'. Return 'frontier'. In Unit Check, write ONLY: def test_clt(): assert classify_llm_tier('zero_llm', 'cms') == 'zero_llm' and classify_llm_tier('lfm', 'lfm') == 'local_lfm' and classify_llm_tier('openrouter', 'openai/gpt-4.1-mini') == 'cloud_mini' and classify_llm_tier('openrouter', 'anthropic/claude-sonnet-4.6') == 'frontier'",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=18 lines, 0 blank lines, 0 imports. Use re (in scope). Signature: def classify_llm_tier(provider: str, model: str) -> str:. p = provider.strip().lower(); m = model.strip().lower(). If p in ('zero_llm', 'fast_path', 'slash', 'solver'): return 'zero_llm'. If p == 'lfm': return 'local_lfm'. If any(tok in m for tok in ('mini', 'flash', 'haiku', 'nano', ':free', '/free', 'small', 'lite')) or bool(re.search(r'(?<!\\d)(?:1\\.2|3|7|8)b\\b', m)): return 'cloud_mini'. Return 'frontier'. In Unit Check, write ONLY: def test_clt(): assert classify_llm_tier('zero_llm', 'cms') == 'zero_llm' and classify_llm_tier('lfm', 'lfm') == 'local_lfm' and classify_llm_tier('openrouter', 'openai/gpt-4.1-mini') == 'cloud_mini' and classify_llm_tier('openrouter', 'mistralai/mistral-large-123b') == 'frontier'",
   "check": [
     "def test_classify_llm_tier():",
     "    assert classify_llm_tier('zero_llm', 'cms') == 'zero_llm'",
     "    assert classify_llm_tier('lfm', 'lfm') == 'local_lfm'",
     "    assert classify_llm_tier('openrouter', 'openai/gpt-4.1-mini') == 'cloud_mini'",
-    "    assert classify_llm_tier('openrouter', 'anthropic/claude-sonnet-4.6') == 'frontier'"
+    "    assert classify_llm_tier('openrouter', 'anthropic/claude-sonnet-4.6') == 'frontier'",
+    "    assert classify_llm_tier('openrouter', 'mistralai/mistral-large-123b') == 'frontier'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/trace_store/classify_llm_tier",
     "state": "passed",
-    "timestamp": 1798457158603,
-    "sourceHash": "sha256:2aa5c07c609ba85db8a5ce41fbebed4a6b39fdb1a9423dfc497cab2a20efd641",
+    "timestamp": 1798470692591,
+    "sourceHash": "sha256:3549908069c4cbdf1d8d555a5cc24efb77c4e210057bfd9dda5b82aa68449d29",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,6 +25,9 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "classify_llm_tier.py",
-  "codeHash": "sha256:2aa5c07c609ba85db8a5ce41fbebed4a6b39fdb1a9423dfc497cab2a20efd641"
+  "codeHash": "sha256:3549908069c4cbdf1d8d555a5cc24efb77c4e210057bfd9dda5b82aa68449d29"
 }

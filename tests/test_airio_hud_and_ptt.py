@@ -29,7 +29,8 @@ from dcsctl.core.voice import normalize_ptt_key, parse_joy_ptt
 def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     assert compact_hud_text("**Lock** sent.\n[Debug] F-14B") == "Lock sent."
     assert compact_hud_text("  [Debug] indented\nHello") == "Hello"
-    assert compact_hud_text("a_b#c*d   e\n\n  f") == "abcd e f"
+    assert compact_hud_text("a _b_#c*d   e\n\n  f") == "a bcd e f"
+    assert compact_hud_text("FA-18C_hornet [CRUISE_NAV]") == "FA-18C_hornet [CRUISE_NAV]"
     assert compact_hud_text("abc", max_chars=0) == ""
     assert compact_hud_text("abc", max_chars=-1) == ""
     assert compact_hud_text("abc", max_chars=1) == "a"

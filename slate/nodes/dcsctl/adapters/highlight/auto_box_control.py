@@ -10,9 +10,13 @@ def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: 
     except (DcsctlError, OSError):
         return ''
     key = (str(install_dir), aircraft)
-    if key not in _CLICKABLE_CACHE:
-        _CLICKABLE_CACHE[key] = load_aircraft_clickable(install_dir, aircraft, profile)
-    matches = find_clickable_switch(_CLICKABLE_CACHE[key], label, limit=1)
+    with _CLICKABLE_LOCK:
+        switches = _CLICKABLE_CACHE.get(key)
+        if switches is None:
+            switches = load_aircraft_clickable(install_dir, aircraft, profile)
+            if switches:
+                _CLICKABLE_CACHE[key] = switches
+    matches = find_clickable_switch(switches, label, limit=1)
     if not matches:
         return ''
     try:

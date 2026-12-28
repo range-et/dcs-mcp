@@ -10,6 +10,8 @@ def classify_flight_phase(
     b_nm = nearest_bandit_nm
     if b_nm is None and tactical_summary:
         air_part = tactical_summary.split('SAM/Ground', 1)[0]
+        if air_part.startswith('Mission brief:'):
+            air_part = air_part.rsplit(' | ', 1)[1] if ' | ' in air_part else ''
         m = _BANDIT_NM_RE.search(air_part)
         if m:
             b_nm = float(m.group(1))

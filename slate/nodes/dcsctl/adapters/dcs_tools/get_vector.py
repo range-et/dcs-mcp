@@ -1,15 +1,29 @@
-def get_vector(profile: Path, target: str = "bandit") -> dict[str, Any]:
-    try:
-        snap = tactical.fetch_tactical_snapshot(profile)
-        obs = flight_observation.snapshot(profile).get("fields", {})
-    except (DcsctlError, OSError):
-        bms = sim_registry.load_plugin("bms")
-        vec_fn = getattr(bms, "active_vector", None)
-        if callable(vec_fn):
-            bms_vec = vec_fn(target)
-            if isinstance(bms_vec, dict) and bms_vec.get("found"):
-                return {**bms_vec, "session": "bms-3d", "sim": "bms"}
-        raise
+def get_vector(
+    profile: Path,
+    target: str = "bandit",
+    *,
+    enabled_sims: tuple[str, ...] = ("dcs", "bms", "nuclear_option"),
+) -> dict[str, Any]:
+    snap = None
+    obs: dict[str, Any] = {}
+    err: Exception | None = None
+    if "dcs" in enabled_sims:
+        try:
+            snap = tactical.fetch_tactical_snapshot(profile)
+            obs = flight_observation.snapshot(profile).get("fields", {})
+        except (DcsctlError, OSError) as exc:
+            err = exc
+    if snap is None:
+        if "bms" in enabled_sims:
+            bms = sim_registry.load_plugin("bms")
+            vec_fn = getattr(bms, "active_vector", None)
+            if callable(vec_fn):
+                bms_vec = vec_fn(target)
+                if isinstance(bms_vec, dict) and bms_vec.get("found"):
+                    return {**bms_vec, "session": "bms-3d", "sim": "bms"}
+        if err is not None:
+            raise err
+        raise DcsctlError("No active simulator session is available for vectoring.")
     own_x = float(obs.get("self.Position.x", 0.0) or 0.0)
     own_z = float(obs.get("self.Position.z", 0.0) or 0.0)
     own_hdg = float(obs.get("self.Heading", 0.0) or 0.0) * 57.2957795 % 360.0

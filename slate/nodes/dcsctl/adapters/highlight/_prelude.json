@@ -6,11 +6,12 @@
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
+    "import threading",
     "from dcsctl.core.clickable import CLICKABLE_MOD_DIRS"
   ],
   "uses": [
     "dcsctl/core/clickable/ClickableSwitch"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:746799776a4dbc11217d75cd34dfc587238a9ef3859a74924bf72fb361576ae7"
+  "codeHash": "sha256:1624af296de25f3f09bc54c028e5026e2a22cbfbe4a0b5541b592368a24cace7"
 }

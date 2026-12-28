@@ -2,20 +2,21 @@
   "slate": 3,
   "name": "resolve_branch_id",
   "intent": "Resolve a user or LLM branch name or alias into a canonical CommandBranchId.",
-  "contract": "STRICT JPL-60 <= 18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use BRANCH_SPECS, BRANCH_ALIASES, CommandBranchId, re (all in scope). Signature: def resolve_branch_id(branch: str) -> CommandBranchId | None:. norm = re.sub(r'[\\s/-]+', '_', branch.strip().lower()).strip('_'). If not norm: return None. For bid in BRANCH_SPECS: (if norm == bid: return bid). If norm in BRANCH_ALIASES: return BRANCH_ALIASES[norm]. For alias, bid in BRANCH_ALIASES.items(): (if alias in norm: return bid). Return None.",
+  "contract": "STRICT JPL-60 <= 20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use BRANCH_SPECS, BRANCH_ALIASES, CommandBranchId, re (all in scope). Signature: def resolve_branch_id(branch: str) -> CommandBranchId | None:. norm = re.sub(r'[\\s/-]+', '_', branch.strip().lower()).strip('_'). If not norm: return None. For bid in BRANCH_SPECS: (if norm == bid: return bid). If norm in BRANCH_ALIASES: return BRANCH_ALIASES[norm]. toks = set(norm.split('_')). For alias, bid in BRANCH_ALIASES.items(): (if alias in toks or ('_' in alias and alias in norm): return bid). Return None.",
   "check": [
     "def test_resolve_branch_id():",
     "    assert resolve_branch_id('bvr_radar') == 'bvr_radar'",
     "    assert resolve_branch_id('dogfight') == 'bfm_guns'",
     "    assert resolve_branch_id('Carrier Launch') == 'takeoff_deck'",
     "    assert resolve_branch_id('   ') is None",
-    "    assert resolve_branch_id('unknown_xyz') is None"
+    "    assert resolve_branch_id('unknown_xyz') is None",
+    "    assert resolve_branch_id('damage_bag') is None"
   ],
   "verification": {
     "nodeId": "dcsctl/core/command_tree/resolve_branch_id",
     "state": "passed",
-    "timestamp": 1798450969394,
-    "sourceHash": "sha256:eb94e91ddce94d741b65359150e60e655535908fdbc9f73a94092cd772f6ed5a",
+    "timestamp": 1798470344123,
+    "sourceHash": "sha256:6f1afbbb0e902cfd28eebd283bb35e24334da0dec7704dc5afefa0077e6f8d10",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -33,5 +34,5 @@
     "dcsctl/core/command_tree/_prelude"
   ],
   "codeFile": "resolve_branch_id.py",
-  "codeHash": "sha256:eb94e91ddce94d741b65359150e60e655535908fdbc9f73a94092cd772f6ed5a"
+  "codeHash": "sha256:6f1afbbb0e902cfd28eebd283bb35e24334da0dec7704dc5afefa0077e6f8d10"
 }

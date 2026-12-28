@@ -9,4 +9,5 @@ def debrief_report(store: ChatStore, chat: str) -> str:
         ).fetchall()]
     base = format_debrief(tr_rows, fb_rows)
     u = usage_summary(store)
-    return f"{base}\n{u['summary']}" if u['total_calls'] > 0 else base
+    total = u['total_calls'] + int(u.get('zero_llm_calls', 0))
+    return f"{base}\n{u['summary']}" if total > 0 else base

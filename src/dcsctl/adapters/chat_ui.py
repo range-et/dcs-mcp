@@ -57,7 +57,7 @@ POLL_INTERVAL_MS = 150
 TTS_PROFILES: tuple[str, ...] = ("intercom", "clean", "vhf")
 TTS_SPEEDS: tuple[str, ...] = ("0.85", "1.0", "1.1", "1.2", "1.3")
 TTS_GAINS: tuple[str, ...] = ("0.8", "1.0", "1.2", "1.5", "1.8")
-HUD_TTL_CHOICES: tuple[str, ...] = ("8", "12", "18", "30", "60")
+HUD_TTL_CHOICES: tuple[str, ...] = ("8", "12", "18", "30", "60", "120")
 RING_WINDOW_CHOICES: tuple[str, ...] = ("6", "10", "12", "15", "20", "30")
 BARGE_IN_PHRASES = frozenset({"stop", "/stop", "cancel", "shut up", "hold on"})
 VOICE_MODE_LABELS = {
@@ -951,7 +951,8 @@ class ChatWindow:
         self._poll_auto_cms()
         self._poll_flight_engineer()
         self._poll_completion()
-        self.root.after(POLL_INTERVAL_MS, self._poll)
+        if not self.stop.is_set():
+            self.root.after(POLL_INTERVAL_MS, self._poll)
 
     def _drain_queued_voice_and_status(self, settings: ChatSettings) -> None:
         if not self.jobs and self._queued_voice:

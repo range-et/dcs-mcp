@@ -332,14 +332,40 @@ namespace JokerTelemetry
         public static void WriteAtomicJson(string path, string json)
         {
             string tmpPath = path + ".tmp";
-            File.WriteAllText(tmpPath, json, Utf8NoBom);
-            if (File.Exists(path))
+            try
             {
-                File.Replace(tmpPath, path, null);
+                File.WriteAllText(tmpPath, json, Utf8NoBom);
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        File.Replace(tmpPath, path, null);
+                    }
+                    catch (IOException)
+                    {
+                        File.Copy(tmpPath, path, true);
+                        File.Delete(tmpPath);
+                    }
+                }
+                else
+                {
+                    File.Move(tmpPath, path);
+                }
             }
-            else
+            catch
             {
-                File.Move(tmpPath, path);
+                try
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        File.Delete(tmpPath);
+                    }
+                }
+                catch
+                {
+                    // Ignore cleanup errors on failed write.
+                }
+                throw;
             }
         }
 

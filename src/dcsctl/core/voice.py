@@ -111,7 +111,7 @@ _VOICE_FIXES: tuple[tuple[str, str], ...] = (
     (r"\bshk\s*val\b|\bskval\b", "shkval"),
     (r"\bshot\s*less\b", "shuttle"),
     (r"\bsecond\s+make\b", "second MiG"),
-    (r"\bthe\s+board\b", "the boat"),
+    (r"(?<!\bpop )(?<!\bextend )(?<!\bretract )(?<!\bdeploy )(?<!\bopen )(?<!\bclose )(?<!\bstow )\bthe\s+board\b", "the boat"),
     (r"\bwindow\s+i\s+turn\b", "when do I turn"),
     (r"\btri\s+emergency\s+gear\b", "try emergency gear"),
     (r"\b(?:tanis|stannis)\b", "Stennis"),

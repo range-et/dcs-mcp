@@ -56,16 +56,19 @@ local function blur()
     if entry then entry:setFocused(false) end
 end
 
+local function hideWidgets(list)
+    if not list then return end
+    for _, w in ipairs(list) do
+        if w then w:setVisible(false) end
+    end
+end
+
 local function hideHud()
     hudExpires = 0
     hudLines = {}
     hudEntries = {}
-    if hudWindow then hudWindow:setVisible(false) end
-    if hudTitle then hudTitle:setVisible(false) end
-    if hudBody then hudBody:setVisible(false) end
-    if hudRows then
-        for _, row in ipairs(hudRows) do row:setVisible(false) end
-    end
+    hideWidgets({hudWindow, hudTitle, hudBody})
+    hideWidgets(hudRows)
 end
 
 local function scrollHudToLatest()
@@ -77,8 +80,7 @@ local function scrollHudToLatest()
 end
 
 local function hideStatus()
-    if statusWindow then statusWindow:setVisible(false) end
-    if statusLabel then statusLabel:setVisible(false) end
+    hideWidgets({statusWindow, statusLabel})
 end
 
 local function truncateUtf8(str, maxBytes)
@@ -117,20 +119,32 @@ end
 local function wrapHudText(text, maxCols, maxLines)
     local out, cur = {}, ''
     local truncated = false
-    for word in text:gmatch('%S+') do
+    local function pushWord(w)
         if #cur == 0 then
-            cur = word
-        elseif #cur + 1 + #word <= maxCols then
-            cur = cur .. ' ' .. word
+            cur = w
+        elseif #cur + 1 + #w <= maxCols then
+            cur = cur .. ' ' .. w
         else
             out[#out + 1] = cur
             if #out >= maxLines then
                 truncated = true
                 cur = ''
-                break
+                return false
             end
-            cur = word
+            cur = w
         end
+        return true
+    end
+    for word in text:gmatch('%S+') do
+        local rem = word
+        while #rem > maxCols do
+            local chunk = truncateUtf8(rem, maxCols)
+            if #chunk == 0 then chunk = rem:sub(1, 1) end
+            if not pushWord(chunk) then rem = ''; break end
+            rem = rem:sub(#chunk + 1)
+        end
+        if truncated then break end
+        if #rem > 0 and not pushWord(rem) then break end
     end
     if #cur > 0 then
         if #out < maxLines then
@@ -173,6 +187,49 @@ local function classifyHudRole(tone, title, body)
     return 'joker'
 end
 
+local function renderPersistentHud()
+    if not hudWindow or not hudTitle or not hudBody or #hudEntries == 0 then
+        hideHud()
+        return
+    end
+    hudBody:setText(table.concat(hudLines, '\n'))
+    scrollHudToLatest()
+    if hudRows and #hudRows > 0 then
+        hudTitle:setVisible(false)
+        hudBody:setVisible(false)
+        local y, rIdx = 6, 1
+        for eIdx = 1, #hudEntries do
+            local entry = hudEntries[eIdx]
+            local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
+            local lines = entry.lineList or {entry.text}
+            for lIdx = 1, #lines do
+                if rIdx > #hudRows then break end
+                local w = hudRows[rIdx]
+                if rskin then w:setSkin(rskin) end
+                w:setBounds(14, y, hudW - 28, 21)
+                w:setText(lines[lIdx])
+                w:setVisible(true)
+                y = y + 21
+                rIdx = rIdx + 1
+            end
+            y = y + 3
+        end
+        for idx = rIdx, #hudRows do hudRows[idx]:setVisible(false) end
+        hudWindow:setBounds(hudX, 46, hudW, math.max(36, y + 4))
+        hudWindow:setVisible(true)
+        hudExpires = 0
+        return
+    end
+    local bodyH = 156
+    hudWindow:setBounds(hudX, 46, hudW, 38 + bodyH)
+    hudTitle:setBounds(14, 6, hudW - 28, 24)
+    hudBody:setBounds(14, 32, hudW - 28, bodyH)
+    hudTitle:setVisible(true)
+    hudBody:setVisible(true)
+    hudWindow:setVisible(true)
+    hudExpires = 0
+end
+
 local function showHud(tone, title, body, ttl)
     if not hudWindow or not hudTitle or not hudBody then return end
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
@@ -198,50 +255,10 @@ local function showHud(tone, title, body, ttl)
             table.remove(hudEntries, 1)
         end
         hudTitle:setText(truncateUtf8(cleanTitle, 80))
-        hudBody:setText(table.concat(hudLines, '\n'))
-        scrollHudToLatest()
-        if hudRows and #hudRows > 0 then
-            hudTitle:setVisible(false)
-            hudBody:setVisible(false)
-            local y = 6
-            local rIdx = 1
-            for eIdx = 1, #hudEntries do
-                local entry = hudEntries[eIdx]
-                local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
-                local lines = entry.lineList or {entry.text}
-                for lIdx = 1, #lines do
-                    if rIdx > #hudRows then break end
-                    local w = hudRows[rIdx]
-                    if rskin then w:setSkin(rskin) end
-                    w:setBounds(14, y, hudW - 28, 21)
-                    w:setText(lines[lIdx])
-                    w:setVisible(true)
-                    y = y + 21
-                    rIdx = rIdx + 1
-                end
-                y = y + 3
-            end
-            for idx = rIdx, #hudRows do
-                hudRows[idx]:setVisible(false)
-            end
-            hudWindow:setBounds(hudX, 46, hudW, math.max(36, y + 4))
-            hudWindow:setVisible(true)
-            hudExpires = 0
-            return
-        end
-        local bodyH = 156
-        hudWindow:setBounds(hudX, 46, hudW, 38 + bodyH)
-        hudTitle:setBounds(14, 6, hudW - 28, 24)
-        hudBody:setBounds(14, 32, hudW - 28, bodyH)
-        hudTitle:setVisible(true)
-        hudBody:setVisible(true)
-        hudWindow:setVisible(true)
-        hudExpires = 0
+        renderPersistentHud()
         return
     end
-    if hudRows then
-        for _, row in ipairs(hudRows) do row:setVisible(false) end
-    end
+    hideWidgets(hudRows)
     local wrapped, lines = wrapHudText(cleanBody, 72, 6)
     local bodyH = 24 * lines + 16
     local totalH = 38 + bodyH
@@ -280,10 +297,12 @@ end
 
 local function pollHud(now)
     pollStatus()
-    if hudExpires > 0 and now >= hudExpires then hideHud() end
+    if hudExpires > 0 and now >= hudExpires then
+        if #hudEntries > 0 then renderPersistentHud() else hideHud() end
+    end
     local file = io.open(hudPath, 'rb')
     if not file then return false end
-    local wire = file:read(1024) or ''
+    local wire = file:read(2560) or ''
     file:close()
     local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
     if not id or id == hudSeen then return false end

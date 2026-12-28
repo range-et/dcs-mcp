@@ -136,7 +136,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "gear_down",
             (
                 {"title": "Slow Below 250 kt", "instruction": "Extend Speedbrake to decelerate below 250 kt.", "command_query": "Speed Brake Switch - EXTEND", "flight_check": "speed<250", "optional": "1"},
-                {"title": "Tailhook DOWN", "instruction": "Drop Arresting Hook for carrier trap (skip ashore).", "control_query": "Arresting Hook Handle", "command_query": "Arresting Hook Handle - Cycle", "optional": "1"},
+                {"title": "Tailhook DOWN", "instruction": "Drop Arresting Hook for carrier trap (skip ashore).", "control_query": "Arresting Hook Handle", "command_query": "Arresting Hook Handle - Down", "optional": "1"},
                 {"title": "Landing Gear DOWN", "instruction": "Pull Landing Gear Control Handle DOWN.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle - DOWN", "flight_check": "gear_down", "keybind": "G"},
                 {"title": "Flaps FULL", "instruction": "Set FLAP Switch to FULL.", "control_query": "FLAP Switch", "command_query": "FLAP Switch - FULL", "bios_field": "FLAP_SW", "bios_target": "0"},
                 {"title": "Master Arm SAFE", "instruction": "Flip Master Arm DOWN to SAFE before touchdown.", "control_query": "Master Arm Switch", "command_query": "Master Arm Switch - SAFE", "bios_field": "MASTER_ARM_SW", "bios_target": "0"},
@@ -576,7 +576,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D Mustang Takeoff",
             "airborne",
             (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Control Handle on positive climb.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle", "flight_check": "gear_up"},
+                {"title": "Gear UP", "instruction": "Retract Landing Gear Control Handle on positive climb.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
             ),
         ),
         "a2g_strike": (
@@ -591,7 +591,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D Mustang Three-Point Landing",
             "gear_down",
             (
-                {"title": "Landing Gear DOWN", "instruction": "Slow <170 mph and lower Landing Gear.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle", "flight_check": "gear_down"},
+                {"title": "Landing Gear DOWN", "instruction": "Slow <170 mph and lower Landing Gear.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
                 {"title": "Flaps FULL", "instruction": "Lower full Flaps <165 mph.", "control_query": "Flaps Control Handle", "command_query": "Flaps Control Handle", "flight_check": "flaps_down", "optional": "1"},
             ),
         ),
@@ -707,22 +707,22 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "Toggle Radar ON", "instruction": "Ensure radar is emitting.", "command_query": "sim:nuclear_option:radar", "optional": "1"},
-                {"title": "Lock Target", "instruction": "Lock target ahead.", "command_query": "sim:nuclear_option:target"},
+                {"title": "Lock Target", "instruction": "Lock target ahead.", "command_query": "sim:nuclear_option:select"},
             ),
         ),
         "lock_next_target": (
             "Nuclear Option Cycle & Lock Next Target",
             "radar_lock",
             (
-                {"title": "Deselect Current", "instruction": "Clear previous lock.", "command_query": "sim:nuclear_option:deselect", "optional": "1"},
-                {"title": "Lock Next Target", "instruction": "Acquire next hostile contact.", "command_query": "sim:nuclear_option:target"},
+                {"title": "Deselect Current", "instruction": "Clear previous lock.", "command_query": "sim:nuclear_option:cancel", "optional": "1"},
+                {"title": "Lock Next Target", "instruction": "Acquire next hostile contact.", "command_query": "sim:nuclear_option:select"},
             ),
         ),
         "landing": (
             "Nuclear Option Landing Setup",
             "gear_down",
             (
-                {"title": "Airbrake", "instruction": "Extend airbrake to slow down.", "command_query": "sim:nuclear_option:airbrake", "flight_check": "speed<250", "optional": "1"},
+                {"title": "Airbrake", "instruction": "Extend airbrake to slow down.", "command_query": "sim:nuclear_option:brake", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower landing gear.", "command_query": "sim:nuclear_option:gear", "flight_check": "gear_down"},
             ),
         ),
@@ -767,6 +767,7 @@ class CoachSession(StrictModel):
     title: str
     aircraft: str
     session: str = ""
+    sim: str = "dcs"
     mode: Literal["coach", "auto"] = "coach"
     exit_criteria: str = ""
     steps: tuple[CoachStep, ...] = ()
@@ -776,7 +777,7 @@ class CoachSession(StrictModel):
 
 # slate: nodes/dcsctl/core/guided_coach/build_coach_session
 # intent: Construct an immutable executable CoachSession (coach or auto mode) for any supported DCS aircraft family, Falcon BMS F-16C, or Nuclear Option.
-# contract: STRICT JPL-60 <= 32 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use COACH_AIRCRAFT_ALIASES, COACH_PROCEDURES, PROCEDURE_ALIASES, CoachStep, CoachSession, Literal, re (all in scope). Signature: def build_coach_session(aircraft: str, procedure: str, session: str = '', mode: Literal['coach', 'auto'] = 'coach', sim: str = 'dcs') -> CoachSession | None:. raw_ac = aircraft.strip(); sim_l = sim.strip().lower(). ac = 'BMS_F16' if sim_l == 'bms' else ('NUCLEAR_OPTION' if sim_l == 'nuclear_option' else COACH_AIRCRAFT_ALIASES.get(raw_ac, raw_ac)). procs = COACH_PROCEDURES.get(ac). If not procs: return None. norm = re.sub(r'[\s/-]+', '_', procedure.strip().lower()).strip('_'). picked = norm if norm in procs else ''. If not picked: (for pid, aliases in PROCEDURE_ALIASES.items(): (if pid in procs and any(a in norm or norm == a for a in aliases): picked = pid; break)). If not picked: return None. title, exit_crit, raw_steps = procs[picked]. steps = tuple(CoachStep(step_index=i, title=s['title'], instruction=s['instruction'], control_query=s.get('control_query', ''), command_query=s.get('command_query', ''), command_value=s.get('command_value', ''), repeat_count=int(s.get('repeat_count', '1')), bios_field=s.get('bios_field', ''), bios_target=s.get('bios_target', ''), flight_check=s.get('flight_check', ''), keybind=s.get('keybind', ''), optional=s.get('optional') == '1') for i, s in enumerate(raw_steps)). Return CoachSession(procedure_id=picked, title=title, aircraft=raw_ac or ac, session=session, mode=mode, exit_criteria=exit_crit, steps=steps, current_index=0, completed=len(steps) == 0).
+# contract: STRICT JPL-60 <= 36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use COACH_AIRCRAFT_ALIASES, COACH_PROCEDURES, PROCEDURE_ALIASES, CoachStep, CoachSession, Literal, re (all in scope). Signature: def build_coach_session(aircraft: str, procedure: str, session: str = '', mode: Literal['coach', 'auto'] = 'coach', sim: str = 'dcs') -> CoachSession | None:. raw_ac = aircraft.strip(); sim_l = sim.strip().lower() or 'dcs'. ac = 'BMS_F16' if sim_l == 'bms' else ('NUCLEAR_OPTION' if sim_l == 'nuclear_option' else COACH_AIRCRAFT_ALIASES.get(raw_ac, raw_ac)). procs = COACH_PROCEDURES.get(ac). If not procs: return None. norm = re.sub(r'[\s/-]+', '_', procedure.strip().lower()).strip('_'). norm_toks = set(norm.split('_')) if norm else set(). picked = norm if norm in procs else ''. If not picked and norm: (for pid, aliases in PROCEDURE_ALIASES.items(): (if pid in procs and any(a == norm or a in norm_toks or ('_' in a and a in norm) for a in aliases): picked = pid; break)). If not picked: return None. title, exit_crit, raw_steps = procs[picked]. steps = tuple(CoachStep(step_index=i, title=s['title'], instruction=s['instruction'], control_query=s.get('control_query', ''), command_query=s.get('command_query', ''), command_value=s.get('command_value', ''), repeat_count=int(s.get('repeat_count', '1')), bios_field=s.get('bios_field', ''), bios_target=s.get('bios_target', ''), flight_check=s.get('flight_check', ''), keybind=s.get('keybind', ''), optional=s.get('optional') == '1') for i, s in enumerate(raw_steps)). Return CoachSession(procedure_id=picked, title=title, aircraft=raw_ac or ac, session=session, sim=sim_l, mode=mode, exit_criteria=exit_crit, steps=steps, current_index=0, completed=len(steps) == 0).
 def build_coach_session(
     aircraft: str,
     procedure: str,
@@ -785,20 +786,17 @@ def build_coach_session(
     sim: str = "dcs",
 ) -> CoachSession | None:
     raw_ac = aircraft.strip()
-    sim_l = sim.strip().lower()
-    ac = (
-        "BMS_F16"
-        if sim_l == "bms"
-        else ("NUCLEAR_OPTION" if sim_l == "nuclear_option" else COACH_AIRCRAFT_ALIASES.get(raw_ac, raw_ac))
-    )
+    sim_l = sim.strip().lower() or 'dcs'
+    ac = 'BMS_F16' if sim_l == 'bms' else ('NUCLEAR_OPTION' if sim_l == 'nuclear_option' else COACH_AIRCRAFT_ALIASES.get(raw_ac, raw_ac))
     procs = COACH_PROCEDURES.get(ac)
     if not procs:
         return None
-    norm = re.sub(r"[\s/-]+", "_", procedure.strip().lower()).strip("_")
-    picked = norm if norm in procs else ""
-    if not picked:
+    norm = re.sub(r'[\s/-]+', '_', procedure.strip().lower()).strip('_')
+    norm_toks = set(norm.split('_')) if norm else set()
+    picked = norm if norm in procs else ''
+    if not picked and norm:
         for pid, aliases in PROCEDURE_ALIASES.items():
-            if pid in procs and any(a in norm or norm == a for a in aliases):
+            if pid in procs and any(a == norm or a in norm_toks or ('_' in a and a in norm) for a in aliases):
                 picked = pid
                 break
     if not picked:
@@ -807,17 +805,17 @@ def build_coach_session(
     steps = tuple(
         CoachStep(
             step_index=i,
-            title=s["title"],
-            instruction=s["instruction"],
-            control_query=s.get("control_query", ""),
-            command_query=s.get("command_query", ""),
-            command_value=s.get("command_value", ""),
-            repeat_count=int(s.get("repeat_count", "1")),
-            bios_field=s.get("bios_field", ""),
-            bios_target=s.get("bios_target", ""),
-            flight_check=s.get("flight_check", ""),
-            keybind=s.get("keybind", ""),
-            optional=s.get("optional") == "1",
+            title=s['title'],
+            instruction=s['instruction'],
+            control_query=s.get('control_query', ''),
+            command_query=s.get('command_query', ''),
+            command_value=s.get('command_value', ''),
+            repeat_count=int(s.get('repeat_count', '1')),
+            bios_field=s.get('bios_field', ''),
+            bios_target=s.get('bios_target', ''),
+            flight_check=s.get('flight_check', ''),
+            keybind=s.get('keybind', ''),
+            optional=s.get('optional') == '1'
         )
         for i, s in enumerate(raw_steps)
     )
@@ -826,11 +824,12 @@ def build_coach_session(
         title=title,
         aircraft=raw_ac or ac,
         session=session,
+        sim=sim_l,
         mode=mode,
         exit_criteria=exit_crit,
         steps=steps,
         current_index=0,
-        completed=len(steps) == 0,
+        completed=len(steps) == 0
     )
 
 

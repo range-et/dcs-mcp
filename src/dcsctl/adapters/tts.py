@@ -161,6 +161,7 @@ class SpeechQueue:
         self._lock = threading.Lock()
         self._play_lock = threading.Lock()
         self._items: tuple[SpeechUtterance, ...] = ()
+        self._gen: int = 0
         self.muted = False
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/enqueue
@@ -174,14 +175,18 @@ class SpeechQueue:
             return len(self._items)
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/speak_next
-    # intent: Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend.
-    # contract: Deterministic typed method speak_next on SpeechQueue.
+    # intent: Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend, aborting if a concurrent interrupt() bumped _gen before playback begins.
+    # contract: Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. With self._play_lock: (with self._lock: (if self.muted or not self._items: return ''); head, self._items = self._items[0], self._items[1:]; gen = self._gen); (with self._lock: (if self._gen != gen: return '')); self.backend.speak(head.text); return head.text. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''
     def speak_next(self) -> str:
         with self._play_lock:
             with self._lock:
                 if self.muted or not self._items:
-                    return ""
+                    return ''
                 head, self._items = self._items[0], self._items[1:]
+                gen = self._gen
+            with self._lock:
+                if self._gen != gen:
+                    return ''
             self.backend.speak(head.text)
             return head.text
 
@@ -198,10 +203,11 @@ class SpeechQueue:
 
     # slate: nodes/dcsctl/adapters/tts/SpeechQueue/interrupt
     # intent: Non-blocking barge-in interrupt that optionally flushes pending utterances and immediately halts active backend audio without acquiring _play_lock.
-    # contract: Keep <10 lines, ZERO blank lines, ZERO imports. NEVER acquire self._play_lock! Signature: def interrupt(self, clear_queue: bool = True) -> None:. If clear_queue: with self._lock: self._items = (). fn = getattr(self.backend, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_sqi(): sq = SpeechQueue(); sq.enqueue('hi'); sq.interrupt(); assert sq.speak_next() == ''
+    # contract: Keep <12 lines, ZERO blank lines, ZERO imports. NEVER acquire self._play_lock! Signature: def interrupt(self, clear_queue: bool = True) -> None:. With self._lock: self._gen += 1; (if clear_queue: self._items = ()). fn = getattr(self.backend, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_sqi(): sq = SpeechQueue(); sq.enqueue('hi'); sq.interrupt(); assert sq.speak_next() == '' and sq._gen == 1
     def interrupt(self, clear_queue: bool = True) -> None:
-        if clear_queue:
-            with self._lock:
+        with self._lock:
+            self._gen += 1
+            if clear_queue:
                 self._items = ()
         fn = getattr(self.backend, 'interrupt', None)
         if callable(fn):

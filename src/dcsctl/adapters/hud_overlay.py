@@ -121,16 +121,28 @@ def _make_clickthrough_win32(win: tk.Toplevel) -> None:  # pragma: no cover - Wi
     if platform != "win32":
         return
     with contextlib.suppress(Exception):
+        from ctypes import wintypes  # noqa: PLC0415
+
         win.update_idletasks()
         hwnd = int(win.winfo_id())
-        windll = getattr(ctypes, "windll", None)
-        if windll is None:
+        win_dll = getattr(ctypes, "WinDLL", None)
+        if win_dll is None:
             return
-        user32 = windll.user32
-        parent = user32.GetParent(hwnd)
+        user32 = win_dll("user32", use_last_error=True)
+        get_parent = user32.GetParent
+        get_parent.argtypes = [wintypes.HWND]
+        get_parent.restype = wintypes.HWND
+        long_ptr = ctypes.c_ssize_t
+        get_wl = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+        get_wl.argtypes = [wintypes.HWND, ctypes.c_int]
+        get_wl.restype = long_ptr
+        set_wl = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+        set_wl.argtypes = [wintypes.HWND, ctypes.c_int, long_ptr]
+        set_wl.restype = long_ptr
+        parent = get_parent(hwnd)
         target = parent if parent else hwnd
-        style = user32.GetWindowLongW(target, _GWL_EXSTYLE)
-        user32.SetWindowLongW(
+        style = int(get_wl(target, _GWL_EXSTYLE))
+        set_wl(
             target,
             _GWL_EXSTYLE,
             style | _WS_EX_LAYERED | _WS_EX_TRANSPARENT | _WS_EX_NOACTIVATE | _WS_EX_TOOLWINDOW,
@@ -251,8 +263,8 @@ class HudOverlay:
             self._reposition()
 
     def _render_banner_widgets(self, persist: bool, role_fg: str) -> None:
-        assert self._title_lbl is not None  # noqa: S101
-        assert self._body_lbl is not None  # noqa: S101
+        if self._title_lbl is None or self._body_lbl is None:
+            return
         with contextlib.suppress(tk.TclError):
             self._title_lbl.configure(foreground=role_fg)
             if persist and self._row_lbls:
@@ -295,12 +307,12 @@ class HudOverlay:
             self._banner_expires_at = time.monotonic() + max(1, min(119, int(ttl_s)))
         if self._enabled:
             self._ensure_window()
-            assert self._banner_frame is not None  # noqa: S101
-            self._render_banner_widgets(persist, role_fg)
-            if not self._banner_frame.winfo_ismapped():
-                with contextlib.suppress(tk.TclError):
-                    self._banner_frame.pack(fill="x")
-            self._reposition()
+            if self._banner_frame is not None:
+                self._render_banner_widgets(persist, role_fg)
+                if not self._banner_frame.winfo_ismapped():
+                    with contextlib.suppress(tk.TclError):
+                        self._banner_frame.pack(fill="x")
+                self._reposition()
 
     def clear_banner(self) -> None:
         self._banner_expires_at = 0.0
@@ -319,7 +331,14 @@ class HudOverlay:
     def tick(self, now: float | None = None) -> None:
         ts = time.monotonic() if now is None else now
         if self._banner_expires_at > 0.0 and ts >= self._banner_expires_at:
-            self.clear_banner()
+            if self._history:
+                self._banner_expires_at = 0.0
+                self._title_var.set("JOKER")
+                if self._enabled:
+                    self._render_banner_widgets(True, MONAD_DARK["strata-hud-joker"])
+                    self._reposition()
+            else:
+                self.clear_banner()
 
     def destroy(self) -> None:
         win = self._win

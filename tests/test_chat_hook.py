@@ -425,18 +425,21 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     g = chat_lua.globals()
     hud_title, hud_body = g.widgets[9], g.widgets[10]
     # 476 ASCII + '°' (bytes 477..478) splits '°' at 477-byte cutoff -> drops it before '...'
+    # and word-wraps long single tokens to <=72 cols without horizontal overflow.
     utf8_split = ("A" * 476) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-5\n5\nok\nJOKER\n{utf8_split}"
     g.now = 22
     g.callbacks.onSimulationFrame()
-    assert hud_body.text == ("A" * 476) + "..."
+    assert "°" not in hud_body.text
+    assert hud_body.text.endswith("...")
+    assert all(len(line) <= 72 for line in hud_body.text.splitlines())
     ok_skin = hud_title.skin
-    # 475 ASCII + '°' (bytes 476..477) fits complete '°' inside 477 bytes -> keeps '°'
-    utf8_exact = ("A" * 475) + "°" + ("B" * 20)
+    # 70 ASCII + '°' fits complete '°' inside 72-byte line without clipping
+    utf8_exact = ("A" * 70) + "°"
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-6\n5\nok\nJOKER\n{utf8_exact}"
     g.now = 22.5
     g.callbacks.onSimulationFrame()
-    assert hud_body.text == ("A" * 475) + "°..."
+    assert hud_body.text == ("A" * 70) + "°"
 
     # Matching-ID blocked HUD banner written with native-response.txt is NOT overwritten by ok.
     g.hotkey()
@@ -467,14 +470,32 @@ def test_hud_utf8_truncation_and_blocked_tone_preserved(chat_lua: Any) -> None:
     assert hud_body.text == "Blocked: destructive command"
     assert hud_title.skin != ok_skin
 
-    # Lead-byte boundary (nextByte >= 192: 477 ASCII + '°') keeps all 477 ASCII bytes,
+    # Lead-byte boundary (nextByte >= 192: 477 ASCII + '°') keeps ASCII cleanly and wraps <=72 cols,
     # and empty title falls back to 'JOKER'.
     utf8_lead = ("A" * 477) + "°" + ("B" * 20)
     g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"200-7\n5\nok\n\n{utf8_lead}"
     g.now = 25
     g.callbacks.onSimulationFrame()
     assert hud_title.text == "JOKER"
-    assert hud_body.text == ("A" * 477) + "..."
+    assert "°" not in hud_body.text
+    assert hud_body.text.endswith("...")
+    assert all(len(line) <= 72 for line in hud_body.text.splitlines())
+
+
+def test_hud_persistent_history_survives_transient_ptt(chat_lua: Any) -> None:
+    g = chat_lua.globals()
+    hud_body = g.widgets[10]
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-8\n120\nok\nJOKER\nMaster Arm armed."
+    g.now = 30
+    g.callbacks.onSimulationFrame()
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = "200-9\n2\nlistening\nMIC\nListening..."
+    g.now = 31
+    g.callbacks.onSimulationFrame()
+    assert hud_body.text == "Listening..."
+    g.now = 35
+    g.callbacks.onSimulationFrame()
+    hud_rows = [g.widgets[i] for i in range(13, 25)]
+    assert any(r.visible and "Master Arm armed." in r.text for r in hud_rows)
 
 
 def test_hud_infer_tone_distinguishes_warn_error_and_ok(chat_lua: Any) -> None:

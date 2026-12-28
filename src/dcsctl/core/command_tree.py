@@ -48,7 +48,7 @@ BRANCH_SPECS: dict[CommandBranchId, tuple[str, tuple[str, ...]]] = {
         (
             "autopilot", "ap ", "attitude", "baro", "radar alt", "steerpoint", "waypoint",
             "nav", "ins", "tacan", "ils", "course", "heading", "hud", "hsi", "ufc",
-            "icp", "ded", "fuel", "probe", "refuel", "tanker", "bing",
+            "icp", "ded", "fuel", "probe", "refuel", "tanker", "bingo",
         ),
     ),
     "bvr_radar": (
@@ -208,7 +208,7 @@ def classify_command_branches(label: str, category: str = "") -> tuple[CommandBr
 
 # slate: nodes/dcsctl/core/command_tree/resolve_branch_id
 # intent: Resolve a user or LLM branch name or alias into a canonical CommandBranchId.
-# contract: STRICT JPL-60 <= 18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use BRANCH_SPECS, BRANCH_ALIASES, CommandBranchId, re (all in scope). Signature: def resolve_branch_id(branch: str) -> CommandBranchId | None:. norm = re.sub(r'[\s/-]+', '_', branch.strip().lower()).strip('_'). If not norm: return None. For bid in BRANCH_SPECS: (if norm == bid: return bid). If norm in BRANCH_ALIASES: return BRANCH_ALIASES[norm]. For alias, bid in BRANCH_ALIASES.items(): (if alias in norm: return bid). Return None.
+# contract: STRICT JPL-60 <= 20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use BRANCH_SPECS, BRANCH_ALIASES, CommandBranchId, re (all in scope). Signature: def resolve_branch_id(branch: str) -> CommandBranchId | None:. norm = re.sub(r'[\s/-]+', '_', branch.strip().lower()).strip('_'). If not norm: return None. For bid in BRANCH_SPECS: (if norm == bid: return bid). If norm in BRANCH_ALIASES: return BRANCH_ALIASES[norm]. toks = set(norm.split('_')). For alias, bid in BRANCH_ALIASES.items(): (if alias in toks or ('_' in alias and alias in norm): return bid). Return None.
 def resolve_branch_id(branch: str) -> CommandBranchId | None:
     norm = re.sub(r'[\s/-]+', '_', branch.strip().lower()).strip('_')
     if not norm:
@@ -218,8 +218,9 @@ def resolve_branch_id(branch: str) -> CommandBranchId | None:
             return bid
     if norm in BRANCH_ALIASES:
         return BRANCH_ALIASES[norm]
+    toks = set(norm.split('_'))
     for alias, bid in BRANCH_ALIASES.items():
-        if alias in norm:
+        if alias in toks or ('_' in alias and alias in norm):
             return bid
     return None
 

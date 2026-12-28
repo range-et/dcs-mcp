@@ -17,6 +17,7 @@ using System.Reflection;
 using System.Text;
 using BepInEx;
 using UnityEngine;
+using static JokerTelemetry.TelemetryHelpers;
 
 namespace JokerTelemetry
 {
@@ -38,7 +39,6 @@ namespace JokerTelemetry
         private string _hudStatusPath = string.Empty;
         private float _nextSampleUnscaledTime;
         private float _nextHudPollUnscaledTime;
-        private int _lastMissileCount = -1;
         private bool _reflectionReady;
         private bool _multiplayerDisabled;
         private string _hudSeenId = string.Empty;
@@ -46,6 +46,7 @@ namespace JokerTelemetry
         private string _hudBody = string.Empty;
         private string _hudTone = "ok";
         private float _hudExpiresAt;
+        private bool _hudTransient;
         private readonly List<KeyValuePair<string, string>> _hudHistory = new List<KeyValuePair<string, string>>();
         private string _statusTone = "ok";
         private string _statusText = string.Empty;
@@ -136,6 +137,7 @@ namespace JokerTelemetry
             _nextHudPollUnscaledTime = now + HudPollIntervalSeconds;
             if (_hudExpiresAt > 0f && now >= _hudExpiresAt)
             {
+                _hudTransient = false;
                 _hudBody = string.Empty;
                 _hudTitle = string.Empty;
                 _hudExpiresAt = 0f;
@@ -144,8 +146,8 @@ namespace JokerTelemetry
             {
                 if (!string.IsNullOrEmpty(_hudStatusPath) && File.Exists(_hudStatusPath))
                 {
-                    TelemetryHelpers.HudStatusData st = TelemetryHelpers.ParseHudStatusWire(
-                        File.ReadAllText(_hudStatusPath, TelemetryHelpers.Utf8NoBom));
+                    HudStatusData st = ParseHudStatusWire(
+                        File.ReadAllText(_hudStatusPath, Utf8NoBom));
                     if (st != null)
                     {
                         _statusTone = st.Tone;
@@ -158,13 +160,14 @@ namespace JokerTelemetry
                 }
                 if (!string.IsNullOrEmpty(_hudBannerPath) && File.Exists(_hudBannerPath))
                 {
-                    TelemetryHelpers.HudBannerData bd = TelemetryHelpers.ParseHudBannerWire(
-                        File.ReadAllText(_hudBannerPath, TelemetryHelpers.Utf8NoBom));
+                    HudBannerData bd = ParseHudBannerWire(
+                        File.ReadAllText(_hudBannerPath, Utf8NoBom));
                     if (bd != null && !string.Equals(bd.Id, _hudSeenId, StringComparison.Ordinal))
                     {
                         _hudSeenId = bd.Id;
                         if (bd.TtlSeconds <= 0)
                         {
+                            _hudTransient = false;
                             _hudBody = string.Empty;
                             _hudTitle = string.Empty;
                             _hudHistory.Clear();
@@ -177,6 +180,7 @@ namespace JokerTelemetry
                             _hudBody = bd.Body;
                             if (bd.TtlSeconds >= 120)
                             {
+                                _hudTransient = false;
                                 string role = ClassifyHudRole(bd.Tone, bd.Title, bd.Body);
                                 string lbl = string.IsNullOrEmpty(bd.Title) ? "JOKER" : bd.Title;
                                 _hudHistory.Add(new KeyValuePair<string, string>(role, lbl + ": " + bd.Body));
@@ -188,7 +192,7 @@ namespace JokerTelemetry
                             }
                             else
                             {
-                                _hudHistory.Clear();
+                                _hudTransient = true;
                                 _hudExpiresAt = now + bd.TtlSeconds;
                             }
                         }
@@ -262,15 +266,19 @@ namespace JokerTelemetry
         {
             if (_hudBgTex == null)
             {
-                _hudBgTex = new Texture2D(1, 1);
+                _hudBgTex = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
                 _hudBgTex.SetPixel(0, 0, new Color(0.05f, 0.05f, 0.05f, 0.84f));
                 _hudBgTex.Apply();
             }
             if (_hudPillTex == null)
             {
-                _hudPillTex = new Texture2D(1, 1);
+                _hudPillTex = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
                 _hudPillTex.SetPixel(0, 0, new Color(0.08f, 0.08f, 0.08f, 0.88f));
                 _hudPillTex.Apply();
+                if (_pillStyle != null)
+                {
+                    _pillStyle.normal.background = _hudPillTex;
+                }
             }
             if (_pillStyle == null)
             {
@@ -307,7 +315,8 @@ namespace JokerTelemetry
 
         private void OnGUI()
         {
-            if (_multiplayerDisabled || (string.IsNullOrEmpty(_statusText) && string.IsNullOrEmpty(_hudBody)))
+            bool hasPanel = (_hudTransient && !string.IsNullOrEmpty(_hudBody)) || _hudHistory.Count > 0;
+            if (_multiplayerDisabled || (string.IsNullOrEmpty(_statusText) && !hasPanel))
             {
                 return;
             }
@@ -323,7 +332,21 @@ namespace JokerTelemetry
                 GUI.Label(pr, pillContent, _pillStyle);
                 y += 32f;
             }
-            if (_hudHistory.Count > 0)
+            if (_hudTransient && !string.IsNullOrEmpty(_hudBody))
+            {
+                float bw = Mathf.Min(920f, Screen.width - 40f);
+                float bx = (Screen.width - bw) * 0.5f;
+                GUIContent bodyContent = new GUIContent(_hudBody);
+                float bodyH = Mathf.Clamp(_bodyStyle.CalcHeight(bodyContent, bw - 8f), 26f, 220f);
+                float totalH = 26f + bodyH + 6f;
+                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
+                string role = ClassifyHudRole(_hudTone, _hudTitle, _hudBody);
+                _titleStyle.normal.textColor = RoleColor(role);
+                _bodyStyle.normal.textColor = RoleColor(role);
+                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
+                GUI.Label(new Rect(bx, y + 24f, bw, bodyH + 4f), bodyContent, _bodyStyle);
+            }
+            else if (_hudHistory.Count > 0)
             {
                 float bw = Mathf.Min(920f, Screen.width - 40f);
                 float bx = (Screen.width - bw) * 0.5f;
@@ -350,43 +373,6 @@ namespace JokerTelemetry
                     ry += rowHeights[i] + 2f;
                 }
             }
-            else if (!string.IsNullOrEmpty(_hudBody))
-            {
-                float bw = Mathf.Min(920f, Screen.width - 40f);
-                float bx = (Screen.width - bw) * 0.5f;
-                GUIContent bodyContent = new GUIContent(_hudBody);
-                float bodyH = Mathf.Clamp(_bodyStyle.CalcHeight(bodyContent, bw - 8f), 26f, 220f);
-                float totalH = 26f + bodyH + 6f;
-                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
-                string role = ClassifyHudRole(_hudTone, _hudTitle, _hudBody);
-                _titleStyle.normal.textColor = RoleColor(role);
-                _bodyStyle.normal.textColor = RoleColor(role);
-                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
-                GUI.Label(new Rect(bx, y + 24f, bw, bodyH + 4f), bodyContent, _bodyStyle);
-            }
-        }
-
-        private int PeekMissileCount(object aircraft)
-        {
-            object mw = ReadMemberValue(_acMissileWarningField, aircraft);
-            if (!IsUnityAlive(mw))
-            {
-                return 0;
-            }
-            IEnumerable known = ReadMemberValue(_mwKnownMissilesField, mw) as IEnumerable;
-            if (known == null)
-            {
-                return 0;
-            }
-            int count = 0;
-            foreach (object m in known)
-            {
-                if (IsUnityAlive(m))
-                {
-                    count++;
-                }
-            }
-            return count;
         }
 
         private void Update()
@@ -399,37 +385,7 @@ namespace JokerTelemetry
             float now = Time.unscaledTime;
             PollHudFiles(now);
 
-            if (!_reflectionReady && !TryBindGameTypes())
-            {
-                return;
-            }
-
-            bool due = now >= _nextSampleUnscaledTime;
-            object cachedAircraft = null;
-            if (!due)
-            {
-                try
-                {
-                    if (string.Equals(ReadGameStateName(), "SinglePlayer", StringComparison.OrdinalIgnoreCase))
-                    {
-                        cachedAircraft = TryGetLocalAircraft();
-                        if (cachedAircraft != null)
-                        {
-                            int curMissiles = PeekMissileCount(cachedAircraft);
-                            if (curMissiles != _lastMissileCount)
-                            {
-                                _lastMissileCount = curMissiles;
-                                due = true;
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    return;
-                }
-            }
-            if (!due)
+            if ((!_reflectionReady && !TryBindGameTypes()) || now < _nextSampleUnscaledTime)
             {
                 return;
             }
@@ -449,20 +405,17 @@ namespace JokerTelemetry
 
                 if (!string.Equals(gameState, "SinglePlayer", StringComparison.OrdinalIgnoreCase))
                 {
-                    _lastMissileCount = -1;
                     RemoveTelemetryFileQuietly();
                     return;
                 }
 
-                object aircraft = cachedAircraft ?? TryGetLocalAircraft();
+                object aircraft = TryGetLocalAircraft();
                 if (aircraft == null)
                 {
-                    _lastMissileCount = -1;
                     RemoveTelemetryFileQuietly();
                     return;
                 }
 
-                _lastMissileCount = PeekMissileCount(aircraft);
                 string json = BuildTelemetryJson(aircraft);
                 WriteAtomicJson(_telemetryPath, json);
             }
@@ -575,11 +528,6 @@ namespace JokerTelemetry
                     + string.Join(", ", missing.ToArray()));
             }
             return _reflectionReady;
-        }
-
-        private static MemberInfo ResolveMember(Type type, string name, List<string> missing)
-        {
-            return TelemetryHelpers.ResolveMember(type, name, missing);
         }
 
         private static bool IsUnityAlive(object obj)
@@ -833,11 +781,6 @@ namespace JokerTelemetry
             }
         }
 
-        private static bool HasRadarSeeker(List<string> seekers)
-        {
-            return TelemetryHelpers.HasRadarSeeker(seekers);
-        }
-
         private string ReadSeekerType(object missile)
         {
             object seeker = ReadMemberValue(_missileSeekerField, missile);
@@ -846,7 +789,7 @@ namespace JokerTelemetry
                 return "Optical";
             }
             string raw = _seekerGetTypeMethod.Invoke(seeker, null) as string;
-            return TelemetryHelpers.ClassifySeekerRaw(raw);
+            return ClassifySeekerRaw(raw);
         }
 
         private void ReadRadarSources(
@@ -974,20 +917,9 @@ namespace JokerTelemetry
             return TelemetryHelpers.ReadBool(member, target, IsUnityAlive);
         }
 
-        private static float NormalizeAngle(float deg)
-        {
-            return TelemetryHelpers.NormalizeAngle(deg);
-        }
-
         private static float BearingDegrees(Vector3 delta)
         {
-            float rad = Mathf.Atan2(delta.x, delta.z);
-            return NormalizeAngle(rad * Mathf.Rad2Deg);
-        }
-
-        private static void WriteAtomicJson(string path, string json)
-        {
-            TelemetryHelpers.WriteAtomicJson(path, json);
+            return NormalizeAngle(Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
         }
 
         private void RemoveTelemetryFileQuietly()
@@ -1011,41 +943,6 @@ namespace JokerTelemetry
             {
                 // Ignore cleanup races on shutdown.
             }
-        }
-
-        private static void AppendKeyString(StringBuilder sb, string key, string value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyString(sb, key, value, comma);
-        }
-
-        private static void AppendKeyBool(StringBuilder sb, string key, bool value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyBool(sb, key, value, comma);
-        }
-
-        private static void AppendKeyInt(StringBuilder sb, string key, int value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyInt(sb, key, value, comma);
-        }
-
-        private static void AppendKeyNullableInt(StringBuilder sb, string key, int? value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyNullableInt(sb, key, value, comma);
-        }
-
-        private static void AppendKeyNumber(StringBuilder sb, string key, double value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyNumber(sb, key, value, comma);
-        }
-
-        private static void AppendKeyNullableNumber(StringBuilder sb, string key, float? value, bool comma)
-        {
-            TelemetryHelpers.AppendKeyNullableNumber(sb, key, value, comma);
-        }
-
-        private static void AppendKeyStringArray(StringBuilder sb, string key, List<string> values, bool comma)
-        {
-            TelemetryHelpers.AppendKeyStringArray(sb, key, values, comma);
         }
     }
 }

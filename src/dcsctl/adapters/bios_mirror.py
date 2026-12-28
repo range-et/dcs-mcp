@@ -42,8 +42,8 @@ class BiosMirror:
     ) -> None:
         self._connect_fn = connect_fn
         self._retry_delay = retry_delay
-        self._lock = threading.Lock()
-        self._cond = threading.Condition(self._lock)
+        self._cond = threading.Condition()
+        self._lock = self._cond
         self._session = ""
         self._aircraft = ""
         self._memory = ExportMemory()

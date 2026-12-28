@@ -1191,20 +1191,29 @@ class BmsSimPlugin:
             seq = self._session_seq
         return ctx.model_copy(update={"session": f"bms-3d-{seq}"}), threat
 
-    def rwr_picture(self) -> str:
-        """Return a concise clock/bearing RWR emitter picture from live BMS shared memory."""
+    def _read_3d_flight_data(self) -> BmsFlightData | None:
         fd_bytes = self._reader(SHM_FLIGHT_DATA, ctypes.sizeof(BmsFlightData))
         if fd_bytes is None or len(fd_bytes) < ctypes.sizeof(BmsFlightData):
-            return ""
+            return None
+        iv_bytes = self._reader(SHM_INTELLIVIBE, ctypes.sizeof(BmsIntellivibeData))
+        if iv_bytes is not None and len(iv_bytes) >= ctypes.sizeof(BmsIntellivibeData):
+            iv = BmsIntellivibeData.from_buffer_copy(iv_bytes)
+            if iv.IsExitGame or iv.IsEndFlight or not iv.In3D:
+                return None
+            return BmsFlightData.from_buffer_copy(fd_bytes)
         fd = BmsFlightData.from_buffer_copy(fd_bytes)
-        return format_rwr_picture(fd, _resolve_heading(fd))
+        return fd if (fd.hsiBits & HSIBIT_FLYING) else None
+
+    def rwr_picture(self) -> str:
+        """Return a concise clock/bearing RWR emitter picture from live BMS 3D shared memory."""
+        fd = self._read_3d_flight_data()
+        return "" if fd is None else format_rwr_picture(fd, _resolve_heading(fd))
 
     def active_vector(self, target: str = "") -> dict[str, object]:
         """Compute instant heading, turn, range, and ETA for active BMS STPT or RWR emitter."""
-        fd_bytes = self._reader(SHM_FLIGHT_DATA, ctypes.sizeof(BmsFlightData))
-        if fd_bytes is None or len(fd_bytes) < ctypes.sizeof(BmsFlightData):
+        fd = self._read_3d_flight_data()
+        if fd is None:
             return {"found": False, "target": target, "summary": "Falcon BMS is not in 3D flight."}
-        fd = BmsFlightData.from_buffer_copy(fd_bytes)
         hdg = _resolve_heading(fd)
         own_hdg = hdg if hdg is not None else 0.0
         q = target.strip().lower()

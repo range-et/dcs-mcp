@@ -4,25 +4,33 @@ def browse_command_tree(
     phase: str = "",
     aircraft: str = "",
     limit: int = 24,
+    *,
+    enabled_sims: tuple[str, ...] = ("dcs", "bms", "nuclear_option"),
 ) -> dict[str, Any]:
     cap = max(1, min(30, int(limit)))
-    try:
-        if aircraft.strip():
-            ctx = resolve_aircraft(profile, aircraft)
-            ac, sess = ctx["aircraft"], ctx["session"]
-        else:
-            st = identity(profile)
-            ac, sess = st["aircraft"], st["session"]
-        all_tools = commands(profile, ac)
-        keymap = load_keybind_map(profile, ac)
-        rows: list[dict[str, Any]] = [
-            describe(t, keymap.get(" ".join(t.label.lower().split())) or ())
-            for t in all_tools
-        ]
-    except (DcsctlError, OSError):
-        opt = sim_registry.list_active_sim_controls(("bms", "nuclear_option"), "", 400)
+    ac = sess = ""
+    rows: list[dict[str, Any]] = []
+    err: Exception | None = None
+    if "dcs" in enabled_sims:
+        try:
+            if aircraft.strip():
+                ctx = resolve_aircraft(profile, aircraft)
+                ac, sess = ctx["aircraft"], ctx["session"]
+            else:
+                st = identity(profile)
+                ac, sess = st["aircraft"], st["session"]
+            all_tools = list(commands(profile, ac))
+            keymap = load_keybind_map(profile, ac)
+            rows = [describe(t, keymap.get(" ".join(t.label.lower().split())) or ()) for t in all_tools]
+        except (DcsctlError, OSError) as exc:
+            err = exc
+    if not ac:
+        opt_sims = tuple(s for s in ("bms", "nuclear_option") if s in enabled_sims)
+        opt = sim_registry.list_active_sim_controls(opt_sims, "", 400) if opt_sims else None
         if opt is None:
-            raise
+            if err is not None:
+                raise err
+            raise DcsctlError("No active simulator session is available to browse controls.")
         ac, sess, rows = str(opt["aircraft"]), str(opt["session"]), list(opt.get("commands", []))
     pairs = [(str(r.get("label", "")), str(r.get("category", ""))) for r in rows]
     branches = [b.model_dump() for b in list_command_branches(pairs, phase)]
@@ -30,11 +38,5 @@ def browse_command_tree(
         return {"aircraft": ac, "session": sess, "branches": branches}
     bid, hit = commands_in_branch(rows, branch, cap)
     if bid is None:
-        return {
-            "aircraft": ac,
-            "session": sess,
-            "branch": None,
-            "error": f"Unknown command branch: {branch!r}.",
-            "branches": branches,
-        }
+        return {"aircraft": ac, "session": sess, "branch": None, "error": f"Unknown command branch: {branch!r}.", "branches": branches}
     return {"aircraft": ac, "session": sess, "branch": bid, "total": len(hit), "commands": hit}

@@ -34,7 +34,7 @@ from dcsctl.core.guided_coach import (
     build_coach_session,
     check_coach_step_done,
 )
-from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.semantic_guard import check_command_semantics, is_destructive_request
 from dcsctl.core.tactical import compute_radar_plan
 
 _GENERIC_QUERY_TOKENS = frozenset({"control", "mode", "switch", "both", "auto"})
@@ -307,7 +307,8 @@ class FlightEngineerController:
 def _resolve_active_target(
     settings: ChatSettings, arguments: dict[str, Any]
 ) -> tuple[str, str, str]:
-    req_ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
+    raw_ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
+    req_ac = dcs_tools.normalize_aircraft(raw_ac) if raw_ac else ""
     dcs_dir = str(settings.dcs_dir).strip()
     enabled = settings.enabled_sims
     if dcs_dir and "dcs" in enabled:
@@ -340,6 +341,11 @@ def _read_dcs_radar_plan(profile: Path, target_index: int) -> dict[str, object] 
 _STEP_STOPWORDS = frozenset(
     {"the", "and", "for", "off", "mode", "modes", "switch", "button", "handle", "control", "toggle"}
 )
+_DIR_TOKENS = frozenset({"up", "dn", "down", "on", "off"})
+
+
+def _dir_matches(req: str, ctoks: set[str]) -> bool:
+    return bool({"dn", "down"} & ctoks) if req in ("dn", "down") else req in ctoks
 
 
 def _norm_label(text: str) -> str:
@@ -385,13 +391,22 @@ def _pick_dcs_step_tool(
         if exact_lbl:
             exact_lbl.sort(key=lambda t: 0 if getattr(t, "interface", "") == "bind" else 1)
             return exact_lbl[0], False
-    q_toks = [tok for tok in nq.split() if len(tok) >= 3 and tok not in _STEP_STOPWORDS]
+    q_words = nq.split()
+    q_toks = [tok for tok in q_words if len(tok) >= 3 and tok not in _STEP_STOPWORDS]
     if not q_toks:
         return None, False
+    req_dirs = set(q_words) & _DIR_TOKENS
+    need_hits = min(2, len(q_toks))
     ranked = dcs_tools.rank_commands(pool, query)
     for cand in ranked[:6]:
+        if check_command_semantics(
+            query, cand.label, getattr(cand, "interface", ""), None, aircraft
+        ):
+            continue
         ctoks = set(_norm_label(cand.label).split())
-        if any(tok in ctoks for tok in q_toks):
+        if req_dirs and not all(_dir_matches(d, ctoks) for d in req_dirs):
+            continue
+        if sum(1 for tok in q_toks if tok in ctoks) >= need_hits:
             return cand, False
     return None, False
 
@@ -436,7 +451,13 @@ def _execute_checklist_step(
         cockpit_ops.send_jester(settings, query[7:], stop)
         return step.title
     if query.startswith("sim:"):
-        sim_registry.execute_sim_control(query, settings.enabled_sims, allow_destructive=False)
+        sim_registry.execute_sim_control(
+            query,
+            settings.enabled_sims,
+            aircraft=coach.aircraft,
+            session=coach.session,
+            allow_destructive=False,
+        )
         return step.title
     use_bios_target = bool(
         not step.command_value and step.bios_field and step.bios_target.isdigit()
@@ -473,6 +494,7 @@ def execute_checklist_auto(
     stop: threading.Event,
     *,
     sim: str = "dcs",
+    clear_coach: bool = False,
 ) -> str:
     """Execute all remaining steps of a checklist automatically with telemetry skip & radar slew."""
     if not settings.commands_enabled:
@@ -507,7 +529,8 @@ def execute_checklist_auto(
         except (DcsctlError, OSError, ValueError):
             if not step.optional:
                 raise
-    ctrl.cancel(profile)
+    if clear_coach:
+        ctrl.cancel(profile)
     trail = " -> ".join(done_notes) if done_notes else "no controls required"
     extras = [
         str(radar_plan[k])
@@ -529,7 +552,8 @@ def handle_checklist_tool(
         cur = world_state.get_coach_controller().active()
         if cur is None:
             return "No active guided coaching checklist to execute."
-        return execute_checklist_auto(settings, cur, stop, sim=sim)
+        eff_sim = getattr(cur, "sim", sim) or sim
+        return execute_checklist_auto(settings, cur, stop, sim=eff_sim, clear_coach=True)
     coach_mode = str(arguments.get("coach_mode", "coach")).strip().lower()
     if action == "start" and coach_mode == "auto":
         proc = str(arguments.get("procedure", "")).strip()

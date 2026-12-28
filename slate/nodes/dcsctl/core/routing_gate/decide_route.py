@@ -10,7 +10,7 @@ def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, co
     if sc_kind == 'vector':
         return RouteDecision(target='local', local_mode='vector', reason='vector_shortcut', shortcut_hint=sc_hint, allowed_tools=('get_vector', 'escalate'))
     coach_ok = not is_q_neg or sc_hint.startswith('cancel|') or (is_q_neg == 'question' and sc_hint.endswith('|coach'))
-    if sc_kind == 'checklist' and coach_ok:
+    if sc_kind == 'checklist' and sc_hint and coach_ok:
         return RouteDecision(target='local', local_mode='checklist', reason='checklist_shortcut', shortcut_hint=sc_hint, allowed_tools=('coach_procedure', 'escalate'))
     power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)
     checks = ((is_q_neg, 'question_or_negated'), (is_compound, 'compound_request'), (is_fox, 'weapon_brevity'), (not words or len(words) > LOCAL_MAX_WORDS, 'length_out_of_bounds'), (context.no_aa_radar and bool(_LOCK_QUERY_RE.search(user_text)), 'non_radar_safety'), (bool(_OPS_OR_COMPLEX_RE.search(user_text)), 'ops_or_tactical'), (not context.aircraft, 'no_aircraft'))

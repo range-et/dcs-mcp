@@ -584,6 +584,7 @@ def test_bms_notes_rwr_picture_tactical_brief_and_detected_module(
         currentHeading=90.0,
         lightBits=bms.LIGHTBIT_MASTER_CAUTION | bms.LIGHTBIT_ECM,
         lightBits2=bms.LIGHTBIT2_LAUNCH,
+        hsiBits=bms.HSIBIT_FLYING,
         RwrObjectCount=3,
     )
     fd.bearing[0], fd.missileLaunch[0] = math.radians(90.0), 1
@@ -625,6 +626,18 @@ def test_bms_notes_rwr_picture_tactical_brief_and_detected_module(
         reader=lambda n, _s: bytes(fd) if n == bms.SHM_FLIGHT_DATA else None
     )
     assert "Emitter 1 (LAUNCH)" in plugin_live.rwr_picture()
+    # Stale 2D BMS menu shared memory (not In3D / no HSIBIT_FLYING) returns empty RWR & no vector.
+    fd_2d = bms.BmsFlightData(kias=380.0, RwrObjectCount=1)
+    iv_2d = bms.BmsIntellivibeData(In3D=False)
+    plug_2d = bms.BmsSimPlugin(
+        reader=lambda n, _s: (
+            bytes(fd_2d)
+            if n == bms.SHM_FLIGHT_DATA
+            else (bytes(iv_2d) if n == bms.SHM_INTELLIVIBE else None)
+        )
+    )
+    assert plug_2d.rwr_picture() == ""
+    assert plug_2d.active_vector("stpt")["found"] is False
 
 
 def test_bms_tactical_brief_detected_module_and_write_hud(
@@ -848,7 +861,7 @@ def test_sapi_worker_persistent_process_and_pipeline(
         def terminate(self) -> None:
             self._terminated = True
 
-    proc1 = FakeSapiProc(["READY\n", "OK\n", "STARTED\n", "CANCELLED\n", "STARTED\n", "ERR\n"])
+    proc1 = FakeSapiProc(["READY\n", "OK\n", "STARTED\n", "STARTED\n", "ERR\n"])
     monkeypatch.setattr(subprocess, "Popen", MagicMock(return_value=proc1))
     w = sapi_worker.register_worker(sapi_worker.PersistentSapiWorker(female=True, speed=1.0))
     assert w.synthesize_wav("Fox three", tmp_path / "out.wav") is True

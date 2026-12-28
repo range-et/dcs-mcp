@@ -48,8 +48,6 @@ while ($true) {
   if ($cmd -eq 'QUIT') { break }
   elseif ($cmd -eq 'CANCEL') {
     try { $synth.SpeakAsyncCancelAll() } catch {}
-    [Console]::Out.WriteLine('CANCELLED')
-    [Console]::Out.Flush()
   }
   elseif ($cmd -eq 'VOICE' -and $parts.Length -ge 2) {
     Select-JokerVoice ($parts[1] -eq 'female')
@@ -264,31 +262,40 @@ class PersistentSapiWorker:
                 return False
             return True
         finally:
-            self._speaking_direct = False
+            with self._lock:
+                self._speaking_direct = False
 
     def cancel(self) -> None:
-        """Immediately halt any active direct SAPI speech without blocking sounddevice barge-in."""
-        if not self._speaking_direct:
-            return
+        """Immediately halt active direct SAPI speech without blocking the caller on readline()."""
         with self._lock:
+            if not self._speaking_direct:
+                return
             proc = self._proc
             if proc is not None and proc.poll() is None and proc.stdin is not None:
                 with contextlib.suppress(OSError):
                     proc.stdin.write("CANCEL\n")
                     proc.stdin.flush()
-                    if proc.stdout is not None:
-                        proc.stdout.readline()
 
     def close(self) -> None:
         with self._lock:
             proc = self._proc
             self._proc = None
+            self._speaking_direct = False
         if proc is not None:
             with contextlib.suppress(OSError):
                 if proc.poll() is None and proc.stdin is not None:
                     proc.stdin.write("QUIT\n")
                     proc.stdin.flush()
+            for stream in (proc.stdin, proc.stdout):
+                close_fn = getattr(stream, "close", None)
+                if callable(close_fn):
+                    with contextlib.suppress(OSError):
+                        close_fn()
+            with contextlib.suppress(OSError):
                 proc.terminate()
+                wait_fn = getattr(proc, "wait", None)
+                if callable(wait_fn):
+                    wait_fn(timeout=0.5)
 
 
 def speak_with_persistent_sapi(  # noqa: PLR0913 - explicit DSP playback knobs
@@ -325,11 +332,13 @@ def speak_with_persistent_sapi(  # noqa: PLR0913 - explicit DSP playback knobs
     return False if cancel.is_set() else worker.speak_direct_async(text, cancel)
 
 
+_WORKERS_LOCK = threading.Lock()
 _WORKERS: list[PersistentSapiWorker] = []
 
 
 def register_worker(worker: PersistentSapiWorker) -> PersistentSapiWorker:
-    _WORKERS.append(worker)
+    with _WORKERS_LOCK:
+        _WORKERS.append(worker)
     return worker
 
 
@@ -339,14 +348,17 @@ def close_backend_worker(backend: Any) -> None:
         worker = getattr(obj, "_worker", None)
         if isinstance(worker, PersistentSapiWorker):
             worker.close()
-            if worker in _WORKERS:
-                _WORKERS.remove(worker)
+            with _WORKERS_LOCK:
+                if worker in _WORKERS:
+                    _WORKERS.remove(worker)
 
 
 def _cleanup_workers() -> None:
-    for w in _WORKERS:
+    with _WORKERS_LOCK:
+        workers = list(_WORKERS)
+        _WORKERS.clear()
+    for w in workers:
         w.close()
-    _WORKERS.clear()
 
 
 atexit.register(_cleanup_workers)

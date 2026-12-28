@@ -5,6 +5,9 @@
   "intent": "Bounded SQLite request-linked trace and explicit pilot feedback persistence (#60).",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
+  "imports": [
+    "import threading"
+  ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:6448c9ba7b43ec0cd6268bd6d8e205ada5fe99eb290dea46cb7dd53b0051c987"
+  "codeHash": "sha256:56faa61c23e096071248f5095af47824ea11641001fcb47dc918754cbee6c19b"
 }

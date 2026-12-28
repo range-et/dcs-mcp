@@ -37,7 +37,7 @@ BRANCH_SPECS: dict[CommandBranchId, tuple[str, tuple[str, ...]]] = {
         (
             "autopilot", "ap ", "attitude", "baro", "radar alt", "steerpoint", "waypoint",
             "nav", "ins", "tacan", "ils", "course", "heading", "hud", "hsi", "ufc",
-            "icp", "ded", "fuel", "probe", "refuel", "tanker", "bing",
+            "icp", "ded", "fuel", "probe", "refuel", "tanker", "bingo",
         ),
     ),
     "bvr_radar": (

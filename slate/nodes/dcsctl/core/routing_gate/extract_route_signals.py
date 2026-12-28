@@ -17,6 +17,8 @@ def extract_route_signals(system: str) -> RouteContext:
         for ln in system.splitlines()
     )
     no_radar = (ac_id in SUPPORTED and capabilities_for_aircraft(ac_id).aa_radar == 'none') or sensor_no_rad
-    is_dcs = not any(m in system for m in ('- sim:bms:', '- sim:nuclear_option:', '[bms]', '[nuclear_option]', 'Falcon BMS', 'Nuclear Option'))
-    supports_power = not any(m in system for m in ('- sim:nuclear_option:', '[nuclear_option]', 'Nuclear Option'))
-    return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=(*direct, *wf_cands))
+    cands = (*direct, *wf_cands)
+    sig_text = aircraft + '\n' + '\n'.join(cands)
+    is_dcs = not any(m in sig_text for m in ('- sim:bms:', '- sim:nuclear_option:', '[bms]', '[nuclear_option]', 'Falcon BMS', 'Nuclear Option'))
+    supports_power = not any(m in sig_text for m in ('- sim:nuclear_option:', '[nuclear_option]', 'Nuclear Option'))
+    return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=cands)

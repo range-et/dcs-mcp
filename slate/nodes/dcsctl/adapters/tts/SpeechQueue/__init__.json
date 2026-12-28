@@ -15,5 +15,5 @@
     "dcsctl/adapters/tts/WindowsSapiBackend"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:d627b9976dd6685d8419b52406ddf65722fb24d26f4e5659b740919bb8c759ef"
+  "codeHash": "sha256:d1e27360a0be8506aa7fafd17a60df8eb4483159420b62e3e824a5975651c25d"
 }

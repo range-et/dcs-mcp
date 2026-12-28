@@ -125,7 +125,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "gear_down",
             (
                 {"title": "Slow Below 250 kt", "instruction": "Extend Speedbrake to decelerate below 250 kt.", "command_query": "Speed Brake Switch - EXTEND", "flight_check": "speed<250", "optional": "1"},
-                {"title": "Tailhook DOWN", "instruction": "Drop Arresting Hook for carrier trap (skip ashore).", "control_query": "Arresting Hook Handle", "command_query": "Arresting Hook Handle - Cycle", "optional": "1"},
+                {"title": "Tailhook DOWN", "instruction": "Drop Arresting Hook for carrier trap (skip ashore).", "control_query": "Arresting Hook Handle", "command_query": "Arresting Hook Handle - Down", "optional": "1"},
                 {"title": "Landing Gear DOWN", "instruction": "Pull Landing Gear Control Handle DOWN.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle - DOWN", "flight_check": "gear_down", "keybind": "G"},
                 {"title": "Flaps FULL", "instruction": "Set FLAP Switch to FULL.", "control_query": "FLAP Switch", "command_query": "FLAP Switch - FULL", "bios_field": "FLAP_SW", "bios_target": "0"},
                 {"title": "Master Arm SAFE", "instruction": "Flip Master Arm DOWN to SAFE before touchdown.", "control_query": "Master Arm Switch", "command_query": "Master Arm Switch - SAFE", "bios_field": "MASTER_ARM_SW", "bios_target": "0"},
@@ -565,7 +565,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D Mustang Takeoff",
             "airborne",
             (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Control Handle on positive climb.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle", "flight_check": "gear_up"},
+                {"title": "Gear UP", "instruction": "Retract Landing Gear Control Handle on positive climb.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
             ),
         ),
         "a2g_strike": (
@@ -580,7 +580,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "P-51D Mustang Three-Point Landing",
             "gear_down",
             (
-                {"title": "Landing Gear DOWN", "instruction": "Slow <170 mph and lower Landing Gear.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Control Handle", "flight_check": "gear_down"},
+                {"title": "Landing Gear DOWN", "instruction": "Slow <170 mph and lower Landing Gear.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
                 {"title": "Flaps FULL", "instruction": "Lower full Flaps <165 mph.", "control_query": "Flaps Control Handle", "command_query": "Flaps Control Handle", "flight_check": "flaps_down", "optional": "1"},
             ),
         ),
@@ -696,22 +696,22 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "Toggle Radar ON", "instruction": "Ensure radar is emitting.", "command_query": "sim:nuclear_option:radar", "optional": "1"},
-                {"title": "Lock Target", "instruction": "Lock target ahead.", "command_query": "sim:nuclear_option:target"},
+                {"title": "Lock Target", "instruction": "Lock target ahead.", "command_query": "sim:nuclear_option:select"},
             ),
         ),
         "lock_next_target": (
             "Nuclear Option Cycle & Lock Next Target",
             "radar_lock",
             (
-                {"title": "Deselect Current", "instruction": "Clear previous lock.", "command_query": "sim:nuclear_option:deselect", "optional": "1"},
-                {"title": "Lock Next Target", "instruction": "Acquire next hostile contact.", "command_query": "sim:nuclear_option:target"},
+                {"title": "Deselect Current", "instruction": "Clear previous lock.", "command_query": "sim:nuclear_option:cancel", "optional": "1"},
+                {"title": "Lock Next Target", "instruction": "Acquire next hostile contact.", "command_query": "sim:nuclear_option:select"},
             ),
         ),
         "landing": (
             "Nuclear Option Landing Setup",
             "gear_down",
             (
-                {"title": "Airbrake", "instruction": "Extend airbrake to slow down.", "command_query": "sim:nuclear_option:airbrake", "flight_check": "speed<250", "optional": "1"},
+                {"title": "Airbrake", "instruction": "Extend airbrake to slow down.", "command_query": "sim:nuclear_option:brake", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower landing gear.", "command_query": "sim:nuclear_option:gear", "flight_check": "gear_down"},
             ),
         ),
