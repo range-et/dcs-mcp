@@ -178,11 +178,13 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(DcsctlError, match="uv sync --extra voice"):
         transcriber.transcribe(_tone_pcm16(), "base.en")
 
-    loads: list[tuple[str, str, str]] = []
+    loads: list[tuple[str, str, str, int]] = []
 
     class FakeModel:
-        def __init__(self, name: str, *, device: str, compute_type: str) -> None:
-            loads.append((name, device, compute_type))
+        def __init__(
+            self, name: str, *, device: str, compute_type: str, cpu_threads: int = 0
+        ) -> None:
+            loads.append((name, device, compute_type, cpu_threads))
 
         def transcribe(self, _stream: Any, **_kwargs: Any) -> tuple[list[Any], None]:
             segs = [
@@ -215,7 +217,7 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "tiny.en") == "gear down"
-    assert loads == [("base.en", "cpu", "int8"), ("tiny.en", "cpu", "int8")]
+    assert loads == [("base.en", "cpu", "int8", 2), ("tiny.en", "cpu", "int8", 2)]
 
 
 def test_windows_key_poller(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,7 +290,7 @@ def voice_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.Cha
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "Listbox"):
+    for name in ("Tk", "Toplevel", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
@@ -300,6 +302,7 @@ def voice_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.Cha
         "Entry",
         "Combobox",
         "Checkbutton",
+        "Scrollbar",
         "Style",
     ):
         monkeypatch.setattr(ttk, name, MagicMock())
@@ -348,13 +351,17 @@ def test_chat_window_voice_auto_send_and_dictate(voice_window: chat_ui.ChatWindo
         {"role": "user", "text": "gear down"}
     ]
 
-    # Busy chat falls back to putting transcript in input box so nothing is lost.
+    # Busy auto-send queues the rapid voice command so nothing is trapped in the hidden entry box.
     voice_window._deliver_transcript("flaps half")
-    entry.insert.assert_called_with(0, "flaps half")
+    assert list(voice_window._queued_voice) == [(voice_window.active, "flaps half")]
+    voice_window._queued_voice.clear()
 
-    # Dictate-only mode appends to existing draft in entry box.
+    # Dictate-only mode inserts into empty entry box and appends to existing draft.
     voice_window.jobs.clear()
     voice_window.store.save_settings(ChatSettings(voice_auto_send=False))
+    entry.get.return_value = ""
+    voice_window._deliver_transcript("flaps half")
+    entry.insert.assert_called_with(0, "flaps half")
     entry.get.return_value = "existing"
     voice_window._deliver_transcript("command")
     entry.insert.assert_called_with(0, "existing command")
@@ -806,6 +813,12 @@ def test_chat_window_wake_start_error_and_settings_save(
             "af_heart",
             "F8",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(

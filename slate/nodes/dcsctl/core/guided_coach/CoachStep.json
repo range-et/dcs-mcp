@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "CoachStep",
+  "kind": "class",
+  "intent": "Immutable model for one guided cockpit coaching step with 3D switch query and telemetry completion check.",
+  "contract": "Immutable StrictModel for CoachStep.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "CoachStep.py",
+  "codeHash": "sha256:fa3038f43447dfe3a5a3f221e676417cc5cb1ab7f5e1cbc28c21831b3406fb0a"
+}

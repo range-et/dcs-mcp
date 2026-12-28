@@ -5,6 +5,9 @@
   "intent": "One catalogue/observation/execution boundary shared by chat and MCP.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
+  "imports": [
+    "import re"
+  ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:3bac9f48411257878c7a52071d47baeb6cb57abed79783e7c9f02a8006de04b3"
+  "codeHash": "sha256:61be9ef69ae88d0cba8326f3ae4de8107eecbc782f7af03246654bb9b2466115"
 }

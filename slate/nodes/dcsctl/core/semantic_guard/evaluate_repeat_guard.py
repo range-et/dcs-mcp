@@ -3,7 +3,8 @@ def evaluate_repeat_guard(user_text: str, control_label: str = '', control_value
     if not uk and not ck:
         return 'none', ''
     lbl_l = control_label.lower().strip()
-    fox_sel_ok = uk == 'weapon_release' and bool(re.search(r'\bfox[123]\b', u)) and bool(re.search(r'\b(?:select|selector|mode|sidewinder|amraam|sparrow|phoenix|aim)\b', lbl_l))
+    arm_ok = uk == 'weapon_release' and 'master arm' in lbl_l and 'safe' not in lbl_l and 'off' not in lbl_l
+    fox_sel_ok = arm_ok or (uk == 'weapon_release' and bool(re.search(r'\bfox[123]\b', u)) and bool(re.search(r'\b(?:select|selector|mode|sidewinder|amraam|sparrow|phoenix|aim)\b', lbl_l)))
     fuel_ok = uk == 'engine_cutoff' and any(w in lbl_l for w in ('fuel', 'throttle', 'engine', 'tank', 'mixture'))
     if (ck and user_text.strip() and uk != ck) or (lbl_l and uk and not ck and not fox_sel_ok and not fuel_ok):
         return 'mismatch', 'weapon_release_blocked' if (ck == 'weapon_release' or (not ck and uk == 'weapon_release')) else 'destructive_command_blocked'

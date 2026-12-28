@@ -42,8 +42,8 @@ class BiosMirror:
     ) -> None:
         self._connect_fn = connect_fn
         self._retry_delay = retry_delay
-        self._lock = threading.Lock()
-        self._cond = threading.Condition(self._lock)
+        self._cond = threading.Condition()
+        self._lock = self._cond
         self._session = ""
         self._aircraft = ""
         self._memory = ExportMemory()
@@ -89,6 +89,12 @@ class BiosMirror:
                 sock.close()
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=2.0)
+
+    def peek(self, session: str, aircraft: str) -> tuple[ExportMemory, int]:
+        """Ensure background streaming and immediately return cached memory without blocking."""
+        self.ensure(session, aircraft)
+        with self._lock:
+            return _clone_memory(self._memory), self._frames
 
     def observe_stream(
         self,

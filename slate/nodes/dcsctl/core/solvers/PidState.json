@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "PidState",
+  "kind": "class",
+  "intent": "Persistent integrator, derivative, and defensive dodge state for closed-loop PID updates.",
+  "contract": "Immutable StrictModel for PidState.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "PidState.py",
+  "codeHash": "sha256:2f8f7c77f3498d32813e01b21dfaea7c4b7cbbf9aa207048577c719cf04ea5e3"
+}

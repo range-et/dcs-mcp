@@ -4,17 +4,19 @@
 from __future__ import annotations
 
 import importlib
+import re
 import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from dcsctl.adapters import world_state
+from dcsctl.core.aircraft_modules import split_aircraft_query
 from dcsctl.core.assists import (
     SUPPORTED_SIMS,
     FlightContext,
     SimId,
     ThreatState,
-    format_flight_context,
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
@@ -90,6 +92,16 @@ def active_optional_sim(
     return None
 
 
+def detected_optional_sim_label(enabled_sims: tuple[SimId, ...]) -> str:
+    """Return a concise status-bar label for any live optional sim, or empty string."""
+    live = active_optional_sim(enabled_sims)
+    if live is not None:
+        plugin, ctx, _ = live
+        ac = ctx.aircraft or plugin.display_name
+        return f"Sim: {plugin.display_name} | Aircraft: {ac}"
+    return ""
+
+
 def resolve_active_flight_state(
     settings: ChatSettings,
     read_dcs: Callable[[str, float | None], tuple[FlightContext, ThreatState] | None],
@@ -104,30 +116,60 @@ def resolve_active_flight_state(
     return active_optional_sim(settings.enabled_sims)
 
 
+def _norm_ac_token(value: str) -> str:
+    ac_hint, _ = split_aircraft_query(value)
+    return re.sub(r"[^a-z0-9]+", "", (ac_hint or value).strip().lower())
+
+
+def _matches_requested_aircraft(req: str, ac: str, display_name: str) -> bool:
+    if not req:
+        return True
+    rl = req.strip().lower()
+    rn = _norm_ac_token(req)
+    return (
+        ac.strip().lower() == rl
+        or (bool(rn) and _norm_ac_token(ac) == rn)
+        or display_name.strip().lower() == rl
+    )
+
+
+def _select_optional_sim(
+    enabled_sims: tuple[SimId, ...], req: str
+) -> tuple[SimPlugin, FlightContext | None, ThreatState | None] | None:
+    running: SimPlugin | None = None
+    for sim_id in enabled_sims:
+        if sim_id == "dcs":
+            continue
+        cand = load_plugin(sim_id)
+        if cand is None:
+            continue
+        state = cand.read_state()
+        if state is not None:
+            cand_ac = state[0].aircraft or cand.display_name
+            if _matches_requested_aircraft(req, cand_ac, cand.display_name):
+                return cand, state[0], state[1]
+        elif (
+            running is None
+            and cand.is_running()
+            and _matches_requested_aircraft(req, cand.display_name, cand.display_name)
+        ):
+            running = cand
+    return (running, None, None) if running is not None else None
+
+
 def list_active_sim_controls(
     enabled_sims: tuple[SimId, ...],
     query: str,
     limit: int = 12,
     *,
     allow_destructive: bool = False,
+    aircraft: str = "",
 ) -> dict[str, Any] | None:
     """List ranked controls and live context for the active optional sim (BMS / Nuclear Option)."""
-    live = active_optional_sim(enabled_sims)
-    plugin: SimPlugin | None = None
-    ctx: FlightContext | None = None
-    threat: ThreatState | None = None
-    if live is not None:
-        plugin, ctx, threat = live
-    else:
-        for sim_id in enabled_sims:
-            if sim_id == "dcs":
-                continue
-            cand = load_plugin(sim_id)
-            if cand is not None and cand.is_running():
-                plugin = cand
-                break
-    if plugin is None:
+    picked = _select_optional_sim(enabled_sims, aircraft.strip())
+    if picked is None:
         return None
+    plugin, ctx, threat = picked
     controls = plugin.list_controls(query, limit=limit, allow_destructive=allow_destructive)
     ac = ctx.aircraft if ctx and ctx.aircraft else plugin.display_name
     if ctx is None:
@@ -138,7 +180,10 @@ def list_active_sim_controls(
         live_ctx = f"Flight state: MULTIPLAYER ({plugin.display_name} — commands blocked)."
     else:
         sess = ctx.session or f"{plugin.sim_id}-live"
-        live_ctx = format_flight_context(ctx, threat)
+        snap = world_state.get_world_engine().record_optional_sim(
+            plugin, ctx, threat or ThreatState()
+        )
+        live_ctx = "\n".join(part for part in (snap.flight_text, snap.world_text) if part)
     prefix = f"{plugin.sim_id}:"
     return {
         "sim": plugin.sim_id,

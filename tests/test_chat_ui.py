@@ -30,7 +30,7 @@ def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindo
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "StringVar", "Listbox"):
+    for name in ("Tk", "Toplevel", "StringVar", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
@@ -42,6 +42,7 @@ def window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> chat_ui.ChatWindo
         "Entry",
         "Combobox",
         "Checkbutton",
+        "Scrollbar",
         "Style",
     ):
         monkeypatch.setattr(ttk, name, MagicMock())
@@ -132,6 +133,12 @@ def test_settings_key_is_persisted_separately_from_chat(
             "af_heart",
             "F8",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(
@@ -173,6 +180,12 @@ def test_settings_rejects_mistyped_ptt_binding(
             "af_heart",
             "Joy0:btn24",
             "base.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(
@@ -418,6 +431,12 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
             "af_heart",
             "F9",
             "tiny.en",
+            "intercom",
+            "1.0",
+            "1.2",
+            "",
+            "18",
+            "12",
         ]
     )
     monkeypatch.setattr(
@@ -467,6 +486,12 @@ def test_confirm_mode_toggle_sidebar_and_settings(
                 "af_heart",
                 "F8",
                 "base.en",
+                "intercom",
+                "1.0",
+                "1.2",
+                "",
+                "18",
+                "12",
             ]
         )
         monkeypatch.setattr(

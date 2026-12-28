@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "is_ground_threat",
+  "intent": "Classify whether a tactical contact is a ground SAM, EWR, AAA, armor, or naval unit rather than an airborne bandit.",
+  "contract": "Keep 2 lines, ZERO blank lines, ZERO imports. Module-level _GROUND_THREAT_RE is already in scope (NEVER redefine it!). Signature: def is_ground_threat(contact: TacticalContact) -> bool:. Return bool(_GROUND_THREAT_RE.search(contact.type_name.lower())). Unit Check ONLY: def test_igt(): assert is_ground_threat(TacticalContact(name='s1', type_name='Tor 9A331', coalition=1, x=0, y=10, z=0)) and not is_ground_threat(TacticalContact(name='a1', type_name='Tornado GR4', coalition=1, x=0, y=5000, z=0)) and not is_ground_threat(TacticalContact(name='d1', type_name='MQ-1A Predator', coalition=1, x=0, y=3000, z=0))",
+  "check": [
+    "def test_is_ground_threat():",
+    "    assert is_ground_threat(TacticalContact(name='s1', type_name='Kub 1S91 str', coalition=1, x=0, y=10, z=0))",
+    "    assert is_ground_threat(TacticalContact(name='s2', type_name='Tor 9A331', coalition=1, x=0, y=10, z=0))",
+    "    assert is_ground_threat(TacticalContact(name='e1', type_name='1L13 EWR', coalition=1, x=0, y=20, z=0))",
+    "    assert not is_ground_threat(TacticalContact(name='a1', type_name='MiG-29A', coalition=1, x=0, y=5000, z=0))",
+    "    assert not is_ground_threat(TacticalContact(name='a2', type_name='Tornado GR4', coalition=1, x=0, y=5000, z=0))",
+    "    assert not is_ground_threat(TacticalContact(name='d1', type_name='MQ-1A Predator', coalition=1, x=0, y=3000, z=0))",
+    "    assert not is_ground_threat(TacticalContact(name='a3', type_name='F-15E Strike Eagle', coalition=1, x=0, y=5000, z=0))"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/is_ground_threat",
+    "state": "passed",
+    "timestamp": 1798481253064,
+    "sourceHash": "sha256:918da5a79cd7a97fd73f2fc6f1e5485a30c42dbaec1cd4f96e9a89eb0093017a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/tactical/_prelude",
+    "dcsctl/core/tactical/TacticalContact"
+  ],
+  "codeFile": "is_ground_threat.py",
+  "codeHash": "sha256:918da5a79cd7a97fd73f2fc6f1e5485a30c42dbaec1cd4f96e9a89eb0093017a"
+}

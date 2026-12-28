@@ -1,10 +1,4 @@
-def _offline_slash(
-    store: ChatStore,
-    profile: Path,
-    chat: str,
-    text: str,
-    stop: threading.Event,
-) -> str | None:
+def _offline_slash(store: ChatStore, profile: Path, chat: str, text: str, stop: threading.Event) -> str | None:
     low = text.lower()
     if low == '/assist' or low.startswith('/assist '):
         arg = low[7:].strip()
@@ -27,6 +21,10 @@ def _offline_slash(
         if not arg:
             return 'Usage: /power <combat|climb|cruise|max continuous|radiators auto|approach|idle>'
         return flight_engineer.execute_power_mode(store.settings(), arg, stop)
+    if low in ('/picture', '/divert'):
+        return str(dcs_tools.tactical_brief(profile, low[1:], enabled_sims=store.settings().enabled_sims)['summary'])
+    if low == '/spend':
+        return trace_store.format_spend_report(store)
     if low == '/debrief':
         return trace_store.debrief_report(store, chat)
     if low == '/feedback' or low.startswith('/feedback '):

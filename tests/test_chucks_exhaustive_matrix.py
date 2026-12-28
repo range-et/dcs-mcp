@@ -600,10 +600,10 @@ def test_adversarial_round1_core_adapters_and_mirror(
     assert dcs_tools.check_trackir(tmp_path, "F-15C", tir_dir)["trackir_profile"] == "MyFlight.xml"
     monkeypatch.setattr(
         subprocess,
-        "run",
-        lambda *_a, **_k: (_ for _ in ()).throw(subprocess.TimeoutExpired("ps", 15)),
+        "Popen",
+        lambda *_a, **_k: (_ for _ in ()).throw(OSError("spawn failed")),
     )
-    tts_adapter._run_powershell("exit 0", {})
+    assert tts_adapter._run_powershell("exit 0", {}) is False
     store = ChatStore(tmp_path)
     store.save_settings(store.settings().model_copy(update={"dcs_dir": str(tmp_path)}))
     assert command_completion.suggest(store, "c1", "") == ()
@@ -1693,13 +1693,23 @@ def test_pr74_greptile_p2_highlight_and_tts_guards(
     with pytest.raises(InvalidInputError, match="rejected: multiplayer"):
         highlight.clear_highlight(tmp_path, 1)
 
-    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=0))
+    class _FakeProc:
+        def __init__(self, rc: int) -> None:
+            self.returncode = rc
+
+        def poll(self) -> int:
+            return self.returncode
+
+        def terminate(self) -> None:
+            self.returncode = -1
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: _FakeProc(0))
     assert tts_adapter._run_powershell("exit 0", {}) is True
-    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=1))
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: _FakeProc(1))
     assert tts_adapter._run_powershell("exit 1", {}) is False
     monkeypatch.setattr("sys.platform", "win32")
 
-    def _fail_ps_writing_partial(_script: str, env: dict[str, str]) -> bool:
+    def _fail_ps_writing_partial(_script: str, env: dict[str, str], *_a: object) -> bool:
         if "DCSCTL_TTS_WAV" in env:
             Path(env["DCSCTL_TTS_WAV"]).write_bytes(b"RIFF_PARTIAL")
         return False

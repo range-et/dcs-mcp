@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "format_spend_report",
+  "intent": "Format a concise human-readable 4-tier token spend and power-law cloud-leak report for /spend and /debrief.",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=26 lines, 0 blank lines, 0 imports. Use usage_summary (in scope). Signature: def format_spend_report(store: ChatStore) -> str:. u = usage_summary(store). lines = [str(u['summary']), f\"  Zero-LLM fast-path: {u['zero_llm_calls']} turns (0 tok, $0.0000)\", f\"  Local LFM:          {u['lfm_calls']} calls ({u['local_tokens']} tok, $0.0000)\", f\"  Cloud Mini:         {u['cloud_mini_calls']} calls ({u['cloud_mini_tokens']} tok, ${u['cloud_mini_cost_usd']:.4f})\", f\"  Frontier:           {u['frontier_calls']} calls ({u['frontier_tokens']} tok, ${u['frontier_cost_usd']:.4f})\", f\"  Local/Free offload: {u['offload_pct']:.1f}% of turns\"]. leaks = u.get('top_cloud_intents', []). If isinstance(leaks, list) and leaks: lines.append('Top cloud-leaking intents (lift candidates):'); for item in leaks[:5]: lines.append(f\"  - {item['calls']}x '{item['intent']}' ({item['tokens']} tok, ${item['cost_usd']:.4f}) [{item['reason'] or 'cloud'}]\"). Return '\\n'.join(lines). Unit Check ONLY: def test_fsr(tmp_path): s = ChatStore(tmp_path); assert 'Zero-LLM' in format_spend_report(s)",
+  "check": [
+    "def test_format_spend_report(tmp_path):",
+    "    s = ChatStore(tmp_path)",
+    "    assert 'Zero-LLM' in format_spend_report(s)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/trace_store/format_spend_report",
+    "state": "passed",
+    "timestamp": 1798457450155,
+    "sourceHash": "sha256:ecabb27ed91423f63ff96a3b13075cf8d20ba28036f806e4caaa1703b321aa92",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from dcsctl.adapters.chat_store import ChatStore"
+  ],
+  "uses": [
+    "dcsctl/adapters/trace_store/usage_summary"
+  ],
+  "codeFile": "format_spend_report.py",
+  "codeHash": "sha256:ecabb27ed91423f63ff96a3b13075cf8d20ba28036f806e4caaa1703b321aa92"
+}

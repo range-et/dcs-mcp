@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "append_telemetry_sample",
+  "intent": "Append a normalized TelemetrySample into a bounded rolling time-window ring buffer, resetting cleanly on sim/aircraft/session change or clock rollback.",
+  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use DEFAULT_RING_WINDOW_S, DEFAULT_RING_MAX_SAMPLES, TelemetrySample (all in scope; never redefine). Signature: def append_telemetry_sample(ring: tuple[TelemetrySample, ...], sample: TelemetrySample, window_s: float = DEFAULT_RING_WINDOW_S, max_samples: int = DEFAULT_RING_MAX_SAMPLES) -> tuple[TelemetrySample, ...]:. Clamp win = max(1.0, float(window_s)); cap = max(2, int(max_samples)). If ring: last = ring[-1]; same = (last.context.sim == sample.context.sim and last.context.aircraft == sample.context.aircraft and last.context.session == sample.context.session and sample.timestamp_s >= last.timestamp_s); base = ring if same else (). Else: base = (). cutoff = sample.timestamp_s - win. kept = [item for item in base if item.timestamp_s >= cutoff]; kept.append(sample). Return tuple(kept[-cap:]). Unit Check ONLY: def test_ats(): s1 = TelemetrySample(timestamp_s=1.0, context=FlightContext(aircraft='FA-18C_hornet', session='s1'), threat=ThreatState()); s2 = TelemetrySample(timestamp_s=20.0, context=FlightContext(aircraft='FA-18C_hornet', session='s1'), threat=ThreatState()); assert len(append_telemetry_sample((s1,), s2, window_s=10.0)) == 1",
+  "check": [
+    "def test_append_telemetry_sample():",
+    "    s1 = TelemetrySample(timestamp_s=1.0, context=FlightContext(aircraft='FA-18C_hornet', session='s1'), threat=ThreatState())",
+    "    s2 = TelemetrySample(timestamp_s=20.0, context=FlightContext(aircraft='FA-18C_hornet', session='s1'), threat=ThreatState())",
+    "    assert len(append_telemetry_sample((s1,), s2, window_s=10.0)) == 1"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/flight_phase/append_telemetry_sample",
+    "state": "passed",
+    "timestamp": 1798427192967,
+    "sourceHash": "sha256:a621135a992f535f681a3a9e554475deaae4d2eaa7d15080cb6dd07fe85af5cc",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/flight_phase/TelemetrySample",
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState"
+  ],
+  "codeFile": "append_telemetry_sample.py",
+  "codeHash": "sha256:a621135a992f535f681a3a9e554475deaae4d2eaa7d15080cb6dd07fe85af5cc"
+}

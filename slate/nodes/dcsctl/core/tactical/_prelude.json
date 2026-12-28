@@ -6,5 +6,8 @@
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:90b0d712331a3f69a7ead8d0831835725eea93d6abf40a938da7817ca34f8bbc"
+  "codeHash": "sha256:0c3ca2b518a398de533ce75319fb19f518976766e67fb02ae64c7264a9ea44ba",
+  "imports": [
+    "import re"
+  ]
 }

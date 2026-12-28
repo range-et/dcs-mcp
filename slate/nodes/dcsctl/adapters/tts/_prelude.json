@@ -9,5 +9,5 @@
     "from dcsctl.core.tts import SpeechPriority"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:5a2ce20b4d866b8392c38386c2194272f322e2379e064363a037720e95ac9f36"
+  "codeHash": "sha256:84ac6ae8e142f3a99eb9e0b7c30896341b9a19f721d587e96eacaea60bf80763"
 }

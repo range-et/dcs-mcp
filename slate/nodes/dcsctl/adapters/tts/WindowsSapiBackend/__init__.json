@@ -2,10 +2,35 @@
   "slate": 3,
   "name": "__init__",
   "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
-  "intent": "Initialize WindowsSapiBackend with optional VHF radio bandpass filter mode.",
-  "contract": "Deterministic typed method __init__ on WindowsSapiBackend.",
+  "intent": "Initialize WindowsSapiBackend with female persistent-worker option, radio filter profile/gain, speed, output device, and cancel event.",
+  "contract": "Keep <15 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), self._cancel_armed = threading.Event(), explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`, and explicitly type-annotate `self._ps_procs: list[Any] = []`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'",
+  "check": [
+    "def test___init__():",
+    "    b = WindowsSapiBackend(female=True, speed=1.1)",
+    "    assert b.female is True",
+    "    assert b.profile == \"intercom\"",
+    "    assert b.speed == pytest.approx(1.1)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/__init__",
+    "state": "passed",
+    "timestamp": 1798487324218,
+    "sourceHash": "sha256:3f28e071564f1d175f1de075ae775cd014cb3723c47adb8f067fc15f5de21916",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 0,
+  "imports": [
+    "import threading",
+    "from typing import Any",
+    "from dcsctl.adapters.sapi_worker import PersistentSapiWorker"
+  ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:c55d862d8116c5bc617ba583219dfaf7e9a2244fec1779435fb4385fb1fc21ac"
+  "codeHash": "sha256:3f28e071564f1d175f1de075ae775cd014cb3723c47adb8f067fc15f5de21916"
 }

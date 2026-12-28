@@ -1,0 +1,28 @@
+{
+  "slate": 3,
+  "name": "format_guard_error",
+  "intent": "Translate internal semantic-guard error tokens into concise plain-English messages that prevent LLMs from hallucinating fake aircraft faults.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def format_guard_error(reason: str) -> str:. raw = reason.strip(). Map known tokens via dict `messages`: 'question_or_negated' -> 'Blocked by command guard: the request looked like a question or negation, NOT an aircraft fault. Do not invent radar/power/master-arm issues; answer briefly or ask for a direct command.', 'opposite_direction' -> 'Blocked by command guard: selected control moves the opposite direction from what was asked; pick the matching direction control.', 'flap_mode_mismatch' -> 'Blocked by command guard: flap position does not match requested flap mode; pick the requested flap control.', 'mechanical_lock_mismatch' -> 'Blocked by command guard: control is a mechanical/non-radar lock, not combat target lock.', 'non_radar_aircraft_lock_blocked' -> 'Blocked by command guard: this aircraft has no air-to-air radar; tell the pilot briefly instead of locking.', 'camera_view_mismatch' -> 'Blocked by command guard: control is a camera view, not a cockpit switch.', 'electrical_power_mismatch' -> 'Blocked by command guard: refused unrequested main electrical power switch.', 'weapon_release_blocked' -> 'Blocked by command guard: weapon release requires matching repeated call.', 'destructive_command_blocked' -> 'Blocked by command guard: destructive command requires matching repeated call.', 'break_lock_opposite_control' -> 'Blocked by command guard: control acquires instead of breaking lock.', 'lock_weapon_fire_mismatch' -> 'Blocked by command guard: control fires a weapon instead of locking target.'. Return messages.get(raw, raw). Unit Check ONLY: def test_fge(): assert 'NOT an aircraft fault' in format_guard_error('question_or_negated') and format_guard_error('Custom error') == 'Custom error'",
+  "check": [
+    "def test_format_guard_error():",
+    "    assert 'NOT an aircraft fault' in format_guard_error('question_or_negated')",
+    "    assert 'opposite direction' in format_guard_error('opposite_direction')",
+    "    assert format_guard_error('Custom error') == 'Custom error'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/semantic_guard/format_guard_error",
+    "state": "passed",
+    "timestamp": 1798427626340,
+    "sourceHash": "sha256:5131695cfa1b1fc1865301944ed89777d018fb83def5664cb1ce8e9cc17b846c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "locked": false,
+  "order": 12,
+  "codeFile": "format_guard_error.py",
+  "codeHash": "sha256:5131695cfa1b1fc1865301944ed89777d018fb83def5664cb1ce8e9cc17b846c"
+}

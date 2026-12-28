@@ -1,32 +1,25 @@
 {
   "slate": 3,
   "name": "apply_radio_filter_pcm",
-  "intent": "Apply a pure-stdlib 300-3000 Hz VHF cockpit radio bandpass filter and gentle soft-clip saturation to 16-bit signed mono PCM audio bytes.",
-  "contract": "Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050) -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). If len(pcm) < 2: return pcm. usable = len(pcm) - (len(pcm) % 2); samples = array.array('h'); samples.frombytes(pcm[:usable]). dt = 1.0 / float(sample_rate); rc_hp = 1.0 / (2.0 * math.pi * 300.0); a_hp = rc_hp / (rc_hp + dt); rc_lp = 1.0 / (2.0 * math.pi * 3000.0); a_lp = dt / (rc_lp + dt). prev_x = 0.0; prev_hp = 0.0; prev_lp = 0.0; out = array.array('h'). For raw in samples: x = raw / 32768.0; hp = a_hp * (prev_hp + x - prev_x); prev_x = x; prev_hp = hp; lp = prev_lp + a_lp * (hp - prev_lp); prev_lp = lp; shaped = math.tanh(lp * 2.2) * 0.85; out.append(max(-32767, min(32767, int(shaped * 32767.0)))). Return out.tobytes(). ZERO imports! In Unit Check, write ONLY: def test_rf(): raw = array.array('h', [0, 12000, -12000, 12000, -12000]).tobytes(); res = apply_radio_filter_pcm(raw, 22050); assert len(res) == len(raw) and res != raw",
-  "cases": [
-    {
-      "code": "assert apply_radio_filter_pcm(b'', 22050) == b''"
-    },
-    {
-      "code": "import array; raw = array.array('h', [0, 12000, -12000, 12000]).tobytes(); res = apply_radio_filter_pcm(raw, 22050); assert len(res) == len(raw) and res != raw"
-    }
-  ],
+  "intent": "Apply intelligibility-first cockpit intercom/VHF/clean DSP (presence-preserving bandpass, RMS loudness normalization, configurable gain, and soft peak limiting) to 16-bit signed mono PCM audio.",
+  "contract": "Keep <38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050, *, profile: str = 'intercom', gain: float = 1.0) -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). If len(pcm) < 2: return pcm. usable = len(pcm) - (len(pcm) % 2); samples = array.array('h'); samples.frombytes(pcm[:usable]). prof = profile.strip().lower(); g = max(0.25, min(3.0, float(gain))). dt = 1.0 / float(sample_rate); hp_hz, lp_hz = (300.0, 3000.0) if prof == 'vhf' else ((120.0, 7000.0) if prof == 'clean' else (350.0, 4500.0)). rc_hp = 1.0 / (2.0 * math.pi * hp_hz); a_hp = rc_hp / (rc_hp + dt); rc_lp = 1.0 / (2.0 * math.pi * lp_hz); a_lp = dt / (rc_lp + dt). prev_x = prev_hp = prev_lp = 0.0; buf: list[float] = []; sq_sum = 0.0. For raw in samples: x = raw / 32768.0; hp = a_hp * (prev_hp + x - prev_x); prev_x = x; prev_hp = hp; lp = prev_lp + a_lp * (hp - prev_lp); prev_lp = lp; val = x if prof == 'clean' else lp; buf.append(val); sq_sum += val * val. rms = math.sqrt(sq_sum / len(buf)) if buf else 0.0; norm = min(4.0, 0.24 / rms) if rms > 1e-4 else 1.0; drive = norm * g * (1.35 if prof == 'vhf' else 1.15). out = array.array('h'). For v in buf: shaped = math.tanh(v * drive) * 0.92; out.append(max(-32767, min(32767, int(shaped * 32767.0)))). Return out.tobytes(). Unit Check ONLY: def test_rf(): raw = array.array('h', [0, 6000, -6000, 6000, -6000]).tobytes(); res = apply_radio_filter_pcm(raw, 22050, profile='intercom', gain=1.2); assert len(res) == len(raw) and res != raw",
   "check": [
     "def test_apply_radio_filter_pcm():",
     "    import array",
     "    assert apply_radio_filter_pcm(b'', 22050) == b''",
-    "    raw = array.array('h', [0, 12000, -12000, 12000, -12000]).tobytes()",
-    "    res = apply_radio_filter_pcm(raw, 22050)",
-    "    assert len(res) == len(raw) and res != raw"
+    "    raw = array.array('h', [0, 6000, -6000, 6000, -6000]).tobytes()",
+    "    for p in ('intercom', 'vhf', 'clean'):",
+    "        res = apply_radio_filter_pcm(raw, 22050, profile=p, gain=1.2)",
+    "        assert len(res) == len(raw) and res != raw"
   ],
   "verification": {
     "nodeId": "dcsctl/core/tts/apply_radio_filter_pcm",
     "state": "passed",
-    "timestamp": 1798189900521,
-    "sourceHash": "sha256:e10b1dafd222169ac739fafa33f473bc126ebbd54d966f9f7abe50c563976a09",
+    "timestamp": 1798427632025,
+    "sourceHash": "sha256:7c9cd1e40191b2a0b3d6d4aa4bec3772614819e2d03a4a5229681ce94e36e843",
     "pydanticValid": true,
-    "testsPassed": 2,
-    "testsTotal": 2,
+    "testsPassed": 1,
+    "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
     ]
@@ -39,5 +32,5 @@
     "import math"
   ],
   "codeFile": "apply_radio_filter_pcm.py",
-  "codeHash": "sha256:e10b1dafd222169ac739fafa33f473bc126ebbd54d966f9f7abe50c563976a09"
+  "codeHash": "sha256:7c9cd1e40191b2a0b3d6d4aa4bec3772614819e2d03a4a5229681ce94e36e843"
 }

@@ -34,8 +34,16 @@ class ChatSettings(StrictModel):
     voice_ptt_key: str = Field(default="F8", max_length=32)
     voice_model: VoiceModel = "base.en"
     voice_tts_enabled: bool = True
-    voice_tts_voice: str = Field(default="af_heart", max_length=64)
+    voice_tts_voice: str = Field(default="sapi_female", max_length=64)
     voice_tts_radio_filter: bool = True
+    voice_tts_speed: float = Field(default=1.0, ge=0.75, le=1.4)
+    voice_tts_gain: float = Field(default=1.2, ge=0.5, le=2.0)
+    voice_tts_profile: Literal["clean", "intercom", "vhf"] = "intercom"
+    voice_tts_output_device: str = Field(default="", max_length=200)
+    voice_tts_mic_click: bool = True
+    hud_banner_ttl_s: int = Field(default=120, ge=5, le=120)
+    hud_overlay_enabled: bool = True
+    world_ring_window_s: float = Field(default=12.0, ge=3.0, le=60.0)
     auto_countermeasures: bool = False
     auto_engine_management: bool = False
     confirm_destructive: bool = True

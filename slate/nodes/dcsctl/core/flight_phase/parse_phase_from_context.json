@@ -1,0 +1,33 @@
+{
+  "slate": 3,
+  "name": "parse_phase_from_context",
+  "intent": "Extract the normalized FlightPhase and under-threat boolean flag from a formatted live context string.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use FlightPhase, re (in scope from _prelude). Signature: def parse_phase_from_context(live_ctx: str) -> tuple[FlightPhase, bool]:. Define phase_map: dict[str, FlightPhase] = {'offline': 'offline', 'cold_parking': 'cold_parking', 'taxi_ground': 'taxi_ground', 'carrier_deck': 'carrier_deck', 'takeoff_climb': 'takeoff_climb', 'cruise_nav': 'cruise_nav', 'bvr_combat': 'bvr_combat', 'wvr_dogfight': 'wvr_dogfight', 'aar_refuel': 'aar_refuel', 'approach_landing': 'approach_landing'}. pm = re.search(r'Flight phase:\\s*([A-Z_]+)', live_ctx). If pm: phase = phase_map.get(pm.group(1).lower(), 'offline'). Elif live_ctx.startswith('Flight state: AIRBORNE'): phase = 'cruise_nav'. Elif live_ctx.startswith('Flight state: ON GROUND'): phase = 'taxi_ground'. Else: phase = 'offline'. under_threat = ('UNDER THREAT' in live_ctx) or ('MISSILE LAUNCH' in live_ctx) or ('RADAR LOCK' in live_ctx). Return phase, under_threat. Unit Check ONLY: def test_ppfc(): assert parse_phase_from_context('Flight phase: WVR_DOGFIGHT. MISSILE LAUNCH') == ('wvr_dogfight', True) and parse_phase_from_context('Flight state: AIRBORNE') == ('cruise_nav', False) and parse_phase_from_context('') == ('offline', False)",
+  "check": [
+    "def test_parse_phase_from_context():",
+    "    assert parse_phase_from_context('Flight phase: WVR_DOGFIGHT. MISSILE LAUNCH') == ('wvr_dogfight', True)",
+    "    assert parse_phase_from_context('Flight state: AIRBORNE') == ('cruise_nav', False)",
+    "    assert parse_phase_from_context('Flight state: ON GROUND') == ('taxi_ground', False)",
+    "    assert parse_phase_from_context('') == ('offline', False)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/flight_phase/parse_phase_from_context",
+    "state": "passed",
+    "timestamp": 1798427861219,
+    "sourceHash": "sha256:4e43a9c22ebdc4b99355654eca607250953f0745d5f9041e460bea066726f9a0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "uses": [
+    "dcsctl/core/flight_phase/_prelude"
+  ],
+  "codeFile": "parse_phase_from_context.py",
+  "codeHash": "sha256:4e43a9c22ebdc4b99355654eca607250953f0745d5f9041e460bea066726f9a0"
+}

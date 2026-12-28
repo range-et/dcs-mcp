@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "Kinematics3D",
+  "kind": "class",
+  "intent": "Normalized simulator-agnostic 6-DOF aircraft kinematics snapshot for PID and evasion solvers.",
+  "contract": "Immutable StrictModel for Kinematics3D.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "Kinematics3D.py",
+  "codeHash": "sha256:ff17f3fa07eb243bd414f8404f6b459350d1713d8dc197d1f389b92b9b8175c6"
+}

@@ -301,9 +301,9 @@ def test_tts_core_adapter_and_chat_ui_integration(
 
     def fake_run(cmd: list[str], **kw: Any) -> Any:
         ran.append({"cmd": cmd, "kw": kw})
-        return types.SimpleNamespace(returncode=0)
+        return types.SimpleNamespace(returncode=0, poll=lambda: 0, terminate=lambda: None)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_run)
     sapi.speak("Splash one")
     assert ran[0]["kw"]["env"]["DCSCTL_TTS_TEXT"] == "Splash one"
 
@@ -336,11 +336,20 @@ def test_chat_ui_tts_readback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(chat_ui, "prepare_taskbar", MagicMock())
     monkeypatch.setattr(chat_ui, "set_window_icon", MagicMock())
-    for name in ("Tk", "Toplevel", "Listbox"):
+    for name in ("Tk", "Toplevel", "Listbox", "Canvas"):
         monkeypatch.setattr(tk, name, MagicMock())
     monkeypatch.setattr(tk, "StringVar", lambda **_kwargs: MagicMock())
     monkeypatch.setattr(tk, "BooleanVar", lambda **_kwargs: MagicMock(get=lambda: False))
-    widgets = ("Frame", "LabelFrame", "Button", "Label", "Entry", "Combobox", "Checkbutton")
+    widgets = (
+        "Frame",
+        "LabelFrame",
+        "Button",
+        "Label",
+        "Entry",
+        "Combobox",
+        "Checkbutton",
+        "Scrollbar",
+    )
     for name in (*widgets, "Style"):
         monkeypatch.setattr(ttk, name, MagicMock())
     monkeypatch.setattr(scrolledtext, "ScrolledText", MagicMock())

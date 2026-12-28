@@ -2,8 +2,33 @@
   "slate": 3,
   "name": "_get_model",
   "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
-  "intent": "Return cached CPU int8 WhisperModel or lazy-load it on first use.",
-  "contract": "Deterministic typed method _get_model on FasterWhisperTranscriber.",
+  "intent": "Return cached CPU int8 WhisperModel with cpu_threads=2 (so STT never starves DCS/BMS simulation threads) or lazy-load it on first use.",
+  "contract": "STRICT <= 14 lines, ZERO blank lines, ZERO imports. Use importlib, DcsctlError, VOICE_INSTALL_HINT, VoiceModel, Any (all in scope). Signature: def _get_model(self, model_name: VoiceModel) -> Any:. Hold `with self._lock:` across the ENTIRE body (cache check AND model load!) so concurrent callers never double-load WhisperModel: inside `with self._lock:`, if `self._model is not None and self._loaded_name == model_name:` return `self._model`; `try: faster_whisper = importlib.import_module('faster_whisper')` `except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc`; `self._model = faster_whisper.WhisperModel(model_name, device='cpu', compute_type='int8', cpu_threads=2)`; `self._loaded_name = model_name`; `return self._model`.",
+  "check": [
+    "def test__get_model(monkeypatch):",
+    "    import types",
+    "    seen = []",
+    "    class M:",
+    "        def __init__(self, n, **kw): seen.append((n, kw))",
+    "    monkeypatch.setattr(importlib, 'import_module', lambda _n: types.SimpleNamespace(WhisperModel=M))",
+    "    tr = FasterWhisperTranscriber()",
+    "    m1 = tr._get_model('tiny.en')",
+    "    m2 = tr._get_model('tiny.en')",
+    "    assert m1 is m2 and seen == [('tiny.en', {'device': 'cpu', 'compute_type': 'int8', 'cpu_threads': 2})]"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/_get_model",
+    "state": "passed",
+    "timestamp": 1798473822370,
+    "sourceHash": "sha256:5ed291cffb84fbfcba77fc718518a172102a8ca95a8344adf25c5504770a49b0",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 1,
   "imports": [
@@ -14,5 +39,5 @@
     "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "_get_model.py",
-  "codeHash": "sha256:a5d5b264e3a0ff7cdeffab3d75e6eee6147bf43292a21ac9b7542e993f35457e"
+  "codeHash": "sha256:5ed291cffb84fbfcba77fc718518a172102a8ca95a8344adf25c5504770a49b0"
 }

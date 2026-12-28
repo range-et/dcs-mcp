@@ -1,0 +1,39 @@
+{
+  "slate": 3,
+  "name": "step_radar_grid_search",
+  "intent": "Simulator-invariant closed-loop parameter grid search over radar mode (ACM/TWS/RWS), range scale, and antenna elevation offsets with gimbal turn handoff.",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=48 lines, 0 blank lines, 0 imports, keep dict and constructor literals on single lines. Use RadarGridState (in scope). Signature: def step_radar_grid_search(radar_plan: dict[str, object], state: RadarGridState, *, locked: bool, has_aa_radar: bool = True) -> tuple[dict[str, object], RadarGridState]:. If not has_aa_radar: nxt = state.model_copy(update={'exhausted': True, 'diagnosis': 'No A/A fire-control radar equipped; use optical gunsight.'}); return ({'action': 'no_radar', 'diagnosis': nxt.diagnosis}, nxt). If locked: nxt = state.model_copy(update={'locked': True, 'diagnosis': 'Target locked.'}); return ({'action': 'locked', 'diagnosis': nxt.diagnosis}, nxt). Define tiny helper `_as_int(v: object, default: int) -> int`: try `return int(float(str(v)))` except `(TypeError, ValueError, OverflowError)`: `return default`. count = _as_int(radar_plan.get('count', 0), 0). If count <= 0: nxt = state.model_copy(update={'diagnosis': 'No airborne hostiles detected.'}); return ({'action': 'search_sweep', 'diagnosis': nxt.diagnosis}, nxt). need_turn = str(radar_plan.get('need_turn', '') or '').strip(). active = radar_plan.get('active'). If need_turn and isinstance(active, dict): brg = float(_as_int(active.get('bearing_deg', 0), 0)); nxt = state.model_copy(update={'diagnosis': need_turn}); return ({'action': 'turn_to_gimbal', 'desired_heading_deg': brg, 'diagnosis': need_turn}, nxt). base_mode = str(radar_plan.get('recommended_mode', 'RWS') or 'RWS'). base_rng = _as_int(radar_plan.get('recommended_range_nm', 40), 40). base_ep = _as_int(radar_plan.get('elev_pulses', 0), 0). modes = (base_mode, 'TWS' if base_mode == 'RWS' else 'RWS'). cells = [(m, base_rng, max(-4, min(4, base_ep + d))) for m in modes for d in (0, 1, -1, 2, -2)]. tried = set(state.tried_cells). chosen = None if state.attempt >= 12 else next(((m, r, ep) for m, r, ep in cells if f'{m}:{r}:{ep}' not in tried), None). If chosen is None: nxt = state.model_copy(update={'exhausted': True, 'diagnosis': f'Grid exhausted ({len(tried)} cells tried) without lock; verify radar emit/gimbal.'}); return ({'action': 'exhausted', 'diagnosis': nxt.diagnosis}, nxt). cm, cr, cep = chosen; cid = f'{cm}:{cr}:{cep}'; nxt = RadarGridState(target_index=state.target_index, attempt=state.attempt + 1, tried_cells=(*state.tried_cells, cid), current_mode=cm, current_range_nm=cr, current_elev_offset=cep, locked=False, exhausted=False, diagnosis=f'Try {cid} (attempt {state.attempt + 1})'). Return ({'action': 'try_cell', 'mode': cm, 'range_nm': cr, 'elev_pulses': cep, 'cell': cid, 'attempt': nxt.attempt}, nxt). Unit Check ONLY: def test_rgs(): a, s = step_radar_grid_search({'count': 1, 'recommended_mode': 'TWS', 'recommended_range_nm': 40, 'elev_pulses': 1, 'need_turn': ''}, RadarGridState(), locked=False); assert a['action'] == 'try_cell' and a['cell'] == 'TWS:40:1'",
+  "check": [
+    "def test_step_radar_grid_search():",
+    "    plan = {'count': 1, 'recommended_mode': 'TWS', 'recommended_range_nm': 40, 'elev_pulses': 1, 'need_turn': ''}",
+    "    a1, s1 = step_radar_grid_search(plan, RadarGridState(), locked=False)",
+    "    a2, s2 = step_radar_grid_search(plan, s1, locked=False)",
+    "    assert a1['cell'] == 'TWS:40:1' and a2['cell'] == 'TWS:40:2' and s2.attempt == 2",
+    "    a3, s3 = step_radar_grid_search(plan, s2, locked=True)",
+    "    assert a3['action'] == 'locked' and s3.locked",
+    "    a4, s4 = step_radar_grid_search(plan, RadarGridState(attempt=12), locked=False)",
+    "    assert a4['action'] == 'exhausted' and s4.exhausted",
+    "    a5, _ = step_radar_grid_search({'count': 'inf'}, RadarGridState(), locked=False)",
+    "    assert a5['action'] == 'search_sweep'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/solvers/step_radar_grid_search",
+    "state": "passed",
+    "timestamp": 1798473418375,
+    "sourceHash": "sha256:aee51a03bf14c9c9fbd736ebcaeb7f4ac859a170ec30c8d36b7b3602547172ed",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "uses": [
+    "dcsctl/core/solvers/RadarGridState"
+  ],
+  "codeFile": "step_radar_grid_search.py",
+  "codeHash": "sha256:aee51a03bf14c9c9fbd736ebcaeb7f4ac859a170ec30c8d36b7b3602547172ed"
+}

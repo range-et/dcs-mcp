@@ -2,10 +2,33 @@
   "slate": 3,
   "name": "set_muted",
   "classOwner": "dcsctl/adapters/tts/SpeechQueue",
-  "intent": "Mute (clearing pending items) or resume speech playback.",
-  "contract": "Deterministic typed method set_muted on SpeechQueue.",
+  "intent": "Mute (clearing pending items and interrupting active speech immediately) or resume speech playback.",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports. Signature: def set_muted(self, muted: bool) -> None:. With self._lock: self.muted = muted; (if muted: self._items = ()). If muted: self.interrupt(clear_queue=False). Unit Check ONLY: def test_sm(): sq = SpeechQueue(); sq.set_muted(True); assert sq.muted is True",
+  "check": [
+    "def test_sq_set_muted():",
+    "    sq = SpeechQueue()",
+    "    sq.set_muted(True)",
+    "    assert sq.muted is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/SpeechQueue/set_muted",
+    "state": "passed",
+    "timestamp": 1798428205280,
+    "sourceHash": "sha256:42c4e432d24cd642817a69620a1cf08de78cff2d6e6772594bc0181415b9da5d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
   "locked": false,
   "order": 3,
+  "uses": [
+    "dcsctl/adapters/tts/SpeechQueue/__init__",
+    "dcsctl/adapters/tts/SpeechQueue/interrupt"
+  ],
   "codeFile": "set_muted.py",
-  "codeHash": "sha256:078d2ced18be647ca69f434b8cc32bb1b267aba1187bdd4cf88a01b1c787bb9c"
+  "codeHash": "sha256:42c4e432d24cd642817a69620a1cf08de78cff2d6e6772594bc0181415b9da5d"
 }

@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from dcsctl.adapters import dcs_runtime, dcs_tools, sim_registry
+from dcsctl.adapters import dcs_runtime, dcs_tools, sim_registry, world_state
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.core.assists import (
     AssistDecision,
@@ -153,10 +153,14 @@ def read_dcs_state(
     """Read fresh DCS bridge status.txt into (FlightContext, ThreatState) or None if offline."""
     if not dcs_dir.strip():
         return None
-    status = dcs_runtime.fresh_bridge_status(Path(dcs_dir), _DCS_FRESH_S, now=now)
+    profile = Path(dcs_dir)
+    status = dcs_runtime.fresh_bridge_status(profile, _DCS_FRESH_S, now=now)
     if not status or not status.get("aircraft") or not status.get("session"):
         return None
-    return parse_dcs_flight_context(status)
+    ctx, threat = parse_dcs_flight_context(status)
+    _, enriched = world_state.get_world_engine().read_dcs_cockpit_state(profile, status, threat)
+    enriched, _ = world_state.read_dcs_shot_threat(profile, status, enriched)
+    return ctx, enriched
 
 
 class AutoCmsController:

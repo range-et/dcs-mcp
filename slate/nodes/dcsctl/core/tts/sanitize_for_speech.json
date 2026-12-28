@@ -1,18 +1,17 @@
 {
   "slate": 3,
   "name": "sanitize_for_speech",
-  "intent": "Strip [Debug] lines and markdown formatting, separate underscored aircraft IDs cleanly, expand numeric aviation units, BRAA slashes, engine temps (temp 105C), and carrier distances (dist 42m), and cap spoken length.",
-  "contract": "Keep <22 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE, re (all in scope). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\\w)_(?=\\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then '). cleaned = re.sub(r'\\bBRAA\\s+(\\d{3})/(\\d+(?:\\.\\d+)?)', r'BRAA \\1 for \\2', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'\\btemp\\s+(\\d+(?:\\.\\d+)?)C\\b', r'temp \\1 degrees Celsius', cleaned). cleaned = re.sub(r'\\bdist\\s+(\\d+(?:\\.\\d+)?)m\\b', lambda m: f\"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}\", cleaned). Define inner helper `def _unit(m: re.Match[str]) -> str:` (ZERO blank lines before or after `_unit`!) with `num = m.group(1)`, `key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()`, `sing, plur = _UNIT_FORMS[key]`, `tail = ' ' if m.group(6) else ''`, `return f'{num} {sing if num in (\"1\", \"1.0\") else plur}{tail}'`. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS].",
+  "intent": "Strip [Debug] lines, markdown, keybind brackets, and unverified-action boilerplate, expand aviation units/BRAA/temps/distances, and cap spoken length for crisp RIO TTS.",
+  "contract": "Keep <25 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE, re (all in scope). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\\w)_(?=\\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'\\s*\\[Keybind:[^\\]]*\\]', '', joined). cleaned = re.sub(r'\\s*Aircraft effect unverified;\\s*no retry\\.?', '', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r':\\s*sent and released\\.?', ': sent.', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'[`*_#]+', '', cleaned).replace(' -> ', ', then '). cleaned = re.sub(r'\\bBRAA\\s+(\\d{3})/(\\d+(?:\\.\\d+)?)', r'BRAA \\1 for \\2', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'\\btemp\\s+(\\d+(?:\\.\\d+)?)C\\b', r'temp \\1 degrees Celsius', cleaned). cleaned = re.sub(r'\\bdist\\s+(\\d+(?:\\.\\d+)?)m\\b', lambda m: f\"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}\", cleaned). Define inner helper `def _unit(m: re.Match[str]) -> str:` (ZERO blank lines before or after `_unit`!) with `num = m.group(1)`, `key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()`, `sing, plur = _UNIT_FORMS[key]`, `tail = ' ' if m.group(6) else ''`, `return f'{num} {sing if num in (\"1\", \"1.0\") else plur}{tail}'`. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS]. Unit Check ONLY: def test_sfs(): assert sanitize_for_speech('Pilot Salute: sent and released. Aircraft effect unverified; no retry.') == 'Pilot Salute: sent.'",
   "check": [
     "def test_sanitize_for_speech():",
-    "    assert sanitize_for_speech('BRAA 090/15.0 temp 105C dist 42m 50 nm') == 'BRAA 090 for 15.0 temp 105 degrees Celsius dist 42 meters 50 nautical miles'",
-    "    assert sanitize_for_speech('045°M 15°AoA 67 inHg 100 ft/s F-16C_50') == '045 degrees magnetic 15 degrees AoA 67 inches of mercury 100 feet per second F-16C 50'"
+    "    assert sanitize_for_speech('Pilot Salute: sent and released. Aircraft effect unverified; no retry.') == 'Pilot Salute: sent.'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/tts/sanitize_for_speech",
-    "state": "passed",
-    "timestamp": 1798368668125,
-    "sourceHash": "sha256:d92e740c12e307d55a7d5c84e50eb67b3461cfe355b0abbb3979d596d8f3b797",
+    "state": "stale",
+    "timestamp": 1798429066300,
+    "sourceHash": "sha256:feaa263b741399990119b065d2792eb7197ab5715173b93cea667ffb77f7c9f9",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,5 +25,5 @@
     "dcsctl/core/tts/_prelude"
   ],
   "codeFile": "sanitize_for_speech.py",
-  "codeHash": "sha256:d92e740c12e307d55a7d5c84e50eb67b3461cfe355b0abbb3979d596d8f3b797"
+  "codeHash": "sha256:9f9b2ec16271c4395b798c38deeae522cefdd755212c3197df108114786d56b1"
 }

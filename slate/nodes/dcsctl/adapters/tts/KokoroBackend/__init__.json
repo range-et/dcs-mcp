@@ -2,18 +2,18 @@
   "slate": 3,
   "name": "__init__",
   "classOwner": "dcsctl/adapters/tts/KokoroBackend",
-  "intent": "Initialize KokoroBackend with voice preset, radio filter flag, model cache dir, speech speed, and fallback backend.",
-  "contract": "Keep <12 lines, ZERO blank lines. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect), self._lock = threading.Lock(), and CRITICAL: explicitly type-annotate `self._engine: Any = None` (including `: Any` so mypy passes!). ZERO imports! In Unit Check, write ONLY: def test_ki(): assert True",
+  "intent": "Initialize KokoroBackend with voice preset, intercom DSP profile/gain, output device, bounded LRU PCM cache, cancel event, and female SAPI fallback.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.05, profile: str = 'intercom', gain: float = 1.2, device_name: str = '', fallback: SpeechBackend | None = None) -> None:. Set self.voice = voice or 'af_heart', self.radio_effect = radio_effect, self.model_dir = model_dir if model_dir is not None else default_kokoro_dir(), self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name), self._lock = threading.Lock(), self._cancel = threading.Event(), self._cancel_armed = threading.Event(), explicitly annotate `self._engine: Any = None`, and explicitly annotate `self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()`. Unit Check ONLY: def test_ki(tmp_path): kb = KokoroBackend('af_bella', model_dir=tmp_path); assert kb.voice == 'af_bella' and kb.profile == 'intercom'",
   "check": [
     "def test_kb_init(tmp_path):",
-    "    kb = KokoroBackend('af_bella', radio_effect=False, model_dir=tmp_path)",
-    "    assert kb.voice == 'af_bella' and kb.radio_effect is False and kb.model_dir == tmp_path"
+    "    kb = KokoroBackend('af_bella', radio_effect=False, model_dir=tmp_path, profile='clean', gain=1.0)",
+    "    assert kb.voice == 'af_bella' and kb.radio_effect is False and kb.model_dir == tmp_path and kb.profile == 'clean'"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/tts/KokoroBackend/__init__",
     "state": "passed",
-    "timestamp": 1798274913714,
-    "sourceHash": "sha256:2fea06de0e9dcabe3686382e93604f80c15da459b56c03fc06e1d68bcb13a220",
+    "timestamp": 1798428197587,
+    "sourceHash": "sha256:fc510dfab091d6db4ee35ac94564507af6f2c38de00482aedb4441bede0f7ed2",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,11 +24,18 @@
   "describedBy": "human",
   "locked": false,
   "order": 1,
+  "imports": [
+    "from collections import OrderedDict",
+    "import threading",
+    "from pathlib import Path",
+    "from typing import Any"
+  ],
   "uses": [
     "dcsctl/adapters/tts/_prelude",
     "dcsctl/adapters/tts/default_kokoro_dir",
-    "dcsctl/adapters/tts/WindowsSapiBackend"
+    "dcsctl/adapters/tts/WindowsSapiBackend",
+    "dcsctl/adapters/tts/WindowsSapiBackend/__init__"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:2fea06de0e9dcabe3686382e93604f80c15da459b56c03fc06e1d68bcb13a220"
+  "codeHash": "sha256:fc510dfab091d6db4ee35ac94564507af6f2c38de00482aedb4441bede0f7ed2"
 }

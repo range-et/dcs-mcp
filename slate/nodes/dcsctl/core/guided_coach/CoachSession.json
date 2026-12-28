@@ -1,0 +1,18 @@
+{
+  "slate": 3,
+  "name": "CoachSession",
+  "kind": "class",
+  "intent": "Immutable state of an active step-by-step guided coaching session.",
+  "contract": "Immutable StrictModel for CoachSession.",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/guided_coach/CoachStep"
+  ],
+  "codeFile": "CoachSession.py",
+  "codeHash": "sha256:551bd91ef04bfbf8ce8402cf7ad327e323295660289ceeec5b6a456b7e8d2ea3"
+}

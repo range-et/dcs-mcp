@@ -61,12 +61,15 @@ class SpeechUtterance(StrictModel):
 
 
 # slate: nodes/dcsctl/core/tts/sanitize_for_speech
-# intent: Strip [Debug] lines and markdown formatting, separate underscored aircraft IDs cleanly, expand numeric aviation units, BRAA slashes, engine temps (temp 105C), and carrier distances (dist 42m), and cap spoken length.
-# contract: Keep <22 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE, re (all in scope). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then '). cleaned = re.sub(r'\bBRAA\s+(\d{3})/(\d+(?:\.\d+)?)', r'BRAA \1 for \2', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'\btemp\s+(\d+(?:\.\d+)?)C\b', r'temp \1 degrees Celsius', cleaned). cleaned = re.sub(r'\bdist\s+(\d+(?:\.\d+)?)m\b', lambda m: f"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}", cleaned). Define inner helper `def _unit(m: re.Match[str]) -> str:` (ZERO blank lines before or after `_unit`!) with `num = m.group(1)`, `key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()`, `sing, plur = _UNIT_FORMS[key]`, `tail = ' ' if m.group(6) else ''`, `return f'{num} {sing if num in ("1", "1.0") else plur}{tail}'`. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS].
+# intent: Strip [Debug] lines, markdown, keybind brackets, and unverified-action boilerplate, expand aviation units/BRAA/temps/distances, and cap spoken length for crisp RIO TTS.
+# contract: Keep <25 lines, STRICTLY ZERO blank lines and ZERO trailing whitespace (NO Ruff W293!), ZERO imports. Use MAX_SPOKEN_CHARS, _UNIT_FORMS, _SPEECH_UNIT_RE, re (all in scope). Signature: def sanitize_for_speech(text: str) -> str:. lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]. joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines)). cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', joined). cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r':\s*sent and released\.?', ': sent.', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'[`*_#]+', '', cleaned).replace(' -> ', ', then '). cleaned = re.sub(r'\bBRAA\s+(\d{3})/(\d+(?:\.\d+)?)', r'BRAA \1 for \2', cleaned, flags=re.IGNORECASE). cleaned = re.sub(r'\btemp\s+(\d+(?:\.\d+)?)C\b', r'temp \1 degrees Celsius', cleaned). cleaned = re.sub(r'\bdist\s+(\d+(?:\.\d+)?)m\b', lambda m: f"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}", cleaned). Define inner helper `def _unit(m: re.Match[str]) -> str:` (ZERO blank lines before or after `_unit`!) with `num = m.group(1)`, `key = (m.group(2) or m.group(3) or m.group(4) or m.group(5) or m.group(6)).lower()`, `sing, plur = _UNIT_FORMS[key]`, `tail = ' ' if m.group(6) else ''`, `return f'{num} {sing if num in ("1", "1.0") else plur}{tail}'`. cleaned = _SPEECH_UNIT_RE.sub(_unit, cleaned). cleaned = re.sub(r'\s+', ' ', cleaned).strip(). Return cleaned[:MAX_SPOKEN_CHARS]. Unit Check ONLY: def test_sfs(): assert sanitize_for_speech('Pilot Salute: sent and released. Aircraft effect unverified; no retry.') == 'Pilot Salute: sent.'
 def sanitize_for_speech(text: str) -> str:
     lines = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith('[Debug]')]
     joined = re.sub(r'(?<=\w)_(?=\w)', ' ', ' '.join(lines))
-    cleaned = re.sub(r'[`*_#]+', '', joined).replace(' -> ', ', then ')
+    cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', joined)
+    cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r':\s*sent and released\.?', ': sent.', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'[`*_#]+', '', cleaned).replace(' -> ', ', then ')
     cleaned = re.sub(r'\bBRAA\s+(\d{3})/(\d+(?:\.\d+)?)', r'BRAA \1 for \2', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\btemp\s+(\d+(?:\.\d+)?)C\b', r'temp \1 degrees Celsius', cleaned)
     cleaned = re.sub(r'\bdist\s+(\d+(?:\.\d+)?)m\b', lambda m: f"dist {m.group(1)} {'meter' if m.group(1) in ('1', '1.0') else 'meters'}", cleaned)
@@ -99,9 +102,15 @@ def enqueue_utterance(
 
 
 # slate: nodes/dcsctl/core/tts/apply_radio_filter_pcm
-# intent: Apply a pure-stdlib 300-3000 Hz VHF cockpit radio bandpass filter and gentle soft-clip saturation to 16-bit signed mono PCM audio bytes.
-# contract: Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050) -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). If len(pcm) < 2: return pcm. usable = len(pcm) - (len(pcm) % 2); samples = array.array('h'); samples.frombytes(pcm[:usable]). dt = 1.0 / float(sample_rate); rc_hp = 1.0 / (2.0 * math.pi * 300.0); a_hp = rc_hp / (rc_hp + dt); rc_lp = 1.0 / (2.0 * math.pi * 3000.0); a_lp = dt / (rc_lp + dt). prev_x = 0.0; prev_hp = 0.0; prev_lp = 0.0; out = array.array('h'). For raw in samples: x = raw / 32768.0; hp = a_hp * (prev_hp + x - prev_x); prev_x = x; prev_hp = hp; lp = prev_lp + a_lp * (hp - prev_lp); prev_lp = lp; shaped = math.tanh(lp * 2.2) * 0.85; out.append(max(-32767, min(32767, int(shaped * 32767.0)))). Return out.tobytes(). ZERO imports! In Unit Check, write ONLY: def test_rf(): raw = array.array('h', [0, 12000, -12000, 12000, -12000]).tobytes(); res = apply_radio_filter_pcm(raw, 22050); assert len(res) == len(raw) and res != raw
-def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050) -> bytes:
+# intent: Apply intelligibility-first cockpit intercom/VHF/clean DSP (presence-preserving bandpass, RMS loudness normalization, configurable gain, and soft peak limiting) to 16-bit signed mono PCM audio.
+# contract: Keep <38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050, *, profile: str = 'intercom', gain: float = 1.0) -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). If len(pcm) < 2: return pcm. usable = len(pcm) - (len(pcm) % 2); samples = array.array('h'); samples.frombytes(pcm[:usable]). prof = profile.strip().lower(); g = max(0.25, min(3.0, float(gain))). dt = 1.0 / float(sample_rate); hp_hz, lp_hz = (300.0, 3000.0) if prof == 'vhf' else ((120.0, 7000.0) if prof == 'clean' else (350.0, 4500.0)). rc_hp = 1.0 / (2.0 * math.pi * hp_hz); a_hp = rc_hp / (rc_hp + dt); rc_lp = 1.0 / (2.0 * math.pi * lp_hz); a_lp = dt / (rc_lp + dt). prev_x = prev_hp = prev_lp = 0.0; buf: list[float] = []; sq_sum = 0.0. For raw in samples: x = raw / 32768.0; hp = a_hp * (prev_hp + x - prev_x); prev_x = x; prev_hp = hp; lp = prev_lp + a_lp * (hp - prev_lp); prev_lp = lp; val = x if prof == 'clean' else lp; buf.append(val); sq_sum += val * val. rms = math.sqrt(sq_sum / len(buf)) if buf else 0.0; norm = min(4.0, 0.24 / rms) if rms > 1e-4 else 1.0; drive = norm * g * (1.35 if prof == 'vhf' else 1.15). out = array.array('h'). For v in buf: shaped = math.tanh(v * drive) * 0.92; out.append(max(-32767, min(32767, int(shaped * 32767.0)))). Return out.tobytes(). Unit Check ONLY: def test_rf(): raw = array.array('h', [0, 6000, -6000, 6000, -6000]).tobytes(); res = apply_radio_filter_pcm(raw, 22050, profile='intercom', gain=1.2); assert len(res) == len(raw) and res != raw
+def apply_radio_filter_pcm(
+    pcm: bytes,
+    sample_rate: int = 22050,
+    *,
+    profile: str = "intercom",
+    gain: float = 1.0,
+) -> bytes:
     if sample_rate <= 0:
         raise ValueError('sample_rate must be positive.')
     if len(pcm) < 2:
@@ -109,15 +118,19 @@ def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050) -> bytes:
     usable = len(pcm) - (len(pcm) % 2)
     samples = array.array('h')
     samples.frombytes(pcm[:usable])
+    prof = profile.strip().lower()
+    g = max(0.25, min(3.0, float(gain)))
     dt = 1.0 / float(sample_rate)
-    rc_hp = 1.0 / (2.0 * math.pi * 300.0)
+    hp_hz, lp_hz = (300.0, 3000.0) if prof == 'vhf' else (
+        (120.0, 7000.0) if prof == 'clean' else (350.0, 4500.0)
+    )
+    rc_hp = 1.0 / (2.0 * math.pi * hp_hz)
     a_hp = rc_hp / (rc_hp + dt)
-    rc_lp = 1.0 / (2.0 * math.pi * 3000.0)
+    rc_lp = 1.0 / (2.0 * math.pi * lp_hz)
     a_lp = dt / (rc_lp + dt)
-    prev_x = 0.0
-    prev_hp = 0.0
-    prev_lp = 0.0
-    out = array.array('h')
+    prev_x = prev_hp = prev_lp = 0.0
+    buf: list[float] = []
+    sq_sum = 0.0
     for raw in samples:
         x = raw / 32768.0
         hp = a_hp * (prev_hp + x - prev_x)
@@ -125,6 +138,33 @@ def apply_radio_filter_pcm(pcm: bytes, sample_rate: int = 22050) -> bytes:
         prev_hp = hp
         lp = prev_lp + a_lp * (hp - prev_lp)
         prev_lp = lp
-        shaped = math.tanh(lp * 2.2) * 0.85
+        val = x if prof == 'clean' else lp
+        buf.append(val)
+        sq_sum += val * val
+    rms = math.sqrt(sq_sum / len(buf)) if buf else 0.0
+    norm = min(4.0, 0.24 / rms) if rms > 1e-4 else 1.0
+    drive = norm * g * (1.35 if prof == 'vhf' else 1.15)
+    out = array.array('h')
+    for v in buf:
+        shaped = math.tanh(v * drive) * 0.92
         out.append(max(-32767, min(32767, int(shaped * 32767.0))))
+    return out.tobytes()
+
+
+# slate: nodes/dcsctl/core/tts/synthesize_mic_click_pcm
+# intent: Synthesize a crisp 25 ms pure-stdlib 16-bit mono PCM cockpit intercom mic-click attention chirp (ptt/wake in or out) for zero-dependency audio feedback.
+# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use array, math (in scope). Signature: def synthesize_mic_click_pcm(sample_rate: int = 22050, kind: str = 'in') -> bytes:. If sample_rate <= 0: raise ValueError('sample_rate must be positive.'). count = max(16, int(sample_rate * 0.025)); f0 = 1650.0 if kind == 'in' else 1150.0; f1 = 2250.0 if kind == 'in' else 820.0; out = array.array('h'). For i in range(count): t = i / float(count); freq = f0 + (f1 - f0) * t; env = math.sin(math.pi * t) ** 1.5; val = math.sin(2.0 * math.pi * freq * (i / float(sample_rate))) * env * 0.32; out.append(max(-32767, min(32767, int(val * 32767.0)))). Return out.tobytes(). Unit Check ONLY: def test_click(): b = synthesize_mic_click_pcm(22050, 'in'); assert len(b) >= 32 and b != synthesize_mic_click_pcm(22050, 'out')
+def synthesize_mic_click_pcm(sample_rate: int = 22050, kind: str = "in") -> bytes:
+    if sample_rate <= 0:
+        raise ValueError('sample_rate must be positive.')
+    count = max(16, int(sample_rate * 0.025))
+    f0 = 1650.0 if kind == 'in' else 1150.0
+    f1 = 2250.0 if kind == 'in' else 820.0
+    out = array.array('h')
+    for i in range(count):
+        t = i / float(count)
+        freq = f0 + (f1 - f0) * t
+        env = math.sin(math.pi * t) ** 1.5
+        val = math.sin(2.0 * math.pi * freq * (i / float(sample_rate))) * env * 0.32
+        out.append(max(-32767, min(32767, int(val * 32767.0))))
     return out.tobytes()

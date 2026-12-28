@@ -15,21 +15,31 @@ from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
 from dcsctl import reply_presentation_flow
-from dcsctl.adapters import command_completion, credentials, sim_registry, trace_store
+from dcsctl.adapters import (
+    command_completion,
+    credentials,
+    hud_overlay,
+    sapi_worker,
+    sim_registry,
+    trace_store,
+    world_state,
+)
 from dcsctl.adapters.app_icon import apply_dark_titlebar, prepare_taskbar, set_window_icon
 from dcsctl.adapters.auto_cms import AutoCmsController
 from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.flight_engineer import FlightEngineerController
+from dcsctl.adapters.hud_overlay import HudOverlay
 from dcsctl.adapters.tts import TTS_VOICES, SpeechQueue, create_speech_backend
 from dcsctl.adapters.ui_tokens import FONT, THEMES
 from dcsctl.adapters.voice import VoiceController, WakeListener
+from dcsctl.adapters.world_state import WorldSnapshot
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.assists import AssistDecision
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.flight_engineer import EngineAssistDecision
-from dcsctl.core.hud_banner import HudTone
+from dcsctl.core.hud_banner import HudTone, infer_hud_tone
 from dcsctl.core.tts import SpeechPriority
 from dcsctl.core.voice import (
     FOLLOW_UP_SECONDS,
@@ -41,7 +51,15 @@ from dcsctl.core.voice import (
 )
 
 WAKE_READY_STATUS = "Always listening: say 'Joker' then your command."
-TTS_ECHO_COOLDOWN_S = 0.8
+TTS_ECHO_COOLDOWN_S = 0.25
+WORLD_POLL_INTERVAL_S = 1.0
+POLL_INTERVAL_MS = 150
+TTS_PROFILES: tuple[str, ...] = ("intercom", "clean", "vhf")
+TTS_SPEEDS: tuple[str, ...] = ("0.85", "1.0", "1.1", "1.2", "1.3")
+TTS_GAINS: tuple[str, ...] = ("0.8", "1.0", "1.2", "1.5", "1.8")
+HUD_TTL_CHOICES: tuple[str, ...] = ("8", "12", "18", "30", "60", "120")
+RING_WINDOW_CHOICES: tuple[str, ...] = ("6", "10", "12", "15", "20", "30")
+BARGE_IN_PHRASES = frozenset({"stop", "/stop", "cancel", "shut up", "hold on"})
 VOICE_MODE_LABELS = {
     "ptt": "Push-to-talk (hold the key below)",
     "wake": "Wake word 'Joker' (always listening)",
@@ -50,6 +68,32 @@ CONFIRM_MODE_LABELS = {
     True: "Repeat-call guard (eject x3; fox 2/3, pickle, jettison x2)",
     False: "Single-call eager (execute destructive & weapon release on 1 call)",
 }
+
+
+def _reply_hud_title(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith(("Step ", "Checklist complete:", "Confirmed ")):
+        return "JOKER · COACH"
+    if stripped.startswith(
+        (
+            "Executed ",
+            "Sent ",
+            "Selected ",
+            "Set ",
+            "Toggled ",
+            "Highlighted ",
+            "Boxed ",
+            "Auto countermeasures ",
+            "Flight Engineer assist ",
+            "Spawned ",
+        )
+    ):
+        return "JOKER · CMD"
+    if stripped.startswith(
+        ("WARNING", "ALERT", "MISSILE", "BREAK ", "Unavailable:", "Command not confirmed:")
+    ):
+        return "JOKER · ALERT"
+    return "JOKER"
 
 
 def _style_window_chrome(window: tk.Tk | tk.Toplevel, colors: dict[str, str]) -> None:
@@ -65,11 +109,38 @@ def _style_window_chrome(window: tk.Tk | tk.Toplevel, colors: dict[str, str]) ->
 def _write_hud_wire(mailbox: NativeMailbox | None, wire: str) -> None:
     if not mailbox:
         return
-    with contextlib.suppress(OSError, ValueError):
-        mailbox.folder.mkdir(parents=True, exist_ok=True)
-        temporary = mailbox.folder / "hud-banner.tmp"
-        temporary.write_text(wire, encoding="utf-8", newline="\n")
-        temporary.replace(mailbox.folder / "hud-banner.txt")
+    hud_overlay.write_hud_files((mailbox.folder,), banner_wire=wire)
+
+
+def _make_scrollable_settings(window: tk.Toplevel, bg: str) -> tuple[ttk.Frame, ttk.Frame]:
+    footer = ttk.Frame(window, padding=(10, 6))
+    footer.pack(side="bottom", fill="x")
+    container = ttk.Frame(window)
+    container.pack(side="top", fill="both", expand=True)
+    canvas = tk.Canvas(container, background=bg, highlightthickness=0, borderwidth=0)
+    scrollbar = ttk.Scrollbar(container, orient="vertical", command=canvas.yview)
+    form = ttk.Frame(canvas, padding=10)
+    win_id = canvas.create_window((0, 0), window=form, anchor="nw")
+    canvas.configure(yscrollcommand=scrollbar.set)
+    form.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+    window.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
+    canvas.pack(side="left", fill="both", expand=True)
+    scrollbar.pack(side="right", fill="y")
+    return form, footer
+
+
+def _backend_from_settings(settings: ChatSettings) -> SpeechQueue:
+    return SpeechQueue(
+        backend=create_speech_backend(
+            settings.voice_tts_voice,
+            radio_effect=settings.voice_tts_radio_filter,
+            speed=settings.voice_tts_speed,
+            profile=settings.voice_tts_profile,
+            gain=settings.voice_tts_gain,
+            device_name=settings.voice_tts_output_device,
+        )
+    )
 
 
 def _emit_assist_alert(
@@ -120,7 +191,6 @@ class ChatWindow:
         flight_engineer: FlightEngineerController | None = None,
     ) -> None:
         self.store = store
-        store.save_settings(store.settings().model_copy(update={"router": "catalogue"}))
         if dcs_dir is not None:
             store.save_settings(store.settings().model_copy(update={"dcs_dir": str(dcs_dir)}))
         prepare_taskbar()
@@ -130,12 +200,13 @@ class ChatWindow:
         self.root.geometry("760x540")
         self.root.minsize(540, 350)
         self.api_key = credentials.load(store.path.parent)
-        self.pool = ThreadPoolExecutor(max_workers=2)
+        self.pool = ThreadPoolExecutor(max_workers=3)
         self.tts_pool = ThreadPoolExecutor(max_workers=1)
-        self.assist_pool = ThreadPoolExecutor(max_workers=1)
+        self.assist_pool = ThreadPoolExecutor(max_workers=2)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
         self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
+        self._queued_voice: deque[tuple[str, str]] = deque()
         self.progress_message = ""
         self.completion_job: Future[str] | None = None
         self.completion_request = ""
@@ -144,17 +215,16 @@ class ChatWindow:
         self.suggestions: tuple[str, ...] = ()
         init_settings = store.settings()
         self.voice = voice or VoiceController()
-        self.speech = speech or SpeechQueue(
-            backend=create_speech_backend(
-                init_settings.voice_tts_voice,
-                radio_effect=init_settings.voice_tts_radio_filter,
-            )
-        )
+        self.speech = speech or _backend_from_settings(init_settings)
         self.speech.set_muted(not init_settings.voice_tts_enabled)
+        if init_settings.voice_tts_enabled:
+            self.tts_pool.submit(self.speech.warm)
         self.auto_cms = auto_cms or AutoCmsController()
         self.cms_job: Future[AssistDecision | None] | None = None
         self.flight_engineer = flight_engineer or FlightEngineerController()
         self.eng_job: Future[EngineAssistDecision | None] | None = None
+        self.world_job: Future[tuple[WorldSnapshot | None, str]] | None = None
+        self._next_world_sample_at = 0.0
         self.voice_job: Future[str] | None = None
         self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
         self.wake_job: Future[tuple[str, str | None]] | None = None
@@ -165,12 +235,15 @@ class ChatWindow:
         self.tts_job: Future[str] | None = None
         self._tts_was_speaking = False
         self._tts_echo_until = 0.0
+        self._last_status_wire = ""
+        self._last_sim_session = ""
         self.voice_label = tk.StringVar(value="Mic")
         self.tts_label = tk.StringVar()
         self.confirm_label = tk.StringVar()
         self._sync_toggle_labels(init_settings)
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
+        self.hud_overlay = HudOverlay(self.root, enabled=init_settings.hud_overlay_enabled)
         self._hud_seq = 0
         self.native_chat: str | None = None
         self.chat_ids: list[str] = []
@@ -179,16 +252,17 @@ class ChatWindow:
         self._layout()
         self._apply_theme("dark")
         self._refresh()
-        if self.chat_ids:
+        if self.chat_ids and not self.store.messages(self.chat_ids[0]):
             self.active = self.chat_ids[0]
         else:
             self.active = self.store.new_chat()
         self._refresh()
         self._render()
         self._sync_wake()
+        self._publish_status("ok", "READY")
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         self.root.bind("<Escape>", lambda _event: self.root.iconify())
-        self.root.after(400, self._poll)
+        self.root.after(POLL_INTERVAL_MS, self._poll)
         self.root.after(80, self._poll_voice)
 
     def _layout(self) -> None:
@@ -214,7 +288,10 @@ class ChatWindow:
         self.transcript = scrolledtext.ScrolledText(
             main, wrap="word", state="disabled", font=(FONT, 10), padx=12, pady=12
         )
-        self.aircraft_status = tk.StringVar(value=detected_module(self.store.settings().dcs_dir))
+        init_s = self.store.settings()
+        self.aircraft_status = tk.StringVar(
+            value=detected_module(init_s.dcs_dir, init_s.enabled_sims)
+        )
         ttk.Label(main, textvariable=self.aircraft_status, wraplength=460).pack(anchor="w")
         self.status = tk.StringVar(value=self._ready_status())
         bottom = ttk.Frame(main)
@@ -236,6 +313,7 @@ class ChatWindow:
         self.mic_button.pack(side="right", padx=(6, 0))
         self.mic_button.bind("<ButtonPress-1>", lambda _event: self._voice_start())
         self.mic_button.bind("<ButtonRelease-1>", lambda _event: self._voice_stop())
+        ttk.Button(bottom, text="Stop", command=self._stop_speaking).pack(side="right", padx=(6, 0))
         self.tts_button = ttk.Button(bottom, textvariable=self.tts_label, command=self._toggle_tts)
         self.tts_button.pack(side="right", padx=(6, 0))
         ttk.Label(main, textvariable=self.status, wraplength=460).pack(
@@ -424,8 +502,12 @@ class ChatWindow:
         if messagebox.askyesno(
             "Delete history", "Delete this local chat history?", parent=self.root
         ):
-            self.store.delete(self.active)
-            if self.native_chat == self.active:
+            deleted = self.active
+            self.store.delete(deleted)
+            self._queued_voice = deque(
+                (cid, cmd) for cid, cmd in self._queued_voice if cid != deleted
+            )
+            if self.native_chat == deleted:
                 self.native_chat = None
             self.active = ""
             self._refresh()
@@ -440,6 +522,7 @@ class ChatWindow:
         self.progress_message = message
 
     def _submit(self, chat: str, text: str, native_id: str | None = None) -> None:
+        self._barge_in()
         self.store.append(chat, "user", text)
         self.progress_message = ""
         future = self.pool.submit(
@@ -454,6 +537,7 @@ class ChatWindow:
         self.jobs.append((future, chat, native_id))
         self._job_mailboxes[future] = self.mailbox
         self.status.set("Pending · processing local command or chat…")
+        self._publish_status("thinking", "THINKING")
         self._refresh()
         self._render()
 
@@ -475,15 +559,81 @@ class ChatWindow:
         self._hud_seq += 1
         return f"{int(time.time())}-{self._hud_seq}"
 
-    def _publish_hud(self, tone: HudTone, title: str, body: str, ttl: int = 8) -> None:
-        if not self.mailbox:
+    def _hud_folders(self) -> tuple[Path, ...]:
+        folders: list[Path] = []
+        if self.mailbox is not None:
+            folders.append(self.mailbox.folder)
+        if "nuclear_option" in self.store.settings().enabled_sims:
+            folders.append(hud_overlay.nuclear_option_hud_dir())
+        return tuple(folders)
+
+    def _active_sim_tag(self) -> str:
+        snap = world_state.get_world_engine().latest()
+        base = ""
+        if snap is not None and snap.aircraft:
+            if snap.assessment.phase != "offline":
+                base = f" · {snap.aircraft} [{snap.assessment.phase.upper()}]"
+            else:
+                base = f" · {snap.aircraft}"
+        coach = world_state.get_coach_controller().active()
+        if coach is not None and not coach.completed and coach.steps:
+            step_num = min(coach.current_index + 1, len(coach.steps))
+            base += f" · CHECKLIST {step_num}/{len(coach.steps)}"
+        return base
+
+    def _native_hud_active(self) -> bool:
+        snap = world_state.get_world_engine().latest()
+        if snap is None or not snap.session:
+            return False
+        if snap.sim == "nuclear_option":
+            return True
+        if snap.sim == "dcs":
+            dcs_dir = self.store.settings().dcs_dir.strip()
+            return (
+                bool(dcs_dir)
+                and (Path(dcs_dir) / "Scripts" / "Hooks" / "dcsctl-chat-hook.lua").is_file()
+            )
+        return False
+
+    def _sync_overlay_visibility(self) -> None:
+        want = self.store.settings().hud_overlay_enabled and not self._native_hud_active()
+        self.hud_overlay.set_enabled(want)
+
+    def _publish_status(self, tone: HudTone, state_label: str) -> None:
+        pill_text = f"● JOKER {state_label}{self._active_sim_tag()}"
+        wire = hud_overlay.format_status_wire(tone, pill_text)
+        if wire == self._last_status_wire:
             return
-        with contextlib.suppress(OSError, ValueError):
-            self.mailbox.write_hud(self._next_hud_id(), ttl, tone, title, body)
+        self._sync_overlay_visibility()
+        self.hud_overlay.set_status(tone, pill_text)
+        folders = self._hud_folders()
+        if not folders or hud_overlay.write_hud_files(folders, status_wire=wire):
+            self._last_status_wire = wire
+
+    def _publish_hud(self, tone: HudTone, title: str, body: str, ttl: int | None = None) -> None:
+        dwell = self.store.settings().hud_banner_ttl_s if ttl is None else ttl
+        self._sync_overlay_visibility()
+        self.hud_overlay.show_banner(tone, title, body, dwell)
+        folders = self._hud_folders()
+        if not folders:
+            return
+        wire = hud_overlay.build_hud_banner_wire(self._next_hud_id(), dwell, tone, title, body)
+        hud_overlay.write_hud_files(folders, banner_wire=wire)
+
+    def _barge_in(self) -> None:
+        self.speech.interrupt(clear_queue=True)
+        self._tts_was_speaking = False
+        self._tts_echo_until = 0.0
+
+    def _stop_speaking(self) -> None:
+        self._barge_in()
+        self.status.set("Speech stopped.")
+        self._publish_status("ok", "READY")
 
     def _voice_start(self) -> None:
         if self.voice_job is not None or self.voice.state != "idle":
             return
+        self._barge_in()
         if self.wake.running:  # Free the microphone; some devices allow one input stream.
             self._drop_wake()
             self.wake_paused = True
@@ -492,8 +642,12 @@ class ChatWindow:
         except Exception as exc:  # UI boundary: PortAudio errors are not OSError subclasses.
             self.status.set(str(exc))
             return
+        settings = self.store.settings()
+        if settings.voice_tts_mic_click:
+            sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
         self.voice_label.set("Listening…")
         self.status.set("Listening… release PTT to transcribe.")
+        self._publish_status("listening", "LISTENING")
         self._publish_hud("listening", "JOKER · MIC LIVE", "Listening... release PTT.", ttl=30)
 
     def _voice_stop(self) -> None:
@@ -504,15 +658,18 @@ class ChatWindow:
         except (DcsctlError, OSError, RuntimeError) as exc:
             self.voice_label.set("Mic")
             self.status.set(str(exc))
+            self._publish_status("warn", "MIC ERROR")
             return
         if not pcm16:
             self.voice_label.set("Mic")
             self.status.set("No speech detected.")
+            self._publish_status("ok", "READY")
             self._publish_hud("warn", "JOKER · MIC", "No speech detected.", ttl=3)
             return
         model = self.store.settings().voice_model
         self.voice_label.set("Transcribing…")
         self.status.set("Transcribing voice…")
+        self._publish_status("thinking", "TRANSCRIBING")
         self._publish_hud("thinking", "JOKER · TRANSCRIBING", "Transcribing voice...", ttl=15)
         self.voice_job = self.pool.submit(self.voice.transcribe, pcm16, model)
 
@@ -547,19 +704,41 @@ class ChatWindow:
     def _deliver_transcript(self, text: str) -> None:
         if not text:
             self.status.set("No speech detected.")
+            self._publish_status("ok", "READY")
             return
         low = text.strip().lower().rstrip(".!?")
+        if low in BARGE_IN_PHRASES:
+            self._stop_speaking()
+            return
         if low in ("quiet", "/quiet"):
             self._set_tts_enabled(False, "TTS muted (say 'resume' to unmute).")
+            self._publish_status("warn", "MUTED")
             return
         if low in ("resume", "/resume"):
             self._set_tts_enabled(True, "TTS resumed.")
+            self._publish_status("ok", "READY")
             return
         settings = self.store.settings()
         busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
-        if settings.voice_auto_send and not busy:
+        if settings.voice_auto_send:
+            if busy:
+                dropped = ""
+                if len(self._queued_voice) >= 2:
+                    _, dropped = self._queued_voice.popleft()
+                self._queued_voice.append((self.active, text))
+                if dropped:
+                    msg = f"Voice queue full — dropped '{dropped}', queued: {text}"
+                    self.status.set(msg)
+                    self._publish_hud("warn", "JOKER · QUEUED", msg, ttl=settings.hud_banner_ttl_s)
+                else:
+                    self.status.set(f"Queued voice command ({len(self._queued_voice)}): {text}")
+                    self._publish_hud(
+                        "thinking", "JOKER · QUEUED", text, ttl=settings.hud_banner_ttl_s
+                    )
+                self._publish_status("thinking", "THINKING")
+                return
             try:
-                self._publish_hud("thinking", "YOU", text, ttl=20)
+                self._publish_hud("thinking", "YOU", text, ttl=settings.hud_banner_ttl_s)
                 self._submit(self.active, text)
             except (ValueError, OSError, sqlite3.Error) as exc:
                 self.status.set(str(exc))
@@ -570,6 +749,7 @@ class ChatWindow:
         self.entry.insert(0, combined)
         self.entry.focus_set()
         self.status.set("Voice transcribed to input box; press Enter to send.")
+        self._publish_status("ok", "READY")
 
     def _poll_voice(self) -> None:
         if self.voice_job is not None and self.voice_job.done():
@@ -672,12 +852,16 @@ class ChatWindow:
             if heard:
                 self.status.set(f"Heard (no wake word): {heard}")
             return
+        self._barge_in()
+        settings = self.store.settings()
+        if settings.voice_tts_mic_click:
+            sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
         if not command:
             now = time.monotonic()
             self.follow_up_since = now
             self.follow_up_until = now + FOLLOW_UP_SECONDS
             self.status.set("Joker is listening: say your command.")
-            self._publish_hud("listening", "JOKER · LISTENING", "Go ahead.", ttl=6)
+            self._publish_status("listening", "LISTENING")
             return
         self.follow_up_since = 0.0
         self.follow_up_until = 0.0
@@ -686,10 +870,93 @@ class ChatWindow:
     def _speak(self, text: str, *, priority: SpeechPriority = "routine") -> None:
         if self.speech.enqueue(text, priority=priority) > 0:
             self._tts_was_speaking = True
+            self._publish_status("ok", "SPEAKING")
             self.tts_job = self.tts_pool.submit(self.speech.speak_next)
 
+    def _poll_world(self, settings: ChatSettings) -> None:
+        if self.world_job is not None:
+            if not self.world_job.done():
+                return
+            job = self.world_job
+            self.world_job = None
+            with contextlib.suppress(Exception):
+                snap, label = job.result()
+                self.aircraft_status.set(label)
+                if snap is not None and snap.session:
+                    if (
+                        self._last_sim_session
+                        and snap.session != self._last_sim_session
+                        and not self.jobs
+                        and self.store.messages(self.active)
+                    ):
+                        self.active = self.store.new_chat()
+                        self.native_chat = None
+                        self._refresh()
+                        self._render()
+                    self._last_sim_session = snap.session
+                coach_note = world_state.get_coach_controller().pop_notification()
+                if coach_note:
+                    self._publish_hud(
+                        "ok",
+                        "JOKER · COACH",
+                        coach_note,
+                        ttl=max(settings.hud_banner_ttl_s, 15),
+                    )
+                    if settings.voice_tts_enabled:
+                        self._speak(coach_note)
+                self._sync_overlay_visibility()
+        now = time.monotonic()
+        if now < self._next_world_sample_at or self.stop.is_set():
+            return
+        self._next_world_sample_at = now + WORLD_POLL_INTERVAL_S
+
+        def _sample(cur: ChatSettings) -> tuple[WorldSnapshot | None, str]:
+            opt = sim_registry.active_optional_sim(cur.enabled_sims)
+            snap = world_state.get_world_engine().sample_active(
+                cur, optional_live=opt, allow_tactical_refresh=True, sync_tactical=False
+            )
+            if snap is not None:
+                prof = Path(cur.dcs_dir) if cur.dcs_dir.strip() else None
+                allow_hl = bool(
+                    cur.commands_enabled
+                    and not snap.context.multiplayer
+                    and snap.sim == "dcs"
+                    and prof is not None
+                )
+                world_state.get_coach_controller().poll_progress(
+                    prof, snap.context, allow_highlight=allow_hl
+                )
+            label = detected_module(cur.dcs_dir, cur.enabled_sims)
+            return snap, label
+
+        self.world_job = self.assist_pool.submit(_sample, settings)
+
+    def _publish_job_hud(
+        self,
+        settings: ChatSettings,
+        text: str,
+        native_id: str | None,
+        wrote_native_hud: bool,
+    ) -> bool:
+        dwell = settings.hud_banner_ttl_s
+        hud_title = _reply_hud_title(text)
+        pres = reply_presentation_flow(native_id or self._next_hud_id(), dwell, hud_title, text)
+        if native_id or not wrote_native_hud:
+            _write_hud_wire(self.mailbox, pres.hud_wire)
+            if "nuclear_option" in settings.enabled_sims:
+                hud_overlay.write_hud_files(
+                    (hud_overlay.nuclear_option_hud_dir(),), banner_wire=pres.hud_wire
+                )
+            self._sync_overlay_visibility()
+            self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
+            return bool(native_id) or wrote_native_hud
+        hud_overlay.append_hud_history(self._hud_folders(), pres.hud_wire)
+        self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
+        return wrote_native_hud
+
     def _poll(self) -> None:
-        self.aircraft_status.set(detected_module(self.store.settings().dcs_dir))
+        settings = self.store.settings()
+        self.hud_overlay.tick()
         wrote_native_hud = False
         for job in self.jobs[:]:
             future, chat, native_id = job
@@ -712,23 +979,49 @@ class ChatWindow:
                 )
                 if native_id and job_mailbox:
                     job_mailbox.write(native_id, text)
-                pres = reply_presentation_flow(native_id or self._next_hud_id(), 8, "JOKER", text)
-                if same_mailbox and (native_id or not wrote_native_hud):
-                    _write_hud_wire(self.mailbox, pres.hud_wire)
-                    if native_id:
-                        wrote_native_hud = True
-                if self.store.settings().voice_tts_enabled:
+                if same_mailbox:
+                    wrote_native_hud = self._publish_job_hud(
+                        settings, text, native_id, wrote_native_hud
+                    )
+                if settings.voice_tts_enabled:
+                    pres = reply_presentation_flow(
+                        native_id or self._next_hud_id(),
+                        settings.hud_banner_ttl_s,
+                        _reply_hud_title(text),
+                        text,
+                    )
                     self._speak(pres.spoken_text)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
                 self.status.set(f"Could not save reply: {exc}")
             self.jobs.remove(job)
             self._render()
+        self._drain_queued_voice_and_status(settings)
+        self._poll_world(settings)
         self._poll_native()
         self._poll_auto_cms()
         self._poll_flight_engineer()
         self._poll_completion()
-        self.root.after(400, self._poll)
+        if not self.stop.is_set():
+            self.root.after(POLL_INTERVAL_MS, self._poll)
+
+    def _drain_queued_voice_and_status(self, settings: ChatSettings) -> None:
+        while not self.jobs and self._queued_voice:
+            target_chat, next_cmd = self._queued_voice.popleft()
+            if target_chat not in self.chat_ids:
+                self.status.set(f"Dropped queued voice command for deleted chat: {next_cmd}")
+                continue
+            with contextlib.suppress(ValueError, OSError, sqlite3.Error):
+                self._publish_hud("thinking", "YOU", next_cmd, ttl=settings.hud_banner_ttl_s)
+                self._submit(target_chat, next_cmd)
+            break
+        if not self.jobs and self.voice.state == "idle" and self.voice_job is None:
+            speaking = self.tts_job is not None and not self.tts_job.done()
+            if not speaking and not self.follow_up_until:
+                self._publish_status(
+                    "ok" if settings.voice_tts_enabled else "warn",
+                    "READY" if settings.voice_tts_enabled else "MUTED",
+                )
 
     def _poll_auto_cms(self) -> None:
         _poll_assist_job(
@@ -743,21 +1036,27 @@ class ChatWindow:
         )
 
     def _handle_cms_decision(self, decision: AssistDecision) -> None:
+        dwell = self.store.settings().hud_banner_ttl_s
         if decision.callout:
-            _emit_assist_alert(self, "JOKER · CMS", decision.callout, ttl=4)
+            _emit_assist_alert(self, "JOKER · CMS", decision.callout, ttl=dwell)
         if decision.bingo_alert:
             _emit_assist_alert(
                 self,
                 "JOKER · BINGO CMS",
                 decision.bingo_alert,
-                ttl=6,
+                ttl=dwell,
                 update_status=not decision.callout,
             )
 
     def _poll_flight_engineer(self) -> None:
         def _on_eng(decision: EngineAssistDecision) -> None:
             if decision.callout:
-                _emit_assist_alert(self, "JOKER · ENG", decision.callout, ttl=4)
+                _emit_assist_alert(
+                    self,
+                    "JOKER · ENG",
+                    decision.callout,
+                    ttl=self.store.settings().hud_banner_ttl_s,
+                )
 
         _poll_assist_job(
             self,
@@ -836,10 +1135,10 @@ class ChatWindow:
     def _settings(self) -> None:  # noqa: PLR0915 - explicit settings sections
         window = tk.Toplevel(self.root)
         window.title("Joker 2 settings")
-        window.geometry("560x880")
+        window.geometry("580x760")
+        window.minsize(480, 480)
         _style_window_chrome(window, self.colors)
-        form = ttk.Frame(window, padding=10)
-        form.pack(fill="both", expand=True)
+        form, actions = _make_scrollable_settings(window, self.colors["strata-bg"])
         settings = self.store.settings()
 
         def add_combo(
@@ -872,8 +1171,8 @@ class ChatWindow:
         router = add_combo(
             form,
             "Command interface: catalogue-driven slash commands",
-            "catalogue",
-            ("catalogue",),
+            settings.router,
+            ("catalogue", "relay"),
         )
         local_interpreter = add_combo(
             form,
@@ -884,7 +1183,7 @@ class ChatWindow:
         modules = ttk.LabelFrame(form, text="Aircraft modules · automatic")
         modules.pack(fill="x", pady=6)
         for info in (
-            detected_module(settings.dcs_dir),
+            detected_module(settings.dcs_dir, settings.enabled_sims),
             "Available adapters: " + ", ".join(module.name for module in MODULES),
             "The current aircraft selects its catalogue. Unsupported controls stay unavailable.",
         ):
@@ -954,6 +1253,52 @@ class ChatWindow:
             "Offline STT model (CPU int8)",
             settings.voice_model,
             VOICE_MODELS,
+        )
+        row1 = ttk.Frame(voice_frame)
+        row1.pack(fill="x")
+        col1a, col1b = ttk.Frame(row1), ttk.Frame(row1)
+        col1a.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        col1b.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        voice_tts_profile = add_combo(
+            col1a, "TTS DSP profile", settings.voice_tts_profile, TTS_PROFILES
+        )
+        voice_tts_speed = add_combo(col1b, "TTS speed", str(settings.voice_tts_speed), TTS_SPEEDS)
+        row2 = ttk.Frame(voice_frame)
+        row2.pack(fill="x")
+        col2a, col2b = ttk.Frame(row2), ttk.Frame(row2)
+        col2a.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        col2b.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        voice_tts_gain = add_combo(col2a, "TTS gain", str(settings.voice_tts_gain), TTS_GAINS)
+        voice_tts_output_device = add_combo(
+            col2b,
+            "TTS output device (blank=default)",
+            settings.voice_tts_output_device,
+            ("", *sapi_worker.list_output_devices()),
+            state="normal",
+        )
+        row3 = ttk.Frame(voice_frame)
+        row3.pack(fill="x")
+        col3a, col3b = ttk.Frame(row3), ttk.Frame(row3)
+        col3a.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        col3b.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        hud_banner_ttl = add_combo(
+            col3a, "HUD dwell (sec)", str(settings.hud_banner_ttl_s), HUD_TTL_CHOICES
+        )
+        world_ring_window = add_combo(
+            col3b,
+            "Telemetry memory (sec)",
+            str(round(settings.world_ring_window_s)),
+            RING_WINDOW_CHOICES,
+        )
+        voice_tts_mic_click = add_check(
+            voice_frame,
+            "Play intercom mic-click chirp on wake/PTT",
+            settings.voice_tts_mic_click,
+        )
+        hud_overlay_enabled = add_check(
+            voice_frame,
+            "Always-on-top HUD status pill & banner overlay (DCS / BMS / Nuclear Option)",
+            settings.hud_overlay_enabled,
         )
         assists_frame = ttk.LabelFrame(form, text="Co-pilot assists & optional simulators")
         assists_frame.pack(fill="x", pady=4)
@@ -1042,6 +1387,14 @@ class ChatWindow:
                         "voice_tts_enabled": voice_tts_enabled.get(),
                         "voice_tts_voice": voice_tts_voice.get(),
                         "voice_tts_radio_filter": voice_tts_radio_filter.get(),
+                        "voice_tts_profile": voice_tts_profile.get(),
+                        "voice_tts_speed": float(voice_tts_speed.get()),
+                        "voice_tts_gain": float(voice_tts_gain.get()),
+                        "voice_tts_output_device": voice_tts_output_device.get().strip(),
+                        "voice_tts_mic_click": voice_tts_mic_click.get(),
+                        "hud_banner_ttl_s": int(hud_banner_ttl.get()),
+                        "hud_overlay_enabled": hud_overlay_enabled.get(),
+                        "world_ring_window_s": float(world_ring_window.get()),
                         "auto_countermeasures": auto_countermeasures.get(),
                         "auto_engine_management": auto_engine_management.get(),
                         "confirm_destructive": {v: k for k, v in CONFIRM_MODE_LABELS.items()}.get(
@@ -1069,28 +1422,49 @@ class ChatWindow:
             if (
                 updated.voice_tts_voice != prev.voice_tts_voice
                 or updated.voice_tts_radio_filter != prev.voice_tts_radio_filter
+                or updated.voice_tts_speed != prev.voice_tts_speed
+                or updated.voice_tts_profile != prev.voice_tts_profile
+                or updated.voice_tts_gain != prev.voice_tts_gain
+                or updated.voice_tts_output_device != prev.voice_tts_output_device
             ):
+                self.speech.interrupt(clear_queue=True)
+                sapi_worker.close_backend_worker(self.speech.backend)
                 self.speech.backend = create_speech_backend(
                     updated.voice_tts_voice,
                     radio_effect=updated.voice_tts_radio_filter,
+                    speed=updated.voice_tts_speed,
+                    profile=updated.voice_tts_profile,
+                    gain=updated.voice_tts_gain,
+                    device_name=updated.voice_tts_output_device,
                 )
+                if updated.voice_tts_enabled:
+                    self.tts_pool.submit(self.speech.warm)
+            self._sync_overlay_visibility()
+            world_state.get_world_engine().set_window_s(updated.world_ring_window_s)
             self.speech.set_muted(not updated.voice_tts_enabled)
             self._sync_toggle_labels(updated)
+            self._last_status_wire = ""
+            self._publish_status(
+                "ok" if updated.voice_tts_enabled else "warn",
+                "READY" if updated.voice_tts_enabled else "MUTED",
+            )
             self.status.set(self._ready_status())
             self._sync_wake()
             window.destroy()
 
-        actions = ttk.Frame(form)
-        actions.pack(fill="x", pady=6)
         ttk.Button(actions, text="Clear saved key", command=clear_saved_key).pack(side="left")
         ttk.Button(actions, text="Save", command=save).pack(side="right")
 
     def _close(self) -> None:
         self.stop.set()
+        self._barge_in()
+        hud_overlay.clear_hud_files(self._hud_folders(), self._next_hud_id())
+        self.hud_overlay.destroy()
         with contextlib.suppress(Exception):
             self.voice.close()
         self._drop_wake()
         self.speech.set_muted(True)
+        sapi_worker.close_backend_worker(self.speech.backend)
         self.api_key = ""
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.tts_pool.shutdown(wait=False, cancel_futures=True)

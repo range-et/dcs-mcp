@@ -29,7 +29,8 @@ from dcsctl.core.voice import normalize_ptt_key, parse_joy_ptt
 def test_hud_banner_formatting_tones_and_wire_validation() -> None:
     assert compact_hud_text("**Lock** sent.\n[Debug] F-14B") == "Lock sent."
     assert compact_hud_text("  [Debug] indented\nHello") == "Hello"
-    assert compact_hud_text("a_b#c*d   e\n\n  f") == "abcd e f"
+    assert compact_hud_text("a _b_#c*d   e\n\n  f") == "a bcd e f"
+    assert compact_hud_text("FA-18C_hornet [CRUISE_NAV]") == "FA-18C_hornet [CRUISE_NAV]"
     assert compact_hud_text("abc", max_chars=0) == ""
     assert compact_hud_text("abc", max_chars=-1) == ""
     assert compact_hud_text("abc", max_chars=1) == "a"
@@ -58,6 +59,7 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
         "Request timed out.",
         "Hook did not accept command.",
         "No speech detected.",
+        "Repeat call required: say 'fox 2, fox 2'.",
     ):
         assert infer_hud_tone(warn_msg) == "warn"
     assert infer_hud_tone("Radar - STT Lock Enemy Ahead: sent.") == "ok"
@@ -72,27 +74,41 @@ def test_hud_banner_formatting_tones_and_wire_validation() -> None:
 
     wire = format_hud_wire("100-1", 8, "ok", "JOKER", "STT Lock sent.")
     assert wire == "100-1\n8\nok\nJOKER\nSTT Lock sent."
-    assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 260).split("\n") == [
+    assert (
+        compact_hud_text("F-18 Radar: sent and released. Aircraft effect unverified; no retry.")
+        == "F-18 Radar: sent."
+    )
+    assert (
+        compact_hud_text(
+            "Gear [Keybind: G]: SENT AND RELEASED. "
+            "AIRCRAFT EFFECT UNVERIFIED; NO RETRY. [Keybind: Shift+G]"
+        )
+        == "Gear: sent."
+    )
+    assert compact_hud_text("Gear [Keybind: G]") == "Gear"
+    assert compact_hud_text("x" * 480) == "x" * 480
+    assert compact_hud_text("x" * 481) == "x" * 477 + "..."
+    assert format_hud_wire("1-0", 0, "listening", "T" * 60, "B" * 520).split("\n") == [
         "1-0",
         "0",
         "listening",
         "T" * 45 + "...",
-        "B" * 217 + "...",
+        "B" * 477 + "...",
     ]
     assert (
-        format_hud_wire("1-30", 30, "thinking", "JOKER", "Wait")
-        == "1-30\n30\nthinking\nJOKER\nWait"
+        format_hud_wire("1-120", 120, "thinking", "JOKER", "Wait")
+        == "1-120\n120\nthinking\nJOKER\nWait"
     )
     with pytest.raises(ValueError, match=r"^Invalid HUD banner ID\.$"):
         format_hud_wire("bad id", 8, "ok", "JOKER", "x")
     with pytest.raises(ValueError, match=r"^Invalid HUD banner ID\.$"):
         format_hud_wire("1" * 65, 8, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.120 seconds\.$"):
         format_hud_wire("1-1", True, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.120 seconds\.$"):
         format_hud_wire("1-1", -1, "ok", "JOKER", "x")
-    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.30 seconds\.$"):
-        format_hud_wire("1-1", 31, "ok", "JOKER", "x")
+    with pytest.raises(ValueError, match=r"^HUD banner TTL must be 0\.\.120 seconds\.$"):
+        format_hud_wire("1-1", 121, "ok", "JOKER", "x")
     with pytest.raises(ValueError, match=r"^Unsupported HUD tone\.$"):
         format_hud_wire("1-1", 5, cast(HudTone, "loud"), "JOKER", "x")
 
@@ -159,7 +175,7 @@ def test_compact_hud_text_properties(text: str, max_chars: int) -> None:
     ttl=st.integers(min_value=0, max_value=30),
     tone=st.sampled_from(["listening", "thinking", "ok", "warn", "error"]),
     title=st.text(max_size=80),
-    body=st.text(max_size=300),
+    body=st.text(max_size=550),
 )
 def test_format_hud_wire_properties(
     banner_id: str, ttl: int, tone: HudTone, title: str, body: str
@@ -171,7 +187,7 @@ def test_format_hud_wire_properties(
     assert int(parts[1]) == ttl
     assert parts[2] == tone
     assert len(parts[3]) <= 48
-    assert len(parts[4]) <= 220
+    assert len(parts[4]) <= 480
 
 
 @given(slot=st.integers(min_value=0, max_value=15), btn=st.integers(min_value=1, max_value=32))

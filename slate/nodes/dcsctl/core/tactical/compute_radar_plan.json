@@ -1,0 +1,41 @@
+{
+  "slate": 3,
+  "name": "compute_radar_plan",
+  "intent": "Compute active air-to-air radar acquisition and multi-target TWS stepping plan (recommended mode ACM/TWS/RWS, range scale NM, antenna elevation angle and slew pulses, gimbal turn callout) from live tactical contacts.",
+  "contract": "CRITICAL: STRICT multi-line PEP-8 (ZERO semicolons `;`, ZERO single-line `if cond: return ...`, ZERO blank lines, ZERO imports, <=36 lines, <=6 branches!). Put `def compute_radar_plan(...)` and every dict literal on ONE single line. CRITICAL: AFTER `if not hostiles: return ...`, `ranked` IS GUARANTEED NON-EMPTY — DO NOT write `if ranked else`, DO NOT write `if not active:`, DO NOT add a second empty check (dead branch fails 100% branch coverage!). hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition and not is_ground_threat(c)]. Next TWO lines MUST be `if not hostiles:` on line 1 and `    return {'count': 0, 'target_index': 0, 'targets': [], 'active': None, 'recommended_mode': 'RWS', 'recommended_range_nm': 40, 'elev_deg': 0.0, 'elev_pulses': 0, 'need_turn': '', 'summary': 'No airborne hostiles detected for radar acquisition.'}` on line 2 (NEVER on the same line as `if not hostiles:`!). ranked: list[dict[str, object]] = []. For c in hostiles: compute bra = compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), rng = float(bra['range_nm']), brg = round(float(bra['bearing_deg'])) % 360, rel = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), alt_ft = int(bra['altitude_ft']), alt_d = alt_ft - round(own_alt_ft), elev = round(max(-60.0, min(60.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, rng * 1852.0))))), 1) on SEPARATE lines, then ranked.append({'name': c.name, 'type_name': c.type_name, 'range_nm': rng, 'bearing_deg': brg, 'rel_deg': rel, 'clock': int(bra['clock']), 'alt_ft': alt_ft, 'alt_delta_ft': alt_d, 'elev_deg': elev}). Sort ranked by (float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))). idx = target_index % len(ranked). active = ranked[idx]. rng_a = float(str(active['range_nm'])). rel_a = int(str(active['rel_deg'])). elev_a = float(str(active['elev_deg'])). mode = 'ACM' if rng_a <= 10.0 else ('TWS' if len(ranked) >= 2 else 'RWS'). scale = next((s for s in (10, 20, 40, 80, 160) if s >= rng_a * 1.25), 160). pulses = max(-4, min(4, round(elev_a / 4.0))). turn_dir = 'right' if rel_a > 0 else 'left'. need_turn = f'Outside radar gimbal ({abs(rel_a)} deg {turn_dir}): turn {turn_dir} to heading {int(str(active[\"bearing_deg\"])):03d}.' if abs(rel_a) > 55 else ''. summary = f'Bandit #{idx + 1}/{len(ranked)} {active[\"type_name\"]}: {active[\"clock\"]} o\\'clock, {rng_a:.1f} NM, {active[\"alt_ft\"]} ft (elev {elev_a:+.1f} deg) -> {mode} {scale} NM.'. Return {'count': len(ranked), 'target_index': idx, 'targets': ranked[:6], 'active': active, 'recommended_mode': mode, 'recommended_range_nm': scale, 'elev_deg': elev_a, 'elev_pulses': pulses, 'need_turn': need_turn, 'summary': summary}.",
+  "check": [
+    "def test_compute_radar_plan():",
+    "    snap = TacticalSnapshot(session='s1', model_time_s=10.0, own_coalition=2, contacts=(TacticalContact(name='b1', type_name='MiG-29A', coalition=1, x=37040.0, y=9000.0, z=0.0), TacticalContact(name='b2', type_name='Su-27', coalition=1, x=55560.0, y=3000.0, z=5000.0)))",
+    "    p0 = compute_radar_plan(snap, 0.0, 0.0, 0.0, 10000.0, 0)",
+    "    assert p0['count'] == 2 and p0['recommended_mode'] == 'TWS' and p0['recommended_range_nm'] == 40 and p0['elev_pulses'] > 0",
+    "    p1 = compute_radar_plan(snap, 0.0, 0.0, 0.0, 10000.0, 1)",
+    "    assert p1['active']['name'] == 'b2'",
+    "    assert compute_radar_plan(TacticalSnapshot(session='s1', model_time_s=1.0), 0.0, 0.0, 0.0, 5000.0)['count'] == 0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/tactical/compute_radar_plan",
+    "state": "passed",
+    "timestamp": 1798471745928,
+    "sourceHash": "sha256:9f12045a08308414b972ada2ef694cc59b71eb5eaee12864b42892cbfe49dcd9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 14,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/tactical/TacticalSnapshot",
+    "dcsctl/core/tactical/TacticalContact",
+    "dcsctl/core/tactical/compute_bra",
+    "dcsctl/core/tactical/is_ground_threat"
+  ],
+  "codeFile": "compute_radar_plan.py",
+  "codeHash": "sha256:9f12045a08308414b972ada2ef694cc59b71eb5eaee12864b42892cbfe49dcd9"
+}

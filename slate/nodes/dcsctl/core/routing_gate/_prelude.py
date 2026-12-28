@@ -2,7 +2,7 @@
 """Zero-latency deterministic complexity gate routing turns to slimmed local LLM or cloud."""
 
 RouteTarget = Literal["local", "cloud"]
-LocalMode = Literal["none", "command", "power"]
+LocalMode = Literal["none", "command", "power", "checklist", "vector"]
 
 LOCAL_MAX_WORDS = 8
 LOCAL_MAX_CANDIDATES = 5
@@ -11,7 +11,7 @@ _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNOR
 _OPS_OR_COMPLEX_RE = re.compile(
     r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
     r"radio|atc(?!\s+(?:on|off|engage|disengage|toggle))|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
-    r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
+    r"mission|spawn|highlight|where|show|workflow|workflows|keybind|keybinds|binding|bindings|hotkey|hotkeys|procedure|checklist|countermeasure|"
     r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
     r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
     r"proceed|execute|approved|do\s+it|cancel|abort|stop|negative|disregard|"
@@ -36,4 +36,13 @@ LOCAL_SYSTEM_COMMAND = (
 LOCAL_SYSTEM_POWER = (
     "You map one short aircraft power preset phrase to set_power_mode. "
     "Call set_power_mode with the exact normalized mode shown below, or call escalate if uncertain."
+)
+LOCAL_SYSTEM_CHECKLIST = (
+    "You map a pilot cockpit workflow request to coach_procedure. "
+    "Call coach_procedure with the exact suggested action, procedure, and coach_mode below, "
+    "or call escalate ONLY if the request does not match."
+)
+LOCAL_SYSTEM_VECTOR = (
+    "You map a navigation vector/heading/range request to get_vector. "
+    "Call get_vector with the exact suggested target below, or call escalate if uncertain."
 )

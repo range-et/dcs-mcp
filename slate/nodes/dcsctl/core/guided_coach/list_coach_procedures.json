@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "list_coach_procedures",
+  "intent": "List all executable cockpit checklists (coach and auto-execute) available for the given aircraft and simulator so small/local LLMs can pick one directly.",
+  "contract": "STRICT JPL-60 <= 18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use COACH_AIRCRAFT_ALIASES, COACH_PROCEDURES (all in scope). Signature: def list_coach_procedures(aircraft: str, sim: str = 'dcs') -> list[dict[str, object]]:. raw_ac = aircraft.strip(); sim_l = sim.strip().lower(). ac = 'BMS_F16' if sim_l == 'bms' else ('NUCLEAR_OPTION' if sim_l == 'nuclear_option' else COACH_AIRCRAFT_ALIASES.get(raw_ac, raw_ac)). procs = COACH_PROCEDURES.get(ac). If not procs: return []. Return [{'procedure_id': pid, 'title': title, 'steps': len(steps), 'exit_criteria': exit_crit} for pid, (title, exit_crit, steps) in procs.items()].",
+  "check": [
+    "def test_list_coach_procedures():",
+    "    f18 = list_coach_procedures('FA-18C_hornet')",
+    "    assert any(p['procedure_id'] == 'lock_next_target' for p in f18) and len(f18) >= 8",
+    "    bms = list_coach_procedures('F-16C_50', sim='bms')",
+    "    assert any(p['procedure_id'] == 'lock_next_target' for p in bms)",
+    "    assert list_coach_procedures('UnknownJet') == []"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/guided_coach/list_coach_procedures",
+    "state": "passed",
+    "timestamp": 1798453071408,
+    "sourceHash": "sha256:34a7a643363be3e0d573626b362f8af2e7e1b2676d5ecbf2ca9e8f814a501c9d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "uses": [
+    "dcsctl/core/guided_coach/_prelude"
+  ],
+  "codeFile": "list_coach_procedures.py",
+  "codeHash": "sha256:34a7a643363be3e0d573626b362f8af2e7e1b2676d5ecbf2ca9e8f814a501c9d"
+}

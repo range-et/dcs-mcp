@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "interrupt",
+  "classOwner": "dcsctl/adapters/tts/WindowsSapiBackend",
+  "intent": "Immediately interrupt any active WindowsSapiBackend speech playback for sub-100 ms barge-in.",
+  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if across 2 lines (NO E701!). Use contextlib (in scope). Signature: def interrupt(self) -> None:. self._cancel.set(). If self._worker is not None: self._worker.cancel(). For proc in list(self._ps_procs): with contextlib.suppress(OSError): proc.terminate(). Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True); b.interrupt(); assert b._cancel.is_set()",
+  "check": [
+    "def test_interrupt():",
+    "    b = WindowsSapiBackend(female=True)",
+    "    b.interrupt()",
+    "    assert b._cancel.is_set()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/interrupt",
+    "state": "passed",
+    "timestamp": 1798488213262,
+    "sourceHash": "sha256:3e9b5c0eeb67e63153625575a4ce7317c5caca2adab997e0089f7d9563d1eed9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "imports": [
+    "import contextlib"
+  ],
+  "uses": [
+    "dcsctl/adapters/tts/WindowsSapiBackend/__init__"
+  ],
+  "codeFile": "interrupt.py",
+  "codeHash": "sha256:3e9b5c0eeb67e63153625575a4ce7317c5caca2adab997e0089f7d9563d1eed9"
+}

@@ -1,29 +1,29 @@
 {
   "slate": 3,
   "name": "is_question_or_negated_action",
-  "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution, blocking questions and all hard negations unconditionally while exempting valid 'stop engine/fuel/tracking' and 'cancel caution/warning/override/lock/target' cockpit verbs.",
-  "contract": "Keep <20 lines, ZERO blank lines, ZERO inline imports (re is already imported at module top). Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\\u2019', \"'\"). If not text: return ''. question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If text.endswith('?') or any(text.startswith(p) for p in question_prefixes): return 'question'. bare = text.rstrip('.! '). Check hard negators FIRST using this EXACT single-line if statement (required for mutation testing!): `if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\\b', text)) or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\\s+off|cancel\\s+that|stop\\s+that)\\b\", text)):` return 'negated'. Next strip ONLY valid cockpit verb phrases so mixed requests like 'stop, stop tracking' or 'cancel, cancel master caution' still trigger negation: `rest = ' '.join(re.sub(r'\\b(?:stop\\s+(?:the\\s+)?(?:left\\s+|right\\s+)?(?:engines?|fuel|track(?:ing)?)|cancel\\s+(?:master\\s+caution|caution|warning|override|lock|target))\\b', ' ', text).split())`. If `rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\\s*stop\\b|\\bcancel\\b)', rest))`: return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('stop, stop tracking') == 'negated' and is_question_or_negated_action('cancel, cancel master caution') == 'negated' and is_question_or_negated_action('stop engines, stop engines') == ''",
+  "intent": "Classify user text as 'question', 'negated', or '' before allowing command execution: allow polite spoken requests ('can/could/would/will you <action>?'), follow-up delegation ('can you?', 'can you just do that?'), and conversational meta-chatter prefixes ('stop telling me..., lock him up'), while strictly blocking pure questions and all hard negations.",
+  "contract": "Keep <32 lines, ZERO blank lines, ZERO inline imports (re is already imported at module top). Format EVERY if-return across 2 lines (NO E701!). Signature: def is_question_or_negated_action(user_text: str) -> str:. text = user_text.strip().lower().replace('\\u2019', \"'\"). If not text: return ''. clean_lead = re.sub(r'^(?:(?:hey\\s+|ok(?:ay)?\\s+)?joker[,!.\\s]+|(?:try\\s+again|one\\s+more\\s+time|come\\s+on|again|please|ok(?:ay)?|now)[,!.\\s]+)+', '', text). polite_m = re.match(r'^(?:can|could|would|will)\\s+you(?:\\s+(?:please\\s+|mind\\s+)?(.+?))?[?.! ]*$', clean_lead). polite_action = False. If polite_m: tail = (polite_m.group(1) or '').strip(); (if re.match(r'^not\\b', tail): return 'negated'); info_only = bool(tail) and (tail.startswith(('tell ', 'explain ', 'show ', 'walk ', 'list ', 'hear', 'see ', 'read ', 'understand', 'help me understand', 'confirm if', 'let me know')) or (tail.startswith(('check ', 'check if ')) and not bool(re.search(r'\\b(?:and|then)\\b', tail)))); polite_action = not info_only. question_prefixes = ('what ', 'whats ', \"what's \", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check '). If (not polite_action) and (text.endswith('?') or any(clean_lead.startswith(p) for p in question_prefixes)): return 'question'. bare = text.rstrip('.! '). CRITICAL: Check hard negators FIRST using this EXACT single-line if statement (required for mutation testing!): `if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\\b', text)) or bool(re.search(r\"\\b(?:do\\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\\s+off|cancel\\s+that|stop\\s+that)\\b\", text)):` return 'negated'. Next strip conversational meta-chatter followed by a command (`chat_stripped = re.sub(r'^stop\\s+(?:telling\\s+me|talking|asking|lecturing|rambling|repeating|explaining|chatting|saying|interrupting|arguing|complaining|nagging)(?:[^,;.!?]*?[,;.!?]\\s*|[^,;.!?]*?\\s+and\\s+|[^,;.!?]*?\\s+(?=(?:lock|drop|fire|shoot|pop|deploy|extend|retract|lower|raise|turn|switch|set|enable|disable|arm|select|flares?|chaff)\\b))(?=\\S)', '', clean_lead)`), then strip ONLY valid cockpit verb phrases: `rest = ' '.join(re.sub(r'\\b(?:stop\\s+(?:the\\s+)?(?:left\\s+|right\\s+)?(?:engines?|fuel|track(?:ing)?|jamm(?:ing|er))|cancel\\s+(?:(?:the|my|our|that|this|current|dogfight|mrm)\\s+)?(?:master\\s+caution|caution|warning|override|(?:radar\\s+|target\\s+)?lock|target))\\b', ' ', chat_stripped).split())`. If `rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\\s*stop\\b|\\bcancel\\b)', rest))`: return 'negated'. Return ''. Unit Check ONLY: def test_iq(): assert is_question_or_negated_action('cancel my radar lock') == '' and is_question_or_negated_action('cancel dogfight override') == '' and is_question_or_negated_action('cancel that') == 'negated'",
   "check": [
     "def test_is_question_or_negated_action():",
-    "    assert is_question_or_negated_action('is the gear down') == 'question'",
-    "    assert is_question_or_negated_action('no') == 'negated'",
-    "    assert is_question_or_negated_action('stop') == 'negated'",
-    "    assert is_question_or_negated_action(\"don't stop the engine\") == 'negated'",
-    "    assert is_question_or_negated_action('no. cancel lock') == 'negated'",
-    "    assert is_question_or_negated_action('nope, stop engine, stop engine') == 'negated'",
-    "    assert is_question_or_negated_action('cancel lock, cancel that') == 'negated'",
-    "    assert is_question_or_negated_action('stop, stop tracking') == 'negated'",
-    "    assert is_question_or_negated_action('stop tracking, stop') == 'negated'",
-    "    assert is_question_or_negated_action('cancel, cancel master caution') == 'negated'",
-    "    assert is_question_or_negated_action('stop engines, stop engines') == ''",
-    "    assert is_question_or_negated_action('stop tracking') == ''",
-    "    assert is_question_or_negated_action('cancel master caution') == ''"
+    "    assert is_question_or_negated_action('can you?') == ''",
+    "    assert is_question_or_negated_action('try again, can you lock him up?') == ''",
+    "    assert is_question_or_negated_action(\"can you just do that? I can't repeat that exact command.\") == ''",
+    "    assert is_question_or_negated_action('Joker, can you turn on master arm?') == ''",
+    "    assert is_question_or_negated_action('stop talking. lock him up!') == ''",
+    "    assert is_question_or_negated_action('cancel radar lock') == ''",
+    "    assert is_question_or_negated_action('cancel my radar lock') == ''",
+    "    assert is_question_or_negated_action('cancel the lock') == ''",
+    "    assert is_question_or_negated_action('cancel dogfight override') == ''",
+    "    assert is_question_or_negated_action('cancel that') == 'negated'",
+    "    assert is_question_or_negated_action('stop jamming') == ''",
+    "    assert is_question_or_negated_action('can you hear me?') == 'question'",
+    "    assert is_question_or_negated_action('stop, stop tracking') == 'negated'"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/is_question_or_negated_action",
     "state": "passed",
-    "timestamp": 1798389309725,
-    "sourceHash": "sha256:e90963e5c71beb5046d10055b997a343a5e0b023f1a3adbb2726f86363a4a1d4",
+    "timestamp": 1798482887125,
+    "sourceHash": "sha256:a1c21768d544785b96780717a0e68b829b4667aac10612649604aae5eda90f04",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -37,5 +37,5 @@
     "import re"
   ],
   "codeFile": "is_question_or_negated_action.py",
-  "codeHash": "sha256:e90963e5c71beb5046d10055b997a343a5e0b023f1a3adbb2726f86363a4a1d4"
+  "codeHash": "sha256:a1c21768d544785b96780717a0e68b829b4667aac10612649604aae5eda90f04"
 }

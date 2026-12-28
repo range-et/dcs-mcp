@@ -9,7 +9,20 @@ from pathlib import Path
 def render(css: str) -> tuple[str, str]:
     dark_block = css.split(":root {", 1)[1].split("}", 1)[0]
     light_block = css.split('[data-strata="light"] {', 1)[1].split("}", 1)[0]
-    keys = ("bg", "layer-01", "text-primary", "text-secondary", "info", "success", "warning")
+    keys = (
+        "bg",
+        "layer-01",
+        "text-primary",
+        "text-secondary",
+        "info",
+        "info-text",
+        "success",
+        "success-text",
+        "warning",
+        "warning-text",
+        "error-text",
+        "end-text",
+    )
     dark = dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", dark_block))
     light = dark | dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", light_block))
     themes = {

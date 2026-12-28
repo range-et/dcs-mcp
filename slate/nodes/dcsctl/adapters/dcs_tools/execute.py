@@ -6,7 +6,7 @@ def execute(
     session: str,
     stop: threading.Event,
     *,
-    user_text: str = '',
+    user_text: str = "",
 ) -> str:
     if stop.is_set():
         raise InterruptedError('Command cancelled.')
@@ -50,6 +50,8 @@ def execute(
         return f"Gear {gear}: {result['reason']}; confirmed={result['confirmed']}"
     action = tool.proposal({'value': value} if tool.value_schema else {})
     out = catalog_tools.execute(profile, aircraft, action, stop, session)
+    if tool.source != 'axis':
+        highlight.auto_box_control(profile, aircraft, tool.label)
     key = ' '.join(tool.label.lower().split()).removeprefix('toggle ').removeprefix('cycle ')
     binds = load_keybind_map(profile, aircraft).get(key)
     return f"{out} [Keybind: {', '.join(binds)}]" if binds else out

@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "advance_coach_session",
+  "intent": "Advance a CoachSession to the next step and mark it completed once all steps are done.",
+  "contract": "STRICT JPL-60 <= 12 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use CoachSession (in scope). Signature: def advance_coach_session(coach: CoachSession) -> CoachSession:. If coach.completed or coach.current_index + 1 >= len(coach.steps): return coach.model_copy(update={'current_index': len(coach.steps), 'completed': True}). Return coach.model_copy(update={'current_index': coach.current_index + 1, 'completed': False}).",
+  "check": [
+    "def test_advance_coach_session():",
+    "    s = CoachSession(procedure_id='aa', title='AA', aircraft='FA-18C_hornet', steps=(CoachStep(step_index=0, title='A', instruction='A'), CoachStep(step_index=1, title='B', instruction='B')))",
+    "    s1 = advance_coach_session(s)",
+    "    assert s1.current_index == 1 and s1.completed is False",
+    "    s2 = advance_coach_session(s1)",
+    "    assert s2.current_index == 2 and s2.completed is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/guided_coach/advance_coach_session",
+    "state": "passed",
+    "timestamp": 1798450973841,
+    "sourceHash": "sha256:0cef4d66fde01a86af1f9561c23bc4cdd6c451876cf7f83eb1e0efbc4ec60fb6",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/guided_coach/CoachStep",
+    "dcsctl/core/guided_coach/CoachSession"
+  ],
+  "codeFile": "advance_coach_session.py",
+  "codeHash": "sha256:0cef4d66fde01a86af1f9561c23bc4cdd6c451876cf7f83eb1e0efbc4ec60fb6"
+}

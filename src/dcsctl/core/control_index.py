@@ -57,9 +57,9 @@ QUERY_SYNONYM_GROUPS: tuple[frozenset[str], ...] = (
     frozenset({"landing", "taxi", "strobe", "anticollision", "beacon", "flood", "console", "nvg", "night"}),
     frozenset({"startup", "start", "crank", "apu", "battery", "power", "pwr"}),
     frozenset({"chaff", "flare", "cms", "cmds", "countermeasure", "dispense", "dispenser"}),
-    frozenset({"airbrake", "speedbrake", "brake", "spd", "brk", "board", "boards", "drag", "slow"}),
+    frozenset({"airbrake", "speedbrake", "brake", "break", "spd", "brk", "board", "boards", "drag", "slow"}),
     frozenset({"master", "arm", "hot", "safe"}),
-    frozenset({"radar", "wcs", "awg", "tid", "ddd", "lock", "fcr", "tdc", "designator", "tms", "depress", "target"}),
+    frozenset({"radar", "wcs", "awg", "tid", "ddd", "lock", "fcr", "tdc", "designator", "tms", "depress", "target", "aacq", "hacq", "scs", "sensor"}),
     frozenset({"unlock", "undesignate", "deselect", "break", "clear", "cancel"}),
     frozenset({"gun", "guns", "cannon", "dogfight", "bfm", "bore", "vertical"}),
     frozenset({"jhmcs", "hmcs", "hmd", "helmet"}),
@@ -146,7 +146,7 @@ class ControlEntry(StrictModel):
 
 # slate: nodes/dcsctl/core/control_index/expand_query_tokens
 # intent: Split a query into primary keywords and synonym-expanded tokens using QUERY_STOP_WORDS and QUERY_SYNONYM_GROUPS.
-# contract: Keep <24 lines, ZERO blank lines, ZERO trailing spaces, ZERO import lines inside the function body (re, QUERY_STOP_WORDS, QUERY_SYNONYM_GROUPS are already in scope). Normalize phrases: q_norm = query.lower(); q_norm = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', q_norm); q_norm = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', q_norm); q_norm = re.sub(r'\ba/p\b', ' ap ', q_norm); q_norm = re.sub(r'\bltd/r\b', ' ltdr ', q_norm); q_norm = re.sub(r'\btail[\s-]*hook\b', ' hook ', q_norm); q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm). primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}. seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}. If 'brake' in seed and 'lock' in seed: primary.discard('brake'); primary.add('break'); seed.discard('brake'); seed.add('break'). expanded = set(seed). For group in QUERY_SYNONYM_GROUPS: (if seed & group: expanded |= group). Return (primary, expanded). In Unit Check, write ONLY: def test_eqt(): assert 'position' in expand_query_tokens('nav lights')[1] and 'hook' in expand_query_tokens('drop the tailhook')[0] and 'electro' in expand_query_tokens('shkval on')[1]
+# contract: Keep <24 lines, ZERO blank lines, ZERO trailing spaces, ZERO import lines inside the function body (re, QUERY_STOP_WORDS, QUERY_SYNONYM_GROUPS are already in scope). Normalize phrases: q_norm = query.lower(); q_norm = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', q_norm); q_norm = re.sub(r'\bair[\s-]+to[\s-]+air\b|\ba[-/]a\b', ' aa ', q_norm); q_norm = re.sub(r'\ba/p\b', ' ap ', q_norm); q_norm = re.sub(r'\bltd/r\b', ' ltdr ', q_norm); q_norm = re.sub(r'\btail[\s-]*hook\b', ' hook ', q_norm); q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm). primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}. seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}. If 'lock' in seed and (seed & {'brake', 'drop', 'release'}): primary.discard('brake'); primary.add('break'); seed.discard('brake'); seed.add('break'). expanded = set(seed). For group in QUERY_SYNONYM_GROUPS: (if seed & group: expanded |= group). Return (primary, expanded). In Unit Check, write ONLY: def test_eqt(): assert 'position' in expand_query_tokens('nav lights')[1] and 'undesignate' in expand_query_tokens('drop radar lock')[1] and 'electro' in expand_query_tokens('shkval on')[1]
 def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     q_norm = query.lower()
     q_norm = re.sub(r'\bair[\s-]+to[\s-]+ground\b|\ba[-/]g\b', ' ag ', q_norm)
@@ -157,7 +157,7 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm)
     primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}
     seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}
-    if 'brake' in seed and 'lock' in seed:
+    if 'lock' in seed and (seed & {'brake', 'drop', 'release'}):
         primary.discard('brake')
         primary.add('break')
         seed.discard('brake')

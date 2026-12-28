@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "debrief_report",
   "intent": "Query request traces, linked pilot feedback, and LLM spend summary for a chat and format a debrief report (#60).",
-  "contract": "Keep <25 lines. Call _ensure_schema(store). With store.connect() as db: tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]; fb_rows = [dict(r) for r in db.execute('SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance FROM feedback f LEFT JOIN traces t ON t.id = f.request_id WHERE f.chat=? ORDER BY f.seq', (chat,)).fetchall()]. base = format_debrief(tr_rows, fb_rows); u = usage_summary(store). Return f\"{base}\\n{u['summary']}\" if u['total_calls'] > 0 else base. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_dr(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert 'No recorded' in debrief_report(s, c)",
+  "contract": "Keep <25 lines. Call _ensure_schema(store). With store.connect() as db: tr_rows = [dict(r) for r in db.execute('SELECT * FROM traces WHERE chat=? ORDER BY created', (chat,)).fetchall()]; fb_rows = [dict(r) for r in db.execute('SELECT f.request_id, f.verdict, f.note, t.aircraft, t.utterance FROM feedback f LEFT JOIN traces t ON t.id = f.request_id WHERE f.chat=? ORDER BY f.seq', (chat,)).fetchall()]. base = format_debrief(tr_rows, fb_rows); u = usage_summary(store). Return f\"{base}\\n{u['summary']}\" if (u['total_calls'] + int(u.get('zero_llm_calls', 0))) > 0 else base. CRITICAL: Write ZERO import statements in BOTH Implementation and Unit Check! In Unit Check, write ONLY: def test_dr(tmp_path): s = ChatStore(tmp_path); c = s.new_chat(); assert 'No recorded' in debrief_report(s, c)",
   "context": [
     "dcsctl/adapters/trace_store/_ensure_schema",
     "dcsctl/adapters/trace_store/usage_summary"
@@ -16,8 +16,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/trace_store/debrief_report",
     "state": "passed",
-    "timestamp": 1798310081596,
-    "sourceHash": "sha256:666607055a0a36383e4fd05cb39c0fa75da5788091c4832f359ae3c3061e0609",
+    "timestamp": 1798470810603,
+    "sourceHash": "sha256:02958abb3b4fc8d6760debef2541fabd210b0473241d47a3db90ab35a2b1aa65",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -32,5 +32,5 @@
     "from dcsctl.core.trace_record import format_debrief"
   ],
   "codeFile": "debrief_report.py",
-  "codeHash": "sha256:666607055a0a36383e4fd05cb39c0fa75da5788091c4832f359ae3c3061e0609"
+  "codeHash": "sha256:02958abb3b4fc8d6760debef2541fabd210b0473241d47a3db90ab35a2b1aa65"
 }

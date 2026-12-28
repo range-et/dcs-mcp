@@ -230,8 +230,12 @@ async def test_mcp_stdio_handshake_and_tools(tmp_path: Path) -> None:
             "set_auto_cms",
             "set_engine_assist",
             "set_power_mode",
+            "get_vector",
+            "browse_command_tree",
+            "coach_procedure",
             "flight_context",
             "recent_traces",
+            "spend_report",
             "ask_joker",
         }
         # Refresh mtime right before simulator_status to avoid a cold-start 3s TTL race.
@@ -259,8 +263,13 @@ async def test_mcp_tools_share_the_chat_service(
         "dump_controls",
         "telemetry_fields",
         "observe",
+        "get_vector",
+        "browse_command_tree",
     ):
-        monkeypatch.setattr(dcs_tools, target, lambda *_a: {"observed": "true"})
+        monkeypatch.setattr(dcs_tools, target, lambda *_a, **_kw: {"observed": "true"})
+    from dcsctl.adapters import flight_engineer  # noqa: PLC0415
+
+    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a, **_kw: "Step 1/4")
     monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "sent")
     monkeypatch.setattr(slash_commands, "reply", lambda *_a: "choose an option")
     cases: list[tuple[str, dict[str, Any]]] = [
@@ -273,6 +282,12 @@ async def test_mcp_tools_share_the_chat_service(
         ("dump_controls", {"aircraft": "F-14B"}),
         ("search_telemetry", {}),
         ("read_telemetry", {"identifiers": ["FUEL"]}),
+        ("get_vector", {"target": "bandit"}),
+        ("browse_command_tree", {"branch": "bvr_radar", "aircraft": "FA-18C_hornet"}),
+        (
+            "coach_procedure",
+            {"action": "start", "procedure": "aa_lock", "aircraft": "FA-18C_hornet"},
+        ),
         ("execute_command", {"command_id": "a", "aircraft": "a", "session": "a"}),
         ("command_prompt", {"text": "/gear", "conversation_id": "a"}),
     ]

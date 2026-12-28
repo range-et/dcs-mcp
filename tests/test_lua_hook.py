@@ -1114,3 +1114,219 @@ def test_nearest_carrier_relative_telemetry_and_guards(lua: Any) -> None:
     lua.execute("obj_allowed = false; now = now + 1.0; callbacks.onSimulationFrame()")
     st3 = lua.globals().files["test/dcsctl\\status.txt"]
     assert "flight.carrier.name=" not in st3
+
+
+def test_hornet_gun_trigger_holds_for_missile_launch_delay(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "Gun Trigger - SECOND DETENT (Press to shoot)", 1.0)
+    lua.execute(
+        "binding.category = 'Stick'; binding.cockpit_device_id = 13; binding.down = 3002; "
+        "binding.up = 3002; binding.value_up = 0.0"
+    )
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    assert "bind device pending release" in lua.globals().request(
+        "1 1234-10000-0 2 11 bind device\n"
+    )
+    assert len(lua.globals().device_calls) == 1
+    # At +0.5 s trigger is STILL held (1.15 s dwell for AIM-7/AIM-120 launch delay)
+    lua.execute("now = now + 0.5; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 1
+    # At +1.2 s total trigger releases cleanly
+    lua.execute("now = now + 0.7; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 2
+    assert lua.globals().device_calls[2][3] == 0.0
+    assert "sent and released" in lua.globals().files["test/dcsctl\\status.txt"]
+
+
+def test_concurrent_bindings_and_incoming_missile_export(lua: Any) -> None:
+    cockpit_ready(lua, "FA-18C_hornet", "Dispense Switch - Forward(CHAFF)/Center(OFF)", 1.0)
+    lua.execute("""
+      local b1 = {
+        hash='trig', name='Gun Trigger - SECOND DETENT (Press to shoot)',
+        category='Stick', cockpit_device_id=13, down=3002, value_down=1.0, up=3002, value_up=0.0
+      }
+      local b2 = {
+        hash='aacq', name='Sensor Control Switch - Right',
+        category='HOTAS', cockpit_device_id=13, down=3008, value_down=1.0, up=3008, value_up=0.0
+      }
+      package.loaded['Input.Data'].getProfileKeyCommands = function() return {b1, b2} end
+      Export.LoGetSelfData = function()
+        return { Name='FA-18C_hornet', CoalitionID=2, Heading=0.0, Position={x=0, y=3000, z=0} }
+      end
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return true end
+      msl_x = 8000.0
+      Export.LoGetWorldObjects = function()
+        return {
+          [101] = {
+            Name='SA3M9M', CoalitionID=1,
+            Type={level1=4, level2=4, level3=34, level4=1},
+            Position={x=msl_x, y=3000, z=8000.0}
+          },
+          [102] = {
+            Name='AIM_7', CoalitionID=2,
+            Type={level1=4, level2=4, level3=7, level4=1},
+            Position={x=2000, y=3000, z=0}
+          },
+        }
+      end
+    """)
+    assert "ready" in lua.globals().request("1 1234-10000-0 1 10 catalog FA-18C_hornet\n")
+    # Concurrent bindings: aacq fires while 1.15s trigger hold is still pending release!
+    assert "bind trig pending release" in lua.globals().request("1 1234-10000-0 2 11 bind trig\n")
+    assert "bind aacq pending release" in lua.globals().request("1 1234-10000-0 3 11 bind aacq\n")
+    assert len(lua.globals().device_calls) == 2
+    lua.execute("now = now + 0.3; callbacks.onSimulationFrame()")
+    assert len(lua.globals().device_calls) == 4
+
+    # Closing hostile SA3M9M exports missile_launch=true, relative bearing (~45 deg), range & type
+    lua.execute("msl_x = 7000.0; now = now + 0.6; callbacks.onSimulationFrame()")
+    st = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.threat.missile_launch=true" in st
+    assert "flight.threat.missile_type=SA3M9M" in st
+    assert "flight.threat.bearing_frame=relative" in st
+    assert "flight.threat.missile_range_nm=" in st
+
+
+def test_hook_fps_optimizations_and_mission_waypoint_export(lua: Any) -> None:
+    lua.execute("""
+      world_calls = 0
+      self_calls = 0
+      Export.LoGetSelfData = function()
+        self_calls = self_calls + 1
+        return { Name='F-14BU', CoalitionID=2, Heading=0.0, Position={x=0, y=5000, z=0} }
+      end
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return true end
+      Export.LoGetWorldObjects = function()
+        world_calls = world_calls + 1
+        return {
+          [201] = {
+            Name='CVN-74 Stennis', CoalitionID=2,
+            Type={level1=3, level2=12, level3=12, level4=1},
+            Position={x=50, y=0, z=0}, Heading=0.0
+          }
+        }
+      end
+      net = {
+        dostring_in = function(env, code)
+          if code:find('WAYPOINT') then
+            return (
+              'PLAYER\\t2\\tPlayer - F-14\\n'
+              .. 'WAYPOINT\\tWP1\\t10000.0\\t6000.0\\t20000.0\\n'
+              .. 'WAYPOINT\\tIP\\t84721.0\\t6000.0\\t94261.0\\n'
+              .. 'WAYPOINT\\tST\\t98000.0\\t120.0\\t105000.0'
+            )
+          end
+          return ''
+        end
+      }
+      callbacks.onSimulationStart()
+      callbacks.onSimulationFrame()
+      -- 10 high-FPS frames within 0.1s after initial tick must invoke LoGetSelfData ZERO times
+      self_calls = 0
+      for i = 1, 10 do
+        now = now + 0.01
+        callbacks.onSimulationFrame()
+      end
+    """)
+    assert lua.globals().self_calls == 0
+    # One 0.5s telemetry tick calls LoGetWorldObjects ONCE (shared by carrier + missile scan)
+    lua.execute("world_calls = 0; now = now + 0.6; callbacks.onSimulationFrame()")
+    assert lua.globals().world_calls == 1
+    assert "tactical ready" in lua.globals().request("1 1234-10000-0 1 11 tactical\n")
+    tsv = lua.globals().files["test/dcsctl\\tactical.tsv"]
+    assert "PLAYER\t2\tPlayer - F-14" in tsv
+    assert "WAYPOINT\tIP\t84721.0\t6000.0\t94261.0" in tsv
+    assert "WAYPOINT\tST\t98000.0\t120.0\t105000.0" in tsv
+
+
+def test_round5_lua_ir_missile_no_radar_lock_and_client_group_waypoints(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      msl_x = 12000.0
+      Export.LoGetSelfData = function()
+        return { Name='FA-18C_hornet', CoalitionID=2, Heading=0.0, Position={x=0, y=5000, z=0} }
+      end
+      Export.LoGetTWSInfo = function() return { Emitters = {} } end
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return true end
+      Export.LoGetWorldObjects = function()
+        return {
+          [901] = {
+            Name='R-73', CoalitionID=1,
+            Type={level1=4, level2=4, level3=7, level4=1},
+            Position={x=msl_x, y=5000, z=0}
+          }
+        }
+      end
+      callbacks.onSimulationStart()
+      callbacks.onSimulationFrame()
+      msl_x = 11500.0; now = now + 0.6; callbacks.onSimulationFrame()
+    """)
+    st = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.threat.missile_launch=true" in st
+    assert "flight.threat.missile_type=R-73" in st
+    assert "flight.threat.radar_lock=false" in st
+
+    # Verify mission Lua snippet prefers exact Client group over an unrelated Player-skill group
+    lua.execute("""
+      captured_mission_code = nil
+      net = {
+        dostring_in = function(env, code)
+          if code:find('WAYPOINT') then captured_mission_code = code end
+          return ''
+        end
+      }
+      request('1 1234-10000-0 9 11 tactical\\n')
+    """)
+    code = lua.globals().captured_mission_code
+    assert isinstance(code, str)
+    lua.execute("""
+      env = {
+        mission = {
+          coalition = {
+            blue = {
+              country = {
+                [1] = {
+                  plane = {
+                    group = {
+                      [1] = {
+                        name = 'Viper-1',
+                        units = { [1] = { name = 'Viper-1-1', skill = 'Player' } },
+                        route = {
+                          points = { [1] = { name = 'VIPER_WRONG_WP', x = 1, alt = 0, y = 1 } }
+                        }
+                      },
+                      [2] = {
+                        name = 'Hornet-2',
+                        units = { [1] = { name = 'Hornet-2-1', skill = 'Client' } },
+                        route = {
+                          points = {
+                            [1] = { name = 'HORNET_RIGHT_WP', x = 100, alt = 500, y = 200 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      world = {
+        getPlayer = function()
+          return {
+            getCoalition = function() return 2 end,
+            getName = function() return 'Hornet-2-1' end,
+            getGroup = function() return { getName = function() return 'Hornet-2' end } end,
+            getController = function() return nil end
+          }
+        end,
+        getAirbases = function() return {} end
+      }
+      coalition = {}
+    """)
+    out = lua.eval(f"(function()\n{code}\nend)()")
+    assert "WAYPOINT\tHORNET_RIGHT_WP\t100.0\t500.0\t200.0" in out
+    assert "VIPER_WRONG_WP" not in out

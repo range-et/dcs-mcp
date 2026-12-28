@@ -33,7 +33,7 @@ def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Bi
     path = dcs_dir / "dcsctl" / f"catalog-{aircraft}.tsv"
     session = bridge_status(dcs_dir).get("session", "")
     if refresh or not path.exists():
-        with _action_lock(dcs_dir):
+        with _action_lock(dcs_dir, wait_s=1.8):
             sequence = send_request(dcs_dir, f"catalog {aircraft}", expected_session=session)
             _wait(dcs_dir, session, sequence, f"catalog {aircraft} ready", threading.Event())
     data = path.read_text(encoding="utf-8")
@@ -89,7 +89,7 @@ def execute(  # noqa: PLR0913 - explicit session and authorization boundary
     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)
     if binding is None or binding.unavailable or identifier.startswith("axis_"):
         raise InvalidInputError(binding.unavailable if binding else "Unknown native binding.")
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before command.")
         sequence = send_request(dcs_dir, f"bind {identifier}", expected_session=expected_session)
@@ -117,7 +117,7 @@ def execute_axis(  # noqa: PLR0913, PLR0917 - explicit authorization and session
     binding = next((b for b in catalogue(dcs_dir, aircraft) if b.identifier == identifier), None)
     if binding is None or binding.unavailable or not identifier.startswith("axis_"):
         raise InvalidInputError("Unknown or unavailable axis.")
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before axis command.")
         wire = f"axis {identifier}_{value:.6f}"
@@ -167,7 +167,7 @@ def execute_jester(  # noqa: PLR0913, PLR0917 - explicit session and authorizati
     # The only indefinite proxy action is BU IR lasing; require its bounded duration form.
     if identifier == "10047" and value < 0:
         raise InvalidInputError("Use a bounded lasing duration (0 to 1), not indefinite lasing.")
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if live_session(dcs_dir, aircraft) != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before command.")
         wire = f"jester {identifier}_{value:.6f}"
@@ -189,7 +189,7 @@ def execute_view(  # noqa: PLR0913 - explicit session and authorization boundary
 ) -> str:
     if not allow or stop.is_set():
         raise InvalidInputError("View commands are disabled or cancelled.")
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before view command.")
         wire = f"view {command_id}"
@@ -211,7 +211,7 @@ def execute_radio_menu(
     if not allow or stop.is_set() or not command_ids:
         raise InvalidInputError("Radio commands require opt-in and at least one menu step.")
     payload = ",".join(str(cid) for cid in command_ids)
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before radio command.")
         wire = f"radio {payload}"

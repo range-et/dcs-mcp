@@ -2,10 +2,34 @@
   "slate": 3,
   "name": "speak_next",
   "classOwner": "dcsctl/adapters/tts/SpeechQueue",
-  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend.",
-  "contract": "Deterministic typed method speak_next on SpeechQueue.",
+  "intent": "Pop and speak the highest-priority queued utterance serially via a snapshotted SpeechBackend, atomically arming both the backend and any _fallback cancel event under _lock and clearing arm flags in finally.",
+  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. Inside `with self._play_lock:`: FIRST do `with self._lock:` ONLY containing: `if self.muted or not self._items: return ''`; `head, self._items = self._items[0], self._items[1:]`; `backend = self.backend`; `targets = (backend, getattr(backend, '_fallback', None))`; `for b in targets: clear_fn = getattr(getattr(b, '_cancel', None), 'clear', None); set_fn = getattr(getattr(b, '_cancel_armed', None), 'set', None); if callable(clear_fn) and callable(set_fn): clear_fn(); set_fn()`. CRITICAL: EXIT `with self._lock:` BEFORE `try:` (dedent `try:` to the `with self._play_lock:` level so `backend.speak` NEVER holds `self._lock`!). Then `try: backend.speak(head.text)` `finally: (for b in targets: clr = getattr(getattr(b, '_cancel_armed', None), 'clear', None); if callable(clr): clr())`; `return head.text`. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''",
+  "check": [
+    "def test_sq_speak_next():",
+    "    sq = SpeechQueue()",
+    "    assert sq.speak_next() == ''",
+    "    held = []",
+    "    sq.backend = type('B', (), {'speak': lambda self, _t: held.append(sq._lock.locked())})()",
+    "    sq.enqueue('hi')",
+    "    assert sq.speak_next() == 'hi' and held == [False]"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/tts/SpeechQueue/speak_next",
+    "state": "passed",
+    "timestamp": 1798475864453,
+    "sourceHash": "sha256:2a2b3cd76782fc9158e5510ddf02cd5df8b2312ccad918048e9a37debcde6656",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 2,
+  "uses": [
+    "dcsctl/adapters/tts/SpeechQueue/__init__"
+  ],
   "codeFile": "speak_next.py",
-  "codeHash": "sha256:22509d5dd6422782fa7f2a792cf13f5c39712f801637e22b410d5b3d95c2f9f9"
+  "codeHash": "sha256:2a2b3cd76782fc9158e5510ddf02cd5df8b2312ccad918048e9a37debcde6656"
 }

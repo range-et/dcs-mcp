@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Literal
 
 from dcsctl.core.assists import CmsActionKind, FlightContext, SimId, ThreatState
 from dcsctl.core.control_index import ControlEntry, search_entries
@@ -29,12 +30,21 @@ SHM_FLIGHT_DATA2 = "FalconSharedMemoryArea2"
 SHM_INTELLIVIBE = "FalconIntellivibeSharedMemoryArea"
 
 MAX_RWR_OBJECTS = 40
+LIGHTBIT_MASTER_CAUTION = 0x1
 LIGHTBIT_ONGROUND = 0x10
+LIGHTBIT_ECM = 0x4000000
 LIGHTBIT2_LAUNCH = 0x2
 LIGHTBIT3_ONGROUND = 0x1000
 LIGHTBIT3_SPEEDBRAKE = 0x800000
 HSIBIT_FLYING = 0x80000000
 MISCBIT_RALT_VALID = 0x01
+
+NAV_MODE_LABELS: dict[int, str] = {
+    0: "ILS/TCN",
+    1: "TCN",
+    2: "NAV",
+    3: "ILS/NAV",
+}
 
 _RWRINFO_SIZE = 512
 _CALLSIGN_LEN = 12
@@ -111,6 +121,27 @@ _DED_GLYPH_MAP: dict[int, str] = {
     0x01: "^",
     0x02: "*",
     0x03: "deg",
+}
+
+_BMS_RWR_SYMBOLS: dict[int, str] = {
+    22: "Fighter",
+    46: "MiG-29/Fighter",
+    56: "F-16",
+    64: "F-15",
+    98: "EWR/Search",
+    100: "Search Radar",
+    102: "SA-2",
+    103: "SA-3",
+    104: "SA-4",
+    105: "SA-5",
+    106: "SA-6",
+    108: "SA-8",
+    110: "SA-10",
+    111: "SA-11",
+    115: "SA-15",
+    117: "SA-17",
+    130: "Ship",
+    140: "AWACS",
 }
 
 DIK_NAMES: dict[int, str] = {
@@ -570,15 +601,104 @@ def _clean_ded_line(raw: bytes) -> str:
     return " ".join("".join(chars).split())
 
 
+def _rwr_symbol_label(symbol: int, idx: int) -> str:
+    if symbol in _BMS_RWR_SYMBOLS:
+        return _BMS_RWR_SYMBOLS[symbol]
+    if symbol > 0:
+        return f"Radar #{symbol}"
+    return f"Emitter {idx + 1}"
+
+
+def _extract_fd2_notes(fd2: BmsFlightData2) -> list[str]:
+    notes: list[str] = []
+    if fd2.navMode in NAV_MODE_LABELS:
+        notes.append(f"HSI {NAV_MODE_LABELS[fd2.navMode]}")
+    if fd2.cmdsMode in CMDS_MODE_LABELS:
+        notes.append(f"CMDS {CMDS_MODE_LABELS[fd2.cmdsMode]}")
+    return notes
+
+
 def _extract_ded_notes(fd: BmsFlightData, fd2: BmsFlightData2 | None) -> tuple[str, ...]:
     notes: list[str] = []
+    if fd.lightBits & LIGHTBIT_MASTER_CAUTION:
+        notes.append("MASTER CAUTION")
+    if fd.lightBits2 & LIGHTBIT2_LAUNCH:
+        notes.append("RWR MISSILE LAUNCH")
+    if fd.lightBits & LIGHTBIT_ECM:
+        notes.append("ECM XMIT")
+    if fd2 is None or not (fd2.miscBits & MISCBIT_RALT_VALID):
+        baro_z = _finite_float(fd.z)
+        if baro_z is not None and -baro_z >= 100.0:
+            notes.append(f"ALT {round(-baro_z)} ft MSL")
+    stpt_dist = _finite_float(fd.distanceToBeacon)
+    stpt_brg = _finite_float(fd.bearingToBeacon)
+    if stpt_dist is not None and stpt_dist > 0.0 and stpt_brg is not None:
+        notes.append(f"STPT brg {round(stpt_brg) % 360:03d} {stpt_dist:.1f} NM")
+    if fd2 is not None:
+        notes.extend(_extract_fd2_notes(fd2))
     for row in fd.DEDLines:
         cleaned = _clean_ded_line(bytes(row))
         if cleaned:
             notes.append(cleaned)
-    if fd2 is not None and fd2.cmdsMode in CMDS_MODE_LABELS:
-        notes.append(f"CMDS {CMDS_MODE_LABELS[fd2.cmdsMode]}")
     return tuple(notes)
+
+
+def _format_bms_vector(  # noqa: PLR0913 - compact shared vector builder for RWR and STPT
+    label: str,
+    kind: str,
+    bearing_deg: float,
+    own_hdg: float,
+    session: str,
+    *,
+    range_nm: float | None = None,
+    kias: float | None = None,
+) -> dict[str, object]:
+    brg = round(bearing_deg) % 360
+    delta = round((bearing_deg - own_hdg + 540.0) % 360.0 - 180.0)
+    tdir = "on nose" if abs(delta) < 8 else ("right" if delta > 0 else "left")
+    clk = (round(delta / 30.0) % 12) or 12
+    turn_txt = "dead ahead" if tdir == "on nose" else f"turn {tdir} {abs(delta)} deg"
+    out: dict[str, object] = {
+        "found": True,
+        "in_3d": True,
+        "session": session,
+        "label": label,
+        "kind": kind,
+        "bearing_deg": brg,
+        "turn_deg": delta,
+        "turn_dir": tdir,
+        "clock": clk,
+    }
+    if range_nm is not None:
+        eta = round((range_nm / kias) * 60.0, 1) if (kias is not None and kias >= 40.0) else None
+        eta_txt = f", ETA {eta:.1f} min" if eta is not None else ""
+        out["range_nm"] = range_nm
+        out["eta_min"] = eta
+        out["summary"] = f"{label}: heading {brg:03d} ({turn_txt}), {range_nm:.1f} NM{eta_txt}."
+    else:
+        out["summary"] = f"Priority RWR emitter: heading {brg:03d} ({turn_txt}, {clk} o'clock)."
+    return out
+
+
+def format_rwr_picture(fd: BmsFlightData, heading_deg: float | None = None) -> str:
+    """Format active Falcon BMS RWR emitters with decoded symbols into clock/bearing brevity."""
+    count = max(0, min(int(fd.RwrObjectCount), MAX_RWR_OBJECTS))
+    if count <= 0:
+        return "RWR clear: no emitters detected."
+    items: list[str] = []
+    for idx in range(count):
+        raw_bearing = float(fd.bearing[idx])
+        if not math.isfinite(raw_bearing):
+            continue
+        brg = math.degrees(raw_bearing) % 360.0
+        rel = ((brg - heading_deg + 540.0) % 360.0) - 180.0 if heading_deg is not None else brg
+        clk = (round(rel / 30.0) % 12) or 12
+        tag = (
+            "LAUNCH" if fd.missileLaunch[idx] else ("LOCK" if fd.missileActivity[idx] else "SEARCH")
+        )
+        sym = _rwr_symbol_label(int(fd.RWRsymbol[idx]), idx)
+        items.append(f"{sym} ({tag}): {clk} o'clock (brg {round(brg) % 360:03d})")
+    return "; ".join(items[:6]) if items else "RWR clear: no valid emitter bearings."
 
 
 def _extract_threat(fd: BmsFlightData, chaff: int | None, flare: int | None) -> ThreatState:
@@ -689,7 +809,7 @@ def parse_shared_memory_bytes(
     )
     in_3d = (not exited_or_2d) if iv is not None else bool(fd.hsiBits & HSIBIT_FLYING)
     paused = True if iv is None else bool(iv.IsPaused or iv.IsFrozen)
-    multiplayer = True if fd2 is None else fd2.pilotsOnline > 0
+    multiplayer = True if fd2 is None else fd2.pilotsOnline > 1
     chaff = _nonneg_int(fd.ChaffCount)
     flare = _nonneg_int(fd.FlareCount)
 
@@ -920,10 +1040,19 @@ _CALLBACK_HINTS: dict[str, str] = {
     "SimSelectSRMOverride": "Weapons Dogfight Guns Cannon EEGS Select Override",
     "SimSelectMRMOverride": "Weapons BVR AMRAAM Missile Select Override",
     "SimDeselectOverride": "Weapons Cancel Deselect Dogfight MRM Override",
-    "SimTMSUp": "Sensors Radar Target Lock Acquire STT Point Track",
-    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear Cancel",
-    "SimTMSLeft": "Sensors Radar TGP Polarity WHOT BHOT",
-    "SimTMSRight": "Sensors Radar TGP Area Track",
+    "SimTMSUp": "Sensors Radar Target Lock Acquire STT Bore ACM Point Track",
+    "SimTMSDown": "Sensors Radar Break Lock Unlock Deselect Clear Cancel Vertical Scan",
+    "SimTMSLeft": "Sensors Radar TGP Polarity WHOT BHOT IFF",
+    "SimTMSRight": "Sensors Radar ACM 30x20 HUD Scan TGP Area Track",
+    "SimRadarRangeStepUp": "Sensors Radar Range Increase Scale Up",
+    "SimRadarRangeStepDown": "Sensors Radar Range Decrease Scale Down",
+    "SimRadarBarScanChange": "Sensors Radar Bar Scan Azimuth Bars",
+    "SimRadarAzimuthScanChange": "Sensors Radar Azimuth Scan Width",
+    "SimArmMasterArm": "Weapons Master Arm On Hot Armed",
+    "SimSafeMasterArm": "Weapons Master Arm Safe Off",
+    "AWACSRequestPicture": "AWACS Radio Picture Hostiles Bandits Scan",
+    "AWACSVectorToThreat": "AWACS Radio Bogey Dope Vector Nearest Threat Hostile",
+    "AWACSDeclare": "AWACS Radio Declare Contact IFF",
     "SimDMSUp": "Sensors Display Management HUD SOI",
     "SimDMSDown": "Sensors Display Management Swap MFD SOI TGP HAD",
     "SimRightHptPower": "Sensors Targeting Pod TGP Litening Sniper Right Hardpoint Power",
@@ -1079,6 +1208,124 @@ class BmsSimPlugin:
             seq = self._session_seq
         return ctx.model_copy(update={"session": f"bms-3d-{seq}"}), threat
 
+    def _read_3d_flight_data(self) -> BmsFlightData | None:
+        fd_bytes = self._reader(SHM_FLIGHT_DATA, ctypes.sizeof(BmsFlightData))
+        if fd_bytes is None or len(fd_bytes) < ctypes.sizeof(BmsFlightData):
+            return None
+        iv_bytes = self._reader(SHM_INTELLIVIBE, ctypes.sizeof(BmsIntellivibeData))
+        if iv_bytes is not None and len(iv_bytes) >= ctypes.sizeof(BmsIntellivibeData):
+            iv = BmsIntellivibeData.from_buffer_copy(iv_bytes)
+            if iv.IsExitGame or iv.IsEndFlight or not iv.In3D:
+                return None
+            return BmsFlightData.from_buffer_copy(fd_bytes)
+        fd = BmsFlightData.from_buffer_copy(fd_bytes)
+        return fd if (fd.hsiBits & HSIBIT_FLYING) else None
+
+    def rwr_picture(self) -> str:
+        """Return a concise clock/bearing RWR emitter picture from live BMS 3D shared memory."""
+        fd = self._read_3d_flight_data()
+        return "" if fd is None else format_rwr_picture(fd, _resolve_heading(fd))
+
+    def rwr_count(self) -> int:
+        """Return the active live BMS 3D RWR emitter count (0 when not in 3D or clear)."""
+        fd = self._read_3d_flight_data()
+        if fd is None:
+            return 0
+        count = max(0, min(int(fd.RwrObjectCount), MAX_RWR_OBJECTS))
+        return sum(1 for idx in range(count) if math.isfinite(float(fd.bearing[idx])))
+
+    def active_vector(self, target: str = "") -> dict[str, object]:
+        """Compute instant heading, turn, range, and ETA for active BMS STPT or RWR emitter."""
+        fd = self._read_3d_flight_data()
+        if fd is None:
+            return {
+                "found": False,
+                "in_3d": False,
+                "target": target,
+                "summary": "Falcon BMS is not in 3D flight.",
+            }
+        hdg = _resolve_heading(fd)
+        own_hdg = hdg if hdg is not None else 0.0
+        sess = f"bms-3d-{self._session_seq or 1}"
+        q = " ".join(target.strip().lower().split())
+        want_rwr = any(k in q for k in ("bandit", "threat", "rwr", "bogey", "hostile", "enemy"))
+        if want_rwr:
+            threat = _extract_threat(fd, None, None)
+            if threat.bearing_deg is not None:
+                return _format_bms_vector(
+                    "Priority RWR Emitter", "rwr", threat.bearing_deg, own_hdg, sess
+                )
+            return {
+                "found": False,
+                "in_3d": True,
+                "session": sess,
+                "target": target,
+                "summary": "No active BMS RWR emitter bearing available.",
+            }
+        generic_stpt = {
+            "",
+            "stpt",
+            "steerpoint",
+            "active steerpoint",
+            "next steerpoint",
+            "waypoint",
+            "wp",
+            "sp",
+            "nav",
+            "home",
+            "base",
+            "divert",
+            "beacon",
+            "active",
+        }
+        if q not in generic_stpt:
+            return {
+                "found": False,
+                "in_3d": True,
+                "session": sess,
+                "target": target,
+                "summary": (
+                    f"Falcon BMS shared memory exposes only the currently active steerpoint, "
+                    f"not {target!r}. Select it on the ICP/DED first."
+                ),
+            }
+        stpt_dist = _finite_float(fd.distanceToBeacon)
+        stpt_brg = _finite_float(fd.bearingToBeacon)
+        if stpt_dist is not None and stpt_dist > 0.0 and stpt_brg is not None:
+            return _format_bms_vector(
+                "Active Steerpoint",
+                "steerpoint",
+                stpt_brg % 360.0,
+                own_hdg,
+                sess,
+                range_nm=round(stpt_dist, 1),
+                kias=_finite_float(fd.kias),
+            )
+        return {
+            "found": False,
+            "in_3d": True,
+            "session": sess,
+            "target": target,
+            "summary": "No active BMS steerpoint bearing available.",
+        }
+
+    def awacs_macro(self, kind: Literal["bogey_dope", "picture"] = "bogey_dope") -> str:
+        """Issue a Falcon BMS AWACS call via direct keybinding or 2-step Q-menu macro."""
+        self._guard_not_multiplayer()
+        all_bindings = self.bindings()
+        direct = "AWACSVectorToThreat" if kind == "bogey_dope" else "AWACSRequestPicture"
+        if direct in all_bindings:
+            return self.execute_control(direct)
+        menu = all_bindings.get("RadioAWACSCommand")
+        events: list[tuple[int, bool, bool]] = (
+            format_send_input_events(menu) if menu is not None else _stroke_events(0x10, 0)
+        )
+        digit_dik = 0x03 if kind == "bogey_dope" else 0x02  # '2' = Bogey Dope, '1' = Picture
+        events.extend(_stroke_events(digit_dik, 0))
+        self._sender(events)
+        label = "Bogey Dope (Q -> 2)" if kind == "bogey_dope" else "Picture (Q -> 1)"
+        return f"Sent BMS AWACS macro: {label}."
+
     def _guard_not_multiplayer(self) -> None:
         guard_singleplayer_unpaused(self.read_state(), "Falcon BMS")
 
@@ -1097,11 +1344,16 @@ class BmsSimPlugin:
     def list_controls(
         self, query: str = "", limit: int = 25, *, allow_destructive: bool = False
     ) -> list[ControlEntry]:
-        """Search parsed Falcon BMS keyboard controls ranked via shared control_index scoring."""
+        """Search BMS keyboard controls ranked by callback and control_index."""
         entries = [
             _binding_to_entry(binding, allow_destructive=allow_destructive)
             for binding in self.bindings().values()
         ]
+        q_cb = strip_sim_prefix(query.strip(), "bms").lower()
+        if q_cb:
+            cb_hits = [e for e in entries if e.identifier.lower() == q_cb]
+            if cb_hits:
+                return cb_hits[:limit]
         return search_entries(entries, query, limit=limit)
 
     def _find_binding(self, name: str) -> BmsKeyBinding | None:

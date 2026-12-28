@@ -373,6 +373,49 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         return trace_store.recent_traces(store, max(1, min(limit, 100)))
 
     @server.tool()
+    def get_vector(target: str = "bandit") -> dict[str, Any]:
+        """Instant heading, turn, range NM, clock, altitude delta, and ETA to waypoint, bullseye, bandit, or base."""
+        return dcs_tools.get_vector(profile(), target, enabled_sims=store.settings().enabled_sims)
+
+    @server.tool()
+    def browse_command_tree(
+        branch: str = "", phase: str = "", aircraft: str = "", limit: int = 24
+    ) -> dict[str, Any]:
+        """Browse overlapping cockpit command branches for the active aircraft/sim."""
+        return dcs_tools.browse_command_tree(
+            profile(),
+            branch,
+            phase,
+            aircraft,
+            limit,
+            enabled_sims=store.settings().enabled_sims,
+        )
+
+    @server.tool()
+    def coach_procedure(
+        action: str = "start",
+        procedure: str = "",
+        coach_mode: str = "coach",
+        aircraft: str = "",
+    ) -> str:
+        """Run or control unified executable cockpit checklists in 'coach' or 'auto' mode."""
+        return flight_engineer.handle_checklist_tool(
+            store.settings(),
+            {
+                "action": action,
+                "procedure": procedure,
+                "coach_mode": coach_mode,
+                "aircraft": aircraft,
+            },
+            threading.Event(),
+        )
+
+    @server.tool()
+    def spend_report() -> dict[str, Any]:
+        """Return 4-tier (zero-LLM, local LFM, cloud mini, frontier) token spend and top cloud-leaking intents."""
+        return trace_store.usage_summary(store)
+
+    @server.tool()
     def ask_joker(text: str, conversation_id: str = "default") -> str:
         """Route a live natural-language or slash request through Joker's OpenRouter loop."""
         if store.settings().router == "relay":

@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Overlapping hierarchical command tree branch definitions, aliases, and flight-phase defaults.",
+  "contract": "Deterministic typed unit for _prelude.",
+  "locked": false,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:8c5ed8892cd1d47e660485a002d7666405407ac48167094483dc5a5c62f2c541"
+}

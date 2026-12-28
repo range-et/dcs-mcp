@@ -21,6 +21,8 @@ local generation = 0
 local state = { phase = "menu", mission = "", aircraft = "", last = "started", seq = 0,
   session = boot .. "-0", request_seq = 0 }
 local next_poll = 0
+local next_ac_check = 0
+local airfield_cache = nil
 
 local function clean(v)
   return (tostring(v or ""):gsub("[\r\n=]", " "))
@@ -67,11 +69,28 @@ native_profiles['FA-18C_hornet'] = 'FA-18C_hornet'
 native_profiles['F-16C_50'] = 'F-16C_50'
 native_profiles['A-4E-C'] = 'A-4E-C'
 native_profiles['F-22A'] = 'F-22A'
-local release = nil
+local releases = {}
 local flight_step = nil
 local radio_queue = nil
 local eject_queue = nil
 local carrier_track = nil
+local missile_tracks = {}
+local active_highlight = nil
+local function clear_active_highlight()
+  if not active_highlight then return end
+  local hid = active_highlight.id
+  active_highlight = nil
+  if net and net.dostring_in then
+    pcall(net.dostring_in, "mission", 'a_cockpit_remove_highlight(' .. tostring(hid) .. ')')
+  end
+end
+local function step_highlight_expiry()
+  if not active_highlight then return end
+  if active_highlight.session ~= state.session or state.phase ~= "simulation"
+      or api.getRealTime() >= active_highlight.expires then
+    clear_active_highlight()
+  end
+end
 local allowed_views = {
   [7]=true, [8]=true, [9]=true, [11]=true, [12]=true, [13]=true, [14]=true,
   [15]=true, [149]=true, [150]=true, [177]=true, [261]=true, [326]=true,
@@ -421,11 +440,31 @@ local function binding_live()
   end
   return data.Name
 end
+local function binding_hold_seconds(c, aircraft)
+  local low = type(c.name) == 'string' and c.name:lower() or ''
+  local modern = aircraft == 'FA-18C_hornet' or aircraft == 'F-16C_50'
+    or aircraft == 'F-14B' or aircraft == 'F-14A-135-GR' or aircraft == 'F-14BU'
+    or aircraft == 'F-22A'
+  if modern and (low:find('gun trigger', 1, true) or low:find('second trigger detent', 1, true)
+      or low:find('weapon release', 1, true)) then
+    return 1.15
+  end
+  return 0.2
+end
+local function release_busy(hash)
+  for _, r in ipairs(releases) do
+    if r.hash == hash then return true end
+  end
+  return false
+end
 local function send_binding(hash)
   local aircraft = binding_live()
   local catalogue = binding_catalogues[aircraft]
   local c = catalogue and catalogue[hash]
-  if not c or c.axis or binding_reason(c, aircraft) ~= '' or release then error('binding unavailable or busy') end
+  if not c or c.axis or binding_reason(c, aircraft) ~= '' or release_busy(hash) then
+    error('binding unavailable or busy')
+  end
+  local hold_s = binding_hold_seconds(c, aircraft)
   if c.cockpit_device_id ~= nil then
     -- Installed key commands can differ from clickable lever commands. Preserve
     -- the resolved device/action/value and use SetCommand, never a guessed axis.
@@ -433,8 +472,8 @@ local function send_binding(hash)
     if not device or type(device.SetCommand) ~= 'function' then
       error('cockpit device input unavailable')
     end
-    if c.up then release = {device_id=c.cockpit_device_id,command=c.up,value=c.value_up,
-      session=state.session,aircraft=aircraft,at=api.getRealTime()+0.2,
+    if c.up then releases[#releases + 1] = {device_id=c.cockpit_device_id,command=c.up,value=c.value_up,
+      session=state.session,aircraft=aircraft,at=api.getRealTime()+hold_s,
       hash=hash,seq=state.request_seq} end
     device:SetCommand(c.down, c.value_down)
     state.last = 'bind ' .. hash .. (c.up and ' pending release' or ' sent')
@@ -447,8 +486,8 @@ local function send_binding(hash)
     return
   end
   -- Register release BEFORE the press so an exception cannot leave it untracked.
-  if c.up then release = {command=c.up,value=c.value_up,session=state.session,
-    aircraft=aircraft,at=api.getRealTime()+0.2,hash=hash,seq=state.request_seq} end
+  if c.up then releases[#releases + 1] = {command=c.up,value=c.value_up,session=state.session,
+    aircraft=aircraft,at=api.getRealTime()+hold_s,hash=hash,seq=state.request_seq} end
   if c.down then Export.LoSetCommand(c.down,c.value_down)
   else Export.LoSetCommand(c.pressed,c.value_pressed) end
   state.last = 'bind ' .. hash .. (c.up and ' pending release' or ' sent')
@@ -466,24 +505,31 @@ local function send_axis(arg)
   state.last = 'axis ' .. arg .. ' sent'
 end
 local function release_binding()
-  if not release or api.getRealTime() < release.at then return end
-  local r = release
-  release = nil
+  if #releases == 0 then return end
+  local now = api.getRealTime()
   local data = Export and Export.LoGetSelfData and Export.LoGetSelfData()
-  if state.session ~= r.session or not data or data.Name ~= r.aircraft then
-    state.last = 'binding release abandoned: aircraft session changed'
-    return
-  end
-  local ok
-  if r.device_id then
-    local dev = Export.GetDevice and Export.GetDevice(r.device_id)
-    ok = dev and type(dev.SetCommand) == 'function'
-      and pcall(function() dev:SetCommand(r.command, r.value) end)
-  else
-    ok = pcall(Export.LoSetCommand,r.command,r.value)
-  end
-  if state.request_seq == r.seq then
-    state.last = ok and ('bind ' .. r.hash .. ' sent and released') or 'binding release failed'
+  for idx = #releases, 1, -1 do
+    local r = releases[idx]
+    if now >= r.at then
+      table.remove(releases, idx)
+      if state.session ~= r.session or not data or data.Name ~= r.aircraft then
+        if state.request_seq == r.seq then
+          state.last = 'binding release abandoned: aircraft session changed'
+        end
+      else
+        local ok
+        if r.device_id then
+          local dev = Export.GetDevice and Export.GetDevice(r.device_id)
+          ok = dev and type(dev.SetCommand) == 'function'
+            and pcall(function() dev:SetCommand(r.command, r.value) end)
+        else
+          ok = pcall(Export.LoSetCommand, r.command, r.value)
+        end
+        if state.request_seq == r.seq then
+          state.last = ok and ('bind ' .. r.hash .. ' sent and released') or 'binding release failed'
+        end
+      end
+    end
   end
 end
 
@@ -532,11 +578,15 @@ end
 
 -- Ownship flight observations from the installed Scripts/Export.lua contract.
 -- No flight policy or action sequence lives in the hook. Missing APIs stay absent.
-local function nearest_airfield()
+local function nearest_airfield(self_data)
   -- Same static terrain interfaces used by DCS MissionEditor AirdromeData/BeaconData.
-  -- No mission units, coalition intelligence or arbitrary model-supplied code.
+  -- Cached per session for 5s so terrain scans never hitch DCS's main render thread.
+  local now = api.getRealTime()
+  if airfield_cache and airfield_cache.session == state.session and now < airfield_cache.expires then
+    return airfield_cache.value
+  end
   local terrain = require('terrain')
-  local self = Export.LoGetSelfData()
+  local self = self_data or Export.LoGetSelfData()
   if not self or not self.Position then return nil end
   local nearest, distance, identifier
   for id, airfield in pairs(terrain.GetTerrainConfig('Airdromes') or {}) do
@@ -546,10 +596,11 @@ local function nearest_airfield()
       if not distance or d < distance then nearest, distance, identifier = airfield, d, id end
     end
   end
-  if not nearest then return nil end
-  return {id=identifier, name=nearest.names and nearest.names.en,
+  local out = nearest and {id=identifier, name=nearest.names and nearest.names.en,
     reference_point=nearest.reference_point, distance_m=math.sqrt(distance),
-    runways=terrain.getRunwayList(nearest.roadnet)}
+    runways=terrain.getRunwayList(nearest.roadnet)} or nil
+  airfield_cache = {session=state.session, expires=now + 5.0, value=out}
+  return out
 end
 
 local function is_carrier_obj(obj)
@@ -565,17 +616,21 @@ local function is_carrier_obj(obj)
   return false
 end
 
-local function nearest_carrier()
+local function nearest_carrier(self_data, world_objs)
   if not Export or not Export.LoGetSelfData or not Export.LoGetWorldObjects
       or not Export.LoIsObjectExportAllowed then return nil end
   local ok_allow, allowed = pcall(Export.LoIsObjectExportAllowed)
   if not ok_allow or not allowed then return nil end
-  local self = Export.LoGetSelfData()
+  local self = self_data or Export.LoGetSelfData()
   if not self or type(self.Position) ~= 'table'
       or not finite(self.Position.x) or not finite(self.Position.y)
       or not finite(self.Position.z) then return nil end
-  local ok_wo, objs = pcall(Export.LoGetWorldObjects)
-  if not ok_wo or type(objs) ~= 'table' then return nil end
+  local objs = world_objs
+  if objs == nil then
+    local ok_wo, res = pcall(Export.LoGetWorldObjects)
+    if not ok_wo or type(res) ~= 'table' then return nil end
+    objs = res
+  end
   local player_id = nil
   if type(Export.LoGetPlayerPlaneId) == 'function' then
     local ok_pid, pid = pcall(Export.LoGetPlayerPlaneId)
@@ -643,6 +698,72 @@ local function nearest_carrier()
   return out
 end
 
+local function incoming_missile(self_data, world_objs)
+  if state.phase ~= 'simulation' or api.isMultiplayer() or not Export
+      or not Export.LoGetWorldObjects or not Export.LoGetSelfData then return nil end
+  if type(Export.LoIsObjectExportAllowed) == 'function' then
+    local oka, allowed = pcall(Export.LoIsObjectExportAllowed)
+    if not oka or not allowed then return nil end
+  end
+  local me = self_data
+  if me == nil then
+    local oks, res = pcall(Export.LoGetSelfData)
+    if not oks then return nil end
+    me = res
+  end
+  if type(me) ~= 'table' or type(me.Position) ~= 'table' then return nil end
+  local sx, sy, sz = me.Position.x, me.Position.y, me.Position.z
+  local hdg = finite(me.Heading) and me.Heading or 0
+  if not (finite(sx) and finite(sy) and finite(sz)) then return nil end
+  local objs = world_objs
+  if objs == nil then
+    local oko, res = pcall(Export.LoGetWorldObjects)
+    if not oko or type(res) ~= 'table' then return nil end
+    objs = res
+  end
+  if missile_tracks.session ~= state.session then missile_tracks = {session=state.session, seen={}} end
+  local prev_seen, next_seen, mt = missile_tracks.seen, {}, api.getModelTime()
+  local count, best_dist, best_az, best_name = 0, math.huge, nil, ''
+  for id, obj in pairs(objs) do
+    if type(obj) == 'table' and type(obj.Type) == 'table'
+        and obj.Type.level1 == 4 and obj.Type.level2 == 4
+        and type(obj.Position) == 'table'
+        and finite(obj.Position.x) and finite(obj.Position.y) and finite(obj.Position.z) then
+      local same_side = me.CoalitionID ~= nil and obj.CoalitionID ~= nil and obj.CoalitionID == me.CoalitionID
+      if not same_side then
+        local dx = obj.Position.x - sx
+        local dy = obj.Position.y - sy
+        local dz = obj.Position.z - sz
+        local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dist <= 35000 then
+          local key = tostring(id)
+          next_seen[key] = {d=dist, t=mt}
+          local prev = prev_seen[key]
+          local dt = (prev ~= nil and finite(mt)) and (mt - prev.t) or 0
+          local closing = prev ~= nil and dt > 0.05 and ((prev.d - dist) / dt) >= 60.0
+          if closing then
+            count = count + 1
+            if dist < best_dist then
+              best_dist = dist
+              local abs_az = math.atan2(dz, dx)
+              best_az = ((abs_az - hdg) * 57.2957795) % 360
+              best_name = clean(tostring(obj.Name or 'missile')):sub(1, 32)
+            end
+          end
+        end
+      end
+    end
+  end
+  missile_tracks.seen = next_seen
+  if count == 0 then return nil end
+  return {
+    count = count,
+    bearing_deg = best_az,
+    range_nm = math.floor((best_dist / 1852.0) * 10 + 0.5) / 10,
+    name = best_name,
+  }
+end
+
 local function write_flight(f)
   if state.phase ~= 'simulation' or not Export or not Export.LoIsOwnshipExportAllowed then return end
   local allowed, permitted = pcall(Export.LoIsOwnshipExportAllowed)
@@ -672,24 +793,39 @@ local function write_flight(f)
   }
   flatten('step', {active=flight_step ~= nil,
     remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
+  local self_data, agl_m = nil, nil
   for _, pair in ipairs(sources) do
     local name, function_name = pair[1], pair[2]
     if type(Export[function_name]) == 'function' then
       local ok, value = pcall(Export[function_name])
-      if ok then flatten(name, value, 0) end
-    end
-  end
-  local okc, carrier = pcall(nearest_carrier)
-  if okc and type(carrier) == 'table' then
-    local ckeys = {'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}
-    for _, ck in ipairs(ckeys) do
-      if carrier[ck] ~= nil then
-        f:write('flight.carrier.', ck, '=', clean(tostring(carrier[ck])):sub(1, 64), '\n')
-        count = count + 1
+      if ok then
+        if name == 'self' and type(value) == 'table' then self_data = value end
+        if name == 'altitude_agl_m' and finite(value) then agl_m = value end
+        flatten(name, value, 0)
       end
     end
   end
-  local ok, airfield = pcall(nearest_airfield)
+  local world_objs = nil
+  if type(Export.LoGetWorldObjects) == 'function' and type(Export.LoIsObjectExportAllowed) == 'function' then
+    local oka, allowed_obj = pcall(Export.LoIsObjectExportAllowed)
+    if oka and allowed_obj then
+      local okw, wo = pcall(Export.LoGetWorldObjects)
+      if okw and type(wo) == 'table' then world_objs = wo end
+    end
+  end
+  if agl_m == nil or agl_m <= 3000 then
+    local okc, carrier = pcall(nearest_carrier, self_data, world_objs)
+    if okc and type(carrier) == 'table' then
+      local ckeys = {'name', 'type', 'distance_m', 'rel_fwd_m', 'rel_right_m', 'rel_alt_m', 'heading_deg', 'speed_mps'}
+      for _, ck in ipairs(ckeys) do
+        if carrier[ck] ~= nil then
+          f:write('flight.carrier.', ck, '=', clean(tostring(carrier[ck])):sub(1, 64), '\n')
+          count = count + 1
+        end
+      end
+    end
+  end
+  local ok, airfield = pcall(nearest_airfield, self_data)
   if ok then flatten('nearest_airfield', airfield, 0) end
   if type(Export.LoGetSnares) == 'function' then
     local oks, sn = pcall(Export.LoGetSnares)
@@ -716,7 +852,16 @@ local function write_flight(f)
               if okn and type(nm) == 'string' and nm ~= '' then wname = nm end
             end
             wname = wname or (type(st.CLSID) == 'string' and st.CLSID ~= '' and st.CLSID) or 'store'
-            items[#items + 1] = tostring(math.floor(st.count)) .. 'x' .. clean(wname)
+            local wup = clean(wname):upper()
+            local is_tank = (not is_msl) and (
+              (w and w.level3 == 43)
+              or wup:find('FPU', 1, true) ~= nil
+              or wup:find('TANK', 1, true) ~= nil
+              or wup:find('PTB', 1, true) ~= nil
+            )
+            if not is_tank then
+              items[#items + 1] = tostring(math.floor(st.count)) .. 'x' .. clean(wname)
+            end
           end
         end
       end
@@ -726,10 +871,12 @@ local function write_flight(f)
       f:write('flight.payload.stores=', stores_str, '\n'); count = count + 1
     end
   end
+  local emitters, lock, launch, best_rank, best_az = 0, false, false, -math.huge, nil
+  local has_tws = false
   if type(Export.LoGetTWSInfo) == 'function' then
     local okt, tws = pcall(Export.LoGetTWSInfo)
     if okt and type(tws) == 'table' and type(tws.Emitters) == 'table' then
-      local emitters, lock, launch, best_rank, best_az = 0, false, false, -math.huge, nil
+      has_tws = true
       for _, em in pairs(tws.Emitters) do
         if type(em) == 'table' then
           emitters = emitters + 1
@@ -746,13 +893,25 @@ local function write_flight(f)
           end
         end
       end
-      f:write('flight.threat.emitters=', emitters, '\n'); count = count + 1
-      f:write('flight.threat.radar_lock=', tostring(lock), '\n'); count = count + 1
-      f:write('flight.threat.missile_launch=', tostring(launch), '\n'); count = count + 1
-      if best_az then
-        f:write('flight.threat.bearing_deg=', string.format('%.1f', best_az), '\n'); count = count + 1
-        f:write('flight.threat.bearing_frame=relative\n'); count = count + 1
-      end
+    end
+  end
+  local okm, inc = pcall(incoming_missile, self_data, world_objs)
+  if okm and type(inc) == 'table' and inc.count and inc.count > 0 then
+    launch = true
+    emitters = math.max(emitters, inc.count)
+    if finite(inc.bearing_deg) then best_az = inc.bearing_deg end
+    f:write('flight.threat.missile_range_nm=', string.format('%.1f', inc.range_nm or 0), '\n'); count = count + 1
+    if inc.name and inc.name ~= '' then
+      f:write('flight.threat.missile_type=', inc.name, '\n'); count = count + 1
+    end
+  end
+  if has_tws or launch then
+    f:write('flight.threat.emitters=', emitters, '\n'); count = count + 1
+    f:write('flight.threat.radar_lock=', tostring(lock), '\n'); count = count + 1
+    f:write('flight.threat.missile_launch=', tostring(launch), '\n'); count = count + 1
+    if best_az then
+      f:write('flight.threat.bearing_deg=', string.format('%.1f', best_az), '\n'); count = count + 1
+      f:write('flight.threat.bearing_frame=relative\n'); count = count + 1
     end
   end
   if type(Export.LoGetRoute) == 'function' then
@@ -935,9 +1094,18 @@ local function poll()
         or not hid or hid < 1 or hid > 99 or not elem or #elem > 64 then
       state.last = "rejected: highlight unavailable"
     else
-      local ok = pcall(net.dostring_in, "mission",
+      if active_highlight and active_highlight.id ~= hid then
+        pcall(net.dostring_in, "mission",
+          'a_cockpit_remove_highlight(' .. tostring(active_highlight.id) .. ')')
+      end
+      pcall(net.dostring_in, "mission", 'a_cockpit_remove_highlight(' .. tostring(hid) .. ')')
+      local ok, _, ok_exec = pcall(net.dostring_in, "mission",
         'a_cockpit_highlight(' .. tostring(hid) .. ', "' .. elem .. '", 0)')
-      state.last = ok and ("highlight " .. tostring(hid) .. " " .. elem) or "rejected: highlight failed"
+      local applied = ok and ok_exec ~= false
+      if applied then
+        active_highlight = {id=hid, session=state.session, expires=api.getRealTime() + 12.0}
+      end
+      state.last = applied and ("highlight " .. tostring(hid) .. " " .. elem) or "rejected: highlight failed"
     end
   elseif cmd == "unhighlight" then
     local hid = tonumber(arg:match("^(%d+)$"))
@@ -945,9 +1113,11 @@ local function poll()
         or not hid or hid < 1 or hid > 99 then
       state.last = "rejected: unhighlight unavailable"
     else
-      local ok = pcall(net.dostring_in, "mission",
+      local ok, _, ok_exec = pcall(net.dostring_in, "mission",
         'a_cockpit_remove_highlight(' .. tostring(hid) .. ')')
-      state.last = ok and ("unhighlight " .. tostring(hid)) or "rejected: unhighlight failed"
+      local applied = ok and ok_exec ~= false
+      if active_highlight and active_highlight.id == hid then active_highlight = nil end
+      state.last = applied and ("unhighlight " .. tostring(hid)) or "rejected: unhighlight failed"
     end
   elseif cmd == "tactical" and arg == "" then
     if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in then
@@ -966,7 +1136,10 @@ local function poll()
               local ok1, init = pcall(function()
                 return e.initiator and e.initiator.getName and e.initiator:getName() or ""
               end)
-              local ok2, tgt = pcall(function() return e.target and e.target.getName and e.target:getName() or "" end)
+              local ok2, tgt = pcall(function()
+                local t = e.target or (e.weapon and e.weapon.getTarget and e.weapon:getTarget())
+                return t and t.getName and t:getName() or ""
+              end)
               local ok3, wpn = pcall(function()
                 return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
               end)
@@ -994,7 +1167,87 @@ local function poll()
         end
         local okside, side = pcall(function() return player and player.getCoalition and player:getCoalition() or 2 end)
         side = (okside and side) or 2
-        lines[#lines+1] = "PLAYER\t" .. tostring(side)
+        local okpn, pname = pcall(function() return player and player.getName and player:getName() or "" end)
+        pname = (okpn and type(pname) == "string") and pname:gsub("[\t\r\n]+", " ") or ""
+        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname)
+          or ("PLAYER\t" .. tostring(side))
+        if env and env.mission then
+          pcall(function()
+            local function rd(k)
+              if type(k) ~= "string" or k == "" then return "" end
+              local v = (env.getValueDictByKey and env.getValueDictByKey(k)) or k
+              return type(v) == "string" and v or ""
+            end
+            local parts = {}
+            local tkey = (side == 1) and env.mission.descriptionRedTask or env.mission.descriptionBlueTask
+            local task = rd(tkey)
+            local desc = rd(env.mission.descriptionText)
+            if task ~= "" then parts[#parts+1] = task end
+            if desc ~= "" and desc ~= task then parts[#parts+1] = desc end
+            local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " ")
+            brief = brief:gsub("^%s+", ""):gsub("%s+$", "")
+            if #brief > 480 then brief = brief:sub(1, 477) .. "..." end
+            if brief ~= "" then lines[#lines+1] = "BRIEF\t" .. brief end
+            local okgn, gname = pcall(function()
+              local g = player and player.getGroup and player:getGroup()
+              return g and g.getName and g:getName() or ""
+            end)
+            gname = (okgn and type(gname) == "string") and gname or ""
+            local cname = (side == 1) and "red" or "blue"
+            local ctbl = env.mission.coalition and env.mission.coalition[cname]
+            local function emit_wp(lbl, x, y, z)
+              if type(x) == "number" and x == x and type(z) == "number" and z == z then
+                local alt = (type(y) == "number" and y == y) and y or 0
+                local sl = tostring(lbl or "WP"):gsub("[\t\r\n]+", " "):sub(1, 40)
+                lines[#lines+1] = string.format("WAYPOINT\t%s\t%.1f\t%.1f\t%.1f", sl, x, alt, z)
+              end
+            end
+            local chosen, player_fb = nil, nil
+            if ctbl and type(ctbl.country) == "table" then
+              for _, country in pairs(ctbl.country) do
+                for _, cat in ipairs({"plane", "helicopter"}) do
+                  local grps = country[cat] and country[cat].group
+                  if type(grps) == "table" then
+                    for _, grp in pairs(grps) do
+                      if gname ~= "" and rd(grp.name) == gname then
+                        chosen = grp; break
+                      end
+                      if type(grp.units) == "table" then
+                        for _, u in pairs(grp.units) do
+                          if pname ~= "" and rd(u.name) == pname then
+                            chosen = grp; break
+                          end
+                          if not player_fb and u.skill == "Player" then player_fb = grp end
+                        end
+                      end
+                      if chosen then break end
+                    end
+                  end
+                  if chosen then break end
+                end
+                if chosen then break end
+              end
+            end
+            local grp = chosen or player_fb
+            if grp then
+              local pts = grp.route and grp.route.points
+              if type(pts) == "table" then
+                for idx, pt in ipairs(pts) do
+                  local wlbl = rd(pt.name)
+                  if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
+                  emit_wp(wlbl, pt.x, pt.alt, pt.y)
+                end
+              end
+              if type(grp.NavTargetPoints) == "table" then
+                for idx, ntp in ipairs(grp.NavTargetPoints) do
+                  local nlbl = rd(ntp.text_comment)
+                  if nlbl == "" then nlbl = "TP" .. tostring(idx) end
+                  emit_wp(nlbl, ntp.x, 0, ntp.y)
+                end
+              end
+            end
+          end)
+        end
         if coalition and coalition.getMainRefPoint then
           local okb, ref = pcall(coalition.getMainRefPoint, side)
           if okb and type(ref) == "table" and type(ref.x) == "number" and ref.x == ref.x
@@ -1057,7 +1310,7 @@ local function poll()
       local function is_valid_tac(s)
         return type(s) == "string" and (
           s:match("^PLAYER\t") or s:match("^AIRBASE\t") or s:match("^CONTACT\t")
-          or s:match("^BULLSEYE\t") or s:match("^EVENT\t")
+          or s:match("^BULLSEYE\t") or s:match("^EVENT\t") or s:match("^BRIEF\t")
         )
       end
       local ok, out = pcall(net.dostring_in, "mission", script)
@@ -1157,72 +1410,60 @@ local function poll()
   else
     state.last = "rejected: unknown request"
   end
-  write_status()
+end
+
+local function reset_session_state(clear_step, phase)
+  binding_catalogues, releases, missile_tracks = {}, {}, {}
+  radio_queue, eject_queue, carrier_track, airfield_cache = nil, nil, nil, nil
+  if clear_step then flight_step = nil end
+  clear_active_highlight()
+  generation = generation + 1
+  state.session = boot .. "-" .. tostring(generation)
+  state.request_seq = 0
+  if phase then
+    state.phase = phase
+    state.aircraft = ""
+    next_ac_check = 0
+  end
 end
 
 local cb = {}
 function cb.onSimulationFrame()
   local now = api.getRealTime()
-  if state.phase == "simulation" then
-    local ok, data = pcall(function()
-      return Export and Export.LoGetSelfData and Export.LoGetSelfData()
-    end)
+  if state.phase == "simulation" and now >= next_ac_check then
+    next_ac_check = now + 0.25
+    local ok, data = false, nil
+    if Export and Export.LoGetSelfData then
+      ok, data = pcall(Export.LoGetSelfData)
+    end
     local aircraft = ok and type(data) == "table" and data.Name or ""
     if aircraft ~= state.aircraft then
-      if state.aircraft ~= "" then
-        generation = generation + 1
-        state.session = boot .. "-" .. tostring(generation)
-        state.request_seq = 0
-        binding_catalogues = {}
-        release = nil
-        radio_queue = nil
-        eject_queue = nil
-        carrier_track = nil
-      end
+      if state.aircraft ~= "" then reset_session_state(false, nil) end
       state.aircraft = aircraft
-      write_status()
+      pcall(write_status)
     end
   end
   pcall(release_binding)
   pcall(finish_step)
   pcall(step_radio_queue)
   pcall(step_eject_queue)
+  pcall(step_highlight_expiry)
   if now < next_poll then return end
   next_poll = now + 0.5
   local ok, err = pcall(poll)
   if not ok then state.last = "request failed: " .. clean(err):sub(1,160) end
-  write_status()
+  pcall(write_status)
 end
 function cb.onMissionLoadBegin()
-  binding_catalogues = {}
-  release = nil
-  flight_step = nil
-  radio_queue = nil
-  eject_queue = nil
-  carrier_track = nil
-  generation = generation + 1
-  state.session = boot .. "-" .. tostring(generation)
-  state.request_seq = 0
-  state.aircraft = ""
-  state.phase = "loading"
+  reset_session_state(true, "loading")
   next_poll = 0
-  write_status()
+  pcall(write_status)
 end
-function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); write_status() end
-function cb.onSimulationStart() state.phase = "simulation"; write_status() end
+function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); pcall(write_status) end
+function cb.onSimulationStart() state.phase = "simulation"; next_ac_check = 0; pcall(write_status) end
 function cb.onSimulationStop()
-  binding_catalogues = {}
-  release = nil
-  flight_step = nil
-  radio_queue = nil
-  eject_queue = nil
-  carrier_track = nil
-  generation = generation + 1
-  state.session = boot .. "-" .. tostring(generation)
-  state.request_seq = 0
-  state.phase = "menu"
-  state.aircraft = ""
-  write_status()
+  reset_session_state(true, "menu")
+  pcall(write_status)
 end
 api.setUserCallbacks(cb)
-write_status()
+pcall(write_status)

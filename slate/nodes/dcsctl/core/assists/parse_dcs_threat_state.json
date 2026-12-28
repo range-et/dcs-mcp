@@ -2,17 +2,21 @@
   "slate": 3,
   "name": "parse_dcs_threat_state",
   "intent": "Parse raw DCS bridge status.txt threat and countermeasure fields into a normalized ThreatState.",
-  "contract": "Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats from _prelude (already in scope). Signature: def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:. nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare')). bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'. Return ThreatState(radar_lock=status.get('flight.threat.radar_lock') == 'true', missile_launch=status.get('flight.threat.missile_launch') == 'true', bearing_deg=nums.get('flight.threat.bearing_deg'), bearing_frame=bf, emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0, chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None). Unit Check ONLY: def test_pdts(): t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '60', 'flight.threat.emitters': '2'}); assert t.missile_launch and t.bearing_deg == 60.0 and t.emitters == 2",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats, IR_MISSILE_TOKENS, ThreatState (all in scope). Signature: def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:. nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare')). bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'. mtype = status.get('flight.threat.missile_type', '').lower().replace('-', '_'); is_ir = bool(mtype) and any(tok in mtype for tok in IR_MISSILE_TOKENS); launch = status.get('flight.threat.missile_launch') == 'true'; rlock = status.get('flight.threat.radar_lock') == 'true' or (launch and bool(mtype) and not is_ir). Return ThreatState(radar_lock=rlock, missile_launch=launch, ir_threat=is_ir, bearing_deg=nums.get('flight.threat.bearing_deg'), bearing_frame=bf, emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0, chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None). Unit Check ONLY: def test_pdts(): t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.missile_type': 'R-73', 'flight.threat.bearing_deg': '60'}); assert t.missile_launch and t.ir_threat and not t.radar_lock",
   "check": [
     "def test_parse_dcs_threat_state():",
     "    t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '60', 'flight.threat.emitters': '2'})",
-    "    assert t.missile_launch and abs(t.bearing_deg - 60.0) < 1e-9 and t.emitters == 2"
+    "    assert t.missile_launch and abs(t.bearing_deg - 60.0) < 1e-9 and t.emitters == 2",
+    "    ir = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.missile_type': 'R-73'})",
+    "    assert ir.missile_launch and ir.ir_threat and not ir.radar_lock",
+    "    rad = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.missile_type': 'AIM-120C'})",
+    "    assert rad.missile_launch and rad.radar_lock and not rad.ir_threat"
   ],
   "verification": {
     "nodeId": "dcsctl/core/assists/parse_dcs_threat_state",
     "state": "passed",
-    "timestamp": 1798313730624,
-    "sourceHash": "sha256:7df3d714ec7bb058cda4be983e9e0b9e7e9fef99216fc56f4fdd3139d4c793d6",
+    "timestamp": 1798478769330,
+    "sourceHash": "sha256:1497c2e6736c667572c98c2dbd4680b3d097e0f6a3753116a5478bef227cb0e2",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +35,5 @@
     "dcsctl/core/assists/_parse_finite_floats"
   ],
   "codeFile": "parse_dcs_threat_state.py",
-  "codeHash": "sha256:7df3d714ec7bb058cda4be983e9e0b9e7e9fef99216fc56f4fdd3139d4c793d6"
+  "codeHash": "sha256:1497c2e6736c667572c98c2dbd4680b3d097e0f6a3753116a5478bef227cb0e2"
 }

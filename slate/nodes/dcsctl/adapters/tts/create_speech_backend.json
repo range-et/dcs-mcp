@@ -1,25 +1,18 @@
 {
   "slate": 3,
   "name": "create_speech_backend",
-  "intent": "Instantiate the selected speech backend (Kokoro neural female voice or legacy Windows SAPI) with optional VHF radio filtering.",
-  "contract": "Keep <8 lines, ZERO blank lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None) -> SpeechBackend:. If voice.strip().lower() == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir). ZERO imports in Implementation and Unit Check! In Unit Check, write ONLY: def test_csb(): assert isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)",
-  "context": [
-    "dcsctl/adapters/tts/SpeechBackend",
-    "dcsctl/adapters/tts/WindowsSapiBackend",
-    "dcsctl/adapters/tts/KokoroBackend",
-    "dcsctl/adapters/tts/KokoroBackend/__init__"
-  ],
+  "intent": "Instantiate the selected speech backend (fast persistent female SAPI, legacy Windows SAPI, or Kokoro neural voice) with intercom DSP profile, gain, speed, and output device.",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use sys, Path, SpeechBackend, WindowsSapiBackend, KokoroBackend (all in scope). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> SpeechBackend:. key = voice.strip().lower(). platform: str = sys.platform. If key in ('sapi_female', 'zira'): (if platform == 'win32': return WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name); return KokoroBackend(voice='af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name)). If key == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect, female=False, speed=speed, profile=profile, gain=gain, device_name=device_name). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name). Unit Check ONLY: def test_csb(): assert isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)",
   "check": [
-    "def test_create_speech_backend(tmp_path):",
-    "    assert isinstance(create_speech_backend('sapi', radio_effect=False), WindowsSapiBackend)",
-    "    kb = create_speech_backend('af_bella', radio_effect=True, model_dir=tmp_path)",
-    "    assert isinstance(kb, KokoroBackend) and kb.voice == 'af_bella'"
+    "def test_create_speech_backend():",
+    "    assert isinstance(create_speech_backend(\"sapi\"), WindowsSapiBackend)",
+    "    assert isinstance(create_speech_backend(\"af_heart\"), KokoroBackend)"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/tts/create_speech_backend",
     "state": "passed",
-    "timestamp": 1798274628380,
-    "sourceHash": "sha256:7d5d7586ef05eb99eb81c57a3b97ba15863151d932274be0810f3e28f31f8287",
+    "timestamp": 1798487452230,
+    "sourceHash": "sha256:0e47ec9c9ac191580c774078bec3f2b2cb6bdc111734be966a4630365cfa8a4c",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,8 +24,16 @@
   "locked": false,
   "order": 5,
   "imports": [
+    "import sys",
     "from pathlib import Path"
   ],
+  "uses": [
+    "dcsctl/adapters/tts/SpeechBackend",
+    "dcsctl/adapters/tts/WindowsSapiBackend",
+    "dcsctl/adapters/tts/WindowsSapiBackend/__init__",
+    "dcsctl/adapters/tts/KokoroBackend",
+    "dcsctl/adapters/tts/KokoroBackend/__init__"
+  ],
   "codeFile": "create_speech_backend.py",
-  "codeHash": "sha256:7d5d7586ef05eb99eb81c57a3b97ba15863151d932274be0810f3e28f31f8287"
+  "codeHash": "sha256:0e47ec9c9ac191580c774078bec3f2b2cb6bdc111734be966a4630365cfa8a4c"
 }

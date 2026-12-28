@@ -9,11 +9,12 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
             return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.' if not settings.commands_enabled else g_msg
     discovered: dict[str, tuple[str, str, str, str]] = {}
     system, tools = _request_context(settings, text, discovered)
+    sig = extract_route_signals(system)
+    r_ac = sig.aircraft.split(' (', 1)[0].split(' [', 1)[0].strip()
+    r_sim = 'dcs' if sig.is_dcs else ('bms' if sig.supports_power else 'nuclear_option')
     route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)
-    local = route_dec.target == 'local'
-    slim = local and bool(local_sys)
-    messages = _build_turn_messages(store, chat, system, text)
-    observed_live = _context_observed_live(system, text)
+    local, slim, turn_id = (route_dec.target == 'local'), (route_dec.target == 'local' and bool(local_sys)), uuid.uuid4().hex[:12]
+    messages, observed_live = _build_turn_messages(store, chat, system, text), _context_observed_live(system, text)
     executed: list[str] = []
     for _turn in range(8):
         if stop.is_set():
@@ -30,7 +31,7 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
                 local = slim = False
                 continue
             return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
-        trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None))
+        trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None), route_reason=route_dec.reason, local_mode=route_dec.local_mode, aircraft=r_ac, sim=r_sim, utterance=text, escalated=(route_dec.target == 'local' and not local), turn_id=turn_id)
         if stop.is_set():
             raise InterruptedError('Request cancelled.')
         calls = message.get('tool_calls')
@@ -47,8 +48,10 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
         finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress)
         if finished is not None:
             return finished
-        if (was_local and not local) or (slim and not key):
+        reset = (was_local and not local) or (slim and not key)
+        if reset:
             slim = False
-            if not executed:
-                messages = _build_turn_messages(store, chat, system, text)
+            if reset and not executed:
+                prior = [str(m.get('content', '')) for m in messages if m.get('role') == 'tool' and 'escalated' not in str(m.get('content', ''))][-2:]
+                messages = _build_turn_messages(store, chat, system, text) + ([{'role': 'system', 'content': 'Prior local tool: ' + ' | '.join(prior)[:2000]}] if prior else [])
     return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'

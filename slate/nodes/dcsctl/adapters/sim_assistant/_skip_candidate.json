@@ -1,20 +1,21 @@
 {
   "slate": 3,
   "name": "_skip_candidate",
-  "intent": "Filter unsafe, HOTAS 2-way hold-and-release ('else') binds, momentary set_state button traps, raw Jester IDs on Jester calls, opposite-direction, and airborne ground-brake candidates before LLM prompt injection.",
-  "contract": "JPL-60 <= 18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _skip_candidate(text: str, ac: str, lbl: str, iface: str, ask_jester: bool, air_brk: bool = False, brk_in: bool = False) -> bool:. ll = lbl.lower(). If (iface == 'bind' and ' else ' in ll) or (iface == 'set_state' and ('button' in ll or 'pushbutton' in ll)) or (iface == 'jester' and ask_jester): return True. If is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or check_command_semantics(text, lbl, iface, None, ac) == 'opposite_direction': return True. If air_brk and any(g in ll for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel')): return True. Return bool(brk_in and 'on/off' not in ll and re.search(r'\\b(?:off|retract|close|stow|in|decrease)\\b', ll)). Unit Check ONLY: def test_sc(): assert _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN else STOP', 'bind', False) and _skip_candidate('gear up', 'F-14B', 'Gear Up, else Down', 'bind', False) and not _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN', 'bind', False)",
+  "intent": "Filter unsafe, HOTAS 2-way hold-and-release ('else') binds, momentary set_state button traps, raw Jester IDs on Jester calls, opposite-direction, airborne ground-brake, and out-of-phase Flight-Phase Engine candidates before LLM prompt injection.",
+  "contract": "JPL-60 <= 22 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use phase_control_relevance, FlightPhase, is_mechanical_lock_mismatch, evaluate_repeat_guard, check_command_semantics, re (all pre-imported). Signature: def _skip_candidate(text: str, ac: str, lbl: str, iface: str, ask_jester: bool, air_brk: bool = False, brk_in: bool = False, phase: FlightPhase = 'offline', under_threat: bool = False) -> bool:. ll = lbl.lower(). If (iface == 'bind' and ' else ' in ll) or (iface == 'set_state' and ('button' in ll or 'pushbutton' in ll)) or (iface == 'jester' and ask_jester): return True. If is_mechanical_lock_mismatch(text, lbl, ac) or evaluate_repeat_guard(text, lbl)[0] == 'mismatch' or check_command_semantics(text, lbl, iface, None, ac) == 'opposite_direction': return True. If phase != 'offline' and phase_control_relevance(phase, lbl, text, under_threat=under_threat) < 0: return True. If air_brk and any(g in ll for g in ('wheel', 'park', 'antiskid', 'anti-skid', 'channel')): return True. Return bool(brk_in and 'on/off' not in ll and re.search(r'\\b(?:off|retract|close|stow|in|decrease)\\b', ll)). Unit Check ONLY: def test_sc(): assert _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN else STOP', 'bind', False) and _skip_candidate('lock him up', 'FA-18C_hornet', 'Landing Gear Handle - DOWN', 'bind', False, phase='wvr_dogfight') and not _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN', 'bind', False)",
   "check": [
     "def test__skip_candidate():",
     "    assert _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN else STOP', 'bind', False)",
     "    assert _skip_candidate('gear up', 'F-14B', 'Gear Up, else Down', 'bind', False)",
+    "    assert _skip_candidate('lock him up', 'FA-18C_hornet', 'Landing Gear Handle - DOWN', 'bind', False, phase='wvr_dogfight')",
     "    assert not _skip_candidate('flaps down', 'A-4E-C', 'Flap Handle - DOWN', 'bind', False)",
     "    assert _skip_candidate('air to ground mode', 'F-16C_50', 'Master Mode Button, A-G', 'set_state', False)"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_skip_candidate",
     "state": "passed",
-    "timestamp": 1798367829188,
-    "sourceHash": "sha256:521dda739d0d8d76b4696afa2758d18e783ac0bcfe13907a98f46c0704b90494",
+    "timestamp": 1798427624261,
+    "sourceHash": "sha256:c7c3f34aa74036a72aea174a145270bb57c3853a8cdc8e7832f5411fd0b10367",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,8 +27,9 @@
   "locked": false,
   "imports": [
     "import re",
+    "from dcsctl.core.flight_phase import FlightPhase, phase_control_relevance",
     "from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard, is_mechanical_lock_mismatch"
   ],
   "codeFile": "_skip_candidate.py",
-  "codeHash": "sha256:521dda739d0d8d76b4696afa2758d18e783ac0bcfe13907a98f46c0704b90494"
+  "codeHash": "sha256:c7c3f34aa74036a72aea174a145270bb57c3853a8cdc8e7832f5411fd0b10367"
 }
