@@ -18,7 +18,9 @@ import pytest
 
 from dcsctl.adapters import (
     bios,
+    chat_backend,
     chat_ui,
+    cockpit_ops,
     dcs_runtime,
     dcs_tools,
     flight_engineer,
@@ -28,6 +30,7 @@ from dcsctl.adapters import (
     sapi_worker,
     sim_assistant,
     sim_registry,
+    slash_commands,
     solver_runner,
     tactical,
     trace_store,
@@ -40,7 +43,7 @@ from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_phase import classify_flight_phase
-from dcsctl.core.guided_coach import build_coach_session
+from dcsctl.core.guided_coach import build_coach_session, check_coach_step_done
 from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
 from dcsctl.core.solvers import (
     Kinematics3D,
@@ -56,6 +59,7 @@ from dcsctl.core.tactical import (
     TacticalContact,
     TacticalEvent,
     TacticalSnapshot,
+    TacticalWaypoint,
     _pick_vector_target,
 )
 from dcsctl.core.voice import clean_transcript
@@ -733,6 +737,11 @@ def test_round3_coach_safety_and_cas_cleanup(
             },
             threading.Event(),
         )
+    monkeypatch.setattr(
+        dcs_runtime,
+        "bridge_status",
+        lambda _p: {"phase": "simulation", "multiplayer": "false", "real_time": "1.0"},
+    )
     ctrl = world_state.GuidedCoachController()
     ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1", allow_highlight=True)
     hl_calls.clear()
@@ -744,7 +753,32 @@ def test_round3_coach_safety_and_cas_cleanup(
     monkeypatch.setattr(ctrl, "_box_step", _box_and_cancel)
     assert ctrl.advance(tmp_path, allow_highlight=True) == ""
     assert "clear" in hl_calls
-    ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1", allow_highlight=True)
+    # MEDIUM #6: concurrent replacement session must NOT have its highlight wiped
+    ctrl._session = build_coach_session("FA-18C_hornet", "aa_lock", "s1", mode="coach")
+    hl_calls.clear()
+
+    def _box_and_replace(_p: Path | None, _nxt: Any, **_k: Any) -> str:
+        ctrl._session = build_coach_session("FA-18C_hornet", "case1_landing", "s1", mode="coach")
+        return "PNT_OLD"
+
+    monkeypatch.setattr(ctrl, "_box_step", _box_and_replace)
+    assert ctrl.advance(tmp_path, allow_highlight=True) == ""
+    assert hl_calls == []
+    # MEDIUM #3: multiplayer bridge status suppresses clear_highlight completely
+    monkeypatch.setattr(
+        dcs_runtime,
+        "bridge_status",
+        lambda _p: {"phase": "simulation", "multiplayer": "true", "real_time": "1.0"},
+    )
+    ctrl.cancel(tmp_path, allow_highlight=True)
+    assert hl_calls == []
+    monkeypatch.setattr(
+        dcs_runtime,
+        "bridge_status",
+        lambda _p: {"phase": "simulation", "multiplayer": "false", "real_time": "1.0"},
+    )
+    ctrl._session = build_coach_session("FA-18C_hornet", "aa_lock", "s1", mode="coach")
+    monkeypatch.setattr(ctrl, "_box_step", _box_and_cancel)
     hl_calls.clear()
     monkeypatch.setattr(
         world_state.get_world_engine(),
@@ -931,3 +965,133 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     )
     assert done_loc == "No matching vector target."
     assert loc_flag is True
+
+
+def test_round4_waypoints_salute_highlight_slash_and_low_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: 0-indexed DCS waypoints (WP0, WP1, WP2) never suffer off-by-one hijack
+    wp_snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        waypoints=(
+            TacticalWaypoint(name="WP0", x=0.0, y=0.0, z=0.0),
+            TacticalWaypoint(name="WP1", x=18520.0, y=3000.0, z=0.0),
+            TacticalWaypoint(name="WP2", x=37040.0, y=3000.0, z=0.0),
+        ),
+    )
+    p1 = _pick_vector_target(wp_snap, "wp1", 0.0, 0.0)
+    p2 = _pick_vector_target(wp_snap, "waypoint 2", 0.0, 0.0)
+    assert p1 is not None
+    assert p1[0] == "WP1"
+    assert p2 is not None
+    assert p2[0] == "WP2"
+    assert _pick_vector_target(wp_snap, "wp3", 0.0, 0.0) is None
+    wp_tens = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        waypoints=(
+            TacticalWaypoint(name="WP11", x=5000.0, y=0.0, z=0.0),
+            TacticalWaypoint(name="WP1", x=1000.0, y=0.0, z=0.0),
+        ),
+    )
+    pt1 = _pick_vector_target(wp_tens, "wp1", 0.0, 0.0)
+    assert pt1 is not None
+    assert pt1[0] == "WP1"
+
+    # HIGH #2: carrier_launch Salute uses flight_check='airborne' and refuses idle RPM < 90%
+    for ac in ("FA-18C_hornet", "F-14B", "A-4E-C"):
+        sess = build_coach_session(ac, "carrier_launch", "s1", mode="auto")
+        assert sess is not None
+        salute = next(s for s in sess.steps if "salute" in s.command_query.lower())
+        assert salute.flight_check == "airborne"
+        assert not check_coach_step_done(salute, {}, FlightContext(airborne=False, rpm_pct=98.0))
+        assert check_coach_step_done(salute, {}, FlightContext(airborne=True, rpm_pct=98.0))
+    hornet_launch = build_coach_session("FA-18C_hornet", "carrier_launch", "s1", mode="auto")
+    assert hornet_launch is not None
+    salute_only = hornet_launch.model_copy(update={"current_index": len(hornet_launch.steps) - 1})
+    monkeypatch.setattr(
+        world_state.get_world_engine(),
+        "latest",
+        lambda: world_state.WorldSnapshot(
+            session="s1", context=FlightContext(session="s1", airborne=False, rpm_pct=65.0)
+        ),
+    )
+    with pytest.raises(ValueError, match="RPM >= 90%"):
+        flight_engineer.execute_checklist_auto(
+            ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
+            salute_only,
+            threading.Event(),
+        )
+
+    # MEDIUM #4: highlight_switch works for BMS-only users with dcs_dir='' and skips disabled DCS
+    store = ChatStore(tmp_path)
+    s_bms = ChatSettings(dcs_dir="", enabled_sims=("bms",))
+    store.save_settings(s_bms)
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a, **_k: {
+            "aircraft": "F-16C_50",
+            "session": "bms-3d-1",
+            "commands": [{"label": "Radar Range", "bindings": ["F3"]}],
+        },
+    )
+    hl_msg, _ = sim_assistant._ops_tool(
+        store, s_bms, "highlight_switch", {"query": "radar"}, threading.Event()
+    )
+    assert hl_msg is not None
+    assert "Radar Range" in hl_msg
+    monkeypatch.setattr(sim_registry, "list_active_sim_controls", lambda *_a, **_k: None)
+    with pytest.raises(InvalidInputError, match="No active simulator session"):
+        cockpit_ops.highlight_switch(tmp_path, "radar", enabled_sims=("bms",))
+
+    # MEDIUM #5: /picture works via slash_commands.reply for BMS users with dcs_dir=''
+    monkeypatch.setattr(
+        sim_registry,
+        "load_plugin",
+        lambda _s: types.SimpleNamespace(rwr_picture=lambda: "SA-2 at 12 o'clock"),
+    )
+    chat_id = store.new_chat()
+    pic_out = slash_commands.reply(store, chat_id, "/picture", threading.Event())
+    assert pic_out is not None
+    assert "SA-2" in pic_out
+
+
+def test_round4_detected_module_curly_apostrophe_and_nan_alt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # LOW #1, #3, #4: detected_module skips disabled DCS; curly apostrophe blocked; NaN alt safe
+    store = ChatStore(tmp_path)
+    s_bms = ChatSettings(dcs_dir="", enabled_sims=("bms",))
+    store.save_settings(s_bms)
+    monkeypatch.setattr(sim_registry, "detected_optional_sim_label", lambda _sims: "")
+    assert "waiting for enabled simulator" in chat_backend.detected_module(
+        str(tmp_path), enabled_sims=("bms",)
+    )
+    rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
+    assert decide_route("don\u2019t cancel coach", True, True, rctx).target == "cloud"
+    with pytest.raises(ValueError, match="question or negated"):
+        sim_assistant._ops_tool(
+            store,
+            s_bms,
+            "coach_procedure",
+            {"action": "cancel"},
+            threading.Event(),
+            "c",
+            "don\u2019t cancel coach",
+        )
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"flight.altitude_msl_m": "nan"},
+    )
+    wp_snap = TacticalSnapshot(session="s1", model_time_s=10.0)
+    monkeypatch.setattr(
+        world_state,
+        "_load_fresh_tactical_snapshot",
+        lambda _p, _st: (wp_snap, 0.0, 0.0, 0.0),
+    )
+    plan = flight_engineer._read_dcs_radar_plan(tmp_path, 0)
+    assert plan is not None
+    assert plan["count"] == 0

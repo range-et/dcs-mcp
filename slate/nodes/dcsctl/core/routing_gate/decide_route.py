@@ -9,7 +9,7 @@ def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, co
     sc_kind, sc_hint = match_local_shortcut(user_text, context.no_aa_radar) if (context.aircraft and not is_compound and not is_fox and 0 < len(words) <= 10) else ('', '')
     if sc_kind == 'vector':
         return RouteDecision(target='local', local_mode='vector', reason='vector_shortcut', shortcut_hint=sc_hint, allowed_tools=('get_vector', 'escalate'))
-    hard_neg = bool(re.search(r"\b(?:don'?t|do\s+not|never|not|belay|disregard|negative)\b", user_text, re.I))
+    hard_neg = bool(re.search(r"\b(?:don['\u2019]?t|do\s+not|never|not|belay|disregard|negative)\b", user_text, re.I))
     coach_ok = (not is_q_neg) or (is_q_neg == 'negated' and sc_hint.startswith('cancel|') and not hard_neg) or (is_q_neg == 'question' and sc_hint.startswith('start|') and sc_hint.endswith('|coach'))
     if sc_kind == 'checklist' and sc_hint and coach_ok:
         return RouteDecision(target='local', local_mode='checklist', reason='checklist_shortcut', shortcut_hint=sc_hint, allowed_tools=('coach_procedure', 'escalate'))

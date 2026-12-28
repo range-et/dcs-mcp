@@ -99,7 +99,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Flaps HALF", "instruction": "Set the FLAP switch to HALF on the left vertical panel.", "control_query": "FLAP Switch", "command_query": "FLAP Switch - HALF", "bios_field": "FLAP_SW", "bios_target": "1"},
                 {"title": "Dispenser ON", "instruction": "Switch ALE-47 DISPENSER to ON or BYPASS before launch.", "control_query": "DISPENSER Switch", "command_query": "DISPENSER Switch - ON", "bios_field": "CMSD_DISPENSE_SW", "bios_target": ">=1"},
                 {"title": "Spread Wings", "instruction": "Confirm Wing Fold Handle is SPREAD and locked.", "control_query": "Wing Fold Control Handle", "command_query": "Wing Fold Control Handle - SPREAD", "optional": "1"},
-                {"title": "Run Up Throttle & Salute", "instruction": "Push throttles to MIL/MAX AB (RPM >= 90%) and command Pilot Salute.", "command_query": "Pilot Salute", "flight_check": "rpm>=90", "keybind": "Left Shift + U (Salute)"},
+                {"title": "Run Up Throttle & Salute", "instruction": "Push throttles to MIL/MAX AB (RPM >= 90%) and command Pilot Salute.", "command_query": "Pilot Salute", "flight_check": "airborne", "keybind": "Left Shift + U (Salute)"},
             ),
         ),
         "takeoff": (
@@ -262,7 +262,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Wing Sweep AUTO", "instruction": "Set Wing Sweep AUTO and press Master Reset.", "command_query": "TOGGLE PILOT Wing Sweep Auto Mode", "optional": "1"},
                 {"title": "Flaps DOWN", "instruction": "Pull Flap Lever DOWN on left console.", "control_query": "Flap Lever", "command_query": "Flaps Down", "flight_check": "flaps_down"},
                 {"title": "Nose Strut Kneel", "instruction": "Command Nose Strut Kneel for shuttle hookup.", "control_query": "Nose Strut", "command_query": "Nose strut kneel", "optional": "1"},
-                {"title": "Run Up & Salute", "instruction": "Run throttles to MIL/AB (RPM >= 90%) and Catapult Salute.", "command_query": "Catapult Salute", "flight_check": "rpm>=90", "keybind": "Left Shift + U"},
+                {"title": "Run Up & Salute", "instruction": "Run throttles to MIL/AB (RPM >= 90%) and Catapult Salute.", "command_query": "Catapult Salute", "flight_check": "airborne", "keybind": "Left Shift + U"},
             ),
         ),
         "takeoff": (
@@ -448,7 +448,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "airborne",
             (
                 {"title": "Flaps DOWN", "instruction": "Set Flap Handle DOWN.", "control_query": "Flap Handle", "command_query": "Flap Handle - DOWN", "flight_check": "flaps_down"},
-                {"title": "Catapult Hook-Up & Salute", "instruction": "Run to 100% MIL and Pilot Salute.", "command_query": "Pilot Salute", "flight_check": "rpm>=90"},
+                {"title": "Catapult Hook-Up & Salute", "instruction": "Run to 100% MIL and Pilot Salute.", "command_query": "Pilot Salute", "flight_check": "airborne"},
             ),
         ),
         "takeoff": (

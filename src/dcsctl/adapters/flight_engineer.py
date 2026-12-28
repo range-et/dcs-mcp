@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -336,6 +337,8 @@ def _read_dcs_radar_plan(profile: Path, target_index: int) -> dict[str, object] 
     raw_alt = st.get("flight.altitude_msl_m") or st.get("flight.altitude_agl_m") or "0"
     try:
         alt_ft = float(raw_alt) * 3.28084
+        if not math.isfinite(alt_ft):
+            alt_ft = 0.0
     except ValueError:
         alt_ft = 0.0
     return compute_radar_plan(snap, ox, oz, oh, alt_ft, target_index)
@@ -544,6 +547,13 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
         if check_coach_step_done(step, bios_vals, ctx):
             done_notes.append(f"{step.title} (ok)")
             continue
+        if (
+            "salute" in step.command_query.lower()
+            and ctx is not None
+            and ctx.rpm_pct is not None
+            and ctx.rpm_pct < 90.0
+        ):
+            raise ValueError("Spool throttles to MIL/AB (RPM >= 90%) before Pilot Salute.")
         try:
             ran = _execute_checklist_step(
                 settings, coach, step, radar_plan, stop, elev_override=elev_override

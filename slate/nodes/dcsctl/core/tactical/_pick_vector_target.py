@@ -1,12 +1,15 @@
 def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z: float) -> tuple[str, str, float, float, float] | None:
-    ql = ' '.join(q.strip().split()).lower()
+    ql = ' '.join(q.strip().lower().split())
     st_hit = ql in ('st', 'surface target', 'target', 'ammo dump', 'objective')
     ip_hit = ql in ('ip', 'initial point')
     digits = ''.join(ch for ch in ql if ch.isdigit())
-    for idx, wp in enumerate(snapshot.waypoints, 1):
-        wn = wp.name.lower()
-        if ql == wn or (ql and ql in wn) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wn))) or (ip_hit and bool(re.search(r'\bip\b', wn))) or (digits and any(p in ql for p in ('wp', 'sp', 'steerpoint', 'waypoint')) and (wn.endswith(digits) or str(idx) == digits)):
-            return (wp.name, 'waypoint', wp.x, wp.y, wp.z)
+    wp_key = bool(digits and any(p in ql for p in ('wp', 'sp', 'steerpoint', 'waypoint')))
+    has_num_wps = any(re.search(r'\d+$', w.name) for w in snapshot.waypoints)
+    wp_hit = next((wp for wp in snapshot.waypoints if ql == wp.name.lower() or (wp_key and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))), None)
+    if wp_hit is None:
+        wp_hit = next((wp for idx, wp in enumerate(snapshot.waypoints, 1) if (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx) == digits)), None)
+    if wp_hit is not None:
+        return (wp_hit.name, 'waypoint', wp_hit.x, wp_hit.y, wp_hit.z)
     if (ql == 'bull' or 'bullseye' in ql) and snapshot.bullseye_x is not None and snapshot.bullseye_z is not None:
         return ('Bullseye', 'bullseye', snapshot.bullseye_x, 0.0, snapshot.bullseye_z)
     fabs = [ab for ab in snapshot.airbases if snapshot.own_coalition not in (1, 2) or ab.coalition == snapshot.own_coalition]

@@ -25,24 +25,24 @@ from dcsctl.core.hud_banner import format_hud_wire
 
 # slate: nodes/dcsctl/adapters/chat_backend/detected_module
 # intent: Read-only UI/debug status detection across DCS World and enabled optional simulators (Falcon BMS / Nuclear Option) without sending any bridge command.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports, MAX 5 returns. Format EVERY if-return across 2 lines (NO E701!). Use Path, time, bridge_status, module_for, sim_registry, DcsctlError, SimId (all in scope). Signature: def detected_module(profile: str, enabled_sims: tuple[SimId, ...] = ('dcs',)) -> str:. opt_label = sim_registry.detected_optional_sim_label(enabled_sims) if any(s != 'dcs' for s in enabled_sims) else ''. If not profile: return opt_label or 'Aircraft: automatic (configure a DCS profile)'. root = Path(profile). Try: status_path = root / 'dcsctl/status.txt'; (if not status_path.is_file() or time.time() - status_path.stat().st_mtime > 3: return opt_label or 'Aircraft: automatic (waiting for fresh simulator status)'); state = bridge_status(root); aircraft = state.get('aircraft', ''); (if not aircraft: return opt_label or 'Aircraft: automatic (waiting for a cockpit)'); module = module_for(aircraft); return f"Aircraft: {aircraft} | Module: {module.name if module else 'unsupported'}". Except (DcsctlError, OSError, ValueError): return opt_label or 'Aircraft: automatic (simulator status unavailable)'. Unit Check ONLY: def test_dm(): assert 'configure' in detected_module('')
-def detected_module(profile: str, enabled_sims: tuple[SimId, ...] = ("dcs",)) -> str:
-    opt_label = sim_registry.detected_optional_sim_label(enabled_sims) if any(s != "dcs" for s in enabled_sims) else ""
-    if not profile:
-        return opt_label or "Aircraft: automatic (configure a DCS profile)"
+# contract: Keep <24 lines, ZERO blank lines, ZERO imports, MAX 5 returns. Format EVERY if-return across 2 lines (NO E701!). Use Path, time, bridge_status, module_for, sim_registry, DcsctlError, SimId (all in scope). Signature: def detected_module(profile: str, enabled_sims: tuple[SimId, ...] = ('dcs',)) -> str:. opt_label = sim_registry.detected_optional_sim_label(enabled_sims) if any(s != 'dcs' for s in enabled_sims) else ''. If 'dcs' not in enabled_sims or not profile: return opt_label or ('Aircraft: automatic (configure a DCS profile)' if 'dcs' in enabled_sims else 'Aircraft: automatic (waiting for enabled simulator)'). root = Path(profile). Try: status_path = root / 'dcsctl/status.txt'; (if not status_path.is_file() or time.time() - status_path.stat().st_mtime > 3: return opt_label or 'Aircraft: automatic (waiting for fresh simulator status)'); state = bridge_status(root); aircraft = state.get('aircraft', ''); (if not aircraft: return opt_label or 'Aircraft: automatic (waiting for a cockpit)'); module = module_for(aircraft); return f"Aircraft: {aircraft} | Module: {module.name if module else 'unsupported'}". Except (DcsctlError, OSError, ValueError): return opt_label or 'Aircraft: automatic (simulator status unavailable)'. Unit Check ONLY: def test_dm(): assert 'configure' in detected_module('')
+def detected_module(profile: str, enabled_sims: tuple[SimId, ...] = ('dcs',)) -> str:
+    opt_label = sim_registry.detected_optional_sim_label(enabled_sims) if any(s != 'dcs' for s in enabled_sims) else ''
+    if 'dcs' not in enabled_sims or not profile:
+        return opt_label or ('Aircraft: automatic (configure a DCS profile)' if 'dcs' in enabled_sims else 'Aircraft: automatic (waiting for enabled simulator)')
     root = Path(profile)
     try:
-        status_path = root / "dcsctl/status.txt"
+        status_path = root / 'dcsctl/status.txt'
         if not status_path.is_file() or time.time() - status_path.stat().st_mtime > 3:
-            return opt_label or "Aircraft: automatic (waiting for fresh simulator status)"
+            return opt_label or 'Aircraft: automatic (waiting for fresh simulator status)'
         state = bridge_status(root)
-        aircraft = state.get("aircraft", "")
+        aircraft = state.get('aircraft', '')
         if not aircraft:
-            return opt_label or "Aircraft: automatic (waiting for a cockpit)"
+            return opt_label or 'Aircraft: automatic (waiting for a cockpit)'
         module = module_for(aircraft)
         return f"Aircraft: {aircraft} | Module: {module.name if module else 'unsupported'}"
     except (DcsctlError, OSError, ValueError):
-        return opt_label or "Aircraft: automatic (simulator status unavailable)"
+        return opt_label or 'Aircraft: automatic (simulator status unavailable)'
 
 
 # slate: nodes/dcsctl/adapters/chat_backend/_relay_reply

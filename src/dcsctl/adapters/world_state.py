@@ -721,8 +721,11 @@ class GuidedCoachController:
             return self._target_cursor
 
     def _clear_highlight(self, profile: Path | None, *, allow_highlight: bool, sim: str) -> None:
-        if allow_highlight and profile is not None and sim == "dcs":
-            with contextlib.suppress(DcsctlError, OSError):
+        if not allow_highlight or profile is None or sim != "dcs":
+            return
+        with contextlib.suppress(DcsctlError, OSError):
+            st = dcs_runtime.bridge_status(profile)
+            if st.get("phase") == "simulation" and st.get("multiplayer") != "true":
                 highlight.clear_highlight(profile, _COACH_HIGHLIGHT_ID)
 
     def _box_step(
@@ -797,11 +800,12 @@ class GuidedCoachController:
         boxed = self._box_step(profile, nxt, allow_highlight=allow_highlight)
         with self._lock:
             matched = self._session is cur
+            should_clear = (not matched) and (self._session is None)
             if matched:
                 self._session = None if nxt.completed else nxt
                 self._boxed_element = boxed
         if not matched:
-            if boxed:
+            if boxed and should_clear:
                 self._clear_highlight(profile, allow_highlight=allow_highlight, sim=nxt.sim)
             return ""
         return format_coach_prompt(nxt, boxed)
@@ -849,12 +853,13 @@ class GuidedCoachController:
         msg = f"Confirmed {step.title}. {format_coach_prompt(nxt, boxed)}"
         with self._lock:
             matched = self._session is cur
+            should_clear = (not matched) and (self._session is None)
             if matched:
                 self._session = None if nxt.completed else nxt
                 self._boxed_element = boxed
                 self._pending_notice = msg
         if not matched:
-            if boxed:
+            if boxed and should_clear:
                 self._clear_highlight(profile, allow_highlight=allow_highlight, sim=nxt.sim)
             return ""
         return msg
