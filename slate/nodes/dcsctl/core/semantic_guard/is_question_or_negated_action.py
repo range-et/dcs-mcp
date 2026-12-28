@@ -7,6 +7,8 @@ def is_question_or_negated_action(user_text: str) -> str:
     polite_action = False
     if polite_m:
         tail = (polite_m.group(1) or '').strip()
+        if re.match(r'^not\b', tail):
+            return 'negated'
         info_only = bool(tail) and (tail.startswith(('tell ', 'explain ', 'show ', 'walk ', 'list ', 'hear', 'see ', 'read ', 'understand', 'help me understand', 'confirm if', 'let me know')) or (tail.startswith(('check ', 'check if ')) and not bool(re.search(r'\b(?:and|then)\b', tail))))
         polite_action = not info_only
     question_prefixes = ('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ', 'explain ', 'walk me', 'help me', 'show me', 'list ', 'tell me', 'check ')

@@ -21,6 +21,34 @@ DEFAULT_LAUNCH_COOLDOWN_S = 2.0
 DEFAULT_LOCK_COOLDOWN_S = 4.0
 DEFAULT_BINGO_FLOOR = 4
 MIN_AIRBORNE_AGL_FT = 50.0
+IR_MISSILE_TOKENS: tuple[str, ...] = (
+    "aim-9",
+    "aim9",
+    "r-73",
+    "r_73",
+    "r-60",
+    "r_60",
+    "r-27t",
+    "r-27et",
+    "r_27t",
+    "r_27et",
+    "magic",
+    "r-550",
+    "pl-5",
+    "pl-8",
+    "python",
+    "iris-t",
+    "asraam",
+    "igla",
+    "stinger",
+    "strela",
+    "fim-92",
+    "9m31",
+    "9m37",
+    "9m39",
+    "mistral",
+    "mim-72",
+)
 
 
 # slate: nodes/dcsctl/core/assists/_parse_finite_floats
@@ -373,13 +401,18 @@ def parse_dcs_flight_state(status: dict[str, str], cockpit_notes: tuple[str, ...
 
 # slate: nodes/dcsctl/core/assists/parse_dcs_threat_state
 # intent: Parse raw DCS bridge status.txt threat and countermeasure fields into a normalized ThreatState.
-# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats from _prelude (already in scope). Signature: def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:. nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare')). bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'. Return ThreatState(radar_lock=status.get('flight.threat.radar_lock') == 'true', missile_launch=status.get('flight.threat.missile_launch') == 'true', bearing_deg=nums.get('flight.threat.bearing_deg'), bearing_frame=bf, emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0, chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None). Unit Check ONLY: def test_pdts(): t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.bearing_deg': '60', 'flight.threat.emitters': '2'}); assert t.missile_launch and t.bearing_deg == 60.0 and t.emitters == 2
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _parse_finite_floats, IR_MISSILE_TOKENS, ThreatState (all in scope). Signature: def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:. nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare')). bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'. mtype = status.get('flight.threat.missile_type', '').lower(); is_ir = bool(mtype) and any(tok in mtype for tok in IR_MISSILE_TOKENS); launch = status.get('flight.threat.missile_launch') == 'true'; rlock = status.get('flight.threat.radar_lock') == 'true' or (launch and bool(mtype) and not is_ir). Return ThreatState(radar_lock=rlock, missile_launch=launch, ir_threat=is_ir, bearing_deg=nums.get('flight.threat.bearing_deg'), bearing_frame=bf, emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0, chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None, flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None). Unit Check ONLY: def test_pdts(): t = parse_dcs_threat_state({'flight.threat.missile_launch': 'true', 'flight.threat.missile_type': 'R-73', 'flight.threat.bearing_deg': '60'}); assert t.missile_launch and t.ir_threat and not t.radar_lock
 def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:
     nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare'))
     bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'
+    mtype = status.get('flight.threat.missile_type', '').lower()
+    is_ir = bool(mtype) and any(tok in mtype for tok in IR_MISSILE_TOKENS)
+    launch = status.get('flight.threat.missile_launch') == 'true'
+    rlock = status.get('flight.threat.radar_lock') == 'true' or (launch and bool(mtype) and not is_ir)
     return ThreatState(
-        radar_lock=status.get('flight.threat.radar_lock') == 'true',
-        missile_launch=status.get('flight.threat.missile_launch') == 'true',
+        radar_lock=rlock,
+        missile_launch=launch,
+        ir_threat=is_ir,
         bearing_deg=nums.get('flight.threat.bearing_deg'),
         bearing_frame=bf,
         emitters=int(nums['flight.threat.emitters']) if 'flight.threat.emitters' in nums else 0,

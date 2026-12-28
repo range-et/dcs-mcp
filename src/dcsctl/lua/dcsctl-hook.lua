@@ -896,7 +896,6 @@ local function write_flight(f)
   local okm, inc = pcall(incoming_missile, self_data, world_objs)
   if okm and type(inc) == 'table' and inc.count and inc.count > 0 then
     launch = true
-    lock = true
     emitters = math.max(emitters, inc.count)
     if finite(inc.bearing_deg) then best_az = inc.bearing_deg end
     f:write('flight.threat.missile_range_nm=', string.format('%.1f', inc.range_nm or 0), '\n'); count = count + 1
@@ -1199,40 +1198,47 @@ local function poll()
                 lines[#lines+1] = string.format("WAYPOINT\t%s\t%.1f\t%.1f\t%.1f", sl, x, alt, z)
               end
             end
+            local chosen, player_fb = nil, nil
             if ctbl and type(ctbl.country) == "table" then
               for _, country in pairs(ctbl.country) do
                 for _, cat in ipairs({"plane", "helicopter"}) do
                   local grps = country[cat] and country[cat].group
                   if type(grps) == "table" then
                     for _, grp in pairs(grps) do
-                      local matched = (gname ~= "" and rd(grp.name) == gname)
-                      if not matched and type(grp.units) == "table" then
+                      if gname ~= "" and rd(grp.name) == gname then
+                        chosen = grp; break
+                      end
+                      if type(grp.units) == "table" then
                         for _, u in pairs(grp.units) do
-                          if u.skill == "Player" or (pname ~= "" and rd(u.name) == pname) then
-                            matched = true; break
+                          if pname ~= "" and rd(u.name) == pname then
+                            chosen = grp; break
                           end
+                          if not player_fb and u.skill == "Player" then player_fb = grp end
                         end
                       end
-                      if matched then
-                        local pts = grp.route and grp.route.points
-                        if type(pts) == "table" then
-                          for idx, pt in ipairs(pts) do
-                            local wlbl = rd(pt.name)
-                            if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
-                            emit_wp(wlbl, pt.x, pt.alt, pt.y)
-                          end
-                        end
-                        if type(grp.NavTargetPoints) == "table" then
-                          for idx, ntp in ipairs(grp.NavTargetPoints) do
-                            local nlbl = rd(ntp.text_comment)
-                            if nlbl == "" then nlbl = "TP" .. tostring(idx) end
-                            emit_wp(nlbl, ntp.x, 0, ntp.y)
-                          end
-                        end
-                        return
-                      end
+                      if chosen then break end
                     end
                   end
+                  if chosen then break end
+                end
+                if chosen then break end
+              end
+            end
+            local grp = chosen or player_fb
+            if grp then
+              local pts = grp.route and grp.route.points
+              if type(pts) == "table" then
+                for idx, pt in ipairs(pts) do
+                  local wlbl = rd(pt.name)
+                  if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
+                  emit_wp(wlbl, pt.x, pt.alt, pt.y)
+                end
+              end
+              if type(grp.NavTargetPoints) == "table" then
+                for idx, ntp in ipairs(grp.NavTargetPoints) do
+                  local nlbl = rd(ntp.text_comment)
+                  if nlbl == "" then nlbl = "TP" .. tostring(idx) end
+                  emit_wp(nlbl, ntp.x, 0, ntp.y)
                 end
               end
             end

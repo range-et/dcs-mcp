@@ -20,6 +20,7 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.core.aircraft_modules import capabilities_for_aircraft
+from dcsctl.core.assists import FlightContext, SimId, parse_dcs_flight_state
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_engineer import (
@@ -500,6 +501,22 @@ def _execute_checklist_step(  # noqa: PLR0913 - explicit checklist step executio
     return step.title
 
 
+def _resolve_checklist_context(
+    settings: ChatSettings, coach: CoachSession, sim: str, profile: Path | None
+) -> FlightContext | None:
+    latest = world_state.get_world_engine().latest()
+    if latest is not None and latest.session == coach.session:
+        return latest.context
+    if sim == "dcs" and profile is not None:
+        st = dcs_runtime.fresh_bridge_status(profile, 5.0)
+        if st and (not coach.session or st.get("session") == coach.session):
+            return parse_dcs_flight_state(st)
+        return None
+    opt_sims: tuple[SimId, ...] = tuple(s for s in settings.enabled_sims if s == sim and s != "dcs")
+    opt = sim_registry.active_optional_sim(opt_sims) if opt_sims else None
+    return opt[1] if opt is not None else None
+
+
 def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution options
     settings: ChatSettings,
     coach: CoachSession,
@@ -531,8 +548,7 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
             )
         )
         radar_plan = _read_dcs_radar_plan(profile, t_idx)
-    latest = world_state.get_world_engine().latest()
-    ctx = latest.context if latest is not None and latest.session == coach.session else None
+    ctx = _resolve_checklist_context(settings, coach, sim, profile)
     done_notes: list[str] = []
     for step in coach.steps[coach.current_index :]:
         if stop.is_set():

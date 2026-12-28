@@ -1238,3 +1238,95 @@ def test_hook_fps_optimizations_and_mission_waypoint_export(lua: Any) -> None:
     assert "PLAYER\t2\tPlayer - F-14" in tsv
     assert "WAYPOINT\tIP\t84721.0\t6000.0\t94261.0" in tsv
     assert "WAYPOINT\tST\t98000.0\t120.0\t105000.0" in tsv
+
+
+def test_round5_lua_ir_missile_no_radar_lock_and_client_group_waypoints(lua: Any) -> None:
+    lua.execute("""
+      paused = false
+      msl_x = 12000.0
+      Export.LoGetSelfData = function()
+        return { Name='FA-18C_hornet', CoalitionID=2, Heading=0.0, Position={x=0, y=5000, z=0} }
+      end
+      Export.LoGetTWSInfo = function() return { Emitters = {} } end
+      Export.LoIsOwnshipExportAllowed = function() return true end
+      Export.LoIsObjectExportAllowed = function() return true end
+      Export.LoGetWorldObjects = function()
+        return {
+          [901] = {
+            Name='R-73', CoalitionID=1,
+            Type={level1=4, level2=4, level3=7, level4=1},
+            Position={x=msl_x, y=5000, z=0}
+          }
+        }
+      end
+      callbacks.onSimulationStart()
+      callbacks.onSimulationFrame()
+      msl_x = 11500.0; now = now + 0.6; callbacks.onSimulationFrame()
+    """)
+    st = lua.globals().files["test/dcsctl\\status.txt"]
+    assert "flight.threat.missile_launch=true" in st
+    assert "flight.threat.missile_type=R-73" in st
+    assert "flight.threat.radar_lock=false" in st
+
+    # Verify mission Lua snippet prefers exact Client group over an unrelated Player-skill group
+    lua.execute("""
+      captured_mission_code = nil
+      net = {
+        dostring_in = function(env, code)
+          if code:find('WAYPOINT') then captured_mission_code = code end
+          return ''
+        end
+      }
+      request('1 1234-10000-0 9 11 tactical\\n')
+    """)
+    code = lua.globals().captured_mission_code
+    assert isinstance(code, str)
+    lua.execute("""
+      env = {
+        mission = {
+          coalition = {
+            blue = {
+              country = {
+                [1] = {
+                  plane = {
+                    group = {
+                      [1] = {
+                        name = 'Viper-1',
+                        units = { [1] = { name = 'Viper-1-1', skill = 'Player' } },
+                        route = {
+                          points = { [1] = { name = 'VIPER_WRONG_WP', x = 1, alt = 0, y = 1 } }
+                        }
+                      },
+                      [2] = {
+                        name = 'Hornet-2',
+                        units = { [1] = { name = 'Hornet-2-1', skill = 'Client' } },
+                        route = {
+                          points = {
+                            [1] = { name = 'HORNET_RIGHT_WP', x = 100, alt = 500, y = 200 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      world = {
+        getPlayer = function()
+          return {
+            getCoalition = function() return 2 end,
+            getName = function() return 'Hornet-2-1' end,
+            getGroup = function() return { getName = function() return 'Hornet-2' end } end,
+            getController = function() return nil end
+          }
+        end,
+        getAirbases = function() return {} end
+      }
+      coalition = {}
+    """)
+    out = lua.eval(f"(function()\n{code}\nend)()")
+    assert "WAYPOINT\tHORNET_RIGHT_WP\t100.0\t500.0\t200.0" in out
+    assert "VIPER_WRONG_WP" not in out

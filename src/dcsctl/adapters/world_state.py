@@ -25,6 +25,7 @@ from dcsctl.adapters import (
     tactical,
 )
 from dcsctl.core.assists import (
+    IR_MISSILE_TOKENS,
     FlightContext,
     SimId,
     ThreatState,
@@ -112,34 +113,6 @@ _F14_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
     ("PLT_RWR_AI_LIGHT", "RWR AI LOCK", False),
 )
 _COACH_HIGHLIGHT_ID = 9
-_IR_MISSILE_TOKENS: tuple[str, ...] = (
-    "aim-9",
-    "aim9",
-    "r-73",
-    "r_73",
-    "r-60",
-    "r_60",
-    "r-27t",
-    "r-27et",
-    "r_27t",
-    "r_27et",
-    "magic",
-    "r-550",
-    "pl-5",
-    "pl-8",
-    "python",
-    "iris-t",
-    "asraam",
-    "igla",
-    "stinger",
-    "strela",
-    "fim-92",
-    "9m31",
-    "9m37",
-    "9m39",
-    "mistral",
-    "mim-72",
-)
 
 
 def _append_enum_alert(
@@ -329,7 +302,7 @@ def read_dcs_shot_threat(
     brg = float(str(brg_val)) if brg_val is not None else None
     weapon = str(shot.get("latest_weapon", "") or "missile")
     shooter = str(shot.get("shooter", "") or "hostile")
-    is_ir = any(tok in weapon.lower() for tok in _IR_MISSILE_TOKENS)
+    is_ir = any(tok in weapon.lower() for tok in IR_MISSILE_TOKENS)
     updates: dict[str, Any] = {
         "missile_launch": True,
         "ir_threat": base_threat.ir_threat or is_ir,

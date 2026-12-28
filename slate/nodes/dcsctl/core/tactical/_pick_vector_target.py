@@ -4,10 +4,11 @@ def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z:
     ip_hit = ql in ('ip', 'initial point')
     digits = ''.join(ch for ch in ql if ch.isdigit())
     wp_key = bool(digits and any(p in ql for p in ('wp', 'sp', 'steerpoint', 'waypoint')))
-    has_num_wps = any(re.search(r'\d+$', w.name) for w in snapshot.waypoints)
-    wp_hit = next((wp for wp in snapshot.waypoints if ql == wp.name.lower() or (wp_key and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))), None)
+    wp_pfx = r'\b(?:wp|sp|waypoint|steerpoint)[\s_-]*'
+    has_num_wps = any(re.search(wp_pfx + r'\d+(?!\d)', w.name.lower()) or (not re.match(r'^tp\d+$', w.name.lower()) and re.search(r'(?:^|\D)\d+$', w.name.lower())) for w in snapshot.waypoints)
+    wp_hit = next((wp for wp in snapshot.waypoints if ql == wp.name.lower() or (wp_key and bool(re.search(wp_pfx + digits + r'(?!\d)', wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))), None)
     if wp_hit is None:
-        wp_hit = next((wp for idx, wp in enumerate(snapshot.waypoints, 1) if (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx) == digits)), None)
+        wp_hit = next((wp for idx, wp in enumerate(snapshot.waypoints, 1) if (wp_key and not re.match(r'^tp\d+$', wp.name.lower()) and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower()))) or (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx) == digits)), None)
     if wp_hit is not None:
         return (wp_hit.name, 'waypoint', wp_hit.x, wp_hit.y, wp_hit.z)
     if (ql == 'bull' or 'bullseye' in ql) and snapshot.bullseye_x is not None and snapshot.bullseye_z is not None:

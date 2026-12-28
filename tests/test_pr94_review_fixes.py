@@ -39,12 +39,13 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.core.assists import FlightContext, ThreatState
+from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_threat_state
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_phase import classify_flight_phase
 from dcsctl.core.guided_coach import build_coach_session, check_coach_step_done
 from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
+from dcsctl.core.semantic_guard import is_question_or_negated_action
 from dcsctl.core.solvers import (
     Kinematics3D,
     PidState,
@@ -1095,3 +1096,130 @@ def test_round4_detected_module_curly_apostrophe_and_nan_alt(
     plan = flight_engineer._read_dcs_radar_plan(tmp_path, 0)
     assert plan is not None
     assert plan["count"] == 0
+
+
+def test_round5_polite_negation_ir_threats_mcp_salute_and_waypoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: polite-negation requests are strictly blocked as 'negated'
+    for phrase in (
+        "can you not drop the gear?",
+        "would you mind not dropping the gear?",
+        "could you please not launch?",
+        "could you not lock him up?",
+    ):
+        assert is_question_or_negated_action(phrase) == "negated"
+    rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Gear Down",))
+    assert decide_route("can you not drop the gear?", True, True, rctx).target == "cloud"
+
+    # HIGH #2 & MEDIUM #4: IR missile_type sets ir_threat=True without radar_lock; Auto-Dodge evades
+    ir_thr = parse_dcs_threat_state(
+        {
+            "flight.threat.missile_launch": "true",
+            "flight.threat.radar_lock": "false",
+            "flight.threat.missile_type": "R-73",
+            "flight.threat.bearing_deg": "45",
+        }
+    )
+    assert ir_thr.missile_launch is True
+    assert ir_thr.ir_threat is True
+    assert ir_thr.radar_lock is False
+    cmd_ir, _, _ = step_auto_dodge(
+        FlightContext(airborne=True, heading_deg=0.0),
+        Kinematics3D(airborne=True, heading_deg=0.0, altitude_agl_ft=5000.0),
+        ir_thr,
+        PidState(),
+        now_s=10.0,
+    )
+    assert cmd_ir is not None
+    assert cmd_ir.throttle_cmd == 0.35
+    assert cmd_ir.reason == "auto_dodge_ir_break"
+    cmd_ir_only, _, st_ir = step_auto_dodge(
+        FlightContext(airborne=True, heading_deg=0.0),
+        Kinematics3D(airborne=True, heading_deg=0.0, altitude_agl_ft=5000.0),
+        ThreatState(ir_threat=True, missile_launch=False, bearing_deg=30.0),
+        PidState(),
+        now_s=12.0,
+    )
+    assert cmd_ir_only is not None
+    assert st_ir.dodge_active is True
+    rad_thr = parse_dcs_threat_state(
+        {"flight.threat.missile_launch": "true", "flight.threat.missile_type": "AIM-120C"}
+    )
+    assert rad_thr.radar_lock is True
+    assert rad_thr.ir_threat is False
+
+    # HIGH #3: headless MCP execute_checklist_auto falls back to fresh_bridge_status / optional sim
+    monkeypatch.setattr(world_state.get_world_engine(), "latest", lambda: None)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"session": "s1", "flight.engine.RPM.left": "65.0"},
+    )
+    hornet_launch = build_coach_session("FA-18C_hornet", "carrier_launch", "s1", mode="auto")
+    assert hornet_launch is not None
+    salute_only = hornet_launch.model_copy(update={"current_index": len(hornet_launch.steps) - 1})
+    with pytest.raises(ValueError, match="RPM >= 90%"):
+        flight_engineer.execute_checklist_auto(
+            ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
+            salute_only,
+            threading.Event(),
+        )
+    no_sess = build_coach_session("FS-20", "landing", "no-1", mode="auto", sim="nuclear_option")
+    assert no_sess is not None
+    monkeypatch.setattr(
+        sim_registry,
+        "active_optional_sim",
+        lambda _sims: (None, FlightContext(sim="nuclear_option", gear_down=True), ThreatState()),
+    )
+    monkeypatch.setattr(flight_engineer, "_execute_checklist_step", lambda *_a, **_k: "Done")
+    out_no = flight_engineer.execute_checklist_auto(
+        ChatSettings(dcs_dir="", cockpit_commands=True, enabled_sims=("nuclear_option",)),
+        no_sess,
+        threading.Event(),
+        sim="nuclear_option",
+    )
+    assert "Executed checklist" in out_no
+    monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _sims: None)
+    assert (
+        flight_engineer._resolve_checklist_context(
+            ChatSettings(dcs_dir="", enabled_sims=("nuclear_option",)),
+            no_sess,
+            "nuclear_option",
+            None,
+        )
+        is None
+    )
+
+    # MEDIUM #6: suffixed waypoints ('WP0 - Takeoff', 'WP1 - Ingress') and TP1 isolation
+    suff_snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        waypoints=(
+            TacticalWaypoint(name="WP0 - Takeoff", x=0.0, y=0.0, z=0.0),
+            TacticalWaypoint(name="WP1 - Ingress", x=18520.0, y=3000.0, z=0.0),
+            TacticalWaypoint(name="WP2 - Target", x=37040.0, y=3000.0, z=0.0),
+        ),
+    )
+    s1 = _pick_vector_target(suff_snap, "wp1", 0.0, 0.0)
+    s2 = _pick_vector_target(suff_snap, "wp2", 0.0, 0.0)
+    assert s1 is not None
+    assert s1[0] == "WP1 - Ingress"
+    assert s2 is not None
+    assert s2[0] == "WP2 - Target"
+    assert _pick_vector_target(suff_snap, "wp3", 0.0, 0.0) is None
+    tp_snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=10.0,
+        waypoints=(
+            TacticalWaypoint(name="Takeoff", x=0.0, y=0.0, z=0.0),
+            TacticalWaypoint(name="IP", x=10000.0, y=3000.0, z=0.0),
+            TacticalWaypoint(name="TP1", x=20000.0, y=0.0, z=0.0),
+        ),
+    )
+    t_wp1 = _pick_vector_target(tp_snap, "wp1", 0.0, 0.0)
+    t_tp1 = _pick_vector_target(tp_snap, "tp1", 0.0, 0.0)
+    assert t_wp1 is not None
+    assert t_wp1[0] == "Takeoff"
+    assert t_tp1 is not None
+    assert t_tp1[0] == "TP1"
