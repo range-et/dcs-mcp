@@ -36,12 +36,15 @@ namespace JokerTelemetry
 
         private string _telemetryPath = string.Empty;
         private string _hudBannerPath = string.Empty;
+        private string _hudHistoryPath = string.Empty;
         private string _hudStatusPath = string.Empty;
         private float _nextSampleUnscaledTime;
         private float _nextHudPollUnscaledTime;
         private bool _reflectionReady;
         private bool _multiplayerDisabled;
+        private bool _inSinglePlayerCockpit;
         private string _hudSeenId = string.Empty;
+        private readonly HashSet<string> _hudHistorySeenIds = new HashSet<string>(StringComparer.Ordinal);
         private string _hudTitle = string.Empty;
         private string _hudBody = string.Empty;
         private string _hudTone = "ok";
@@ -109,6 +112,7 @@ namespace JokerTelemetry
             Directory.CreateDirectory(dir);
             _telemetryPath = Path.Combine(dir, "telemetry.json");
             _hudBannerPath = Path.Combine(dir, "hud-banner.txt");
+            _hudHistoryPath = Path.Combine(dir, "hud-history.txt");
             _hudStatusPath = Path.Combine(dir, "hud-status.txt");
             Logger.LogInfo("Joker read-only telemetry initialized (single-player only, 20 Hz + HUD): " + _telemetryPath);
         }
@@ -137,6 +141,67 @@ namespace JokerTelemetry
             if (clearHistory)
             {
                 _hudHistory.Clear();
+                _hudHistorySeenIds.Clear();
+            }
+        }
+
+        private void AppendPersistentHistory(string id, string tone, string title, string body)
+        {
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(body) || !_hudHistorySeenIds.Add(id))
+            {
+                return;
+            }
+            string role = ClassifyHudRole(tone, title, body);
+            string lbl = string.IsNullOrEmpty(title) ? "JOKER" : title;
+            _hudHistory.Add(new KeyValuePair<string, string>(role, lbl + ": " + body));
+            while (_hudHistory.Count > 6)
+            {
+                _hudHistory.RemoveAt(0);
+            }
+            if (_hudHistorySeenIds.Count > 128)
+            {
+                _hudHistorySeenIds.Clear();
+                _hudHistorySeenIds.Add(id);
+            }
+        }
+
+        private void PollHudHistoryFile()
+        {
+            if (string.IsNullOrEmpty(_hudHistoryPath) || !File.Exists(_hudHistoryPath))
+            {
+                return;
+            }
+            string raw = File.ReadAllText(_hudHistoryPath, Utf8NoBom);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return;
+            }
+            string[] lines = raw.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+                string[] parts = line.Split(new[] { '\t' }, 4);
+                if (parts.Length < 4)
+                {
+                    continue;
+                }
+                string eid = parts[0].Trim();
+                string etone = parts[1].Trim().ToLowerInvariant();
+                string etitle = parts[2].Trim();
+                string ebody = parts[3].Trim();
+                if (!string.IsNullOrEmpty(eid) && !string.IsNullOrEmpty(ebody))
+                {
+                    AppendPersistentHistory(eid, etone, etitle, ebody);
+                    _hudTone = etone;
+                    _hudTitle = etitle;
+                    _hudBody = ebody;
+                    _hudTransient = false;
+                    _hudExpiresAt = 0f;
+                }
             }
         }
 
@@ -167,6 +232,7 @@ namespace JokerTelemetry
                 {
                     _statusText = string.Empty;
                 }
+                PollHudHistoryFile();
                 if (!string.IsNullOrEmpty(_hudBannerPath) && File.Exists(_hudBannerPath))
                 {
                     HudBannerData bd = ParseHudBannerWire(
@@ -186,13 +252,7 @@ namespace JokerTelemetry
                             if (bd.TtlSeconds >= 120)
                             {
                                 _hudTransient = false;
-                                string role = ClassifyHudRole(bd.Tone, bd.Title, bd.Body);
-                                string lbl = string.IsNullOrEmpty(bd.Title) ? "JOKER" : bd.Title;
-                                _hudHistory.Add(new KeyValuePair<string, string>(role, lbl + ": " + bd.Body));
-                                while (_hudHistory.Count > 6)
-                                {
-                                    _hudHistory.RemoveAt(0);
-                                }
+                                AppendPersistentHistory(bd.Id, bd.Tone, bd.Title, bd.Body);
                                 _hudExpiresAt = 0f;
                             }
                             else
@@ -321,7 +381,7 @@ namespace JokerTelemetry
         private void OnGUI()
         {
             bool hasPanel = (_hudTransient && !string.IsNullOrEmpty(_hudBody)) || _hudHistory.Count > 0;
-            if (_multiplayerDisabled || (string.IsNullOrEmpty(_statusText) && !hasPanel))
+            if (_multiplayerDisabled || !_inSinglePlayerCockpit || (string.IsNullOrEmpty(_statusText) && !hasPanel))
             {
                 return;
             }
@@ -379,6 +439,14 @@ namespace JokerTelemetry
             }
         }
 
+        private void LeaveCockpitState()
+        {
+            _inSinglePlayerCockpit = false;
+            _statusText = string.Empty;
+            ClearHudState(true);
+            RemoveTelemetryFileQuietly();
+        }
+
         private void Update()
         {
             if (_multiplayerDisabled)
@@ -387,7 +455,10 @@ namespace JokerTelemetry
             }
 
             float now = Time.unscaledTime;
-            PollHudFiles(now);
+            if (_inSinglePlayerCockpit)
+            {
+                PollHudFiles(now);
+            }
 
             if (now < _nextSampleUnscaledTime)
             {
@@ -397,6 +468,7 @@ namespace JokerTelemetry
 
             if (!_reflectionReady && !TryBindGameTypes())
             {
+                LeaveCockpitState();
                 return;
             }
 
@@ -406,7 +478,7 @@ namespace JokerTelemetry
                 if (string.Equals(gameState, "Multiplayer", StringComparison.OrdinalIgnoreCase))
                 {
                     _multiplayerDisabled = true;
-                    RemoveTelemetryFileQuietly();
+                    LeaveCockpitState();
                     Logger.LogWarning("Multiplayer detected; JokerTelemetryPlugin disabled for this session.");
                     enabled = false;
                     return;
@@ -414,15 +486,21 @@ namespace JokerTelemetry
 
                 if (!string.Equals(gameState, "SinglePlayer", StringComparison.OrdinalIgnoreCase))
                 {
-                    RemoveTelemetryFileQuietly();
+                    LeaveCockpitState();
                     return;
                 }
 
                 object aircraft = TryGetLocalAircraft();
                 if (aircraft == null)
                 {
-                    RemoveTelemetryFileQuietly();
+                    LeaveCockpitState();
                     return;
+                }
+
+                if (!_inSinglePlayerCockpit)
+                {
+                    _inSinglePlayerCockpit = true;
+                    PollHudFiles(now);
                 }
 
                 string json = BuildTelemetryJson(aircraft);

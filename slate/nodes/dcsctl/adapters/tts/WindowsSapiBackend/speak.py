@@ -15,12 +15,12 @@ def speak(self, text: str) -> None:
         if played or self._cancel.is_set():
             return
     if not self.radio_effect:
-        _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text})
+        _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}, self._cancel, self._ps_procs)
         return
     with tempfile.TemporaryDirectory() as td:
         wav_path = str(Path(td) / 'radio.wav')
         env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}
-        if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists():
+        if _run_powershell(_SAPI_WAV_SCRIPT, env, self._cancel, self._ps_procs) and not self._cancel.is_set() and Path(wav_path).exists():
             with wave.open(wav_path, 'rb') as wf:
                 params = wf.getparams()
                 raw = wf.readframes(wf.getnframes())
@@ -28,4 +28,5 @@ def speak(self, text: str) -> None:
             with wave.open(wav_path, 'wb') as out_wf:
                 out_wf.setparams(params)
                 out_wf.writeframes(filtered)
-            _run_powershell(_PLAY_WAV_SCRIPT, env)
+            if not self._cancel.is_set():
+                _run_powershell(_PLAY_WAV_SCRIPT, env, self._cancel, self._ps_procs)

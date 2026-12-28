@@ -10,7 +10,7 @@ def decide_route(user_text: str, local_enabled: bool, cloud_configured: bool, co
     if sc_kind == 'vector' and is_q_neg != 'negated' and (context.is_dcs or context.supports_power):
         return RouteDecision(target='local', local_mode='vector', reason='vector_shortcut', shortcut_hint=sc_hint, allowed_tools=('get_vector', 'escalate'))
     hard_neg = bool(re.search(r"\b(?:don['\u2019]?t|do\s+not|never|not|belay|disregard|negative)\b", user_text, re.I))
-    coach_ok = (not is_q_neg) or (is_q_neg == 'negated' and sc_hint.startswith('cancel|') and not hard_neg) or (is_q_neg == 'question' and sc_hint.startswith('start|') and sc_hint.endswith('|coach'))
+    coach_ok = (not is_q_neg) or (is_q_neg == 'negated' and sc_hint.startswith('cancel|') and not hard_neg) or (is_q_neg == 'question' and sc_hint.startswith('start|') and sc_hint.endswith('|coach') and not hard_neg)
     if sc_kind == 'checklist' and sc_hint and coach_ok:
         return RouteDecision(target='local', local_mode='checklist', reason='checklist_shortcut', shortcut_hint=sc_hint, allowed_tools=('coach_procedure', 'escalate'))
     power = None if is_destructive_request(user_text) else normalize_power_mode(user_text)

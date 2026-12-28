@@ -17,7 +17,7 @@ from dcsctl.core.errors import InvalidInputError, IoError
 
 MAX_CLICKABLE_BYTES = 2_000_000
 _CLICKABLE_LOCK = threading.Lock()
-_CLICKABLE_CACHE: dict[tuple[str, str], tuple[ClickableSwitch, ...]] = {}
+_CLICKABLE_CACHE: dict[tuple[str, str, str], tuple[ClickableSwitch, ...]] = {}
 _HOTAS_SKIP: tuple[str, ...] = (
     "sensor control switch",
     "throttle designator",
@@ -93,7 +93,7 @@ def clear_highlight(profile: Path, highlight_id: int) -> int:
 
 # slate: nodes/dcsctl/adapters/highlight/auto_box_control
 # intent: Best-effort 3D cockpit highlight for a clickable panel switch Joker just pressed, skipping HOTAS stick/throttle buttons, non-clickable modules, multiplayer, and offline/mock status files.
-# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). CLICKABLE_MOD_DIRS, _CLICKABLE_LOCK, _CLICKABLE_CACHE, _HOTAS_SKIP, runtime, load_aircraft_clickable, find_clickable_switch, send_highlight, DcsctlError, Path are all in scope. Signature: def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: int = 1) -> str:. low = label.strip().lower(). If not low or aircraft not in CLICKABLE_MOD_DIRS or any(k in low for k in _HOTAS_SKIP): return ''. Wrap the rest in ONE `try: ... except (DcsctlError, OSError): return ''`: state = runtime.bridge_status(profile); (if state.get('phase') != 'simulation' or state.get('multiplayer') == 'true' or not state.get('real_time'): return ''); install_dir = Path(runtime.find_install().path); key = (str(install_dir), aircraft); (with _CLICKABLE_LOCK: switches = _CLICKABLE_CACHE.get(key)); (if switches is None: switches = load_aircraft_clickable(install_dir, aircraft, profile); (if switches: with _CLICKABLE_LOCK: _CLICKABLE_CACHE[key] = switches)); matches = find_clickable_switch(switches, label, limit=1); (if not matches: return ''); send_highlight(profile, highlight_id, matches[0].element_name); return matches[0].element_name. Unit Check ONLY: def test_abc(tmp_path): assert auto_box_control(tmp_path, 'F-15C', 'Master Arm') == '' and auto_box_control(tmp_path, 'FA-18C_hornet', 'Sensor Control Switch - Right') == ''
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). CLICKABLE_MOD_DIRS, _CLICKABLE_LOCK, _CLICKABLE_CACHE, _HOTAS_SKIP, runtime, load_aircraft_clickable, find_clickable_switch, send_highlight, DcsctlError, Path are all in scope. Signature: def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: int = 1) -> str:. low = label.strip().lower(). If not low or aircraft not in CLICKABLE_MOD_DIRS or any(k in low for k in _HOTAS_SKIP): return ''. Wrap the rest in ONE `try: ... except (DcsctlError, OSError): return ''`: state = runtime.bridge_status(profile); (if state.get('phase') != 'simulation' or state.get('multiplayer') == 'true' or not state.get('real_time'): return ''); install_dir = Path(runtime.find_install().path); key = (str(install_dir), str(profile.resolve()), aircraft); (with _CLICKABLE_LOCK: switches = _CLICKABLE_CACHE.get(key)); (if switches is None: switches = load_aircraft_clickable(install_dir, aircraft, profile); (if switches: with _CLICKABLE_LOCK: _CLICKABLE_CACHE[key] = switches)); matches = find_clickable_switch(switches, label, limit=1); (if not matches: return ''); send_highlight(profile, highlight_id, matches[0].element_name); return matches[0].element_name. Unit Check ONLY: def test_abc(tmp_path): assert auto_box_control(tmp_path, 'F-15C', 'Master Arm') == '' and auto_box_control(tmp_path, 'FA-18C_hornet', 'Sensor Control Switch - Right') == ''
 def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: int = 1) -> str:
     low = label.strip().lower()
     if not low or aircraft not in CLICKABLE_MOD_DIRS or any(k in low for k in _HOTAS_SKIP):
@@ -103,7 +103,7 @@ def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: 
         if state.get('phase') != 'simulation' or state.get('multiplayer') == 'true' or not state.get('real_time'):
             return ''
         install_dir = Path(runtime.find_install().path)
-        key = (str(install_dir), aircraft)
+        key = (str(install_dir), str(profile.resolve()), aircraft)
         with _CLICKABLE_LOCK:
             switches = _CLICKABLE_CACHE.get(key)
         if switches is None:

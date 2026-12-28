@@ -5,12 +5,13 @@ local strata = {
   ['strata-text-primary'] = '0xF2F0E8ff',
   ['strata-text-secondary'] = '0xA6A49Dff',
   ['strata-info'] = '0x3586E8ff',
+  ['strata-info-text'] = '0x3586E8ff',
   ['strata-success'] = '0x2FA35Eff',
+  ['strata-success-text'] = '0x2FA35Eff',
   ['strata-warning'] = '0xE0A419ff',
-  ['strata-hud-pilot'] = '0x5CE1F6ff',
-  ['strata-hud-cmd'] = '0xF5B938ff',
-  ['strata-hud-joker'] = '0x7CE0A0ff',
-  ['strata-hud-alert'] = '0xF25C54ff',
+  ['strata-warning-text'] = '0xE0A419ff',
+  ['strata-error-text'] = '0xFF5263ff',
+  ['strata-end-text'] = '0x9B6BE0ff',
 }
 -- END GENERATED MONAD
 -- SPDX-License-Identifier: GPL-3.0-or-later
@@ -26,11 +27,13 @@ local completionSequence = 0
 local hidden, locked, failed = true, false, false
 local pending, issued, sequence, nextPoll = nil, 0, 0, 0
 local hudSeen, hudExpires = '', 0
+local hudHistorySeen = {}
 local hudLines, hudEntries = {}, {}
 local api = DCS or Sim
 local dir = lfs.writedir() .. 'dcsctl\\chat\\'
 local requestPath, responsePath = dir .. 'native-request.txt', dir .. 'native-response.txt'
 local hudPath = dir .. 'hud-banner.txt'
+local hudHistoryPath = dir .. 'hud-history.txt'
 local statusPath = dir .. 'hud-status.txt'
 local hudW, hudX = 920, 20
 local boot = tostring(os.time()) .. '-' .. tostring(math.floor(api.getRealTime() * 1000))
@@ -67,6 +70,7 @@ local function hideHud()
     hudExpires = 0
     hudLines = {}
     hudEntries = {}
+    hudHistorySeen = {}
     setWidgetsVisible({hudWindow, hudTitle, hudBody}, false)
     setWidgetsVisible(hudRows, false)
 end
@@ -295,20 +299,40 @@ local function pollStatus()
     statusWindow:setVisible(true)
 end
 
+local function pollHudHistory()
+    local hfile = io.open(hudHistoryPath, 'rb')
+    if not hfile then return false end
+    local hraw = hfile:read(8192) or ''
+    hfile:close()
+    local changed = false
+    for line in hraw:gmatch('[^\r\n]+') do
+        local eid, etone, etitle, ebody = line:match('^([^\t]+)\t([^\t]+)\t([^\t]*)\t(.+)$')
+        if eid and not hudHistorySeen[eid] then
+            hudHistorySeen[eid] = true
+            showHud(etone, etitle, ebody, 120)
+            changed = true
+        end
+    end
+    return changed
+end
+
 local function pollHud(now)
     pollStatus()
     if hudExpires > 0 and now >= hudExpires then
         if #hudEntries > 0 then renderPersistentHud() else hideHud() end
     end
+    local histChanged = pollHudHistory()
     local file = io.open(hudPath, 'rb')
-    if not file then return false end
+    if not file then return histChanged end
     local wire = file:read(2560) or ''
     file:close()
     local id, ttlStr, tone, title, body = wire:match('^([%d%-]+)\n(%d+)\n([a-z]+)\n([^\n]*)\n(.*)$')
-    if not id or id == hudSeen then return false end
+    if not id or id == hudSeen then return histChanged end
     hudSeen = id
     local ttl = tonumber(ttlStr) or 0
     if ttl <= 0 then hideHud(); return true end
+    if ttl >= 120 and hudHistorySeen[id] then return true end
+    if ttl >= 120 then hudHistorySeen[id] = true end
     showHud(tone, title, body, ttl)
     return true
 end
@@ -568,11 +592,11 @@ local function create()
     hudWindow:insertWidget(hudBody)
     hudRowSkins = {}
     local rowColors = {
-        pilot = strata['strata-hud-pilot'],
-        cmd = strata['strata-hud-cmd'],
-        joker = strata['strata-hud-joker'],
-        alert = strata['strata-hud-alert'],
-        info = strata['strata-info'],
+        pilot = strata['strata-info-text'],
+        cmd = strata['strata-warning-text'],
+        joker = strata['strata-success-text'],
+        alert = strata['strata-error-text'],
+        info = strata['strata-end-text'],
     }
     for role, color in pairs(rowColors) do
         local rs = Skin.staticSkin()
@@ -647,6 +671,7 @@ callbacks.onSimulationStop = guard(function()
     os.remove(requestPath)
     os.remove(responsePath)
     os.remove(hudPath)
+    os.remove(hudHistoryPath)
     os.remove(statusPath)
 end)
 api.setUserCallbacks(callbacks)

@@ -216,7 +216,7 @@ def test_enabled_sims_offline_fallback_and_bms_vector(
     monkeypatch.setattr(
         sim_registry,
         "list_active_sim_controls",
-        lambda *_a: {
+        lambda *_a, **_k: {
             "aircraft": "F-16C_50",
             "session": "bms-3d-1",
             "commands": [{"label": "Landing Gear", "category": "Gear"}],
@@ -353,7 +353,11 @@ def test_highlight_and_trace_store_schema_resilience(
     )
     monkeypatch.setattr(highlight, "load_aircraft_clickable", lambda *_a: ())
     assert highlight.auto_box_control(tmp_path, "FA-18C_hornet", "Master Arm") == ""
-    assert (str(tmp_path), "FA-18C_hornet") not in highlight._CLICKABLE_CACHE
+    assert (
+        str(tmp_path),
+        str(tmp_path.resolve()),
+        "FA-18C_hornet",
+    ) not in highlight._CLICKABLE_CACHE
     monkeypatch.setattr(
         highlight,
         "load_aircraft_clickable",
@@ -905,7 +909,7 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     monkeypatch.setattr(
         sim_registry,
         "list_active_sim_controls",
-        lambda *_a: {
+        lambda *_a, **_k: {
             "aircraft": "F-16C_50",
             "session": "bms-3d-1",
             "commands": [{"label": "Radar Range", "category": "Radar"}],

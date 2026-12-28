@@ -614,7 +614,7 @@ def test_batch5_ranking_flight_phase_flaps_and_asr() -> None:
     )
     assert (
         clean_transcript("tri emergency gear auto arc label's gone")
-        == "try emergency gear auto alert labels on"
+        == "try emergency gear auto alert label's gone"
     )
 
 

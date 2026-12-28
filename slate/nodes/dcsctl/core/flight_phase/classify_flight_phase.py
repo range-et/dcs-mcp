@@ -17,6 +17,8 @@ def classify_flight_phase(
     recent_t = trend is not None and trend.recent_threat_s is not None and trend.recent_threat_s <= 6.0
     under_threat = bool(threat.missile_launch or threat.ir_threat or threat.radar_lock or recent_t)
     carrier = bool(context.carrier_deck)
+    cd_m = re.search(r'\bdist\s+(\d+)m\b', context.carrier_deck) if carrier else None
+    on_carrier = carrier and (cd_m is None or int(cd_m.group(1)) <= 220)
     wvr = context.airborne and (threat.missile_launch or threat.ir_threat or (b_nm is not None and b_nm <= 12.0) or (threat.radar_lock and (b_nm is None or b_nm <= 15.0)))
     bvr = context.airborne and (not wvr) and (threat.radar_lock or (b_nm is not None and b_nm <= 60.0))
     agl = context.altitude_agl_ft
@@ -25,7 +27,7 @@ def classify_flight_phase(
     rpm = context.rpm_pct
     phase: FlightPhase = 'cruise_nav'
     if not context.airborne:
-        phase = 'carrier_deck' if carrier else ('cold_parking' if ((rpm is None or rpm < 25.0) and (ias is None or ias < 5.0)) else 'taxi_ground')
+        phase = 'carrier_deck' if on_carrier else ('cold_parking' if ((rpm is None or rpm < 25.0) and (ias is None or ias < 5.0)) else 'taxi_ground')
     elif wvr:
         phase = 'wvr_dogfight'
     elif bvr:

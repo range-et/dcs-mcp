@@ -808,6 +808,21 @@ class GuidedCoachController:
             return ""
         return format_coach_prompt(nxt, boxed)
 
+    def advance_to(self, coach: CoachSession, index: int) -> None:
+        """Persist step progress during auto-checklist execution so retries do not repeat steps."""
+        with self._lock:
+            if self._session is None or (
+                self._session.procedure_id != coach.procedure_id
+                or self._session.aircraft != coach.aircraft
+                or self._session.sim != coach.sim
+                or self._session.session != coach.session
+            ):
+                return
+            nxt_idx = max(self._session.current_index, min(index, len(self._session.steps)))
+            self._session = self._session.model_copy(
+                update={"current_index": nxt_idx, "completed": nxt_idx >= len(self._session.steps)}
+            )
+
     def cancel(self, profile: Path | None, *, allow_highlight: bool = True) -> str:
         with self._lock:
             prev_sim = self._session.sim if self._session is not None else "dcs"
@@ -833,8 +848,14 @@ class GuidedCoachController:
             cur = self._session
         if cur is None or cur.completed or cur.current_index >= len(cur.steps):
             return ""
-        if cur.sim != context.sim or (
-            cur.session and context.session and cur.session != context.session
+        if (
+            cur.sim != context.sim
+            or (cur.session and context.session and cur.session != context.session)
+            or (
+                cur.aircraft
+                and context.aircraft
+                and cur.aircraft.strip().lower() != context.aircraft.strip().lower()
+            )
         ):
             self.cancel(profile, allow_highlight=allow_highlight)
             return ""

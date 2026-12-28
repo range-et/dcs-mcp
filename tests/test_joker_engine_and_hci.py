@@ -964,7 +964,7 @@ def test_tts_adapter_female_sapi_and_speech_queue(monkeypatch: pytest.MonkeyPatc
 
     ps_calls: list[str] = []
 
-    def fake_ps(sc: str, _env: dict[str, str]) -> bool:
+    def fake_ps(sc: str, _env: dict[str, str], *_a: object) -> bool:
         ps_calls.append(sc)
         return True
 
@@ -1220,7 +1220,7 @@ def test_chat_ui_barge_in_world_poll_and_nuclear_option_fanout(
     reply_fut.set_result("Master arm on.")
     win.jobs = [(reply_fut, win.active, None)]
     win._deliver_transcript("lock him up")
-    assert list(win._queued_voice) == ["lock him up"]
+    assert list(win._queued_voice) == [(win.active, "lock him up")]
     win.tts_job = Future()
     win._poll()
     assert not win._queued_voice
@@ -1677,5 +1677,5 @@ def test_batch4_fresh_chat_per_boot_and_session(
     win._poll_world(store.settings())
     assert win._last_sim_session == "s2"
     assert win.active != first_active
-    assert win.native_chat == win.active
+    assert win.native_chat is None
     win._close()

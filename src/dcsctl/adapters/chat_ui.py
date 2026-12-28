@@ -206,7 +206,7 @@ class ChatWindow:
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
         self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
-        self._queued_voice: deque[str] = deque(maxlen=2)
+        self._queued_voice: deque[tuple[str, str]] = deque()
         self.progress_message = ""
         self.completion_job: Future[str] | None = None
         self.completion_request = ""
@@ -502,8 +502,12 @@ class ChatWindow:
         if messagebox.askyesno(
             "Delete history", "Delete this local chat history?", parent=self.root
         ):
-            self.store.delete(self.active)
-            if self.native_chat == self.active:
+            deleted = self.active
+            self.store.delete(deleted)
+            self._queued_voice = deque(
+                (cid, cmd) for cid, cmd in self._queued_voice if cid != deleted
+            )
+            if self.native_chat == deleted:
                 self.native_chat = None
             self.active = ""
             self._refresh()
@@ -579,7 +583,17 @@ class ChatWindow:
 
     def _native_hud_active(self) -> bool:
         snap = world_state.get_world_engine().latest()
-        return snap is not None and snap.sim in ("dcs", "nuclear_option") and bool(snap.session)
+        if snap is None or not snap.session:
+            return False
+        if snap.sim == "nuclear_option":
+            return True
+        if snap.sim == "dcs":
+            dcs_dir = self.store.settings().dcs_dir.strip()
+            return (
+                bool(dcs_dir)
+                and (Path(dcs_dir) / "Scripts" / "Hooks" / "dcsctl-chat-hook.lua").is_file()
+            )
+        return False
 
     def _sync_overlay_visibility(self) -> None:
         want = self.store.settings().hud_overlay_enabled and not self._native_hud_active()
@@ -708,10 +722,20 @@ class ChatWindow:
         busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
         if settings.voice_auto_send:
             if busy:
-                self._queued_voice.append(text)
-                self.status.set(f"Queued voice command ({len(self._queued_voice)}): {text}")
+                dropped = ""
+                if len(self._queued_voice) >= 2:
+                    _, dropped = self._queued_voice.popleft()
+                self._queued_voice.append((self.active, text))
+                if dropped:
+                    msg = f"Voice queue full — dropped '{dropped}', queued: {text}"
+                    self.status.set(msg)
+                    self._publish_hud("warn", "JOKER · QUEUED", msg, ttl=settings.hud_banner_ttl_s)
+                else:
+                    self.status.set(f"Queued voice command ({len(self._queued_voice)}): {text}")
+                    self._publish_hud(
+                        "thinking", "JOKER · QUEUED", text, ttl=settings.hud_banner_ttl_s
+                    )
                 self._publish_status("thinking", "THINKING")
-                self._publish_hud("thinking", "JOKER · QUEUED", text, ttl=settings.hud_banner_ttl_s)
                 return
             try:
                 self._publish_hud("thinking", "YOU", text, ttl=settings.hud_banner_ttl_s)
@@ -866,7 +890,7 @@ class ChatWindow:
                         and self.store.messages(self.active)
                     ):
                         self.active = self.store.new_chat()
-                        self.native_chat = self.active
+                        self.native_chat = None
                         self._refresh()
                         self._render()
                     self._last_sim_session = snap.session
@@ -907,6 +931,29 @@ class ChatWindow:
 
         self.world_job = self.assist_pool.submit(_sample, settings)
 
+    def _publish_job_hud(
+        self,
+        settings: ChatSettings,
+        text: str,
+        native_id: str | None,
+        wrote_native_hud: bool,
+    ) -> bool:
+        dwell = settings.hud_banner_ttl_s
+        hud_title = _reply_hud_title(text)
+        pres = reply_presentation_flow(native_id or self._next_hud_id(), dwell, hud_title, text)
+        if native_id or not wrote_native_hud:
+            _write_hud_wire(self.mailbox, pres.hud_wire)
+            if "nuclear_option" in settings.enabled_sims:
+                hud_overlay.write_hud_files(
+                    (hud_overlay.nuclear_option_hud_dir(),), banner_wire=pres.hud_wire
+                )
+            self._sync_overlay_visibility()
+            self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
+            return bool(native_id) or wrote_native_hud
+        hud_overlay.append_hud_history(self._hud_folders(), pres.hud_wire)
+        self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
+        return wrote_native_hud
+
     def _poll(self) -> None:
         settings = self.store.settings()
         self.hud_overlay.tick()
@@ -932,22 +979,17 @@ class ChatWindow:
                 )
                 if native_id and job_mailbox:
                     job_mailbox.write(native_id, text)
-                dwell = settings.hud_banner_ttl_s
-                hud_title = _reply_hud_title(text)
-                pres = reply_presentation_flow(
-                    native_id or self._next_hud_id(), dwell, hud_title, text
-                )
-                if same_mailbox and (native_id or not wrote_native_hud):
-                    _write_hud_wire(self.mailbox, pres.hud_wire)
-                    if "nuclear_option" in settings.enabled_sims:
-                        hud_overlay.write_hud_files(
-                            (hud_overlay.nuclear_option_hud_dir(),), banner_wire=pres.hud_wire
-                        )
-                    self._sync_overlay_visibility()
-                    self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
-                    if native_id:
-                        wrote_native_hud = True
+                if same_mailbox:
+                    wrote_native_hud = self._publish_job_hud(
+                        settings, text, native_id, wrote_native_hud
+                    )
                 if settings.voice_tts_enabled:
+                    pres = reply_presentation_flow(
+                        native_id or self._next_hud_id(),
+                        settings.hud_banner_ttl_s,
+                        _reply_hud_title(text),
+                        text,
+                    )
                     self._speak(pres.spoken_text)
                 self.status.set("Reply received." if not text.startswith("Unavailable:") else text)
             except Exception as exc:  # UI boundary: storage failures must not kill polling.
@@ -964,11 +1006,15 @@ class ChatWindow:
             self.root.after(POLL_INTERVAL_MS, self._poll)
 
     def _drain_queued_voice_and_status(self, settings: ChatSettings) -> None:
-        if not self.jobs and self._queued_voice:
-            next_cmd = self._queued_voice.popleft()
+        while not self.jobs and self._queued_voice:
+            target_chat, next_cmd = self._queued_voice.popleft()
+            if target_chat not in self.chat_ids:
+                self.status.set(f"Dropped queued voice command for deleted chat: {next_cmd}")
+                continue
             with contextlib.suppress(ValueError, OSError, sqlite3.Error):
                 self._publish_hud("thinking", "YOU", next_cmd, ttl=settings.hud_banner_ttl_s)
-                self._submit(self.active, next_cmd)
+                self._submit(target_chat, next_cmd)
+            break
         if not self.jobs and self.voice.state == "idle" and self.voice_job is None:
             speaking = self.tts_job is not None and not self.tts_job.done()
             if not speaking and not self.follow_up_until:

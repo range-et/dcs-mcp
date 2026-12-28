@@ -18,7 +18,7 @@ def get_vector(profile: Path, target: str = 'bandit', *, enabled_sims: tuple[str
             raise err
         raise DcsctlError('No active simulator session is available for vectoring.')
     snap, obs, own_x, own_z, own_hdg = loaded
-    raw_alt = obs.get('altitude_msl_m') if obs.get('altitude_msl_m') is not None else obs.get('altitude_agl_m')
+    raw_alt = obs.get('altitude_msl_m')
     own_alt = float(raw_alt) * 3.28084 if raw_alt is not None else None
     raw_ias = obs.get('ias_mps')
     ias_kt = float(raw_ias) * 1.943844 if raw_ias is not None else None

@@ -498,13 +498,13 @@ def test_auto_cms_optional_sim_winchester_and_advisory_branches(
     assert ctrl.step(settings_opt, stop, now=90.0) is None
 
 
-def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tts_backend_factory_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     assert tts.default_kokoro_dir() == tmp_path / "dcsctl" / "models" / "kokoro"
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     assert tts.default_kokoro_dir().name == "kokoro"
-
     assert isinstance(tts.create_speech_backend("sapi", radio_effect=False), tts.WindowsSapiBackend)
+    monkeypatch.setattr("sys.platform", "win32")
     sf = tts.create_speech_backend("sapi_female", radio_effect=True, speed=1.1, profile="intercom")
     assert isinstance(sf, tts.WindowsSapiBackend)
     assert sf.female is True
@@ -512,6 +512,8 @@ def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.Monk
     assert isinstance(kb_factory, tts.KokoroBackend)
     assert kb_factory.voice == "af_nova"
 
+
+def test_kokoro_tts_backend_and_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fallback_spoken: list[str] = []
 
     class FakeFallback:

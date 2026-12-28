@@ -2,8 +2,10 @@
 
 from dcsctl.core.tts import SpeechPriority, apply_radio_filter_pcm
 from typing import Protocol, Any
+import contextlib
 import subprocess
 import threading
+import time
 from dcsctl.adapters.sapi_worker import PersistentSapiWorker, register_worker, speak_with_persistent_sapi, play_pcm16_interruptible, resolve_output_device
 import os
 import sys
@@ -64,20 +66,44 @@ class SpeechBackend(Protocol):
 
 
 # slate: nodes/dcsctl/adapters/tts/_run_powershell
-# intent: Run a bounded non-interactive hidden PowerShell TTS command (CREATE_NO_WINDOW) while catching timeout and OS errors safely.
-# contract: Keep <12 lines, ZERO blank lines, ZERO imports. Signature: def _run_powershell(script: str, env: dict[str, str]) -> bool:. flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)). Try: proc = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=False, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags). Except (subprocess.TimeoutExpired, OSError): return False. Return proc.returncode == 0. Unit Check ONLY: def test_rp(monkeypatch): from types import SimpleNamespace; monkeypatch.setattr(subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0)); assert _run_powershell('exit 0', {}) is True
-def _run_powershell(script: str, env: dict[str, str]) -> bool:
+# intent: Run a bounded non-interactive hidden PowerShell TTS command (CREATE_NO_WINDOW) with immediate barge-in cancellation via Popen while catching timeout and OS errors safely.
+# contract: Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use contextlib, subprocess, threading, time, Any (in scope). Signature: def _run_powershell(script: str, env: dict[str, str], cancel: threading.Event | None = None, active_procs: list[Any] | None = None) -> bool:. If cancel is not None and cancel.is_set(): return False. flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)); proc: Any = None. Try: proc = subprocess.Popen(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags); (if active_procs is not None: active_procs.append(proc)); deadline = time.monotonic() + 15.0; while proc.poll() is None: (if (cancel is not None and cancel.is_set()) or time.monotonic() >= deadline: (with contextlib.suppress(OSError): proc.terminate()); return False); (if cancel is not None: cancel.wait(0.02); else: time.sleep(0.02)); return int(proc.returncode or 0) == 0. Except OSError: return False. Finally: (if active_procs is not None and proc is not None and proc in active_procs: active_procs.remove(proc)). Do NOT call proc.terminate() unconditionally in finally! Unit Check ONLY: def test_rp(monkeypatch): class P: returncode = 0; poll = lambda s: 0; terminate = lambda s: None; monkeypatch.setattr(subprocess, 'Popen', lambda *a, **k: P()); assert _run_powershell('exit 0', {}) is True
+def _run_powershell(
+    script: str,
+    env: dict[str, str],
+    cancel: threading.Event | None = None,
+    active_procs: list[Any] | None = None,
+) -> bool:
+    if cancel is not None and cancel.is_set():
+        return False
     flags = int(getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    proc: Any = None
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             ['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
-            env=env, check=False, timeout=15,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             creationflags=flags
         )
-        return proc.returncode == 0
-    except (subprocess.TimeoutExpired, OSError):
+        if active_procs is not None:
+            active_procs.append(proc)
+        deadline = time.monotonic() + 15.0
+        while proc.poll() is None:
+            if (cancel is not None and cancel.is_set()) or time.monotonic() >= deadline:
+                with contextlib.suppress(OSError):
+                    proc.terminate()
+                return False
+            if cancel is not None:
+                cancel.wait(0.02)
+            else:
+                time.sleep(0.02)
+        return int(proc.returncode or 0) == 0
+    except OSError:
         return False
+    finally:
+        if active_procs is not None and proc is not None and proc in active_procs:
+            active_procs.remove(proc)
 
 
 # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend
@@ -88,7 +114,7 @@ class WindowsSapiBackend:
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/__init__
     # intent: Initialize WindowsSapiBackend with female persistent-worker option, radio filter profile/gain, speed, output device, and cancel event.
-    # contract: Keep <14 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), self._cancel_armed = threading.Event(), and explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'
+    # contract: Keep <15 lines, ZERO blank lines, ZERO imports. Signature: def __init__(self, *, radio_effect: bool = False, female: bool = False, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> None:. Assign self.radio_effect = radio_effect, self.female = female, self.speed = speed, self.profile = profile, self.gain = gain, self.device_name = device_name, self._cancel = threading.Event(), self._cancel_armed = threading.Event(), explicitly type-annotate `self._worker: PersistentSapiWorker | None = None`, and explicitly type-annotate `self._ps_procs: list[Any] = []`. Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True, speed=1.1); assert b.female is True and b.profile == 'intercom'
     def __init__(
         self,
         *,
@@ -108,10 +134,11 @@ class WindowsSapiBackend:
         self._cancel = threading.Event()
         self._cancel_armed = threading.Event()
         self._worker: PersistentSapiWorker | None = None
+        self._ps_procs: list[Any] = []
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/speak
     # intent: Speak via warm persistent female SAPI worker with interruptible intercom DSP when female=True, or legacy PowerShell System.Speech when female=False.
-    # contract: Keep <36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If self._cancel_armed.is_set(): self._cancel_armed.clear(); else: self._cancel.clear(). If self._cancel.is_set(): return. If self.female: (if self._worker is None: self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))); played = speak_with_persistent_sapi(self._worker, text, self._cancel, radio_effect=self.radio_effect, profile=self.profile, gain=self.gain, device_name=self.device_name); (if played or self._cancel.is_set(): return). If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate, profile=self.profile, gain=self.gain) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); _run_powershell(_PLAY_WAV_SCRIPT, env)). Unit Check ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
+    # contract: Keep <38 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. platform: str = sys.platform; if platform != 'win32' or not text.strip(): return. If self._cancel_armed.is_set(): self._cancel_armed.clear(); else: self._cancel.clear(). If self._cancel.is_set(): return. If self.female: (if self._worker is None: self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))); played = speak_with_persistent_sapi(self._worker, text, self._cancel, radio_effect=self.radio_effect, profile=self.profile, gain=self.gain, device_name=self.device_name); (if played or self._cancel.is_set(): return). If not self.radio_effect: _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}, self._cancel, self._ps_procs); return. With tempfile.TemporaryDirectory() as td: wav_path = str(Path(td) / 'radio.wav'); env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}; (if _run_powershell(_SAPI_WAV_SCRIPT, env, self._cancel, self._ps_procs) and not self._cancel.is_set() and Path(wav_path).exists(): with wave.open(wav_path, 'rb') as wf: params = wf.getparams(); raw = wf.readframes(wf.getnframes()); filtered = apply_radio_filter_pcm(raw, params.framerate, profile=self.profile, gain=self.gain) if params.sampwidth == 2 and params.nchannels == 1 else raw; with wave.open(wav_path, 'wb') as out_wf: out_wf.setparams(params); out_wf.writeframes(filtered); if not self._cancel.is_set(): _run_powershell(_PLAY_WAV_SCRIPT, env, self._cancel, self._ps_procs)). Unit Check ONLY: def test_sp(): b = WindowsSapiBackend(radio_effect=True); assert b.radio_effect is True
     def speak(self, text: str) -> None:
         platform = sys.platform
         if platform != 'win32' or not text.strip():
@@ -129,12 +156,12 @@ class WindowsSapiBackend:
             if played or self._cancel.is_set():
                 return
         if not self.radio_effect:
-            _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text})
+            _run_powershell(_SAPI_SCRIPT, {**os.environ, 'DCSCTL_TTS_TEXT': text}, self._cancel, self._ps_procs)
             return
         with tempfile.TemporaryDirectory() as td:
             wav_path = str(Path(td) / 'radio.wav')
             env = {**os.environ, 'DCSCTL_TTS_TEXT': text, 'DCSCTL_TTS_WAV': wav_path}
-            if _run_powershell(_SAPI_WAV_SCRIPT, env) and Path(wav_path).exists():
+            if _run_powershell(_SAPI_WAV_SCRIPT, env, self._cancel, self._ps_procs) and not self._cancel.is_set() and Path(wav_path).exists():
                 with wave.open(wav_path, 'rb') as wf:
                     params = wf.getparams()
                     raw = wf.readframes(wf.getnframes())
@@ -142,15 +169,19 @@ class WindowsSapiBackend:
                 with wave.open(wav_path, 'wb') as out_wf:
                     out_wf.setparams(params)
                     out_wf.writeframes(filtered)
-                _run_powershell(_PLAY_WAV_SCRIPT, env)
+                if not self._cancel.is_set():
+                    _run_powershell(_PLAY_WAV_SCRIPT, env, self._cancel, self._ps_procs)
 
     # slate: nodes/dcsctl/adapters/tts/WindowsSapiBackend/interrupt
     # intent: Immediately interrupt any active WindowsSapiBackend speech playback for sub-100 ms barge-in.
-    # contract: Keep <8 lines, ZERO blank lines, ZERO imports. Signature: def interrupt(self) -> None:. self._cancel.set(). If self._worker is not None: self._worker.cancel(). Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True); b.interrupt(); assert b._cancel.is_set()
+    # contract: Keep <12 lines, ZERO blank lines, ZERO imports. Format EVERY if across 2 lines (NO E701!). Use contextlib (in scope). Signature: def interrupt(self) -> None:. self._cancel.set(). If self._worker is not None: self._worker.cancel(). For proc in list(self._ps_procs): with contextlib.suppress(OSError): proc.terminate(). Unit Check ONLY: def test_wi(): b = WindowsSapiBackend(female=True); b.interrupt(); assert b._cancel.is_set()
     def interrupt(self) -> None:
         self._cancel.set()
         if self._worker is not None:
             self._worker.cancel()
+        for proc in list(self._ps_procs):
+            with contextlib.suppress(OSError):
+                proc.terminate()
 
 
 # slate: nodes/dcsctl/adapters/tts/SpeechQueue
@@ -359,7 +390,7 @@ class KokoroBackend:
 
 # slate: nodes/dcsctl/adapters/tts/create_speech_backend
 # intent: Instantiate the selected speech backend (fast persistent female SAPI, legacy Windows SAPI, or Kokoro neural voice) with intercom DSP profile, gain, speed, and output device.
-# contract: Keep <16 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> SpeechBackend:. key = voice.strip().lower(). If key in ('sapi_female', 'zira'): return WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name). If key == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect, female=False, speed=speed, profile=profile, gain=gain, device_name=device_name). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name). Unit Check ONLY: def test_csb(): b = create_speech_backend('sapi_female'); assert isinstance(b, WindowsSapiBackend) and b.female is True and isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)
+# contract: Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use sys, Path, SpeechBackend, WindowsSapiBackend, KokoroBackend (all in scope). Signature: def create_speech_backend(voice: str = 'af_heart', *, radio_effect: bool = True, model_dir: Path | None = None, speed: float = 1.0, profile: str = 'intercom', gain: float = 1.2, device_name: str = '') -> SpeechBackend:. key = voice.strip().lower(). platform: str = sys.platform. If key in ('sapi_female', 'zira'): (if platform == 'win32': return WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name); return KokoroBackend(voice='af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name)). If key == 'sapi': return WindowsSapiBackend(radio_effect=radio_effect, female=False, speed=speed, profile=profile, gain=gain, device_name=device_name). Return KokoroBackend(voice=voice.strip() or 'af_heart', radio_effect=radio_effect, model_dir=model_dir, speed=speed, profile=profile, gain=gain, device_name=device_name). Unit Check ONLY: def test_csb(): assert isinstance(create_speech_backend('sapi'), WindowsSapiBackend) and isinstance(create_speech_backend('af_heart'), KokoroBackend)
 def create_speech_backend(
     voice: str = "af_heart",
     *,
@@ -371,10 +402,21 @@ def create_speech_backend(
     device_name: str = "",
 ) -> SpeechBackend:
     key = voice.strip().lower()
+    platform: str = sys.platform
     if key in ("sapi_female", "zira"):
-        return WindowsSapiBackend(
+        if platform == "win32":
+            return WindowsSapiBackend(
+                radio_effect=radio_effect,
+                female=True,
+                speed=speed,
+                profile=profile,
+                gain=gain,
+                device_name=device_name,
+            )
+        return KokoroBackend(
+            voice="af_heart",
             radio_effect=radio_effect,
-            female=True,
+            model_dir=model_dir,
             speed=speed,
             profile=profile,
             gain=gain,

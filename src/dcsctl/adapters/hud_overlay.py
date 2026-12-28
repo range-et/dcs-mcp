@@ -18,10 +18,11 @@ from pathlib import Path
 from tkinter import ttk
 
 from dcsctl.adapters.dcs_paths import local_data_dir
-from dcsctl.adapters.ui_tokens import THEMES
+from dcsctl.adapters.ui_tokens import FONT, THEMES
 from dcsctl.core.hud_banner import HudTone, compact_hud_text, format_hud_wire
 
 MONAD_DARK = THEMES["dark"]
+_PERSISTENT_HISTORY: dict[Path, list[tuple[str, str]]] = {}
 
 _GWL_EXSTYLE = -20
 _WS_EX_LAYERED = 0x00080000
@@ -34,15 +35,15 @@ _TONE_COLOR: dict[HudTone, str] = {
     "thinking": MONAD_DARK["strata-info"],
     "ok": MONAD_DARK["strata-success"],
     "warn": MONAD_DARK["strata-warning"],
-    "error": MONAD_DARK["strata-warning"],
+    "error": MONAD_DARK["strata-error-text"],
 }
 
 _ROLE_COLOR: dict[str, str] = {
-    "pilot": MONAD_DARK["strata-hud-pilot"],
-    "cmd": MONAD_DARK["strata-hud-cmd"],
-    "joker": MONAD_DARK["strata-hud-joker"],
-    "alert": MONAD_DARK["strata-hud-alert"],
-    "info": MONAD_DARK["strata-info"],
+    "pilot": MONAD_DARK["strata-info-text"],
+    "cmd": MONAD_DARK["strata-warning-text"],
+    "joker": MONAD_DARK["strata-success-text"],
+    "alert": MONAD_DARK["strata-error-text"],
+    "info": MONAD_DARK["strata-end-text"],
 }
 
 
@@ -80,6 +81,44 @@ def format_status_wire(tone: HudTone, status_text: str) -> str:
     return f"{tone}\n{clean}"
 
 
+def _update_history_file(folder: Path, banner_wire: str) -> None:
+    """Atomically mirror persistent HUD entries into hud-history.txt so rapid writes never drop."""
+    parts = banner_wire.split("\n", 4)
+    if len(parts) < 5:
+        return
+    bid, ttl_raw, tone, title, body = parts
+    try:
+        ttl = int(ttl_raw)
+    except ValueError:
+        return
+    key = folder.resolve()
+    if ttl <= 0:
+        _PERSISTENT_HISTORY.pop(key, None)
+        (folder / "hud-history.txt").unlink(missing_ok=True)
+        return
+    if ttl < 120 or not body.strip():
+        return
+    entry = "\t".join(
+        part.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+        for part in (bid, tone, title or "JOKER", body)
+    )
+    ring = _PERSISTENT_HISTORY.setdefault(key, [])
+    if not ring or ring[-1][0] != bid:
+        ring.append((bid, entry))
+        del ring[:-6]
+    tmp_h = folder / "hud-history.tmp"
+    tmp_h.write_text("\n".join(item for _, item in ring) + "\n", encoding="utf-8", newline="\n")
+    tmp_h.replace(folder / "hud-history.txt")
+
+
+def append_hud_history(folders: tuple[Path, ...], banner_wire: str) -> None:
+    """Record a persistent HUD entry into hud-history.txt without overwriting hud-banner.txt."""
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            folder.mkdir(parents=True, exist_ok=True)
+            _update_history_file(folder, banner_wire)
+
+
 def write_hud_files(
     folders: tuple[Path, ...],
     *,
@@ -92,6 +131,7 @@ def write_hud_files(
         try:
             folder.mkdir(parents=True, exist_ok=True)
             if banner_wire is not None:
+                _update_history_file(folder, banner_wire)
                 tmp_b = folder / "hud-banner.tmp"
                 tmp_b.write_text(banner_wire, encoding="utf-8", newline="\n")
                 tmp_b.replace(folder / "hud-banner.txt")
@@ -110,6 +150,8 @@ def clear_hud_files(folders: tuple[Path, ...], clear_id: str) -> None:
     for folder in folders:
         with contextlib.suppress(OSError):
             if folder.is_dir():
+                _PERSISTENT_HISTORY.pop(folder.resolve(), None)
+                (folder / "hud-history.txt").unlink(missing_ok=True)
                 tmp_b = folder / "hud-banner.tmp"
                 tmp_b.write_text(wire, encoding="utf-8", newline="\n")
                 tmp_b.replace(folder / "hud-banner.txt")
@@ -186,7 +228,7 @@ class HudOverlay:
             textvariable=self._pill_var,
             background=layer,
             foreground=MONAD_DARK["strata-success"],
-            font=("Segoe UI", 10, "bold"),
+            font=(FONT, 10, "bold"),
             padding=(12, 3),
         )
         pill.pack(anchor="n", pady=(0, 4))
@@ -196,7 +238,7 @@ class HudOverlay:
             textvariable=self._title_var,
             background=bg,
             foreground=MONAD_DARK["strata-success"],
-            font=("Segoe UI", 10, "bold"),
+            font=(FONT, 10, "bold"),
             anchor="w",
             justify="left",
         )
@@ -205,7 +247,7 @@ class HudOverlay:
             textvariable=self._body_var,
             background=bg,
             foreground=fg,
-            font=("Segoe UI", 10),
+            font=(FONT, 10),
             anchor="w",
             justify="left",
             wraplength=860,
@@ -219,7 +261,7 @@ class HudOverlay:
                 text="",
                 background=bg,
                 foreground=fg,
-                font=("Segoe UI", 10),
+                font=(FONT, 10),
                 anchor="w",
                 justify="left",
                 wraplength=860,
@@ -335,7 +377,7 @@ class HudOverlay:
                 self._banner_expires_at = 0.0
                 self._title_var.set("JOKER")
                 if self._enabled:
-                    self._render_banner_widgets(True, MONAD_DARK["strata-hud-joker"])
+                    self._render_banner_widgets(True, MONAD_DARK["strata-success-text"])
                     self._reposition()
             else:
                 self.clear_banner()

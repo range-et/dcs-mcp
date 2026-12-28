@@ -13,8 +13,10 @@ def tactical_brief(profile: Path, mode: str, *, enabled_sims: tuple[str, ...] = 
             bms = sim_registry.load_plugin('bms')
             rwr = getattr(bms, 'rwr_picture', None)
             pic = str(rwr() or '') if callable(rwr) else ''
+            rwr_c = getattr(bms, 'rwr_count', None)
+            cnt = int(rwr_c()) if callable(rwr_c) else (0 if 'rwr clear' in pic.lower() else len([p for p in pic.split(';') if p.strip()]))
             if pic:
-                return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'}
+                return {'mode': 'picture', 'session': 'bms-3d', 'contacts': cnt, 'summary': f'Falcon BMS RWR: {pic}'}
         if err is not None:
             raise err
         raise DcsctlError('No active simulator session is available for tactical picture.')

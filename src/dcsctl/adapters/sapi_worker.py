@@ -212,14 +212,15 @@ class PersistentSapiWorker:
             if proc.stdout is None or proc.stdin is None:
                 proc.terminate()
                 return None
+            self._proc = proc
             ready = proc.stdout.readline().strip()
             if ready != "READY":
+                self._proc = None
                 proc.terminate()
                 return None
             proc.stdin.write(f"VOICE|{'female' if self.female else 'default'}\n")
             proc.stdin.write(f"RATE|{speed_to_sapi_rate(self.speed)}\n")
             proc.stdin.flush()
-            self._proc = proc
             return proc
         except OSError:
             return None
@@ -267,16 +268,12 @@ class PersistentSapiWorker:
 
     def cancel(self) -> None:
         """Immediately halt active direct SAPI speech without blocking the caller on readline()."""
-        if not self._speaking_direct or not self._lock.acquire(blocking=False):
+        if not self._lock.acquire(blocking=False):
             return
         try:
             proc = self._proc
-            if (
-                self._speaking_direct
-                and proc is not None
-                and proc.poll() is None
-                and proc.stdin is not None
-            ):
+            self._speaking_direct = False
+            if proc is not None and proc.poll() is None and proc.stdin is not None:
                 with contextlib.suppress(OSError):
                     proc.stdin.write("CANCEL\n")
                     proc.stdin.flush()
@@ -284,15 +281,20 @@ class PersistentSapiWorker:
             self._lock.release()
 
     def close(self) -> None:
-        with self._lock:
+        acquired = self._lock.acquire(blocking=False)
+        try:
             proc = self._proc
             self._proc = None
             self._speaking_direct = False
+        finally:
+            if acquired:
+                self._lock.release()
         if proc is not None:
-            with contextlib.suppress(OSError):
-                if proc.poll() is None and proc.stdin is not None:
-                    proc.stdin.write("QUIT\n")
-                    proc.stdin.flush()
+            if acquired:
+                with contextlib.suppress(OSError):
+                    if proc.poll() is None and proc.stdin is not None:
+                        proc.stdin.write("QUIT\n")
+                        proc.stdin.flush()
             for stream in (proc.stdin, proc.stdout):
                 close_fn = getattr(stream, "close", None)
                 if callable(close_fn):

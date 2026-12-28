@@ -92,7 +92,7 @@ def test_four_tier_spend_telemetry_and_legacy_migration(tmp_path: Path) -> None:
     assert summary["cloud_mini_calls"] == 1
     assert summary["frontier_calls"] == 1
     assert summary["total_calls"] == 3
-    assert summary["offload_pct"] == 50.0
+    assert summary["offload_pct"] == 33.3
     assert "zero-LLM" in summary["summary"]
     assert len(summary["top_cloud_intents"]) == 2
 

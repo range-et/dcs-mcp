@@ -184,6 +184,19 @@ def neutral_dcs_stick(
                 dcs_tools.execute(settings, cid, 0.0, aircraft, session, clean_stop)
 
 
+def _missing_waypoint_telemetry(status: dict[str, str], ctx: FlightContext) -> tuple[str, ...]:
+    missing: list[str] = []
+    if _opt_float(status, "flight.self.Position.x") is None:
+        missing.append("position.x")
+    if _opt_float(status, "flight.self.Position.z") is None:
+        missing.append("position.z")
+    if _opt_float(status, "flight.ias_mps") is None and ctx.ias_kt is None:
+        missing.append("ias")
+    if _opt_float(status, "flight.self.Heading") is None and ctx.heading_deg is None:
+        missing.append("heading")
+    return tuple(missing)
+
+
 def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loop parameters
     settings: ChatSettings,
     aircraft: str,
@@ -200,6 +213,11 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
         resolve_dcs_axes(Path(settings.dcs_dir), aircraft),
         PidState(),
     )
+    if not axes.roll_id or not axes.pitch_id:
+        raise DcsctlError(
+            f"Missing required DCS steering axes for {aircraft} "
+            f"(roll={bool(axes.roll_id)}, pitch={bool(axes.pitch_id)})."
+        )
     history: list[dict[str, Any]] = []
     start_dist = end_dist = start_hdg_err = end_hdg_err = 0.0
     dodged, cms_fired = False, 0
@@ -212,6 +230,11 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
                 break
             st = dcs_runtime.bridge_status(profile)
             ctx, threat = parse_dcs_flight_context(st)
+            missing = _missing_waypoint_telemetry(st, ctx)
+            if missing:
+                raise DcsctlError(
+                    f"Missing live DCS telemetry for waypoint steering: {', '.join(missing)}."
+                )
             threat, _ = world_state.read_dcs_shot_threat(profile, st, threat)
             kin = extract_dcs_kinematics(st, ctx)
             now = time.monotonic()

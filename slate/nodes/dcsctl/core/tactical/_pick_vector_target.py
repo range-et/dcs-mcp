@@ -1,5 +1,5 @@
 def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z: float) -> tuple[str, str, float, float, float] | None:
-    ql = ' '.join(q.strip().lower().split())
+    ql = ' '.join(q.strip().split()).lower()
     st_hit = ql in ('st', 'surface target', 'target', 'ammo dump', 'objective')
     ip_hit = ql in ('ip', 'initial point')
     digits = ''.join(ch for ch in ql if ch.isdigit())
@@ -17,7 +17,7 @@ def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z:
     named_ab = [ab for ab in fabs if ql and ql in ab.name.lower()]
     want_boat = any(k in ql for k in ('boat', 'carrier', 'mother', 'stennis', 'cvn'))
     boats = [ab for ab in fabs if any(k in ab.name.lower() for k in ('cvn', 'stennis', 'roosevelt', 'lincoln', 'washington', 'truman', 'forrestal', 'kuznecov', 'kuznetsov', 'tarawa', 'carrier'))] if want_boat else []
-    ab_pool = named_ab or boats or (fabs if (want_boat or any(k in ql for k in ('home', 'base', 'divert', 'airfield', 'airport'))) else [])
+    ab_pool = named_ab or (boats if want_boat else (fabs if any(k in ql for k in ('home', 'base', 'divert', 'airfield', 'airport')) else []))
     if named_ab:
         ab = min(named_ab, key=lambda a: (a.x - own_x) ** 2 + (a.z - own_z) ** 2)
         return (ab.name, 'airbase', ab.x, ab.y, ab.z)

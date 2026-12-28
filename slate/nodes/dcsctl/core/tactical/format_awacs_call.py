@@ -12,7 +12,9 @@ def format_awacs_call(
 ) -> str:
     m = mode.strip().lower().replace('-', '_')
     if m in ('divert', 'vector_home', 'home'):
-        fabs = tuple(ab for ab in airbases if ab.coalition == own_coalition) if own_coalition in (1, 2) else airbases
+        fabs = tuple(ab for ab in airbases if ab.coalition == own_coalition)
+        if own_coalition not in (1, 2):
+            fabs = airbases
         div = nearest_friendly_divert(fabs, own_x, own_z, own_heading_deg, fuel_kg)
         if div is None:
             return 'Overlord: no friendly airbases available.'
@@ -44,9 +46,11 @@ def format_awacs_call(
         out = 'Overlord: bullseye reference point unavailable in current mission.'
     elif m == 'bogey_dope':
         out = f"Overlord: BRAA {round(float(bra0['bearing_deg'])) % 360:03d}/{float(bra0['range_nm']):.1f}, {int(bra0['altitude_ft'])} ft, {asp0['aspect']}, {asp0['speed_kt']} kt, {c0.type_name}{g_tag}."
-    else:
+    elif air:
         parts = [f"{GROUP_CALLSIGNS[i]} ({c.type_name}): BRAA {round(float(bra['bearing_deg'])) % 360:03d}/{float(bra['range_nm']):.1f}, Angels {round(float(bra['altitude_ft']) / 1000.0)}, {compute_aspect(own_x, own_z, c.x, c.z, c.vx, c.vz)['aspect']}." for i, (bra, c) in enumerate(ranked[: len(GROUP_CALLSIGNS)])]
-        sam_ranked = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in sam), key=lambda p: float(p[0]['range_nm'])) if (air and sam) else []
+        sam_ranked = sorted(((compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), c) for c in sam), key=lambda p: float(p[0]['range_nm'])) if sam else []
         sam_txt = (' SAM/Ground (AVOID): ' + '; '.join(f"{c.type_name} {round(float(bra['bearing_deg'])) % 360:03d}/{float(bra['range_nm']):.1f}" for bra, c in sam_ranked[:3]) + '.') if sam_ranked else ''
         out = 'Overlord picture: ' + ' '.join(parts) + sam_txt
+    else:
+        out = 'Overlord picture: no airborne bandits. SAM/Ground (AVOID): ' + '; '.join(f"{c.type_name} {round(float(bra['bearing_deg'])) % 360:03d}/{float(bra['range_nm']):.1f}" for bra, c in ranked[:3]) + '.'
     return out

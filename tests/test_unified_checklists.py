@@ -413,7 +413,8 @@ def test_checklist_auto_jester_slew_and_error_paths(
     assert jester_calls == ["wcs_on"]
 
     # Optional failure skipped, required failure raised, missing elev tool, set_state int value.
-    assert flight_engineer._execute_elev_slew(on_settings, custom, custom.steps[2], 2, stop) == ""
+    with pytest.raises(DcsctlError, match="radar elevation"):
+        flight_engineer._execute_elev_slew(on_settings, custom, custom.steps[2], 2, stop)
     monkeypatch.setattr(
         cockpit_ops, "send_jester", lambda *_a: (_ for _ in ()).throw(DcsctlError("boom"))
     )

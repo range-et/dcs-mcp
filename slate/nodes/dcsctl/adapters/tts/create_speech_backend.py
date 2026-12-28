@@ -9,10 +9,21 @@ def create_speech_backend(
     device_name: str = "",
 ) -> SpeechBackend:
     key = voice.strip().lower()
+    platform: str = sys.platform
     if key in ("sapi_female", "zira"):
-        return WindowsSapiBackend(
+        if platform == "win32":
+            return WindowsSapiBackend(
+                radio_effect=radio_effect,
+                female=True,
+                speed=speed,
+                profile=profile,
+                gain=gain,
+                device_name=device_name,
+            )
+        return KokoroBackend(
+            voice="af_heart",
             radio_effect=radio_effect,
-            female=True,
+            model_dir=model_dir,
             speed=speed,
             profile=profile,
             gain=gain,

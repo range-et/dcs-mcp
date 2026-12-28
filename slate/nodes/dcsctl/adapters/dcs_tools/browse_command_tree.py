@@ -15,11 +15,13 @@ def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircra
             keymap = load_keybind_map(profile, ac)
             rows = [describe(t, keymap.get(' '.join(t.label.lower().split())) or ()) for t in all_tools]
         except (DcsctlError, OSError) as exc:
+            ac = sess = ''
+            rows = []
             err = exc
     if not ac or sess in ('', 'offline'):
         opt_sims = tuple(s for s in ('bms', 'nuclear_option') if s in enabled_sims)
-        opt = sim_registry.list_active_sim_controls(opt_sims, '', 400) if opt_sims else None
         req = aircraft.strip()
+        opt = sim_registry.list_active_sim_controls(opt_sims, '', 400, aircraft=req) if opt_sims else None
         opt_ok = opt is not None and (not req or normalize_aircraft(str(opt['aircraft'])) == normalize_aircraft(req) or str(opt['aircraft']).strip().lower() == req.lower())
         if opt_ok and opt is not None:
             ac, sess, rows = str(opt['aircraft']), str(opt['session']), list(opt.get('commands', []))
@@ -34,4 +36,5 @@ def browse_command_tree(profile: Path, branch: str = '', phase: str = '', aircra
     bid, hit = commands_in_branch(rows, branch, cap)
     if bid is None:
         return {'aircraft': ac, 'session': sess, 'branch': None, 'error': f'Unknown command branch: {branch!r}.', 'branches': branches}
-    return {'aircraft': ac, 'session': sess, 'branch': bid, 'total': len(hit), 'commands': hit}
+    total_in_branch = next((int(b['count']) for b in branches if b['branch_id'] == bid), len(hit))
+    return {'aircraft': ac, 'session': sess, 'branch': bid, 'total': total_in_branch, 'commands': hit}

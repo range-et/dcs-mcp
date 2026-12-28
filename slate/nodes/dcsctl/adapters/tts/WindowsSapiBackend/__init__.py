@@ -17,3 +17,4 @@ def __init__(
     self._cancel = threading.Event()
     self._cancel_armed = threading.Event()
     self._worker: PersistentSapiWorker | None = None
+    self._ps_procs: list[Any] = []

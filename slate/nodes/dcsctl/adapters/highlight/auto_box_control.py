@@ -7,7 +7,7 @@ def auto_box_control(profile: Path, aircraft: str, label: str, *, highlight_id: 
         if state.get('phase') != 'simulation' or state.get('multiplayer') == 'true' or not state.get('real_time'):
             return ''
         install_dir = Path(runtime.find_install().path)
-        key = (str(install_dir), aircraft)
+        key = (str(install_dir), str(profile.resolve()), aircraft)
         with _CLICKABLE_LOCK:
             switches = _CLICKABLE_CACHE.get(key)
         if switches is None:

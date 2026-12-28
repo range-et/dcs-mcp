@@ -2,18 +2,16 @@
   "slate": 3,
   "name": "tactical_brief",
   "intent": "Read live DCS tactical picture (hostile GCI BRA/clock callouts) or nearest friendly divert airbase, falling back cleanly to live Falcon BMS RWR picture when DCS is offline.",
-  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use sim_registry, DcsctlError, _dcs_tactical_ownship, format_gci_picture, tactical_divert_flow (all in scope). Signature: def tactical_brief(profile: Path, mode: str, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). loaded = None; err: Exception | None = None. If 'dcs' in enabled_sims: (try: loaded = _dcs_tactical_ownship(profile) except (DcsctlError, OSError) as exc: err = exc). If loaded is None: (if mode == 'picture' and 'bms' in enabled_sims: bms = sim_registry.load_plugin('bms'); rwr = getattr(bms, 'rwr_picture', None); pic = str(rwr() or '') if callable(rwr) else ''; (if pic: return {'mode': 'picture', 'session': 'bms-3d', 'contacts': 0, 'summary': f'Falcon BMS RWR: {pic}'})); (if err is not None: raise err); raise DcsctlError('No active simulator session is available for tactical picture.'). snap, obs, own_x, own_z, own_hdg = loaded. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY: def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')",
+  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Put def on ONE line. Use sim_registry, DcsctlError, _dcs_tactical_ownship, format_gci_picture, tactical_divert_flow (all in scope). Signature: def tactical_brief(profile: Path, mode: str, *, enabled_sims: tuple[str, ...] = ('dcs', 'bms', 'nuclear_option')) -> dict[str, Any]:. If mode not in ('picture', 'divert'): raise ValueError('mode must be picture or divert.'). loaded = None; err: Exception | None = None. If 'dcs' in enabled_sims: (try: loaded = _dcs_tactical_ownship(profile) except (DcsctlError, OSError) as exc: err = exc). If loaded is None: (if mode == 'picture' and 'bms' in enabled_sims: bms = sim_registry.load_plugin('bms'); rwr = getattr(bms, 'rwr_picture', None); pic = str(rwr() or '') if callable(rwr) else ''; rwr_c = getattr(bms, 'rwr_count', None); cnt = int(rwr_c()) if callable(rwr_c) else (0 if 'rwr clear' in pic.lower() else len([p for p in pic.split(';') if p.strip()])); (if pic: return {'mode': 'picture', 'session': 'bms-3d', 'contacts': cnt, 'summary': f'Falcon BMS RWR: {pic}'})); (if err is not None: raise err); raise DcsctlError('No active simulator session is available for tactical picture.'). snap, obs, own_x, own_z, own_hdg = loaded. If mode == 'picture': summary = format_gci_picture(snap.contacts, snap.own_coalition, own_x, own_z, own_hdg); return {'mode': 'picture', 'session': snap.session, 'contacts': len(snap.contacts), 'summary': summary}. aircraft = str(obs.get('self.Name', '') or ''). info = tactical_divert_flow(snap.airbases, own_x, own_z, own_hdg, obs.get('engine.fuel_internal'), aircraft). If info is None: return {'mode': 'divert', 'session': snap.session, 'divert': None, 'summary': 'No friendly airbases reported in current tactical snapshot.'}. summary = f\"Nearest friendly: {info['airbase']} — bearing {info['bearing_deg']}°, {info['range_nm']} NM ({info['turn']}), fuel needed ~{info['fuel_needed_kg']} kg.\". Return {'mode': 'divert', 'session': snap.session, 'divert': info, 'summary': summary}. CRITICAL Unit Check ONLY: def test_tb(tmp_path): pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')",
   "check": [
-    "def test_tactical_brief(tmp_path):",
-    "    import pytest",
-    "    with pytest.raises(ValueError):",
-    "        tactical_brief(tmp_path, 'bad')"
+    "def test_tb(tmp_path):",
+    "    pytest.raises(ValueError, tactical_brief, tmp_path, 'bad')"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/tactical_brief",
     "state": "passed",
-    "timestamp": 1798475393904,
-    "sourceHash": "sha256:e1ad8f1b6dc2de30f7ce7bea315ccdbbf094b1e949c9f9b7abfe63728a606be8",
+    "timestamp": 1798487607958,
+    "sourceHash": "sha256:ce87bce0df8202420d34edbd4d6bc0d7b5706d9410e67b98858d956487bb5402",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,5 +33,5 @@
     "dcsctl/adapters/dcs_tools/_dcs_tactical_ownship"
   ],
   "codeFile": "tactical_brief.py",
-  "codeHash": "sha256:e1ad8f1b6dc2de30f7ce7bea315ccdbbf094b1e949c9f9b7abfe63728a606be8"
+  "codeHash": "sha256:ce87bce0df8202420d34edbd4d6bc0d7b5706d9410e67b98858d956487bb5402"
 }

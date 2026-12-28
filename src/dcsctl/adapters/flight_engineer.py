@@ -433,7 +433,10 @@ def _execute_elev_slew(
     direction = "Up" if pulses > 0 else "Down"
     tool, _ = _pick_dcs_step_tool(profile, coach.aircraft, f"{step.command_query} {direction}")
     if tool is None:
-        return ""
+        raise DcsctlError(
+            f"Could not find installed radar elevation control for '{step.title}' "
+            f"({step.command_query} {direction})."
+        )
     count = min(3, abs(pulses))
     for _ in range(count):
         dcs_tools.execute(
@@ -486,7 +489,9 @@ def _execute_checklist_step(  # noqa: PLR0913 - explicit checklist step executio
         bios_field=step.bios_field if use_bios_target else "",
     )
     if tool is None:
-        return ""
+        raise DcsctlError(
+            f"Could not find installed control for checklist step '{step.title}' ({query})."
+        )
     if matched_bios:
         val: int | None = int(step.bios_target)
     elif want_val and getattr(tool, "interface", "") == "set_state":
@@ -551,6 +556,38 @@ def _precheck_step(
     return None
 
 
+def _run_auto_step(  # noqa: PLR0913 - step runner helper for execute_checklist_auto
+    settings: ChatSettings,
+    coach: CoachSession,
+    step: CoachStep,
+    *,
+    sim: str,
+    profile: Path | None,
+    radar_plan: dict[str, object] | None,
+    stop: threading.Event,
+    elev_override: int | None,
+) -> str:
+    ctx = _resolve_checklist_context(settings, coach, sim, profile)
+    bios_vals = (
+        world_state.get_world_engine().read_dcs_bios_values(
+            profile, coach.aircraft, coach.session, (step.bios_field,)
+        )
+        if sim == "dcs" and profile is not None and step.bios_field and coach.session
+        else {}
+    )
+    note = _precheck_step(coach, step, bios_vals, ctx)
+    if note is not None:
+        return note
+    try:
+        return _execute_checklist_step(
+            settings, coach, step, radar_plan, stop, elev_override=elev_override
+        )
+    except (DcsctlError, OSError, ValueError):
+        if not step.optional:
+            raise
+        return ""
+
+
 def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution options
     settings: ChatSettings,
     coach: CoachSession,
@@ -582,31 +619,24 @@ def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution
             )
         )
         radar_plan = _read_dcs_radar_plan(profile, t_idx)
-    ctx = _resolve_checklist_context(settings, coach, sim, profile)
     done_notes: list[str] = []
-    for step in coach.steps[coach.current_index :]:
+    for step_idx, step in enumerate(coach.steps[coach.current_index :], start=coach.current_index):
         if stop.is_set():
             raise InterruptedError("Command cancelled.")
-        bios_vals = (
-            world_state.get_world_engine().read_dcs_bios_values(
-                profile, coach.aircraft, coach.session, (step.bios_field,)
-            )
-            if sim == "dcs" and profile is not None and step.bios_field and coach.session
-            else {}
+        ran = _run_auto_step(
+            settings,
+            coach,
+            step,
+            sim=sim,
+            profile=profile,
+            radar_plan=radar_plan,
+            stop=stop,
+            elev_override=elev_override,
         )
-        note = _precheck_step(coach, step, bios_vals, ctx)
-        if note is not None:
-            done_notes.append(note)
-            continue
-        try:
-            ran = _execute_checklist_step(
-                settings, coach, step, radar_plan, stop, elev_override=elev_override
-            )
-            if ran:
-                done_notes.append(ran)
-        except (DcsctlError, OSError, ValueError):
-            if not step.optional:
-                raise
+        if ran:
+            done_notes.append(ran)
+        if clear_coach:
+            ctrl.advance_to(coach, step_idx + 1)
     if clear_coach:
         ctrl.cancel(profile, allow_highlight=bool(profile is not None))
     trail = " -> ".join(done_notes) if done_notes else "no controls required"

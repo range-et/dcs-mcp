@@ -174,10 +174,10 @@ def test_radio_tts_pcm_filter_and_backend(monkeypatch: pytest.MonkeyPatch) -> No
                     wf.setsampwidth(2)
                     wf.setframerate(22050)
                     wf.writeframes(raw * ch)
-        return SimpleNamespace(returncode=0)
+        return SimpleNamespace(returncode=0, poll=lambda: 0, terminate=lambda: None)
 
     monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_run)
     backend = tts_adapter.WindowsSapiBackend(radio_effect=True)
     backend.speak("mono")
     backend.speak("stereo")

@@ -1,7 +1,7 @@
 def _context_observed_live(system: str, text: str) -> bool:
     low = text.lower()
     words = set(re.findall(r'[a-z]+', low))
-    live = '\n'.join(ln for ln in system.splitlines() if ln.startswith(('Flight state:', 'Flight phase:', 'Trend', 'Cockpit state/alerts:', 'Engine:', 'Stores:', 'Threat/RWR:', 'Tactical:')))
+    live = '\n'.join(ln for ln in system.splitlines() if ln.startswith(('Flight state:', 'Trend', 'Cockpit state/alerts:', 'Engine:', 'Stores:', 'Threat/RWR:', 'Tactical:')))
     live_l = live.lower()
     unobserved = {'hydraulic', 'battery', 'canopy', 'lights', 'light'}
     if (words & unobserved) or 'parking brake' in low:

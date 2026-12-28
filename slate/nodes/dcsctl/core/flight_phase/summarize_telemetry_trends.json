@@ -2,19 +2,22 @@
   "slate": 3,
   "name": "summarize_telemetry_trends",
   "intent": "Compute kinematic deltas (IAS, AGL, pitch), recent threat age, and flight-envelope warnings (catapult/climb vertical stall or high low-AGL sink) from a rolling telemetry ring buffer.",
-  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TelemetrySample, TrendSummary (in scope). Signature: def summarize_telemetry_trends(ring: tuple[TelemetrySample, ...]) -> TrendSummary:. If not ring: return TrendSummary(). first, last = ring[0], ring[-1]; win = round(max(0.0, last.timestamp_s - first.timestamp_s), 1). ias_d = round((last.context.ias_kt - first.context.ias_kt), 1) if (first.context.ias_kt is not None and last.context.ias_kt is not None) else 0.0. agl_d = round((last.context.altitude_agl_ft - first.context.altitude_agl_ft), 0) if (first.context.altitude_agl_ft is not None and last.context.altitude_agl_ft is not None) else 0.0. pitch_d = round((last.pitch_deg - first.pitch_deg), 1) if (first.pitch_deg is not None and last.pitch_deg is not None) else 0.0. threat_ts = [s.timestamp_s for s in ring if s.threat.missile_launch or s.threat.ir_threat or s.threat.radar_lock]. recent_t = round(max(0.0, last.timestamp_s - max(threat_ts)), 1) if threat_ts else None. warn = ''; agl = last.context.altitude_agl_ft; vsi = last.context.vertical_speed_fpm. If last.context.airborne and last.pitch_deg is not None and last.pitch_deg >= 25.0 and ias_d <= -15.0 and (agl is None or agl < 2000.0): warn = 'High pitch with decaying airspeed — lower nose, full power!'. Elif last.context.airborne and agl is not None and agl < 800.0 and vsi is not None and vsi <= -1800.0: warn = 'High sink rate near terrain — pull up!'. Return TrendSummary(window_s=win, sample_count=len(ring), ias_delta_kt=ias_d, agl_delta_ft=agl_d, pitch_delta_deg=pitch_d, pitch_deg=last.pitch_deg, recent_threat_s=recent_t, envelope_warning=warn). Unit Check ONLY: def test_stt(): s1 = TelemetrySample(timestamp_s=1.0, context=FlightContext(airborne=True, ias_kt=180.0, altitude_agl_ft=200.0), threat=ThreatState(), pitch_deg=12.0); s2 = TelemetrySample(timestamp_s=5.0, context=FlightContext(airborne=True, ias_kt=140.0, altitude_agl_ft=450.0), threat=ThreatState(), pitch_deg=35.0); t = summarize_telemetry_trends((s1, s2)); assert t.ias_delta_kt == -40.0 and 'lower nose' in t.envelope_warning",
+  "contract": "Keep <30 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TelemetrySample, TrendSummary (in scope). Signature: def summarize_telemetry_trends(ring: tuple[TelemetrySample, ...]) -> TrendSummary:. If not ring: return TrendSummary(). first, last = ring[0], ring[-1]; win = round(max(0.0, last.timestamp_s - first.timestamp_s), 1). ias_d: float | None = round((last.context.ias_kt - first.context.ias_kt), 1) if (first.context.ias_kt is not None and last.context.ias_kt is not None) else None. agl_d: float | None = round((last.context.altitude_agl_ft - first.context.altitude_agl_ft), 0) if (first.context.altitude_agl_ft is not None and last.context.altitude_agl_ft is not None) else None. pitch_d: float | None = round((last.pitch_deg - first.pitch_deg), 1) if (first.pitch_deg is not None and last.pitch_deg is not None) else None. threat_ts = [s.timestamp_s for s in ring if s.threat.missile_launch or s.threat.ir_threat or s.threat.radar_lock]. recent_t = round(max(0.0, last.timestamp_s - max(threat_ts)), 1) if threat_ts else None. warn = ''; agl = last.context.altitude_agl_ft; vsi = last.context.vertical_speed_fpm. If last.context.airborne and last.pitch_deg is not None and last.pitch_deg >= 25.0 and ias_d is not None and ias_d <= -15.0 and (agl is None or agl < 2000.0): warn = 'High pitch with decaying airspeed — lower nose, full power!'. Elif last.context.airborne and agl is not None and agl < 800.0 and vsi is not None and vsi <= -1800.0: warn = 'High sink rate near terrain — pull up!'. Return TrendSummary(window_s=win, sample_count=len(ring), ias_delta_kt=ias_d, agl_delta_ft=agl_d, pitch_delta_deg=pitch_d, pitch_deg=last.pitch_deg, recent_threat_s=recent_t, envelope_warning=warn). Unit Check ONLY: def test_stt(): s1 = TelemetrySample(timestamp_s=1.0, context=FlightContext(airborne=True, ias_kt=180.0, altitude_agl_ft=200.0), threat=ThreatState(), pitch_deg=12.0); s2 = TelemetrySample(timestamp_s=5.0, context=FlightContext(airborne=True, ias_kt=140.0, altitude_agl_ft=450.0), threat=ThreatState(), pitch_deg=35.0); t = summarize_telemetry_trends((s1, s2)); assert t.ias_delta_kt == -40.0 and 'lower nose' in t.envelope_warning and summarize_telemetry_trends((TelemetrySample(timestamp_s=1.0, context=FlightContext(), threat=ThreatState()),)).ias_delta_kt is None",
   "check": [
-    "def test_stt():",
+    "def test_summarize_telemetry_trends():",
     "    s1 = TelemetrySample(timestamp_s=1.0, context=FlightContext(airborne=True, ias_kt=180.0, altitude_agl_ft=200.0), threat=ThreatState(), pitch_deg=12.0)",
     "    s2 = TelemetrySample(timestamp_s=5.0, context=FlightContext(airborne=True, ias_kt=140.0, altitude_agl_ft=450.0), threat=ThreatState(), pitch_deg=35.0)",
     "    t = summarize_telemetry_trends((s1, s2))",
-    "    assert t.ias_delta_kt == -40.0 and 'lower nose' in t.envelope_warning"
+    "    assert t.ias_delta_kt == -40.0",
+    "    assert 'lower nose' in t.envelope_warning",
+    "    t2 = summarize_telemetry_trends((TelemetrySample(timestamp_s=1.0, context=FlightContext(), threat=ThreatState()),))",
+    "    assert t2.ias_delta_kt is None"
   ],
   "verification": {
     "nodeId": "dcsctl/core/flight_phase/summarize_telemetry_trends",
     "state": "passed",
-    "timestamp": 1798427166246,
-    "sourceHash": "sha256:3ddd2df9f856c54280f2743b4d25a7472c0762cbc32ee9d87dcd68205007c04b",
+    "timestamp": 1798487338159,
+    "sourceHash": "sha256:aa2f69d851f153ce890ba086ec27934897c5fbe09d7d18119e169e718c62a2f9",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +34,5 @@
     "dcsctl/core/assists/ThreatState"
   ],
   "codeFile": "summarize_telemetry_trends.py",
-  "codeHash": "sha256:3ddd2df9f856c54280f2743b4d25a7472c0762cbc32ee9d87dcd68205007c04b"
+  "codeHash": "sha256:aa2f69d851f153ce890ba086ec27934897c5fbe09d7d18119e169e718c62a2f9"
 }

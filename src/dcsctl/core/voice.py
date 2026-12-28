@@ -119,7 +119,6 @@ _VOICE_FIXES: tuple[tuple[str, str], ...] = (
     (r"\byear\s+point\b", "steerpoint"),
     (r"\bauto\s+arc\b", "auto alert"),
     (r"\bfireball\b", "furball"),
-    (r"\blabel(?:'s|s)\s+gone\b", "labels on"),
     (r"\bgun\s*fallen\b", "gun funnel"),
 )
 

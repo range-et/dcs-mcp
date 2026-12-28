@@ -337,15 +337,21 @@ namespace JokerTelemetry
                 File.WriteAllText(tmpPath, json, Utf8NoBom);
                 if (File.Exists(path))
                 {
-                    try
+                    IOException lastErr = null;
+                    for (int attempt = 0; attempt < 3; attempt++)
                     {
-                        File.Replace(tmpPath, path, null);
+                        try
+                        {
+                            File.Replace(tmpPath, path, null, true);
+                            return;
+                        }
+                        catch (IOException ex)
+                        {
+                            lastErr = ex;
+                            System.Threading.Thread.Sleep(5);
+                        }
                     }
-                    catch (IOException)
-                    {
-                        File.Copy(tmpPath, path, true);
-                        File.Delete(tmpPath);
-                    }
+                    throw lastErr;
                 }
                 else
                 {

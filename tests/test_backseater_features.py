@@ -301,9 +301,9 @@ def test_tts_core_adapter_and_chat_ui_integration(
 
     def fake_run(cmd: list[str], **kw: Any) -> Any:
         ran.append({"cmd": cmd, "kw": kw})
-        return types.SimpleNamespace(returncode=0)
+        return types.SimpleNamespace(returncode=0, poll=lambda: 0, terminate=lambda: None)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_run)
     sapi.speak("Splash one")
     assert ran[0]["kw"]["env"]["DCSCTL_TTS_TEXT"] == "Splash one"
 

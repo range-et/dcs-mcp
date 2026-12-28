@@ -15,20 +15,15 @@ def render(css: str) -> tuple[str, str]:
         "text-primary",
         "text-secondary",
         "info",
+        "info-text",
         "success",
+        "success-text",
         "warning",
-        "hud-pilot",
-        "hud-cmd",
-        "hud-joker",
-        "hud-alert",
+        "warning-text",
+        "error-text",
+        "end-text",
     )
-    hud_defaults = {
-        "strata-hud-pilot": "#5CE1F6",
-        "strata-hud-cmd": "#F5B938",
-        "strata-hud-joker": "#7CE0A0",
-        "strata-hud-alert": "#F25C54",
-    }
-    dark = hud_defaults | dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", dark_block))
+    dark = dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", dark_block))
     light = dark | dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", light_block))
     themes = {
         name: {"strata-" + k: values["strata-" + k] for k in keys}

@@ -1226,6 +1226,14 @@ class BmsSimPlugin:
         fd = self._read_3d_flight_data()
         return "" if fd is None else format_rwr_picture(fd, _resolve_heading(fd))
 
+    def rwr_count(self) -> int:
+        """Return the active live BMS 3D RWR emitter count (0 when not in 3D or clear)."""
+        fd = self._read_3d_flight_data()
+        if fd is None:
+            return 0
+        count = max(0, min(int(fd.RwrObjectCount), MAX_RWR_OBJECTS))
+        return sum(1 for idx in range(count) if math.isfinite(float(fd.bearing[idx])))
+
     def active_vector(self, target: str = "") -> dict[str, object]:
         """Compute instant heading, turn, range, and ETA for active BMS STPT or RWR emitter."""
         fd = self._read_3d_flight_data()
@@ -1239,7 +1247,7 @@ class BmsSimPlugin:
         hdg = _resolve_heading(fd)
         own_hdg = hdg if hdg is not None else 0.0
         sess = f"bms-3d-{self._session_seq or 1}"
-        q = target.strip().lower()
+        q = " ".join(target.strip().lower().split())
         want_rwr = any(k in q for k in ("bandit", "threat", "rwr", "bogey", "hostile", "enemy"))
         if want_rwr:
             threat = _extract_threat(fd, None, None)
@@ -1247,6 +1255,40 @@ class BmsSimPlugin:
                 return _format_bms_vector(
                     "Priority RWR Emitter", "rwr", threat.bearing_deg, own_hdg, sess
                 )
+            return {
+                "found": False,
+                "in_3d": True,
+                "session": sess,
+                "target": target,
+                "summary": "No active BMS RWR emitter bearing available.",
+            }
+        generic_stpt = {
+            "",
+            "stpt",
+            "steerpoint",
+            "active steerpoint",
+            "next steerpoint",
+            "waypoint",
+            "wp",
+            "sp",
+            "nav",
+            "home",
+            "base",
+            "divert",
+            "beacon",
+            "active",
+        }
+        if q not in generic_stpt:
+            return {
+                "found": False,
+                "in_3d": True,
+                "session": sess,
+                "target": target,
+                "summary": (
+                    f"Falcon BMS shared memory exposes only the currently active steerpoint, "
+                    f"not {target!r}. Select it on the ICP/DED first."
+                ),
+            }
         stpt_dist = _finite_float(fd.distanceToBeacon)
         stpt_brg = _finite_float(fd.bearingToBeacon)
         if stpt_dist is not None and stpt_dist > 0.0 and stpt_brg is not None:
@@ -1264,7 +1306,7 @@ class BmsSimPlugin:
             "in_3d": True,
             "session": sess,
             "target": target,
-            "summary": "No active BMS steerpoint or RWR emitter bearing available.",
+            "summary": "No active BMS steerpoint bearing available.",
         }
 
     def awacs_macro(self, kind: Literal["bogey_dope", "picture"] = "bogey_dope") -> str:

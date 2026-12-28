@@ -353,7 +353,7 @@ def test_chat_window_voice_auto_send_and_dictate(voice_window: chat_ui.ChatWindo
 
     # Busy auto-send queues the rapid voice command so nothing is trapped in the hidden entry box.
     voice_window._deliver_transcript("flaps half")
-    assert list(voice_window._queued_voice) == ["flaps half"]
+    assert list(voice_window._queued_voice) == [(voice_window.active, "flaps half")]
     voice_window._queued_voice.clear()
 
     # Dictate-only mode inserts into empty entry box and appends to existing draft.
