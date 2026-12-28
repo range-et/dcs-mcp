@@ -630,6 +630,8 @@ def _extract_fd2_notes(fd2: BmsFlightData2) -> list[str]:
         notes.append("Master Arm ARM")
     elif fd2.miscBits & MISCBIT_MASTER_ARM_SIM:
         notes.append("Master Arm SIM")
+    else:
+        notes.append("Master Arm SAFE")
     if fd2.miscBits & MISCBIT_LASER_ARM:
         notes.append("Laser ARMED")
     notes.append("CAT III" if (fd2.miscBits & MISCBIT_CAT_III) else "CAT I")

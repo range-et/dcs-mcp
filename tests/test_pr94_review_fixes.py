@@ -1223,3 +1223,123 @@ def test_round5_polite_negation_ir_threats_mcp_salute_and_waypoints(
     assert t_wp1[0] == "Takeoff"
     assert t_tp1 is not None
     assert t_tp1[0] == "TP1"
+
+
+def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # HIGH #1: break/drop/cancel radar lock NEVER hijacks into aa_lock checklist
+    rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Undesignate / Break Lock",))
+    for phrase in (
+        "break radar lock",
+        "drop radar lock",
+        "cancel radar lock",
+        "can you break radar lock?",
+        "how do i break radar lock?",
+    ):
+        assert match_local_shortcut(phrase) == ("", "")
+        assert decide_route(phrase, True, True, rctx).local_mode != "checklist"
+    assert match_local_shortcut("lock him up") == ("checklist", "start|aa_lock|auto")
+
+    # HIGH #2: _resolve_checklist_context & _skip_satisfied_steps prefer live fresh status
+    stale_snap = world_state.WorldSnapshot(
+        sim="dcs", session="s1", context=FlightContext(session="s1", airborne=False, rpm_pct=96.0)
+    )
+    monkeypatch.setattr(world_state.get_world_engine(), "latest", lambda: stale_snap)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"session": "s1", "flight.engine.RPM.left": "65.0"},
+    )
+    hornet_launch = build_coach_session("FA-18C_hornet", "carrier_launch", "s1", mode="auto")
+    assert hornet_launch is not None
+    salute_only = hornet_launch.model_copy(update={"current_index": len(hornet_launch.steps) - 1})
+    with pytest.raises(ValueError, match="RPM >= 90%"):
+        flight_engineer.execute_checklist_auto(
+            ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
+            salute_only,
+            threading.Event(),
+        )
+    # Matching WorldEngine fallback is used only when fresh_bridge_status is unavailable
+    monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a: None)
+    assert (
+        flight_engineer._resolve_checklist_context(
+            ChatSettings(dcs_dir=str(tmp_path)), hornet_launch, "dcs", tmp_path
+        )
+        == stale_snap.context
+    )
+    # Empty session does not leak cross-sim Nuclear Option WorldEngine snapshot
+    no_snap = world_state.WorldSnapshot(
+        sim="nuclear_option", session="", context=FlightContext(sim="nuclear_option", rpm_pct=99.0)
+    )
+    monkeypatch.setattr(world_state.get_world_engine(), "latest", lambda: no_snap)
+    empty_sess = build_coach_session("FA-18C_hornet", "aa_lock", "", mode="coach")
+    assert empty_sess is not None
+    assert (
+        flight_engineer._resolve_checklist_context(
+            ChatSettings(dcs_dir=str(tmp_path)), empty_sess, "dcs", tmp_path
+        )
+        is None
+    )
+    # _skip_satisfied_steps uses live fresh_bridge_status when available
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"session": "s1", "flight.mechanical.gear.value": "0.0"},
+    )
+    takeoff = build_coach_session("F-15C", "takeoff", "s1", mode="coach")
+    assert takeoff is not None
+    skipped = world_state.GuidedCoachController()._skip_satisfied_steps(tmp_path, takeoff)
+    assert skipped.current_index >= 1
+
+    # MEDIUM #3: DCS internal IR missile database tokens classify as IR without radar_lock
+    for mtype in (
+        "weapons.missiles.AIM_9X",
+        "AIM_9P5",
+        "P_73",
+        "P_60",
+        "P_27T",
+        "P_27TE",
+        "R_550",
+        "FIM_92C",
+        "MIM_72G",
+    ):
+        t = parse_dcs_threat_state(
+            {"flight.threat.missile_launch": "true", "flight.threat.missile_type": mtype}
+        )
+        assert t.ir_threat is True
+        assert t.radar_lock is False
+
+    # MEDIUM #4 + LOW #1: negated vector shortcuts & Nuclear Option vector shortcuts escalate
+    for phrase in (
+        "dont give me a vector to WP1",
+        "never vector me to home",
+        "can you not vector me to home?",
+    ):
+        assert decide_route(phrase, True, True, rctx).target == "cloud"
+    no_rctx = RouteContext(
+        aircraft="FS-20",
+        is_dcs=False,
+        supports_power=False,
+        candidates=("- sim:nuclear_option:g: Gear",),
+    )
+    assert decide_route("vector to home", True, True, no_rctx).target == "cloud"
+
+    # MEDIUM #5: BMS Master Arm steps use discrete SimMasterArmOn/Safe + cockpit_notes flight_check
+    fd_safe = bms_mod.BmsFlightData(hsiBits=bms_mod.HSIBIT_FLYING)
+    fd2_safe = bms_mod.BmsFlightData2(miscBits=0)
+    safe_notes = bms_mod._extract_ded_notes(fd_safe, fd2_safe)
+    assert "Master Arm SAFE" in safe_notes
+    bms_land = build_coach_session("F-16C_50", "landing", "bms-1", mode="auto", sim="bms")
+    assert bms_land is not None
+    arm_safe_step = next(s for s in bms_land.steps if "Master Arm" in s.title)
+    assert arm_safe_step.command_query == "sim:bms:SimMasterArmSafe"
+    assert check_coach_step_done(arm_safe_step, {}, FlightContext(cockpit_notes=safe_notes)) is True
+    bms_aa = build_coach_session("F-16C_50", "aa_lock", "bms-1", mode="auto", sim="bms")
+    assert bms_aa is not None
+    arm_on_step = next(s for s in bms_aa.steps if "Master Arm" in s.title)
+    assert arm_on_step.command_query == "sim:bms:SimMasterArmOn"
+    assert (
+        check_coach_step_done(arm_on_step, {}, FlightContext(cockpit_notes=("Master Arm ARM",)))
+        is True
+    )

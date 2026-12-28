@@ -36,9 +36,10 @@ def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str
                   (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False),
                   (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False),
                   (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False))
+    unlock_q = bool(re.search(r'\b(?:break|drop|cancel|clear|unlock|release|lose|lost|off|undesignate)\b', low))
     for pat, proc, needs_rad in proc_rules:
         if re.search(pat, low):
-            if needs_rad and no_aa_radar:
+            if (needs_rad and no_aa_radar) or (unlock_q and proc in ('aa_lock', 'lock_next_target')):
                 return ('', '')
             return ('checklist', f'start|{proc}|{coach_mode}')
     return ('', '')

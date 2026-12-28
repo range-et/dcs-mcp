@@ -1,7 +1,7 @@
 def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:
     nums = _parse_finite_floats(status, ('flight.threat.bearing_deg', 'flight.threat.emitters', 'flight.snares.chaff', 'flight.snares.flare'))
     bf: Literal['relative', 'compass'] = 'compass' if status.get('flight.threat.bearing_frame') == 'compass' else 'relative'
-    mtype = status.get('flight.threat.missile_type', '').lower()
+    mtype = status.get('flight.threat.missile_type', '').lower().replace('-', '_')
     is_ir = bool(mtype) and any(tok in mtype for tok in IR_MISSILE_TOKENS)
     launch = status.get('flight.threat.missile_launch') == 'true'
     rlock = status.get('flight.threat.radar_lock') == 'true' or (launch and bool(mtype) and not is_ir)

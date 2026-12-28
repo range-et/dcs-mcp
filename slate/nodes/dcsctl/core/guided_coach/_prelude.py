@@ -555,7 +555,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "ICP Master Mode A-A", "instruction": "Press ICP A-A Master Mode.", "command_query": "sim:bms:SimICPAA"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
                 {"title": "Radar Range Scale", "instruction": "Step FCR radar range to match bandit picture.", "command_query": "sim:bms:SimRadarRangeStepUp", "optional": "1"},
                 {"title": "TMS Right (TWS / ACM Bug)", "instruction": "Press TMS Right to bug/track contact.", "command_query": "sim:bms:SimTMSRight", "keybind": "TMS Right"},
                 {"title": "TMS Up (STT Lock)", "instruction": "Press TMS Up to lock bugged target.", "command_query": "sim:bms:SimTMSUp", "keybind": "TMS Up"},
@@ -576,7 +576,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Dogfight Override", "instruction": "Enter Dogfight Override (SRM/Gun funnel).", "command_query": "sim:bms:SimSelectSRMOverride"},
                 {"title": "ACM 30x20 HUD Scan", "instruction": "Press TMS Right for 30x20 HUD auto-lock.", "command_query": "sim:bms:SimTMSRight"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
             ),
         ),
         "a2g_strike": (
@@ -585,7 +585,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "ICP A-G Mode", "instruction": "Select ICP A-G Master Mode.", "command_query": "sim:bms:SimICPAG"},
                 {"title": "Right HDPT Power", "instruction": "Power Right Hardpoint TGP.", "command_query": "sim:bms:SimRightHptPower", "optional": "1"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
             ),
         ),
         "landing": (
@@ -594,7 +594,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Airbrake OUT", "instruction": "Extend Speedbrake below 250 kt.", "command_query": "sim:bms:AFBrakesOut", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower Landing Gear.", "command_query": "sim:bms:AFGearToggle", "flight_check": "gear_down", "keybind": "G"},
-                {"title": "Master Arm SAFE", "instruction": "Verify Master Arm SAFE.", "command_query": "sim:bms:SimStepMasterArm", "optional": "1"},
+                {"title": "Master Arm SAFE", "instruction": "Set Master Arm SAFE.", "command_query": "sim:bms:SimMasterArmSafe", "flight_check": "master_arm_safe", "optional": "1"},
             ),
         ),
         "defensive_cms": (

@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "check_coach_step_done",
   "intent": "Determine from live DCS-BIOS integer readings or normalized FlightContext whether a checklist step's physical exit predicate is already satisfied.",
-  "contract": "STRICT JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'flaps_up': context.flaps_down is False, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0, 'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0, 'speed<250': context.ias_kt is not None and context.ias_kt < 250.0, 'speedbrake_out': context.speedbrake_out is True, 'speedbrake_in': context.speedbrake_out is False} if context is not None else {}. Return checks.get(fc, False).",
+  "contract": "STRICT JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'flaps_up': context.flaps_down is False, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0, 'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0, 'speed<250': context.ias_kt is not None and context.ias_kt < 250.0, 'speedbrake_out': context.speedbrake_out is True, 'speedbrake_in': context.speedbrake_out is False, 'master_arm_on': 'Master Arm ARM' in context.cockpit_notes, 'master_arm_safe': 'Master Arm SAFE' in context.cockpit_notes} if context is not None else {}. Return checks.get(fc, False).",
   "check": [
     "def test_check_coach_step_done():",
     "    assert check_coach_step_done(CoachStep(step_index=0, title='Arm', instruction='Arm', bios_field='M', bios_target='1'), {'M': 1}) is True",
@@ -13,8 +13,8 @@
   "verification": {
     "nodeId": "dcsctl/core/guided_coach/check_coach_step_done",
     "state": "passed",
-    "timestamp": 1798453084215,
-    "sourceHash": "sha256:828182441ad364a1287fa2f8915232276984197f964c7b7d16baa9a9c3e26b92",
+    "timestamp": 1798478782732,
+    "sourceHash": "sha256:bf156bf36833b612ff109e945ee03558eeb2c0a5c8722134d8ea21e9c70dfe7d",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -30,5 +30,5 @@
     "dcsctl/core/assists/FlightContext"
   ],
   "codeFile": "check_coach_step_done.py",
-  "codeHash": "sha256:828182441ad364a1287fa2f8915232276984197f964c7b7d16baa9a9c3e26b92"
+  "codeHash": "sha256:bf156bf36833b612ff109e945ee03558eeb2c0a5c8722134d8ea21e9c70dfe7d"
 }

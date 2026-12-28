@@ -21,6 +21,8 @@ def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context:
         'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0,
         'speed<250': context.ias_kt is not None and context.ias_kt < 250.0,
         'speedbrake_out': context.speedbrake_out is True,
-        'speedbrake_in': context.speedbrake_out is False
+        'speedbrake_in': context.speedbrake_out is False,
+        'master_arm_on': 'Master Arm ARM' in context.cockpit_notes,
+        'master_arm_safe': 'Master Arm SAFE' in context.cockpit_notes
     } if context is not None else {}
     return checks.get(fc, False)

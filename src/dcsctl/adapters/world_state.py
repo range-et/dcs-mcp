@@ -302,7 +302,7 @@ def read_dcs_shot_threat(
     brg = float(str(brg_val)) if brg_val is not None else None
     weapon = str(shot.get("latest_weapon", "") or "missile")
     shooter = str(shot.get("shooter", "") or "hostile")
-    is_ir = any(tok in weapon.lower() for tok in IR_MISSILE_TOKENS)
+    is_ir = any(tok in weapon.lower().replace("-", "_") for tok in IR_MISSILE_TOKENS)
     updates: dict[str, Any] = {
         "missile_launch": True,
         "ir_threat": base_threat.ir_threat or is_ir,
@@ -717,8 +717,21 @@ class GuidedCoachController:
         )
 
     def _skip_satisfied_steps(self, profile: Path, coach: CoachSession) -> CoachSession:
-        latest = get_world_engine().latest()
-        ctx = latest.context if latest is not None and latest.session == coach.session else None
+        st = dcs_runtime.fresh_bridge_status(profile, 5.0)
+        if st and (not coach.session or st.get("session") == coach.session):
+            ctx: FlightContext | None = parse_dcs_flight_state(st)
+        else:
+            latest = get_world_engine().latest()
+            ctx = (
+                latest.context
+                if (
+                    latest is not None
+                    and latest.sim == coach.sim
+                    and bool(coach.session)
+                    and latest.session == coach.session
+                )
+                else None
+            )
         cur = coach
         while not cur.completed and cur.current_index < len(cur.steps):
             step = cur.steps[cur.current_index]

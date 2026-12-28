@@ -566,7 +566,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "ICP Master Mode A-A", "instruction": "Press ICP A-A Master Mode.", "command_query": "sim:bms:SimICPAA"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
                 {"title": "Radar Range Scale", "instruction": "Step FCR radar range to match bandit picture.", "command_query": "sim:bms:SimRadarRangeStepUp", "optional": "1"},
                 {"title": "TMS Right (TWS / ACM Bug)", "instruction": "Press TMS Right to bug/track contact.", "command_query": "sim:bms:SimTMSRight", "keybind": "TMS Right"},
                 {"title": "TMS Up (STT Lock)", "instruction": "Press TMS Up to lock bugged target.", "command_query": "sim:bms:SimTMSUp", "keybind": "TMS Up"},
@@ -587,7 +587,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Dogfight Override", "instruction": "Enter Dogfight Override (SRM/Gun funnel).", "command_query": "sim:bms:SimSelectSRMOverride"},
                 {"title": "ACM 30x20 HUD Scan", "instruction": "Press TMS Right for 30x20 HUD auto-lock.", "command_query": "sim:bms:SimTMSRight"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
             ),
         ),
         "a2g_strike": (
@@ -596,7 +596,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "ICP A-G Mode", "instruction": "Select ICP A-G Master Mode.", "command_query": "sim:bms:SimICPAG"},
                 {"title": "Right HDPT Power", "instruction": "Power Right Hardpoint TGP.", "command_query": "sim:bms:SimRightHptPower", "optional": "1"},
-                {"title": "Master Arm ON", "instruction": "Cycle Master Arm switch ON.", "command_query": "sim:bms:SimStepMasterArm"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
             ),
         ),
         "landing": (
@@ -605,7 +605,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Airbrake OUT", "instruction": "Extend Speedbrake below 250 kt.", "command_query": "sim:bms:AFBrakesOut", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower Landing Gear.", "command_query": "sim:bms:AFGearToggle", "flight_check": "gear_down", "keybind": "G"},
-                {"title": "Master Arm SAFE", "instruction": "Verify Master Arm SAFE.", "command_query": "sim:bms:SimStepMasterArm", "optional": "1"},
+                {"title": "Master Arm SAFE", "instruction": "Set Master Arm SAFE.", "command_query": "sim:bms:SimMasterArmSafe", "flight_check": "master_arm_safe", "optional": "1"},
             ),
         ),
         "defensive_cms": (
@@ -750,7 +750,7 @@ def build_coach_session(
 
 # slate: nodes/dcsctl/core/guided_coach/check_coach_step_done
 # intent: Determine from live DCS-BIOS integer readings or normalized FlightContext whether a checklist step's physical exit predicate is already satisfied.
-# contract: STRICT JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'flaps_up': context.flaps_down is False, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0, 'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0, 'speed<250': context.ias_kt is not None and context.ias_kt < 250.0, 'speedbrake_out': context.speedbrake_out is True, 'speedbrake_in': context.speedbrake_out is False} if context is not None else {}. Return checks.get(fc, False).
+# contract: STRICT JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'flaps_up': context.flaps_down is False, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0, 'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0, 'speed<250': context.ias_kt is not None and context.ias_kt < 250.0, 'speedbrake_out': context.speedbrake_out is True, 'speedbrake_in': context.speedbrake_out is False, 'master_arm_on': 'Master Arm ARM' in context.cockpit_notes, 'master_arm_safe': 'Master Arm SAFE' in context.cockpit_notes} if context is not None else {}. Return checks.get(fc, False).
 def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:
     if step.bios_field and step.bios_target and step.bios_field in bios_values:
         val = bios_values[step.bios_field]
@@ -774,7 +774,9 @@ def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context:
         'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0,
         'speed<250': context.ias_kt is not None and context.ias_kt < 250.0,
         'speedbrake_out': context.speedbrake_out is True,
-        'speedbrake_in': context.speedbrake_out is False
+        'speedbrake_in': context.speedbrake_out is False,
+        'master_arm_on': 'Master Arm ARM' in context.cockpit_notes,
+        'master_arm_safe': 'Master Arm SAFE' in context.cockpit_notes
     } if context is not None else {}
     return checks.get(fc, False)
 

@@ -504,17 +504,26 @@ def _execute_checklist_step(  # noqa: PLR0913 - explicit checklist step executio
 def _resolve_checklist_context(
     settings: ChatSettings, coach: CoachSession, sim: str, profile: Path | None
 ) -> FlightContext | None:
-    latest = world_state.get_world_engine().latest()
-    if latest is not None and latest.session == coach.session:
-        return latest.context
     if sim == "dcs" and profile is not None:
         st = dcs_runtime.fresh_bridge_status(profile, 5.0)
         if st and (not coach.session or st.get("session") == coach.session):
             return parse_dcs_flight_state(st)
-        return None
-    opt_sims: tuple[SimId, ...] = tuple(s for s in settings.enabled_sims if s == sim and s != "dcs")
-    opt = sim_registry.active_optional_sim(opt_sims) if opt_sims else None
-    return opt[1] if opt is not None else None
+    else:
+        opt_sims: tuple[SimId, ...] = tuple(
+            s for s in settings.enabled_sims if s == sim and s != "dcs"
+        )
+        opt = sim_registry.active_optional_sim(opt_sims) if opt_sims else None
+        if opt is not None:
+            return opt[1]
+    latest = world_state.get_world_engine().latest()
+    if (
+        latest is not None
+        and latest.sim == sim
+        and bool(coach.session)
+        and latest.session == coach.session
+    ):
+        return latest.context
+    return None
 
 
 def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution options

@@ -400,6 +400,7 @@ def test_checklist_auto_jester_slew_and_error_paths(
             "flight.self.Position.z": "0.0",
             "flight.self.Heading": "0.0",
             "flight.altitude_msl_m": "bad",
+            "flight.altitude_agl_m": "1000.0",
         },
     )
     (tmp_path / "dcsctl").mkdir(exist_ok=True)
