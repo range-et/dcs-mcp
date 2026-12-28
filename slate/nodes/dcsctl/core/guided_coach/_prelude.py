@@ -266,7 +266,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "Tomcat A/A Weapons, Jester TWS & PAL Lock",
             "radar_lock",
             (
-                {"title": "Master Arm ON", "instruction": "Open Master Arm cover and set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "1"},
+                {"title": "Master Arm ON", "instruction": "Open Master Arm cover and set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "==0"},
                 {"title": "HUD Display Mode A/A", "instruction": "Select A/A Display Mode on center panel.", "control_query": "HUD Mode A/A", "command_query": "Display mode air to air", "optional": "1"},
                 {"title": "Jester Radar TWS / Range", "instruction": "Set Jester WCS ON and TID range 100 NM for multi-bandit TWS.", "command_query": "jester:wcs_on", "optional": "1"},
                 {"title": "Acquire Target (PAL / Jester STT)", "instruction": "Use PAL (<15 NM forward auto-lock) or Jester STT lock.", "command_query": "Target designate fwd / PAL", "keybind": "PAL / VSL / Jester STT"},
@@ -284,16 +284,16 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "Tomcat WVR Dogfight (VSL / PLM)",
             "radar_lock",
             (
-                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "1"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "==0"},
                 {"title": "Select Sidewinder / Gun", "instruction": "Select Sidewinder or Gun on stick weapon selector.", "command_query": "Weapon Selector Sidewinder Missiles", "optional": "1"},
                 {"title": "PAL / VSL Auto-Lock", "instruction": "Trigger PAL / VSL vertical scan auto-lock.", "command_query": "Target designate fwd / PAL"},
             ),
         ),
         "a2g_strike": (
             "Tomcat A/G LANTIRN Setup",
-            "PLT_MASTER_ARM_SW==1",
+            "PLT_MASTER_ARM_SW==0",
             (
-                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "1"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm ON.", "control_query": "Master Arm", "command_query": "Master arm on and cover open", "bios_field": "PLT_MASTER_ARM_SW", "bios_target": "==0"},
                 {"title": "Jester A/G & LANTIRN", "instruction": "Switch Jester to A/G ordnance mode.", "command_query": "jester:a2g", "optional": "1"},
             ),
         ),
@@ -496,7 +496,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "gear_down",
             (
                 {"title": "Landing Gear DOWN", "instruction": "Slow <170 mph and lower Landing Gear.", "control_query": "Landing Gear Control Handle", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
-                {"title": "Flaps FULL", "instruction": "Lower full Flaps <165 mph.", "control_query": "Flaps Control Handle", "command_query": "Flaps Control Handle", "flight_check": "flaps_down", "optional": "1"},
+                {"title": "Flaps FULL", "instruction": "Lower full Flaps <165 mph.", "control_query": "Flaps Control Handle", "command_query": "Flaps Down", "flight_check": "flaps_down", "optional": "1"},
             ),
         ),
     },
@@ -555,7 +555,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             "radar_lock",
             (
                 {"title": "ICP Master Mode A-A", "instruction": "Press ICP A-A Master Mode.", "command_query": "sim:bms:SimICPAA"},
-                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimArmMasterArm", "optional": "1"},
                 {"title": "Radar Range Scale", "instruction": "Step FCR radar range to match bandit picture.", "command_query": "sim:bms:SimRadarRangeStepUp", "optional": "1"},
                 {"title": "TMS Right (TWS / ACM Bug)", "instruction": "Press TMS Right to bug/track contact.", "command_query": "sim:bms:SimTMSRight", "keybind": "TMS Right"},
                 {"title": "TMS Up (STT Lock)", "instruction": "Press TMS Up to lock bugged target.", "command_query": "sim:bms:SimTMSUp", "keybind": "TMS Up"},
@@ -576,7 +576,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Dogfight Override", "instruction": "Enter Dogfight Override (SRM/Gun funnel).", "command_query": "sim:bms:SimSelectSRMOverride"},
                 {"title": "ACM 30x20 HUD Scan", "instruction": "Press TMS Right for 30x20 HUD auto-lock.", "command_query": "sim:bms:SimTMSRight"},
-                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimArmMasterArm", "optional": "1"},
             ),
         ),
         "a2g_strike": (
@@ -585,7 +585,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "ICP A-G Mode", "instruction": "Select ICP A-G Master Mode.", "command_query": "sim:bms:SimICPAG"},
                 {"title": "Right HDPT Power", "instruction": "Power Right Hardpoint TGP.", "command_query": "sim:bms:SimRightHptPower", "optional": "1"},
-                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimMasterArmOn", "flight_check": "master_arm_on"},
+                {"title": "Master Arm ON", "instruction": "Set Master Arm switch ON.", "command_query": "sim:bms:SimArmMasterArm", "optional": "1"},
             ),
         ),
         "landing": (
@@ -594,7 +594,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Airbrake OUT", "instruction": "Extend Speedbrake below 250 kt.", "command_query": "sim:bms:AFBrakesOut", "flight_check": "speed<250", "optional": "1"},
                 {"title": "Gear DOWN", "instruction": "Lower Landing Gear.", "command_query": "sim:bms:AFGearToggle", "flight_check": "gear_down", "keybind": "G"},
-                {"title": "Master Arm SAFE", "instruction": "Set Master Arm SAFE.", "command_query": "sim:bms:SimMasterArmSafe", "flight_check": "master_arm_safe", "optional": "1"},
+                {"title": "Master Arm SAFE", "instruction": "Set Master Arm SAFE.", "command_query": "sim:bms:SimSafeMasterArm", "optional": "1"},
             ),
         ),
         "defensive_cms": (

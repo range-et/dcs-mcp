@@ -18,7 +18,7 @@ def is_question_or_negated_action(user_text: str) -> str:
     if bare in ('wait', 'hold') or bool(re.match(r'^(?:no|nope)\b', text)) or bool(re.search(r"\b(?:do\s+not|don'?t|dont|never|abort|negative|belay|disregard|hold\s+off|cancel\s+that|stop\s+that)\b", text)):
         return 'negated'
     chat_stripped = re.sub(r'^stop\s+(?:telling\s+me|talking|asking|lecturing|rambling|repeating|explaining|chatting|saying|interrupting|arguing|complaining|nagging)(?:[^,;.!?]*?[,;.!?]\s*|[^,;.!?]*?\s+and\s+|[^,;.!?]*?\s+(?=(?:lock|drop|fire|shoot|pop|deploy|extend|retract|lower|raise|turn|switch|set|enable|disable|arm|select|flares?|chaff)\b))(?=\S)', '', clean_lead)
-    rest = ' '.join(re.sub(r'\b(?:stop\s+(?:the\s+)?(?:left\s+|right\s+)?(?:engines?|fuel|track(?:ing)?|jamm(?:ing|er))|cancel\s+(?:master\s+caution|caution|warning|override|(?:radar\s+)?lock|target))\b', ' ', chat_stripped).split())
+    rest = ' '.join(re.sub(r'\b(?:stop\s+(?:the\s+)?(?:left\s+|right\s+)?(?:engines?|fuel|track(?:ing)?|jamm(?:ing|er))|cancel\s+(?:(?:the|my|our|that|this|current|dogfight|mrm)\s+)?(?:master\s+caution|caution|warning|override|(?:radar\s+|target\s+)?lock|target))\b', ' ', chat_stripped).split())
     if rest.rstrip('.! ,') == 'stop' or rest.startswith(('stop ', 'stop,')) or bool(re.search(r'(?:,\s*stop\b|\bcancel\b)', rest)):
         return 'negated'
     return ''

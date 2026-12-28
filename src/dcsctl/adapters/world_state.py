@@ -100,17 +100,19 @@ _F16_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
     ("LIGHT_RWR_ACTIVITY", "RWR ACTIVITY", False),
 )
 _F14_ALERT_LAMPS: tuple[tuple[str, str], ...] = (
-    ("PLT_MASTER_CAUTION_LIGHT", "MASTER CAUTION"),
-    ("PLT_ENG_FIRE_L_LIGHT", "LEFT ENGINE FIRE"),
-    ("PLT_ENG_FIRE_R_LIGHT", "RIGHT ENGINE FIRE"),
-    ("PLT_FUEL_LOW_LIGHT", "FUEL LOW"),
+    ("PLT_MASTER_CAUTION", "MASTER CAUTION"),
+    ("PLT_L_ENG_FIRE", "LEFT ENGINE FIRE"),
+    ("PLT_R_ENG_FIRE", "RIGHT ENGINE FIRE"),
+    ("PLT_WARN_LFUELLOW", "LEFT FUEL LOW"),
+    ("PLT_WARN_RFUELLOW", "RIGHT FUEL LOW"),
     ("PLT_HOOK_LIGHT", "HOOK WARN"),
-    ("PLT_GEAR_TRANS_LIGHT", "GEAR TRANSIT"),
+    ("PLT_GEAR_LIGHT", "GEAR TRANSIT"),
 )
 _F14_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
-    ("PLT_RWR_LAUNCH_LIGHT", "RWR MISSILE LAUNCH", True),
-    ("PLT_RWR_SAM_LIGHT", "RWR SAM", False),
-    ("PLT_RWR_AI_LIGHT", "RWR AI LOCK", False),
+    ("RIO_LAUNCH_LIGHT_1", "RWR MISSILE LAUNCH", True),
+    ("PLT_HUD_LIGHT_SAM", "RWR SAM", False),
+    ("PLT_HUD_LIGHT_AI", "RWR AI LOCK", False),
+    ("PLT_HUD_LIGHT_AAA", "RWR AAA", False),
 )
 _COACH_HIGHLIGHT_ID = 9
 
@@ -253,9 +255,12 @@ def _extract_f14_cockpit(
     threat = _apply_rwr_lamps(
         catalog, memory, _F14_RWR_LAMPS, base_threat, alerts, lock_on_any=True
     )
-    m_arm = _read_int_field(catalog, memory, "PLT_MASTER_ARM_SW")
-    if m_arm is not None:
-        alerts.append("Master Arm ON" if m_arm > 0 else "Master Arm SAFE")
+    _append_enum_alert(
+        alerts,
+        _read_int_field(catalog, memory, "PLT_MASTER_ARM_SW"),
+        "Master Arm",
+        ("ARM", "OFF", "TRAINING"),
+    )
     return alerts, threat
 
 

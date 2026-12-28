@@ -24,7 +24,7 @@ _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNOR
 _OPS_OR_COMPLEX_RE = re.compile(
     r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
     r"radio|atc(?!\s+(?:on|off|engage|disengage|toggle))|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
-    r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
+    r"mission|spawn|highlight|where|show|workflow|workflows|keybind|keybinds|binding|bindings|hotkey|hotkeys|procedure|checklist|countermeasure|"
     r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
     r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
     r"proceed|execute|approved|do\s+it|cancel|abort|stop|negative|disregard|"
@@ -116,20 +116,16 @@ def extract_route_signals(system: str) -> RouteContext:
 
 # slate: nodes/dcsctl/core/routing_gate/match_local_shortcut
 # intent: Deterministically detect high-frequency cockpit checklist and navigation vector utterances so slim local LFM can handle them at ~300 tokens instead of leaking to cloud.
-# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:, ZERO blank lines, NO trailing whitespace W293!), <=52 lines, 0 imports, <=10 branches (use tuple tables, NOT long if-elif chains!). Use re (in scope). Signature: def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:. low = ' '.join(user_text.strip().lower().split()). If not low: return ('', ''). If re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|boat|bullseye|ip|bandit|bandits|bogey|wp\s*\d*|waypoint\s*\d*))\b', low): clean = re.sub(r'[?!.]+$', '', low); norm_wp = re.sub(r'\b(?:waypoint|wp)\s+(\d+)\b', r'wp\1', re.sub(r'\b(?:steerpoint|sp)\s+(\d+)\b', r'sp\1', clean)); tgt = ''; (for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'), (r'\b(?:home|base|airfield|airport|runway|divert)\b', 'home'), (r'\bbullseye\b', 'bullseye'), (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'), (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')): m = re.search(pat, norm_wp); if m: tgt = m.group(1) if val == '__group__' else val; break); (if not tgt: md = re.search(r'\b(?:vector(?:\s+me)?|heading|bearing|which\s+way|course)\s+to\s+(?:the\s+)?([a-z0-9][a-z0-9\s-]{1,28})$', norm_wp); tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\s*(?:target|contact|aircraft|plane|jet|fighter)?$', norm_wp) else '')); (if tgt: return ('vector', tgt)). coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me|how\s+do\s+i)\b', low) else 'auto'. ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'), (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'), (r'\b(?:cancel\s+(?:the\s+)?(?:coach|checklist)|stop\s+(?:the\s+)?(?:coach|checklist))\b', 'cancel||coach'), (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto')). For pat, hint in ctrl_hits: if re.search(pat, low): return ('checklist', hint). proc_rules = ((r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True), (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True), (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True), (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False), (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False), (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False), (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False), (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False)). unlock_q = bool(re.search(r'\b(?:break|drop|cancel|clear|unlock|release|lose|lost|off|undesignate)\b', low)). For pat, proc, needs_rad in proc_rules: if re.search(pat, low): if (needs_rad and no_aa_radar) or (unlock_q and proc in ('aa_lock', 'lock_next_target')): return ('', ''); return ('checklist', f'start|{proc}|{coach_mode}'). Return ('', '').
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:, ZERO blank lines, NO trailing whitespace W293!), <=52 lines, 0 imports, STRICT MAX 6 return statements (NO PLR0911!) and <=11 branches. Use re (in scope). Signature: def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:. low = ' '.join(user_text.strip().lower().split()). If not low: return ('', ''). If re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|boat|bullseye|ip|bandit|bandits|bogey|wp\s*\d*|waypoint\s*\d*))\b', low): clean = re.sub(r'[?!.]+$', '', low); norm_wp = re.sub(r'\b(?:waypoint|wp)\s+(\d+)\b', r'wp\1', re.sub(r'\b(?:steerpoint|sp)\s+(\d+)\b', r'sp\1', clean)); tgt = ''; (for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'), (r'\b(?:home|base|airfield|airport|runway|divert)\b', 'home'), (r'\bbullseye\b', 'bullseye'), (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'), (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')): m = re.search(pat, norm_wp); if m: tgt = m.group(1) if val == '__group__' else val; break); (if not tgt: md = re.search(r'\b(?:vector(?:\s+me)?|heading|bearing|which\s+way|course)\s+to\s+(?:the\s+)?([a-z0-9][a-z0-9\s-]{1,28})$', norm_wp); tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\s*(?:target|contact|aircraft|plane|jet|fighter)?$', norm_wp) else '')); (if tgt: return ('vector', tgt)). If re.search(r'\b(?:scenario|mission|spawn|build|create|generate|workflow|workflows|highlight|keybind|keybinds|binding|bindings|hotkey|hotkeys)\b', low): return ('', ''). coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me|how\s+do\s+i)\b', low) else 'auto'. ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'), (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'), (r'\b(?:cancel\s+(?:the\s+)?(?:coach|checklist)|stop\s+(?:the\s+)?(?:coach|checklist))\b', 'cancel||coach'), (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto')). For pat, hint in ctrl_hits: if re.search(pat, low): return ('checklist', hint). proc_rules = ((r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True), (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True), (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True), (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False), (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False), (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False), (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False), (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False)). unlock_q = bool(re.search(r'\b(?:break|drop|cancel|clear|unlock|release|lose|lost|off|undesignate|deselect)\b', low)). For pat, proc, needs_rad in proc_rules: if re.search(pat, low): return ('', '') if ((needs_rad and no_aa_radar) or (unlock_q and proc in ('aa_lock', 'lock_next_target'))) else ('checklist', f'start|{proc}|{coach_mode}'). Return ('', ''). Unit Check ONLY: def test_mls(): assert match_local_shortcut('deselect radar lock') == ('', '') and match_local_shortcut('radar lock keybind') == ('', '') and match_local_shortcut('build a cold start scenario') == ('', '')
 def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:
-    low = ' '.join(user_text.strip().split()).lower()
+    low = ' '.join(user_text.strip().lower().split())
     if not low:
         return ('', '')
     if re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|boat|bullseye|ip|bandit|bandits|bogey|wp\s*\d*|waypoint\s*\d*))\b', low):
         clean = re.sub(r'[?!.]+$', '', low)
         norm_wp = re.sub(r'\b(?:waypoint|wp)\s+(\d+)\b', r'wp\1', re.sub(r'\b(?:steerpoint|sp)\s+(\d+)\b', r'sp\1', clean))
         tgt = ''
-        for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'),
-                         (r'\b(?:home|base|airfield|airport|runway|divert)\b', 'home'),
-                         (r'\bbullseye\b', 'bullseye'),
-                         (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'),
-                         (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')):
+        for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'), (r'\b(?:home|base|airfield|airport|runway|divert)\b', 'home'), (r'\bbullseye\b', 'bullseye'), (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'), (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')):
             m = re.search(pat, norm_wp)
             if m:
                 tgt = m.group(1) if val == '__group__' else val
@@ -139,28 +135,18 @@ def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str
             tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\s*(?:target|contact|aircraft|plane|jet|fighter)?$', norm_wp) else '')
         if tgt:
             return ('vector', tgt)
+    if re.search(r'\b(?:scenario|mission|spawn|build|create|generate|workflow|workflows|highlight|keybind|keybinds|binding|bindings|hotkey|hotkeys)\b', low):
+        return ('', '')
     coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me|how\s+do\s+i)\b', low) else 'auto'
-    ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'),
-                 (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'),
-                 (r'\b(?:cancel\s+(?:the\s+)?(?:coach|checklist)|stop\s+(?:the\s+)?(?:coach|checklist))\b', 'cancel||coach'),
-                 (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto'))
+    ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'), (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'), (r'\b(?:cancel\s+(?:the\s+)?(?:coach|checklist)|stop\s+(?:the\s+)?(?:coach|checklist))\b', 'cancel||coach'), (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto'))
     for pat, hint in ctrl_hits:
         if re.search(pat, low):
             return ('checklist', hint)
-    proc_rules = ((r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True),
-                  (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True),
-                  (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True),
-                  (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False),
-                  (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False),
-                  (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False),
-                  (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False),
-                  (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False))
-    unlock_q = bool(re.search(r'\b(?:break|drop|cancel|clear|unlock|release|lose|lost|off|undesignate)\b', low))
+    proc_rules = ((r'\b(?:lock\s+(?:the\s+)?next\s+(?:target|bandit|bogey)|next\s+bandit|cycle\s+target|step\s+target)\b', 'lock_next_target', True), (r'\b(?:lock\s+(?:him|them|target|bandit|bogey)\s*(?:up)?|radar\s+lock|aa\s+lock)\b', 'aa_lock', True), (r'\b(?:dogfight\s+(?:setup|checklist)|bfm\s+setup)\b', 'bfm_dogfight', True), (r'\b(?:carrier\s+launch|catapult\s+(?:launch|setup)|case\s*1\s+launch)\b', 'carrier_launch', False), (r'\b(?:case\s*1\s+landing|landing\s+(?:setup|checklist)|prep\s+for\s+landing|approach\s+setup)\b', 'case1_landing', False), (r'\b(?:cold\s+start\s*(?:setup|checklist)?|startup\s+checklist)\b', 'cold_start', False), (r'\b(?:takeoff\s+(?:setup|checklist)|departure\s+checklist)\b', 'takeoff', False), (r'\b(?:a2g\s+setup|air\s+to\s+ground\s+setup|strike\s+setup)\b', 'a2g_strike', False))
+    unlock_q = bool(re.search(r'\b(?:break|drop|cancel|clear|unlock|release|lose|lost|off|undesignate|deselect)\b', low))
     for pat, proc, needs_rad in proc_rules:
         if re.search(pat, low):
-            if (needs_rad and no_aa_radar) or (unlock_q and proc in ('aa_lock', 'lock_next_target')):
-                return ('', '')
-            return ('checklist', f'start|{proc}|{coach_mode}')
+            return ('', '') if ((needs_rad and no_aa_radar) or (unlock_q and proc in ('aa_lock', 'lock_next_target'))) else ('checklist', f'start|{proc}|{coach_mode}')
     return ('', '')
 
 

@@ -11,7 +11,7 @@ _COMPOUND_RE = re.compile(r"\b(?:and|then|also|plus|after|before)\b|;", re.IGNOR
 _OPS_OR_COMPLEX_RE = re.compile(
     r"\b(?:jester|iceman|awacs|bogey|dope|picture|declare|bullseye|divert|nearest|closest|"
     r"radio|atc(?!\s+(?:on|off|engage|disengage|toggle))|tanker|wingman|view|camera|external|flyby|chase|kneeboard|scenario|"
-    r"mission|spawn|highlight|where|show|workflow|procedure|checklist|countermeasure|"
+    r"mission|spawn|highlight|where|show|workflow|workflows|keybind|keybinds|binding|bindings|hotkey|hotkeys|procedure|checklist|countermeasure|"
     r"countermeasures|cms|chaff|flare|flares|engineer|assist|telemetry|status|report|"
     r"check|stores|fuel|rounds|missiles|confirm|confirmed|yes|yeah|yep|affirm|affirmative|"
     r"proceed|execute|approved|do\s+it|cancel|abort|stop|negative|disregard|"

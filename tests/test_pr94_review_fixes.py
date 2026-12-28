@@ -1328,24 +1328,17 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     )
     assert decide_route("vector to home", True, True, no_rctx).target == "cloud"
 
-    # MEDIUM #5: BMS Master Arm steps use discrete SimMasterArmOn/Safe + cockpit_notes flight_check
-    fd_safe = bms_mod.BmsFlightData(hsiBits=bms_mod.HSIBIT_FLYING)
-    fd2_safe = bms_mod.BmsFlightData2(miscBits=0)
-    safe_notes = bms_mod._extract_ded_notes(fd_safe, fd2_safe)
-    assert "Master Arm SAFE" in safe_notes
+    # MEDIUM #5 / Round 9 verified BMS callbacks (SimArmMasterArm / SimSafeMasterArm, optional)
     bms_land = build_coach_session("F-16C_50", "landing", "bms-1", mode="auto", sim="bms")
     assert bms_land is not None
     arm_safe_step = next(s for s in bms_land.steps if "Master Arm" in s.title)
-    assert arm_safe_step.command_query == "sim:bms:SimMasterArmSafe"
-    assert check_coach_step_done(arm_safe_step, {}, FlightContext(cockpit_notes=safe_notes)) is True
+    assert arm_safe_step.command_query == "sim:bms:SimSafeMasterArm"
+    assert arm_safe_step.optional is True
     bms_aa = build_coach_session("F-16C_50", "aa_lock", "bms-1", mode="auto", sim="bms")
     assert bms_aa is not None
     arm_on_step = next(s for s in bms_aa.steps if "Master Arm" in s.title)
-    assert arm_on_step.command_query == "sim:bms:SimMasterArmOn"
-    assert (
-        check_coach_step_done(arm_on_step, {}, FlightContext(cockpit_notes=("Master Arm ARM",)))
-        is True
-    )
+    assert arm_on_step.command_query == "sim:bms:SimArmMasterArm"
+    assert arm_on_step.optional is True
 
 
 def test_round7_unlock_rank_and_semantic_guards() -> None:
@@ -1663,3 +1656,81 @@ def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
     assert eng.read_dcs_bios_values(tmp_path, "F-14A-135-GR", "s1", ("PLT_MASTER_ARM_SW",)) == {
         "PLT_MASTER_ARM_SW": 1
     }
+
+
+def test_round9_f14_bms_routing_cancel_ground_threats_p51_and_do_it_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Finding #1: F-14B Master Arm polarity (0=ARM, 1=OFF) & native cover-open bind preserved
+    f14_aa = build_coach_session("F-14B", "aa_lock", "s1", mode="auto")
+    assert f14_aa is not None
+    arm_step = f14_aa.steps[0]
+    assert arm_step.bios_field == "PLT_MASTER_ARM_SW"
+    assert arm_step.bios_target == "==0"
+    assert check_coach_step_done(arm_step, {"PLT_MASTER_ARM_SW": 0}) is True
+    assert check_coach_step_done(arm_step, {"PLT_MASTER_ARM_SW": 1}) is False
+
+    # Findings #2 & #3: BMS real FlightData.h ECM bitmask (0x4000000) & no fake MiscBits Master Arm
+    assert bms_mod.LIGHTBIT_ECM == 0x4000000
+    notes_flcs = bms_mod._extract_ded_notes(
+        bms_mod.BmsFlightData(lightBits=0x20000000), bms_mod.BmsFlightData2(miscBits=0x08)
+    )
+    assert "ECM XMIT" not in notes_flcs
+    assert not any("Master Arm" in n for n in notes_flcs)
+
+    # Finding #4: deselect radar lock & non-execution scenario/workflow/keybind/highlight route safe
+    rctx = RouteContext(aircraft="FA-18C_hornet", is_dcs=True, candidates=("- d1: Test",))
+    for phrase in (
+        "deselect radar lock",
+        "radar lock keybind",
+        "build a cold start scenario",
+        "carrier launch workflow",
+        "case 1 landing workflow",
+        "highlight cold start",
+    ):
+        assert match_local_shortcut(phrase) == ("", "")
+        assert decide_route(phrase, True, True, rctx).local_mode != "checklist"
+    assert decide_route("radar lock keybind", True, True, rctx).target == "cloud"
+
+    # Finding #5: possessive/article cancel phrases allowed, cancel that stays negated
+    for ok_phrase in ("cancel my radar lock", "cancel the lock", "cancel dogfight override"):
+        assert is_question_or_negated_action(ok_phrase) == ""
+    assert is_question_or_negated_action("cancel that") == "negated"
+
+    # Finding #6: underscore-delimited DCS SAM/AAA units detected without matching airborne aircraft
+    for sam_type in (
+        "NASAMS_LN_B",
+        "NASAMS_Radar_MPQ64F1",
+        "NASAMS_Command_Post",
+        "rapier_fsa_launcher",
+        "S-200_Launcher",
+        "P14_SR",
+        "S_75M_Volhov",
+        "ZSU_57_2",
+        "BTR_D",
+    ):
+        assert is_ground_threat(
+            TacticalContact(name="s", type_name=sam_type, coalition=1, x=0, y=10, z=0)
+        )
+
+    # Finding #7: P-51D landing checklist commands Flaps Down (not ambiguous Flaps Control Handle)
+    p51_land = build_coach_session("P-51D", "landing", "s1", mode="auto")
+    assert p51_land is not None
+    assert p51_land.steps[1].command_query == "Flaps Down"
+
+    # Finding #8: action="do_it" clears stale checklist if active sim, aircraft, or session changed
+    ctrl = world_state.get_coach_controller()
+    ctrl.cancel(None, allow_highlight=False)
+    ctrl.start(None, "F-16C_50", "aa_lock", "bms-1", mode="coach", sim="bms", allow_highlight=False)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a: {"aircraft": "FA-18C_hornet", "session": "dcs-9"},
+    )
+    out = flight_engineer.handle_checklist_tool(
+        ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
+        {"action": "do_it"},
+        threading.Event(),
+    )
+    assert "Cleared stale checklist" in out
+    assert ctrl.active() is None

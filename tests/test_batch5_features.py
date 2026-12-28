@@ -266,8 +266,8 @@ def test_f14_bios_lamps_and_read_dcs_bios_values(
             inputs=(),
         )
         for cid, addr in (
-            ("PLT_MASTER_CAUTION_LIGHT", 0x1000),
-            ("PLT_RWR_LAUNCH_LIGHT", 0x1002),
+            ("PLT_MASTER_CAUTION", 0x1000),
+            ("RIO_LAUNCH_LIGHT_1", 0x1002),
             ("PLT_MASTER_ARM_SW", 0x1004),
         )
     )
@@ -282,14 +282,14 @@ def test_f14_bios_lamps_and_read_dcs_bios_values(
     )
     assert "MASTER CAUTION" in alerts
     assert "RWR MISSILE LAUNCH" in alerts
-    assert "Master Arm ON" in alerts
+    assert "Master Arm OFF" in alerts
     assert threat.missile_launch is True
 
     mem.apply(_bios_pkt(0x1004, (0).to_bytes(2, "little")), received_at=2.0)
     alerts2, _ = engine.read_dcs_cockpit_state(
         tmp_path, {"aircraft": "F-14BU", "session": "s1"}, ThreatState()
     )
-    assert "Master Arm SAFE" in alerts2
+    assert "Master Arm ARM" in alerts2
 
     vals = engine.read_dcs_bios_values(tmp_path, "F-14BU", "s1", ("PLT_MASTER_ARM_SW", "MISSING"))
     assert vals == {"PLT_MASTER_ARM_SW": 0}
@@ -680,10 +680,12 @@ def test_batch5_bms_fixes_rwr_vector_and_awacs_macro(tmp_path: Path) -> None:
     assert "Q -> 1" in plug.awacs_macro("picture")
     plug._bindings_cache = {
         "RadioAWACSCommand": BmsKeyBinding(callback="RadioAWACSCommand", dik=0x10, combo_label="Q"),
-        "AWACSPicture": BmsKeyBinding(callback="AWACSPicture", dik=0x19, combo_label="P"),
+        "AWACSRequestPicture": BmsKeyBinding(
+            callback="AWACSRequestPicture", dik=0x19, combo_label="P"
+        ),
     }
     assert "Q -> 2" in plug.awacs_macro("bogey_dope")
-    assert "AWACSPicture" in plug.awacs_macro("picture")
+    assert "AWACSRequestPicture" in plug.awacs_macro("picture")
     assert len(sent) == 4
 
     fd2_ralt = BmsFlightData2(miscBits=MISCBIT_RALT_VALID, RALT=-500.0, pilotsOnline=1)

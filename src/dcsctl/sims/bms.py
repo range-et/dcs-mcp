@@ -32,31 +32,18 @@ SHM_INTELLIVIBE = "FalconIntellivibeSharedMemoryArea"
 MAX_RWR_OBJECTS = 40
 LIGHTBIT_MASTER_CAUTION = 0x1
 LIGHTBIT_ONGROUND = 0x10
-LIGHTBIT_ECM = 0x20000000
+LIGHTBIT_ECM = 0x4000000
 LIGHTBIT2_LAUNCH = 0x2
 LIGHTBIT3_ONGROUND = 0x1000
 LIGHTBIT3_SPEEDBRAKE = 0x800000
 HSIBIT_FLYING = 0x80000000
 MISCBIT_RALT_VALID = 0x01
-MISCBIT_CAT_III = 0x02
-MISCBIT_MASTER_ARM_ON = 0x08
-MISCBIT_MASTER_ARM_SIM = 0x10
-MISCBIT_LASER_ARM = 0x80
-POWERBIT_FCR = 0x100
-POWERBIT_RWR = 0x80
-POWERBIT_SMS = 0x200
-POWERBIT_HUD = 0x400
-POWERBIT_TGP = 0x1000
 
 NAV_MODE_LABELS: dict[int, str] = {
     0: "ILS/TCN",
     1: "TCN",
     2: "NAV",
     3: "ILS/NAV",
-    4: "A-A",
-    5: "A-G",
-    6: "DGFT",
-    7: "MSL",
 }
 
 _RWRINFO_SIZE = 512
@@ -626,15 +613,6 @@ def _extract_fd2_notes(fd2: BmsFlightData2) -> list[str]:
     notes: list[str] = []
     if fd2.navMode in NAV_MODE_LABELS:
         notes.append(f"HSI {NAV_MODE_LABELS[fd2.navMode]}")
-    if fd2.miscBits & MISCBIT_MASTER_ARM_ON:
-        notes.append("Master Arm ARM")
-    elif fd2.miscBits & MISCBIT_MASTER_ARM_SIM:
-        notes.append("Master Arm SIM")
-    else:
-        notes.append("Master Arm SAFE")
-    if fd2.miscBits & MISCBIT_LASER_ARM:
-        notes.append("Laser ARMED")
-    notes.append("CAT III" if (fd2.miscBits & MISCBIT_CAT_III) else "CAT I")
     if fd2.cmdsMode in CMDS_MODE_LABELS:
         notes.append(f"CMDS {CMDS_MODE_LABELS[fd2.cmdsMode]}")
     return notes
@@ -1070,10 +1048,10 @@ _CALLBACK_HINTS: dict[str, str] = {
     "SimRadarRangeStepDown": "Sensors Radar Range Decrease Scale Down",
     "SimRadarBarScanChange": "Sensors Radar Bar Scan Azimuth Bars",
     "SimRadarAzimuthScanChange": "Sensors Radar Azimuth Scan Width",
-    "SimMasterArmOn": "Weapons Master Arm On Hot Armed",
-    "SimMasterArmSafe": "Weapons Master Arm Safe Off",
-    "AWACSPicture": "AWACS Radio Picture Hostiles Bandits Scan",
-    "AWACSVectorToNearestThreat": "AWACS Radio Bogey Dope Vector Nearest Threat Hostile",
+    "SimArmMasterArm": "Weapons Master Arm On Hot Armed",
+    "SimSafeMasterArm": "Weapons Master Arm Safe Off",
+    "AWACSRequestPicture": "AWACS Radio Picture Hostiles Bandits Scan",
+    "AWACSVectorToThreat": "AWACS Radio Bogey Dope Vector Nearest Threat Hostile",
     "AWACSDeclare": "AWACS Radio Declare Contact IFF",
     "SimDMSUp": "Sensors Display Management HUD SOI",
     "SimDMSDown": "Sensors Display Management Swap MFD SOI TGP HAD",
@@ -1293,7 +1271,7 @@ class BmsSimPlugin:
         """Issue a Falcon BMS AWACS call via direct keybinding or 2-step Q-menu macro."""
         self._guard_not_multiplayer()
         all_bindings = self.bindings()
-        direct = "AWACSVectorToNearestThreat" if kind == "bogey_dope" else "AWACSPicture"
+        direct = "AWACSVectorToThreat" if kind == "bogey_dope" else "AWACSRequestPicture"
         if direct in all_bindings:
             return self.execute_control(direct)
         menu = all_bindings.get("RadioAWACSCommand")

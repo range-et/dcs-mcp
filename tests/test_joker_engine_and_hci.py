@@ -592,20 +592,16 @@ def test_bms_notes_rwr_picture_tactical_brief_and_detected_module(
     fd.bearing[2] = float("nan")
     fd2 = bms.BmsFlightData2(
         navMode=3,
-        miscBits=bms.MISCBIT_MASTER_ARM_ON | bms.MISCBIT_LASER_ARM | bms.MISCBIT_CAT_III,
-        powerBits=bms.POWERBIT_FCR,
         cmdsMode=2,
         pilotsOnline=1,
     )
     notes = bms._extract_ded_notes(fd, fd2)
     assert "MASTER CAUTION" in notes
     assert "ECM XMIT" in notes
-    assert "Master Arm ARM" in notes
-    assert "Laser ARMED" in notes
-    assert "CAT III" in notes
-    assert "FCR OFF" not in notes
-    fd2_sim = bms.BmsFlightData2(navMode=99, miscBits=bms.MISCBIT_MASTER_ARM_SIM)
-    assert "Master Arm SIM" in bms._extract_ded_notes(fd, fd2_sim)
+    assert "HSI ILS/NAV" in notes
+    assert "CMDS MAN" in notes
+    fd2_other = bms.BmsFlightData2(navMode=99, cmdsMode=99)
+    assert not any(n.startswith(("HSI ", "CMDS ")) for n in bms._extract_ded_notes(fd, fd2_other))
 
     pic = bms.format_rwr_picture(fd, 90.0)
     assert "LAUNCH" in pic

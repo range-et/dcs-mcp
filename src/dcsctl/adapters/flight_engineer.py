@@ -628,10 +628,17 @@ def handle_checklist_tool(
     action = str(arguments.get("action", "start")).strip().lower()
     sim, ac, sess = _resolve_active_target(settings, arguments, pin_live=action != "list")
     if action == "do_it":
-        cur = world_state.get_coach_controller().active()
+        ctrl = world_state.get_coach_controller()
+        cur = ctrl.active()
         if cur is None:
             return "No active guided coaching checklist to execute."
         eff_sim = getattr(cur, "sim", sim) or sim
+        live_active = bool(sess) or (sim != "dcs" and bool(ac))
+        if live_active and (
+            eff_sim != sim or (sess and cur.session != sess) or (ac and cur.aircraft != ac)
+        ):
+            ctrl.cancel(profile, allow_highlight=bool(profile is not None))
+            return "Cleared stale checklist after simulator, aircraft, or mission change."
         return execute_checklist_auto(settings, cur, stop, sim=eff_sim, clear_coach=True)
     coach_mode = str(arguments.get("coach_mode", "coach")).strip().lower()
     if action == "start" and coach_mode == "auto":
