@@ -1771,6 +1771,12 @@ def test_round10_dual_airborne_clickable_safety_a4e_f16_jfs_and_do_it_hl(
     assert find_clickable_switch(sws, "Hook Lever")[0].element_name == "PNT_238"
     assert find_clickable_switch(sws, "Battery Connect")[0].element_name == "pnt_103_1"
     assert find_clickable_switch(sws, "Gun And Camera On")[0].element_name == "pnt_67_1"
+    assert (
+        find_clickable_switch(
+            (ClickableSwitch(element_name="pnt_1", hint="HUD Bright"),), "HUD Mode"
+        )
+        == ()
+    )
 
     # HIGH #3 & MEDIUM #4: A-4E-C Starter uses START (not ABORT); F-16C JFS uses BIOS value 0
     a4_cold = build_coach_session("A-4E-C", "cold_start", "s1", mode="auto")

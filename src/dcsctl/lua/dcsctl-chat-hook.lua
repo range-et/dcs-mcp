@@ -199,9 +199,9 @@ local function renderPersistentHud()
         hudBody:setVisible(false)
         local y, rIdx = 6, 1
         for eIdx = 1, #hudEntries do
-            local entry = hudEntries[eIdx]
-            local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
-            local lines = entry.lineList or {entry.text}
+            local item = hudEntries[eIdx]
+            local rskin = hudRowSkins and (hudRowSkins[item.role] or hudRowSkins.joker)
+            local lines = item.lineList or {item.text}
             for lIdx = 1, #lines do
                 if rIdx > #hudRows then break end
                 local w = hudRows[rIdx]

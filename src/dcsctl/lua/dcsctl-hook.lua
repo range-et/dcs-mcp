@@ -461,7 +461,9 @@ local function send_binding(hash)
   local aircraft = binding_live()
   local catalogue = binding_catalogues[aircraft]
   local c = catalogue and catalogue[hash]
-  if not c or c.axis or binding_reason(c, aircraft) ~= '' or release_busy(hash) then error('binding unavailable or busy') end
+  if not c or c.axis or binding_reason(c, aircraft) ~= '' or release_busy(hash) then
+    error('binding unavailable or busy')
+  end
   local hold_s = binding_hold_seconds(c, aircraft)
   if c.cockpit_device_id ~= nil then
     -- Installed key commands can differ from clickable lever commands. Preserve
@@ -1167,7 +1169,8 @@ local function poll()
         side = (okside and side) or 2
         local okpn, pname = pcall(function() return player and player.getName and player:getName() or "" end)
         pname = (okpn and type(pname) == "string") and pname:gsub("[\t\r\n]+", " ") or ""
-        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname) or ("PLAYER\t" .. tostring(side))
+        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname)
+          or ("PLAYER\t" .. tostring(side))
         if env and env.mission then
           pcall(function()
             local function rd(k)
@@ -1181,7 +1184,8 @@ local function poll()
             local desc = rd(env.mission.descriptionText)
             if task ~= "" then parts[#parts+1] = task end
             if desc ~= "" and desc ~= task then parts[#parts+1] = desc end
-            local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+            local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " ")
+            brief = brief:gsub("^%s+", ""):gsub("%s+$", "")
             if #brief > 480 then brief = brief:sub(1, 477) .. "..." end
             if brief ~= "" then lines[#lines+1] = "BRIEF\t" .. brief end
             local okgn, gname = pcall(function()
