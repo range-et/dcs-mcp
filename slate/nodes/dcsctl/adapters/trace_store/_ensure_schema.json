@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "_ensure_schema",
   "intent": "Ensure bounded traces, feedback, and 4-tier llm_usage tables and migrated columns exist in ChatStore SQLite DB (#60).",
-  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=34 lines, 0 blank lines, 0 imports. Use _SCHEMA_LOCK, _MIGRATED_DBS, sqlite3 (all in scope). Signature: def _ensure_schema(store: ChatStore) -> None:. key = str(store.path). With _SCHEMA_LOCK: (if key in _MIGRATED_DBS and store.path.is_file(): return; with store.connect() as db: db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL, tier TEXT DEFAULT \"\", route_reason TEXT DEFAULT \"\", local_mode TEXT DEFAULT \"\", aircraft TEXT DEFAULT \"\", sim TEXT DEFAULT \"\", utterance_key TEXT DEFAULT \"\", escalated INTEGER DEFAULT 0);'); cols = {str(r[1]) for r in db.execute('PRAGMA table_info(llm_usage)').fetchall()}; for col, ddl in (('tier', \"TEXT DEFAULT ''\"), ('route_reason', \"TEXT DEFAULT ''\"), ('local_mode', \"TEXT DEFAULT ''\"), ('aircraft', \"TEXT DEFAULT ''\"), ('sim', \"TEXT DEFAULT ''\"), ('utterance_key', \"TEXT DEFAULT ''\"), ('escalated', 'INTEGER DEFAULT 0')): if col not in cols: (try: db.execute(f'ALTER TABLE llm_usage ADD COLUMN {col} {ddl}') except sqlite3.OperationalError as exc: if 'duplicate column name' not in str(exc).lower(): raise); _MIGRATED_DBS.add(key)). In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); _ensure_schema(s); assert s.path.is_file()",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=30 lines, 0 blank lines, 0 imports. Use _SCHEMA_LOCK, sqlite3 (all in scope; DO NOT reference _MIGRATED_DBS). Signature: def _ensure_schema(store: ChatStore) -> None:. With _SCHEMA_LOCK, store.connect() as db: (MUST be a single combined `with _SCHEMA_LOCK, store.connect() as db:` for Ruff SIM117!) db.executescript('CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, chat TEXT, aircraft TEXT, session TEXT, route TEXT, utterance TEXT, reply TEXT, outcome TEXT, created REAL); CREATE TABLE IF NOT EXISTS feedback(seq INTEGER PRIMARY KEY, chat TEXT, request_id TEXT, verdict TEXT, note TEXT, created REAL); CREATE TABLE IF NOT EXISTS llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL, created REAL, tier TEXT DEFAULT \"\", route_reason TEXT DEFAULT \"\", local_mode TEXT DEFAULT \"\", aircraft TEXT DEFAULT \"\", sim TEXT DEFAULT \"\", utterance_key TEXT DEFAULT \"\", escalated INTEGER DEFAULT 0);'); cols = {str(r[1]) for r in db.execute('PRAGMA table_info(llm_usage)').fetchall()}; for col, ddl in (('tier', \"TEXT DEFAULT ''\"), ('route_reason', \"TEXT DEFAULT ''\"), ('local_mode', \"TEXT DEFAULT ''\"), ('aircraft', \"TEXT DEFAULT ''\"), ('sim', \"TEXT DEFAULT ''\"), ('utterance_key', \"TEXT DEFAULT ''\"), ('escalated', 'INTEGER DEFAULT 0')): if col not in cols: (try: db.execute(f'ALTER TABLE llm_usage ADD COLUMN {col} {ddl}') except sqlite3.OperationalError as exc: if 'duplicate column name' not in str(exc).lower(): raise). In Unit Check, write ONLY: def test_es(tmp_path): s = ChatStore(tmp_path); _ensure_schema(s); _ensure_schema(s); assert s.path.is_file()",
   "check": [
     "def test__ensure_schema(tmp_path):",
     "    s = ChatStore(tmp_path)",
@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/trace_store/_ensure_schema",
     "state": "passed",
-    "timestamp": 1798470691287,
-    "sourceHash": "sha256:427d15b55f26dc41d7a34181d5d2dae269db465e2b4464d5a70623507c04a1f5",
+    "timestamp": 1798473932420,
+    "sourceHash": "sha256:dad38c46ef29736290df6ecc89a82af885a8cbd85c8f25df83aae44f49aeb871",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,5 +31,5 @@
     "dcsctl/adapters/trace_store/_prelude"
   ],
   "codeFile": "_ensure_schema.py",
-  "codeHash": "sha256:427d15b55f26dc41d7a34181d5d2dae269db465e2b4464d5a70623507c04a1f5"
+  "codeHash": "sha256:dad38c46ef29736290df6ecc89a82af885a8cbd85c8f25df83aae44f49aeb871"
 }

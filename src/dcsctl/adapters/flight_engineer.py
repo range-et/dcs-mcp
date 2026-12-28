@@ -307,19 +307,22 @@ class FlightEngineerController:
 def _resolve_active_target(
     settings: ChatSettings, arguments: dict[str, Any]
 ) -> tuple[str, str, str]:
-    raw_ac = str(arguments.get("aircraft", "")).split(" (", 1)[0].split(" [", 1)[0].strip()
-    req_ac = dcs_tools.normalize_aircraft(raw_ac) if raw_ac else ""
+    raw_ac = arguments.get("aircraft", "")
     dcs_dir = str(settings.dcs_dir).strip()
     enabled = settings.enabled_sims
     if dcs_dir and "dcs" in enabled:
         st = dcs_runtime.fresh_bridge_status(Path(dcs_dir), 5.0)
         if st and st.get("aircraft") and st.get("session"):
-            return "dcs", req_ac or st["aircraft"].strip(), st["session"].strip()
+            ac = world_state._strip_aircraft_arg(raw_ac, st["aircraft"].strip(), "dcs")
+            return "dcs", ac, st["session"].strip()
     opt = sim_registry.active_optional_sim(enabled)
     if opt is not None:
         plugin, ctx, _ = opt
-        return plugin.sim_id, req_ac or ctx.aircraft or plugin.display_name, ctx.session
-    return "dcs", req_ac, ""
+        ac = world_state._strip_aircraft_arg(
+            raw_ac, ctx.aircraft or plugin.display_name, plugin.sim_id
+        )
+        return plugin.sim_id, ac, ctx.session
+    return "dcs", world_state._strip_aircraft_arg(raw_ac, "", "dcs"), ""
 
 
 def _read_dcs_radar_plan(profile: Path, target_index: int) -> dict[str, object] | None:
@@ -433,19 +436,25 @@ def _execute_elev_slew(
     return f"Elev {direction} x{count}"
 
 
-def _execute_checklist_step(
+def _execute_checklist_step(  # noqa: PLR0913 - explicit checklist step execution params
     settings: ChatSettings,
     coach: CoachSession,
     step: CoachStep,
     radar_plan: dict[str, object] | None,
     stop: threading.Event,
+    *,
+    elev_override: int | None = None,
 ) -> str:
     query = step.command_query.strip()
     if not query:
         return ""
     profile = Path(settings.dcs_dir)
     if step.command_value == "auto_elev":
-        pulses = int(str(radar_plan.get("elev_pulses", 0))) if radar_plan else 0
+        pulses = (
+            elev_override
+            if elev_override is not None
+            else (int(str(radar_plan.get("elev_pulses", 0))) if radar_plan else 0)
+        )
         return _execute_elev_slew(settings, coach, step, pulses, stop)
     if query.startswith("jester:"):
         cockpit_ops.send_jester(settings, query[7:], stop)
@@ -488,13 +497,15 @@ def _execute_checklist_step(
     return step.title
 
 
-def execute_checklist_auto(
+def execute_checklist_auto(  # noqa: PLR0913 - explicit auto-checklist execution options
     settings: ChatSettings,
     coach: CoachSession,
     stop: threading.Event,
     *,
     sim: str = "dcs",
     clear_coach: bool = False,
+    target_index: int | None = None,
+    elev_override: int | None = None,
 ) -> str:
     """Execute all remaining steps of a checklist automatically with telemetry skip & radar slew."""
     if not settings.commands_enabled:
@@ -505,13 +516,21 @@ def execute_checklist_auto(
     radar_plan: dict[str, object] | None = None
     if sim == "dcs" and is_radar:
         t_idx = (
-            ctrl.next_target_index(coach.session) if coach.procedure_id == "lock_next_target" else 0
+            target_index
+            if target_index is not None
+            else (
+                ctrl.next_target_index(coach.session)
+                if coach.procedure_id == "lock_next_target"
+                else 0
+            )
         )
         radar_plan = _read_dcs_radar_plan(profile, t_idx)
     latest = world_state.get_world_engine().latest()
     ctx = latest.context if latest is not None and latest.session == coach.session else None
     done_notes: list[str] = []
     for step in coach.steps[coach.current_index :]:
+        if stop.is_set():
+            raise InterruptedError("Command cancelled.")
         bios_vals = (
             world_state.get_world_engine().read_dcs_bios_values(
                 profile, coach.aircraft, coach.session, (step.bios_field,)
@@ -523,7 +542,9 @@ def execute_checklist_auto(
             done_notes.append(f"{step.title} (ok)")
             continue
         try:
-            ran = _execute_checklist_step(settings, coach, step, radar_plan, stop)
+            ran = _execute_checklist_step(
+                settings, coach, step, radar_plan, stop, elev_override=elev_override
+            )
             if ran:
                 done_notes.append(ran)
         except (DcsctlError, OSError, ValueError):
@@ -562,5 +583,11 @@ def handle_checklist_tool(
         coach = build_coach_session(ac, proc, sess, mode="auto", sim=sim)
         if coach is None:
             return f"No executable checklist for {ac!r} / {proc!r}."
-        return execute_checklist_auto(settings, coach, stop, sim=sim)
+        raw_ti = arguments.get("target_index")
+        raw_ep = arguments.get("elev_pulses")
+        t_idx = raw_ti if type(raw_ti) is int else None
+        e_ov = raw_ep if type(raw_ep) is int else None
+        return execute_checklist_auto(
+            settings, coach, stop, sim=sim, target_index=t_idx, elev_override=e_ov
+        )
     return world_state.handle_coach_tool(profile, arguments, aircraft=ac, session=sess, sim=sim)

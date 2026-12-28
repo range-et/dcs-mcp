@@ -2,4 +2,3 @@
 """Bounded SQLite request-linked trace and explicit pilot feedback persistence."""
 
 _SCHEMA_LOCK = threading.Lock()
-_MIGRATED_DBS: set[str] = set()

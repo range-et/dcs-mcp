@@ -3,7 +3,7 @@
   "name": "interrupt",
   "classOwner": "dcsctl/adapters/tts/SpeechQueue",
   "intent": "Non-blocking barge-in interrupt that optionally flushes pending utterances and immediately halts active backend audio without acquiring _play_lock.",
-  "contract": "Keep <12 lines, ZERO blank lines, ZERO imports. NEVER acquire self._play_lock! Signature: def interrupt(self, clear_queue: bool = True) -> None:. With self._lock: self._gen += 1; (if clear_queue: self._items = ()). fn = getattr(self.backend, 'interrupt', None). If callable(fn): fn(). Unit Check ONLY: def test_sqi(): sq = SpeechQueue(); sq.enqueue('hi'); sq.interrupt(); assert sq.speak_next() == '' and sq._gen == 1",
+  "contract": "Keep <10 lines, ZERO blank lines, ZERO imports. NEVER acquire self._play_lock! Format EVERY if across 2 lines (NO E701!). Signature: def interrupt(self, clear_queue: bool = True) -> None:. Hold `with self._lock:` around BOTH clearing `self._items` and invoking `backend.interrupt()`: inside `with self._lock:`, `if clear_queue: self._items = ()`; `fn = getattr(self.backend, 'interrupt', None)`; `if callable(fn): fn()`. Unit Check ONLY: def test_sqi(): sq = SpeechQueue(); sq.enqueue('hi'); sq.interrupt(); assert sq.speak_next() == ''",
   "check": [
     "def test_sq_interrupt():",
     "    sq = SpeechQueue()",
@@ -14,8 +14,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/tts/SpeechQueue/interrupt",
     "state": "passed",
-    "timestamp": 1798470848395,
-    "sourceHash": "sha256:e2abc1b528a1cb60ad57121ef75b35a687e3406b1df975382a315e0cda567f7b",
+    "timestamp": 1798473861300,
+    "sourceHash": "sha256:51fc4cefa5af433a3fd47dca4a6e926ed77cd08434f88e635498889eb6deb452",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -30,5 +30,5 @@
     "dcsctl/adapters/tts/SpeechQueue/__init__"
   ],
   "codeFile": "interrupt.py",
-  "codeHash": "sha256:e2abc1b528a1cb60ad57121ef75b35a687e3406b1df975382a315e0cda567f7b"
+  "codeHash": "sha256:51fc4cefa5af433a3fd47dca4a6e926ed77cd08434f88e635498889eb6deb452"
 }

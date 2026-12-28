@@ -59,6 +59,26 @@ PROCEDURE_ALIASES: dict[str, tuple[str, ...]] = {
 _StepSpec = dict[str, str]
 _ProcSpec = tuple[str, str, tuple[_StepSpec, ...]]
 
+_FC3_COLD_STEPS: tuple[_StepSpec, ...] = (
+    {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch", "optional": "1"},
+    {"title": "Close Canopy", "instruction": "Close the canopy.", "command_query": "Canopy Open/Close", "optional": "1"},
+    {"title": "Start Engines", "instruction": "Command Engines Start and wait for RPM > 60%.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
+)
+_FC3_TAKEOFF_STEPS: tuple[_StepSpec, ...] = (
+    {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
+    {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
+)
+_FC3_LANDING_STEPS: tuple[_StepSpec, ...] = (
+    {"title": "Navigation Mode", "instruction": "Select (1) Navigation Modes.", "command_query": "(1) Navigation Modes", "optional": "1"},
+    {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On to decelerate.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
+    {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
+    {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
+)
+_FC3_CMS_STEPS: tuple[_StepSpec, ...] = (
+    {"title": "Dispense Flares", "instruction": "Release IR flares.", "command_query": "Countermeasures Flares Dispense", "optional": "1"},
+    {"title": "Dispense Chaff", "instruction": "Release radar chaff.", "command_query": "Countermeasures Chaff Dispense", "optional": "1"},
+)
+
 COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
     "FA-18C_hornet": {
         "cold_start": (
@@ -299,23 +319,8 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
         ),
     },
     "F-15C": {
-        "cold_start": (
-            "FC3 / F-15C Cold Start",
-            "rpm>=60",
-            (
-                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch"},
-                {"title": "Close Canopy", "instruction": "Close the canopy.", "command_query": "Canopy Open/Close", "optional": "1"},
-                {"title": "Start Engines", "instruction": "Command Engines Start and wait for RPM > 60%.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
-            ),
-        ),
-        "takeoff": (
-            "FC3 / F-15C Takeoff & Clean Up",
-            "airborne",
-            (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
-                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
-            ),
-        ),
+        "cold_start": ("FC3 / F-15C Cold Start", "rpm>=60", _FC3_COLD_STEPS),
+        "takeoff": ("FC3 / F-15C Takeoff & Clean Up", "airborne", _FC3_TAKEOFF_STEPS),
         "aa_lock": (
             "FC3 / F-15C Active BVR TWS Search, Slew & Lock",
             "radar_lock",
@@ -344,16 +349,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Select Gun / IR Missile", "instruction": "Select Cannon or Weapon Change.", "command_query": "Cannon", "optional": "1"},
             ),
         ),
-        "landing": (
-            "FC3 / F-15C Approach & Landing Setup",
-            "gear_down",
-            (
-                {"title": "Navigation Mode", "instruction": "Select (1) Navigation Modes.", "command_query": "(1) Navigation Modes"},
-                {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On to decelerate.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
-                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
-                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
-            ),
-        ),
+        "landing": ("FC3 / F-15C Approach & Landing Setup", "gear_down", _FC3_LANDING_STEPS),
         "a2g_strike": (
             "FC3 Air-to-Ground Strike Setup",
             "airborne",
@@ -364,33 +360,11 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Lock Ground Target", "instruction": "Command Target Lock on designated ground target.", "command_query": "Target Lock", "optional": "1"},
             ),
         ),
-        "defensive_cms": (
-            "FC3 Countermeasures Dispense",
-            "cms_on",
-            (
-                {"title": "Dispense Flares", "instruction": "Release IR flares.", "command_query": "Countermeasures Flares Dispense", "optional": "1"},
-                {"title": "Dispense Chaff", "instruction": "Release radar chaff.", "command_query": "Countermeasures Chaff Dispense", "optional": "1"},
-            ),
-        ),
+        "defensive_cms": ("FC3 Countermeasures Dispense", "cms_on", _FC3_CMS_STEPS),
     },
     "FC3_ATTACK": {
-        "cold_start": (
-            "Attacker Cold Start",
-            "rpm>=60",
-            (
-                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch"},
-                {"title": "Close Canopy", "instruction": "Close the canopy.", "command_query": "Canopy Open/Close", "optional": "1"},
-                {"title": "Start Engines", "instruction": "Command Engines Start and wait for RPM > 60%.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
-            ),
-        ),
-        "takeoff": (
-            "Attacker Takeoff & Clean Up",
-            "airborne",
-            (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
-                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
-            ),
-        ),
+        "cold_start": ("Attacker Cold Start", "rpm>=60", _FC3_COLD_STEPS),
+        "takeoff": ("Attacker Takeoff & Clean Up", "airborne", _FC3_TAKEOFF_STEPS),
         "a2g_strike": (
             "Attacker Air-to-Ground Strike Setup",
             "airborne",
@@ -408,42 +382,12 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Select Cannon", "instruction": "Select Cannon for visual/guns defense (no A/A radar).", "command_query": "Cannon"},
             ),
         ),
-        "landing": (
-            "Attacker Approach & Landing Setup",
-            "gear_down",
-            (
-                {"title": "Navigation Mode", "instruction": "Select (1) Navigation Modes.", "command_query": "(1) Navigation Modes", "optional": "1"},
-                {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On to decelerate.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
-                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
-                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
-            ),
-        ),
-        "defensive_cms": (
-            "Attacker Countermeasures Dispense",
-            "cms_on",
-            (
-                {"title": "Dispense Flares", "instruction": "Release IR flares.", "command_query": "Countermeasures Flares Dispense", "optional": "1"},
-                {"title": "Dispense Chaff", "instruction": "Release radar chaff.", "command_query": "Countermeasures Chaff Dispense", "optional": "1"},
-            ),
-        ),
+        "landing": ("Attacker Approach & Landing Setup", "gear_down", _FC3_LANDING_STEPS),
+        "defensive_cms": ("Attacker Countermeasures Dispense", "cms_on", _FC3_CMS_STEPS),
     },
     "F-5E-3_FC": {
-        "cold_start": (
-            "F-5E FC Cold Start",
-            "rpm>=60",
-            (
-                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch", "optional": "1"},
-                {"title": "Start Engines", "instruction": "Command Engines Start.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
-            ),
-        ),
-        "takeoff": (
-            "F-5E FC Takeoff & Clean Up",
-            "airborne",
-            (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Up on positive climb.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
-                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
-            ),
-        ),
+        "cold_start": ("F-5E FC Cold Start", "rpm>=60", _FC3_COLD_STEPS),
+        "takeoff": ("F-5E FC Takeoff & Clean Up", "airborne", _FC3_TAKEOFF_STEPS),
         "aa_lock": (
             "F-5E FC Search Radar & Lock",
             "radar_lock",
@@ -476,33 +420,11 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Air-to-Ground Mode", "instruction": "Select (7) Air-to-Ground Modes.", "command_query": "(7) Air-to-Ground Modes"},
             ),
         ),
-        "landing": (
-            "F-5E FC Approach & Landing Setup",
-            "gear_down",
-            (
-                {"title": "Airbrake ON (<250 kt)", "instruction": "Deploy Airbrake On.", "command_query": "Airbrake On", "flight_check": "speed<250", "optional": "1"},
-                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
-                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
-            ),
-        ),
+        "landing": ("F-5E FC Approach & Landing Setup", "gear_down", _FC3_LANDING_STEPS),
     },
     "FC2024_GUN": {
-        "cold_start": (
-            "FC2024 Classic Jet Cold Start",
-            "rpm>=60",
-            (
-                {"title": "Electric Power ON", "instruction": "Switch Electric Power ON.", "command_query": "Electric Power Switch", "optional": "1"},
-                {"title": "Start Engines", "instruction": "Command Engines Start.", "command_query": "Engines Start", "flight_check": "rpm>=60"},
-            ),
-        ),
-        "takeoff": (
-            "FC2024 Classic Jet Takeoff",
-            "airborne",
-            (
-                {"title": "Gear UP", "instruction": "Retract Landing Gear Up.", "command_query": "Landing Gear Up", "flight_check": "gear_up"},
-                {"title": "Flaps UP", "instruction": "Retract Flaps Up.", "command_query": "Flaps Up", "flight_check": "flaps_up", "optional": "1"},
-            ),
-        ),
+        "cold_start": ("FC2024 Classic Jet Cold Start", "rpm>=60", _FC3_COLD_STEPS),
+        "takeoff": ("FC2024 Classic Jet Takeoff", "airborne", _FC3_TAKEOFF_STEPS),
         "a2g_strike": (
             "FC2024 Classic Jet Guns / Attack",
             "airborne",
@@ -510,14 +432,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
                 {"title": "Select Cannon", "instruction": "Select Cannon / Gunsight.", "command_query": "Cannon"},
             ),
         ),
-        "landing": (
-            "FC2024 Classic Jet Landing Setup",
-            "gear_down",
-            (
-                {"title": "Landing Gear DOWN", "instruction": "Extend Landing Gear Down.", "command_query": "Landing Gear Down", "flight_check": "gear_down"},
-                {"title": "Landing Flaps", "instruction": "Extend Flaps Landing Position.", "command_query": "Flaps Landing Position", "flight_check": "flaps_down", "optional": "1"},
-            ),
-        ),
+        "landing": ("FC2024 Classic Jet Landing Setup", "gear_down", _FC3_LANDING_STEPS),
     },
     "A-4E-C": {
         "cold_start": (

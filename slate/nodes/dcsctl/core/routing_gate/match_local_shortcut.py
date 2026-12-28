@@ -1,22 +1,29 @@
 def match_local_shortcut(user_text: str, no_aa_radar: bool = False) -> tuple[str, str]:
-    low = ' '.join(user_text.strip().lower().split())
+    low = ' '.join(user_text.strip().split()).lower()
     if not low:
         return ('', '')
-    if re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|bullseye|ip|bandit|bandits|bogey|wp\d*|batumi|vaziani|kobuleti|sukhumi|stennis|cvn))\b', low):
-        tgt = 'bandit'
-        for pat, val in ((r'\b(batumi|vaziani|kobuleti|sukhumi|stennis|cvn)\b', '__group__'),
-                         (r'\b(?:home|base|airfield|divert|carrier|boat|mom)\b', 'home'),
+    if re.search(r'\b(?:vector|heading\s+to|bearing\s+to|which\s+way\s+to|course\s+to|where\s+(?:is|are)\s+(?:the\s+)?(?:closest|nearest|home|base|carrier|boat|bullseye|ip|bandit|bandits|bogey|wp\s*\d*|waypoint\s*\d*))\b', low):
+        clean = re.sub(r'[?!.]+$', '', low)
+        norm_wp = re.sub(r'\b(?:waypoint|wp)\s+(\d+)\b', r'wp\1', re.sub(r'\b(?:steerpoint|sp)\s+(\d+)\b', r'sp\1', clean))
+        tgt = ''
+        for pat, val in ((r'\b(?:carrier|boat|mom|mother|stennis|cvn)\b', 'carrier'),
+                         (r'\b(?:home|base|airfield|divert)\b', 'home'),
                          (r'\bbullseye\b', 'bullseye'),
-                         (r'\b(wp\d+|ip|st\d*|target|steerpoint)\b', '__group__')):
-            m = re.search(pat, low)
+                         (r'\b(wp\d+|sp\d+|ip|st\d*|steerpoint)\b', '__group__'),
+                         (r'\b(?:bandit|bandits|bogey|enemy|hostile|threat)\b', 'bandit')):
+            m = re.search(pat, norm_wp)
             if m:
                 tgt = m.group(1) if val == '__group__' else val
                 break
-        return ('vector', tgt)
-    coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me)\b', low) else 'auto'
+        if not tgt:
+            md = re.search(r'\b(?:vector(?:\s+me)?|heading|bearing|which\s+way|course)\s+to\s+(?:the\s+)?([a-z0-9][a-z0-9\s-]{1,28})$', norm_wp)
+            tgt = md.group(1).strip() if md else ('bandit' if re.search(r'\b(?:closest|nearest)\b', norm_wp) else '')
+        if tgt:
+            return ('vector', tgt)
+    coach_mode = 'coach' if re.search(r'\b(?:walk\s+me\s+through|coach\s+me|teach\s+me|guide\s+me|how\s+do\s+i)\b', low) else 'auto'
     ctrl_hits = ((r'\b(?:next\s+step|advance\s+coach|next\s+checklist)\b', 'next||coach'),
                  (r'\b(?:skip\s+step|skip\s+checklist)\b', 'skip||coach'),
-                 (r'\b(?:cancel\s+coach|stop\s+coach|cancel\s+checklist)\b', 'cancel||coach'),
+                 (r'\b(?:cancel\s+(?:the\s+)?(?:coach|checklist)|stop\s+(?:the\s+)?(?:coach|checklist))\b', 'cancel||coach'),
                  (r'\b(?:do\s+the\s+checklist|finish\s+checklist|auto\s+finish\s+coach)\b', 'do_it||auto'))
     for pat, hint in ctrl_hits:
         if re.search(pat, low):

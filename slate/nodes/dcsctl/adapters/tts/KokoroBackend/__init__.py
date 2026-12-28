@@ -20,5 +20,6 @@ def __init__(
     self._fallback: SpeechBackend = fallback if fallback is not None else WindowsSapiBackend(radio_effect=radio_effect, female=True, speed=speed, profile=profile, gain=gain, device_name=device_name)
     self._lock = threading.Lock()
     self._cancel = threading.Event()
+    self._cancel_armed = threading.Event()
     self._engine: Any = None
     self._cache: OrderedDict[tuple[str, str, float, bool, str, float], tuple[bytes, int]] = OrderedDict()

@@ -267,23 +267,23 @@ class HudOverlay:
             return
         with contextlib.suppress(tk.TclError):
             self._title_lbl.configure(foreground=role_fg)
-            if persist and self._row_lbls:
-                self._body_lbl.pack_forget()
-                for idx, row_lbl in enumerate(self._row_lbls):
-                    if idx < len(self._history):
-                        r_role, r_text = self._history[idx]
-                        row_lbl.configure(
-                            text=r_text,
-                            foreground=_ROLE_COLOR.get(r_role, MONAD_DARK["strata-text-primary"]),
-                        )
-                        if not row_lbl.winfo_ismapped():
-                            row_lbl.pack(fill="x", pady=(1, 0))
-                    elif row_lbl.winfo_ismapped():
-                        row_lbl.pack_forget()
-            else:
-                for row_lbl in self._row_lbls:
+            show_rows = persist and bool(self._row_lbls)
+            for idx, row_lbl in enumerate(self._row_lbls):
+                if show_rows and idx < len(self._history):
+                    r_role, r_text = self._history[idx]
+                    row_lbl.configure(
+                        text=r_text,
+                        foreground=_ROLE_COLOR.get(r_role, MONAD_DARK["strata-text-primary"]),
+                    )
+                    if not row_lbl.winfo_ismapped():
+                        row_lbl.pack(fill="x", pady=(1, 0))
+                else:
+                    row_lbl.configure(text="")
                     if row_lbl.winfo_ismapped():
                         row_lbl.pack_forget()
+            if show_rows:
+                self._body_lbl.pack_forget()
+            else:
                 self._body_lbl.configure(foreground=role_fg)
                 if not self._body_lbl.winfo_ismapped():
                     self._body_lbl.pack(fill="x", pady=(2, 0))

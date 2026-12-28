@@ -13,7 +13,7 @@
     "nodeId": "dcsctl/adapters/tts/KokoroBackend/__init__",
     "state": "passed",
     "timestamp": 1798428197587,
-    "sourceHash": "sha256:28afc4f06a67afb91b31f16cab1084369463ce916789c7f5e98e5c87fcda3cb6",
+    "sourceHash": "sha256:fc510dfab091d6db4ee35ac94564507af6f2c38de00482aedb4441bede0f7ed2",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -37,5 +37,5 @@
     "dcsctl/adapters/tts/WindowsSapiBackend/__init__"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:28afc4f06a67afb91b31f16cab1084369463ce916789c7f5e98e5c87fcda3cb6"
+  "codeHash": "sha256:fc510dfab091d6db4ee35ac94564507af6f2c38de00482aedb4441bede0f7ed2"
 }

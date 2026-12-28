@@ -2,8 +2,8 @@
   "slate": 3,
   "name": "speak_next",
   "classOwner": "dcsctl/adapters/tts/SpeechQueue",
-  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend, aborting if a concurrent interrupt() bumped _gen before playback begins.",
-  "contract": "Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. With self._play_lock: (with self._lock: (if self.muted or not self._items: return ''); head, self._items = self._items[0], self._items[1:]; gen = self._gen); (with self._lock: (if self._gen != gen: return '')); self.backend.speak(head.text); return head.text. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''",
+  "intent": "Pop and speak the highest-priority queued utterance serially via the configured SpeechBackend, atomically arming the backend cancel event under _lock so a concurrent interrupt() cannot be wiped by backend.speak().",
+  "contract": "Keep <18 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak_next(self) -> str:. With self._play_lock: (with self._lock: (if self.muted or not self._items: return ''); head, self._items = self._items[0], self._items[1:]; clear_fn = getattr(getattr(self.backend, '_cancel', None), 'clear', None); set_fn = getattr(getattr(self.backend, '_cancel_armed', None), 'set', None); (if callable(clear_fn) and callable(set_fn): clear_fn(); set_fn())); self.backend.speak(head.text); return head.text. Unit Check ONLY: def test_sn(): sq = SpeechQueue(); assert sq.speak_next() == ''",
   "check": [
     "def test_sq_speak_next():",
     "    sq = SpeechQueue()",
@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/tts/SpeechQueue/speak_next",
     "state": "passed",
-    "timestamp": 1798470693399,
-    "sourceHash": "sha256:8ad65bccbe47bd9a66909d3dfc01cf6553f70ced4dfbbb470381c8d3540e9bf1",
+    "timestamp": 1798473929150,
+    "sourceHash": "sha256:f8be48573c7c075491f91e2e8a5a22c808f10df273b66195de4f6ce6918e4d55",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,5 +27,5 @@
     "dcsctl/adapters/tts/SpeechQueue/__init__"
   ],
   "codeFile": "speak_next.py",
-  "codeHash": "sha256:8ad65bccbe47bd9a66909d3dfc01cf6553f70ced4dfbbb470381c8d3540e9bf1"
+  "codeHash": "sha256:f8be48573c7c075491f91e2e8a5a22c808f10df273b66195de4f6ce6918e4d55"
 }

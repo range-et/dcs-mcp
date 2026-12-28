@@ -289,7 +289,7 @@ class PersistentSapiWorker:
             for stream in (proc.stdin, proc.stdout):
                 close_fn = getattr(stream, "close", None)
                 if callable(close_fn):
-                    with contextlib.suppress(OSError):
+                    with contextlib.suppress(OSError, ValueError):
                         close_fn()
             with contextlib.suppress(OSError):
                 proc.terminate()

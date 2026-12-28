@@ -15,4 +15,5 @@ def __init__(
     self.gain = gain
     self.device_name = device_name
     self._cancel = threading.Event()
+    self._cancel_armed = threading.Event()
     self._worker: PersistentSapiWorker | None = None

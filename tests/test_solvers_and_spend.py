@@ -118,7 +118,7 @@ def test_local_checklist_and_vector_routing_offload() -> None:
     assert match_local_shortcut("") == ("", "")
     assert match_local_shortcut("where is the closest bandit?") == ("vector", "bandit")
     assert match_local_shortcut("vector me to home base") == ("vector", "home")
-    assert match_local_shortcut("heading to carrier") == ("vector", "home")
+    assert match_local_shortcut("heading to carrier") == ("vector", "carrier")
     assert match_local_shortcut("bearing to bullseye") == ("vector", "bullseye")
     assert match_local_shortcut("vector to IP") == ("vector", "ip")
     assert match_local_shortcut("walk me through carrier launch") == (

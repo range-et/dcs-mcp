@@ -9,8 +9,10 @@ def step_waypoint_pid(kin: Kinematics3D, target: WaypointTarget, state: PidState
     alt_err = target.altitude_ft - kin.altitude_msl_ft
     hdg_i = max(-10.0, min(10.0, (0.0 if state.dodge_active else state.heading_i) + hdg_err * dt * 0.02))
     alt_i = max(-400.0, min(400.0, (0.0 if state.dodge_active else state.alt_i) + alt_err * dt * 0.015))
+    stall_guard = kin.airborne and (kin.aoa_deg > STALL_AOA_LIMIT_DEG or kin.ias_kt < STALL_IAS_FLOOR_KT)
+    gcas_guard = kin.airborne and kin.altitude_agl_ft is not None and kin.altitude_agl_ft < GCAS_AGL_FLOOR_FT and target.mode != 'approach'
     max_bank = min(float(target.max_bank_deg), 22.0 if (kin.airborne and kin.ias_kt < STALL_IAS_FLOOR_KT + 25.0) else (35.0 if target.mode in ('navigate', 'approach') else 55.0))
-    des_bank = max(-max_bank, min(max_bank, hdg_err * 1.1 + hdg_i * 0.12))
+    des_bank = 0.0 if gcas_guard else max(-max_bank, min(max_bank, hdg_err * 1.1 + hdg_i * 0.12))
     bank_err = ((des_bank - kin.bank_deg + 180.0) % 360.0) - 180.0
     bank_rate = ((((kin.bank_deg - state.prev_bank_deg + 180.0) % 360.0) - 180.0) / dt) if state.has_prev else 0.0
     pitch_rate = ((kin.pitch_deg - state.prev_pitch_deg) / dt) if state.has_prev else 0.0
@@ -19,8 +21,6 @@ def step_waypoint_pid(kin: Kinematics3D, target: WaypointTarget, state: PidState
     roll_cmd = max(-max_roll, min(max_roll, bank_err * (0.0024 / dt_eff) - bank_rate * 0.0018))
     turn_lift = min(3.0, (abs(kin.bank_deg) / 45.0) * 2.2) if abs(kin.bank_deg) <= 60.0 else 0.0
     des_pitch = max(-10.0, min(12.0, alt_err * 0.005 + alt_i * 0.0015 - kin.vertical_speed_fpm * 0.0018 + turn_lift))
-    stall_guard = kin.airborne and (kin.aoa_deg > STALL_AOA_LIMIT_DEG or kin.ias_kt < STALL_IAS_FLOOR_KT)
-    gcas_guard = kin.airborne and kin.altitude_agl_ft is not None and kin.altitude_agl_ft < GCAS_AGL_FLOOR_FT and target.mode != 'approach'
     if gcas_guard:
         des_pitch = max(des_pitch, 8.0)
     elif stall_guard:

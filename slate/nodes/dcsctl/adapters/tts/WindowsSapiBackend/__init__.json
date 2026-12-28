@@ -13,7 +13,7 @@
     "nodeId": "dcsctl/adapters/tts/WindowsSapiBackend/__init__",
     "state": "passed",
     "timestamp": 1798428183530,
-    "sourceHash": "sha256:6a1e7d3f4e6329fe6ab21175907a7d6bfc3c18cbc363e6bd2063fa51c0502db8",
+    "sourceHash": "sha256:71161a44ba84004416ffb2c690b25a871a7c26d7fd61b511b664473d80deab9e",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +29,5 @@
     "from dcsctl.adapters.sapi_worker import PersistentSapiWorker"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:6a1e7d3f4e6329fe6ab21175907a7d6bfc3c18cbc363e6bd2063fa51c0502db8"
+  "codeHash": "sha256:71161a44ba84004416ffb2c690b25a871a7c26d7fd61b511b664473d80deab9e"
 }

@@ -1,9 +1,4 @@
-def get_vector(
-    profile: Path,
-    target: str = "bandit",
-    *,
-    enabled_sims: tuple[str, ...] = ("dcs", "bms", "nuclear_option"),
-) -> dict[str, Any]:
+def get_vector(profile: Path, target: str = "bandit", *, enabled_sims: tuple[str, ...] = ("dcs", "bms", "nuclear_option")) -> dict[str, Any]:
     snap = None
     obs: dict[str, Any] = {}
     err: Exception | None = None
@@ -19,8 +14,12 @@ def get_vector(
             vec_fn = getattr(bms, "active_vector", None)
             if callable(vec_fn):
                 bms_vec = vec_fn(target)
-                if isinstance(bms_vec, dict) and bms_vec.get("found"):
-                    return {**bms_vec, "session": "bms-3d", "sim": "bms"}
+                if isinstance(bms_vec, dict) and (bms_vec.get("found") or bms_vec.get("in_3d")):
+                    return {
+                        **bms_vec,
+                        "session": str(bms_vec.get("session") or "bms-3d"),
+                        "sim": "bms",
+                    }
         if err is not None:
             raise err
         raise DcsctlError("No active simulator session is available for vectoring.")
@@ -32,4 +31,9 @@ def get_vector(
     raw_ias = obs.get("ias_mps")
     ias_kt = float(raw_ias) * 1.943844 if raw_ias is not None else None
     vec = compute_vector(snap, target, own_x, own_z, own_hdg, own_alt, ias_kt)
-    return {**vec, "session": snap.session, "sim": "dcs", "waypoints": [w.name for w in snap.waypoints]}
+    return {
+        **vec,
+        "session": snap.session,
+        "sim": "dcs",
+        "waypoints": [w.name for w in snap.waypoints],
+    }

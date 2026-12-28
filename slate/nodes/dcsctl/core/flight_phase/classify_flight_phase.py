@@ -9,9 +9,8 @@ def classify_flight_phase(
         return PhaseAssessment(phase='offline', summary='Flight phase: OFFLINE.', guidance=PHASE_HINTS['offline'])
     b_nm = nearest_bandit_nm
     if b_nm is None and tactical_summary:
-        air_part = tactical_summary.split('SAM/Ground', 1)[0]
-        if air_part.startswith('Mission brief:'):
-            air_part = air_part.rsplit(' | ', 1)[1] if ' | ' in air_part else ''
+        raw_tac = tactical_summary.rsplit(' | ', 1)[1] if (tactical_summary.startswith('Mission brief:') and ' | ' in tactical_summary) else ('' if tactical_summary.startswith('Mission brief:') else tactical_summary)
+        air_part = raw_tac.split('SAM/Ground', 1)[0]
         m = _BANDIT_NM_RE.search(air_part)
         if m:
             b_nm = float(m.group(1))

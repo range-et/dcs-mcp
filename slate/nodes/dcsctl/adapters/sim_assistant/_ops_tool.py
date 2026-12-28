@@ -3,19 +3,15 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
         return None, None
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    ut = user_text.strip()
-    qneg = is_question_or_negated_action(ut) if ut else ''
-    rep = evaluate_repeat_guard(ut)[0] if ut else 'none'
-    act = str(arguments.get('action', 'start')).strip().lower()
-    cmode = str(arguments.get('coach_mode', 'coach')).strip().lower()
-    auto_coach = name == 'coach_procedure' and (act == 'do_it' or (act == 'start' and cmode == 'auto'))
-    mut = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'build_scenario') or auto_coach
-    if qneg and (mut or (qneg == 'negated' and not (name == 'coach_procedure' and act == 'cancel'))):
+    ut, act, cmode = user_text.strip(), str(arguments.get('action', 'start')).strip().lower(), str(arguments.get('coach_mode', 'coach')).strip().lower()
+    qneg, rep = (is_question_or_negated_action(ut), evaluate_repeat_guard(ut)[0]) if ut else ('', 'none')
+    mut = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'build_scenario') or (name == 'coach_procedure' and (act in ('next', 'skip', 'do_it') or (act == 'start' and cmode == 'auto')))
+    allow_qneg = (qneg == 'question' and not mut and not (name == 'coach_procedure' and act == 'cancel')) or (qneg == 'negated' and name == 'coach_procedure' and act == 'cancel' and not re.search(r"\b(?:don't|do not|never)\b", ut, re.I))
+    if qneg and not allow_qneg:
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
     if mut and rep != 'none':
         raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.')
-    more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
-    ddir = str(getattr(settings, 'dcs_dir', '')).strip()
+    more, ddir = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower())), str(getattr(settings, 'dcs_dir', '')).strip()
     if name in ('spawn_aircraft', 'build_scenario'):
         ac = arguments.get('aircraft')
         if not isinstance(ac, str) or not ac.strip():
@@ -26,7 +22,14 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
             raise ValueError('Enable cockpit commands in Settings first.')
         if not ddir:
             raise ValueError('DCS Saved Games folder is not configured.')
-        return tactical.spawn_aircraft(Path(ddir), ac, str(arguments.get('side', 'hostile')), float(arguments.get('distance_nm', 5))), {}
+        raw_d = arguments.get('distance_nm', 5)
+        try:
+            if isinstance(raw_d, bool):
+                raise TypeError
+            dist_nm = float(raw_d)
+        except (TypeError, ValueError) as exc:
+            raise ValueError('spawn_aircraft requires a numeric distance_nm.') from exc
+        return tactical.spawn_aircraft(Path(ddir), ac, str(arguments.get('side', 'hostile')), dist_nm), {}
     if name == 'coach_procedure':
         out = flight_engineer.handle_checklist_tool(settings, arguments, stop)
     elif name in ('set_auto_cms', 'set_engine_assist'):

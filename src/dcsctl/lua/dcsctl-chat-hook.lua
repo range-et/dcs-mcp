@@ -56,10 +56,10 @@ local function blur()
     if entry then entry:setFocused(false) end
 end
 
-local function hideWidgets(list)
+local function setWidgetsVisible(list, vis)
     if not list then return end
     for _, w in ipairs(list) do
-        if w then w:setVisible(false) end
+        if w then w:setVisible(vis) end
     end
 end
 
@@ -67,8 +67,8 @@ local function hideHud()
     hudExpires = 0
     hudLines = {}
     hudEntries = {}
-    hideWidgets({hudWindow, hudTitle, hudBody})
-    hideWidgets(hudRows)
+    setWidgetsVisible({hudWindow, hudTitle, hudBody}, false)
+    setWidgetsVisible(hudRows, false)
 end
 
 local function scrollHudToLatest()
@@ -80,7 +80,7 @@ local function scrollHudToLatest()
 end
 
 local function hideStatus()
-    hideWidgets({statusWindow, statusLabel})
+    setWidgetsVisible({statusWindow, statusLabel}, false)
 end
 
 local function truncateUtf8(str, maxBytes)
@@ -258,7 +258,7 @@ local function showHud(tone, title, body, ttl)
         renderPersistentHud()
         return
     end
-    hideWidgets(hudRows)
+    setWidgetsVisible(hudRows, false)
     local wrapped, lines = wrapHudText(cleanBody, 72, 6)
     local bodyH = 24 * lines + 16
     local totalH = 38 + bodyH
@@ -319,9 +319,7 @@ local function hide()
     if window then
         window:setSkin(Skin.windowSkinChatMin())
         window:setHasCursor(false)
-        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus, completionHint}) do
-            widget:setVisible(false)
-        end
+        setWidgetsVisible({entry, transcript, send, dismiss, focusStatus, completionHint}, false)
     end
 end
 
@@ -498,9 +496,7 @@ local function create()
         hidden = false
         window:setSkin(normalSkin)
         window:setHasCursor(true)
-        for _, widget in ipairs({entry, transcript, send, dismiss, focusStatus, completionHint}) do
-            widget:setVisible(true)
-        end
+        setWidgetsVisible({entry, transcript, send, dismiss, focusStatus, completionHint}, true)
         scrollToLatest()
         entry:setFocused(true)
     end))

@@ -3,7 +3,7 @@
   "name": "speak",
   "classOwner": "dcsctl/adapters/tts/KokoroBackend",
   "intent": "Synthesize (with bounded LRU PCM cache for short callouts), apply intercom/VHF DSP, and play interruptibly via sounddevice with automatic SAPI fallback.",
-  "contract": "Keep <40 lines, ZERO blank lines, ZERO imports, MAX 5 return statements. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. If not text.strip(): return. self._cancel.clear(). assets = self._resolve_assets(). If assets is None: self._fallback.speak(text); return. key = (text, self.voice, self.speed, self.radio_effect, self.profile, self.gain). Try: with self._lock: cached = self._cache.get(key); (if cached is not None: self._cache.move_to_end(key)); if cached is not None: pcm, sr = cached; else: kokoro_mod = importlib.import_module('kokoro_onnx'); np = importlib.import_module('numpy'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); samples, sr_raw = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us'); sr = int(sr_raw); raw_pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes(); pcm = apply_radio_filter_pcm(raw_pcm, sample_rate=sr, profile=self.profile, gain=self.gain) if self.radio_effect else raw_pcm; (if len(text) <= KOKORO_CACHE_MAX_CHARS: with self._lock: (if len(self._cache) >= KOKORO_CACHE_MAX: self._cache.popitem(last=False)); self._cache[key] = (pcm, sr)). If self._cancel.is_set(): return. dev = resolve_output_device(self.device_name). played = play_pcm16_interruptible(pcm, sr, self._cancel, device=dev). If not played and not self._cancel.is_set(): self._fallback.speak(text). Except Exception: (if not self._cancel.is_set(): self._fallback.speak(text)). Unit Check ONLY: def test_ks(tmp_path): seen = []; fb = type('F', (), {'speak': lambda self, t: seen.append(t)})(); kb = KokoroBackend(model_dir=tmp_path, fallback=fb); kb.speak('hi'); assert seen == ['hi']",
+  "contract": "Keep <42 lines, ZERO blank lines, ZERO imports, MAX 11 branches (PLR0912 <= 12!), MAX 3 returns. Format EVERY if-return across 2 lines (NO E701!). Signature: def speak(self, text: str) -> None:. If not text.strip(): return. (self._cancel_armed if self._cancel_armed.is_set() else self._cancel).clear(). If self._cancel.is_set(): return. assets = self._resolve_assets(); played = False. If assets is not None: key = (text, self.voice, self.speed, self.radio_effect, self.profile, self.gain); try: (with self._lock: cached = self._cache.get(key); (if cached is not None: self._cache.move_to_end(key))); if cached is not None: pcm, sr = cached; else: (kokoro_mod = importlib.import_module('kokoro_onnx'); np = importlib.import_module('numpy'); with self._lock: (if self._engine is None: self._engine = kokoro_mod.Kokoro(str(assets[0]), str(assets[1]))); samples, sr_raw = self._engine.create(text, voice=self.voice, speed=self.speed, lang='en-us'); sr = int(sr_raw); raw_pcm = (np.clip(samples, -1.0, 1.0) * 32767.0).astype('<i2').tobytes(); pcm = apply_radio_filter_pcm(raw_pcm, sample_rate=sr, profile=self.profile, gain=self.gain) if self.radio_effect else raw_pcm; (if len(text) <= KOKORO_CACHE_MAX_CHARS: with self._lock: (if len(self._cache) >= KOKORO_CACHE_MAX: self._cache.popitem(last=False)); self._cache[key] = (pcm, sr))); AFTER the if/else block (at try level, NOT inside else, so cache hits ALSO play!): if not self._cancel.is_set(): played = play_pcm16_interruptible(pcm, sr, self._cancel, device=resolve_output_device(self.device_name)) except Exception: played = False. If not played and not self._cancel.is_set(): self._fallback.speak(text). Unit Check ONLY: def test_ks(tmp_path): seen = []; fb = type('F', (), {'speak': lambda self, t: seen.append(t)})(); kb = KokoroBackend(model_dir=tmp_path, fallback=fb); kb.speak('hi'); assert seen == ['hi']",
   "check": [
     "def test_kb_speak(tmp_path):",
     "    seen = []",
@@ -17,8 +17,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/tts/KokoroBackend/speak",
     "state": "passed",
-    "timestamp": 1798428210889,
-    "sourceHash": "sha256:f09e7aefddf58affb70e1589ffae7d2022dc0e468e117b4543680113e2699c1b",
+    "timestamp": 1798474300739,
+    "sourceHash": "sha256:68b714ad9aa10d97f830a27c4d1d16f6e076d77e66483c1026f48f8cb402a095",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,5 +40,5 @@
     "dcsctl/adapters/tts/KokoroBackend/_resolve_assets"
   ],
   "codeFile": "speak.py",
-  "codeHash": "sha256:f09e7aefddf58affb70e1589ffae7d2022dc0e468e117b4543680113e2699c1b"
+  "codeHash": "sha256:68b714ad9aa10d97f830a27c4d1d16f6e076d77e66483c1026f48f8cb402a095"
 }

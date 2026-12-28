@@ -2,7 +2,12 @@ def speak(self, text: str) -> None:
     platform = sys.platform
     if platform != 'win32' or not text.strip():
         return
-    self._cancel.clear()
+    if self._cancel_armed.is_set():
+        self._cancel_armed.clear()
+    else:
+        self._cancel.clear()
+    if self._cancel.is_set():
+        return
     if self.female:
         if self._worker is None:
             self._worker = register_worker(PersistentSapiWorker(female=True, speed=self.speed))

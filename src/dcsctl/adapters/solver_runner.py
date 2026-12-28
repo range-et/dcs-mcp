@@ -306,7 +306,7 @@ def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
     grid = RadarGridState(target_index=target_index)
     trace: list[dict[str, Any]] = []
     attempts = max(1, max_attempts)
-    for idx in range(attempts):
+    for _ in range(attempts):
         if stop.is_set():
             break
         st = dcs_runtime.bridge_status(profile)
@@ -322,10 +322,15 @@ def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
         act = str(action.get("action", ""))
         if act in ("locked", "no_radar", "exhausted", "search_sweep", "turn_to_gimbal"):
             break
-        proc = "aa_lock" if idx == 0 else "lock_next_target"
         flight_engineer.handle_checklist_tool(
             settings,
-            {"action": "start", "procedure": proc, "coach_mode": "auto"},
+            {
+                "action": "start",
+                "procedure": "aa_lock",
+                "coach_mode": "auto",
+                "target_index": target_index,
+                "elev_pulses": action.get("elev_pulses", 0),
+            },
             stop,
         )
         if stop.wait(1.2):

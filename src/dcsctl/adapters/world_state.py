@@ -112,6 +112,41 @@ _F14_RWR_LAMPS: tuple[tuple[str, str, bool], ...] = (
     ("PLT_RWR_AI_LIGHT", "RWR AI LOCK", False),
 )
 _COACH_HIGHLIGHT_ID = 9
+_IR_MISSILE_TOKENS: tuple[str, ...] = (
+    "aim-9",
+    "aim9",
+    "r-73",
+    "r_73",
+    "r-60",
+    "r_60",
+    "r-27t",
+    "r-27et",
+    "r_27t",
+    "r_27et",
+    "magic",
+    "r-550",
+    "pl-5",
+    "pl-8",
+    "python",
+    "iris-t",
+    "asraam",
+    "igla",
+    "stinger",
+    "strela",
+    "fim-92",
+    "9m31",
+    "9m37",
+    "9m39",
+    "mistral",
+    "mim-72",
+)
+
+
+def _append_enum_alert(
+    alerts: list[str], val: int | None, prefix: str, labels: tuple[str, ...]
+) -> None:
+    if val is not None and 0 <= val < len(labels):
+        alerts.append(f"{prefix} {labels[val]}")
 
 
 class WorldSnapshot(StrictModel):
@@ -193,12 +228,15 @@ def _extract_fa18_cockpit(
         alerts.append("Mode A/G")
     if _read_int_field(catalog, memory, "HMD_OFF_BRT") == 0:
         alerts.append("HMD OFF")
-    flaps = _read_int_field(catalog, memory, "FLAP_SW")
-    if flaps in (0, 1, 2):
-        alerts.append(f"Flaps {('FULL', 'HALF', 'AUTO')[flaps]}")
-    disp = _read_int_field(catalog, memory, "CMSD_DISPENSE_SW")
-    if disp in (0, 1, 2):
-        alerts.append(f"Dispenser {('OFF', 'ON', 'BYPASS')[disp]}")
+    _append_enum_alert(
+        alerts, _read_int_field(catalog, memory, "FLAP_SW"), "Flaps", ("FULL", "HALF", "AUTO")
+    )
+    _append_enum_alert(
+        alerts,
+        _read_int_field(catalog, memory, "CMSD_DISPENSE_SW"),
+        "Dispenser",
+        ("OFF", "ON", "BYPASS"),
+    )
     if _read_int_field(catalog, memory, "RWR_LOWER_LT") == 0:
         alerts.append("RWR OFF")
     return alerts, threat
@@ -215,9 +253,12 @@ def _extract_f16_cockpit(
     threat = _apply_rwr_lamps(
         catalog, memory, _F16_RWR_LAMPS, base_threat, alerts, lock_on_any=False
     )
-    m_arm = _read_int_field(catalog, memory, "MASTER_ARM_SW")
-    if m_arm in (0, 1, 2):
-        alerts.append(f"Master Arm {('SIM', 'OFF', 'ARM')[m_arm]}")
+    _append_enum_alert(
+        alerts,
+        _read_int_field(catalog, memory, "MASTER_ARM_SW"),
+        "Master Arm",
+        ("SIM", "OFF", "ARM"),
+    )
     if _read_int_field(catalog, memory, "FCR_PWR_SW") == 0:
         alerts.append("FCR POWER OFF (NO RAD)")
     rf = _read_int_field(catalog, memory, "RF_SW")
@@ -286,16 +327,18 @@ def read_dcs_shot_threat(
     count = int(str(shot.get("count", 1)))
     brg_val = shot.get("bearing_deg")
     brg = float(str(brg_val)) if brg_val is not None else None
+    weapon = str(shot.get("latest_weapon", "") or "missile")
+    shooter = str(shot.get("shooter", "") or "hostile")
+    is_ir = any(tok in weapon.lower() for tok in _IR_MISSILE_TOKENS)
     updates: dict[str, Any] = {
         "missile_launch": True,
-        "radar_lock": True,
+        "ir_threat": base_threat.ir_threat or is_ir,
+        "radar_lock": base_threat.radar_lock if is_ir else True,
         "emitters": max(base_threat.emitters, count),
     }
     if base_threat.bearing_deg is None and brg is not None:
         updates["bearing_deg"] = brg
         updates["bearing_frame"] = "compass"
-    weapon = str(shot.get("latest_weapon", "") or "missile")
-    shooter = str(shot.get("shooter", "") or "hostile")
     return base_threat.model_copy(update=updates), f"MISSILE LAUNCH ({weapon} from {shooter})"
 
 
@@ -305,10 +348,15 @@ def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
         return ""
     snap, ox, oz, oh = loaded
     pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
-    div = nearest_friendly_divert(snap.airbases, ox, oz, oh)
+    fabs = tuple(
+        ab
+        for ab in snap.airbases
+        if snap.own_coalition not in (1, 2) or ab.coalition == snap.own_coalition
+    )
+    div = nearest_friendly_divert(fabs, ox, oz, oh)
     dtxt = (
         f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
-        f"brg {round(float(str(div['bearing_deg']))):03d})."
+        f"brg {round(float(str(div['bearing_deg']))) % 360:03d})."
         if div
         else ""
     )

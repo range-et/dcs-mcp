@@ -3,7 +3,7 @@
   "name": "_get_model",
   "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
   "intent": "Return cached CPU int8 WhisperModel with cpu_threads=2 (so STT never starves DCS/BMS simulation threads) or lazy-load it on first use.",
-  "contract": "STRICT <= 16 lines, ZERO blank lines, ZERO imports. Use importlib, DcsctlError, VOICE_INSTALL_HINT, VoiceModel, Any (all in scope). Signature: def _get_model(self, model_name: VoiceModel) -> Any:. With self._lock: (if self._model is not None and self._loaded_name == model_name: return self._model); try: faster_whisper = importlib.import_module('faster_whisper'); except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc; self._model = faster_whisper.WhisperModel(model_name, device='cpu', compute_type='int8', cpu_threads=2); self._loaded_name = model_name; return self._model.",
+  "contract": "STRICT <= 14 lines, ZERO blank lines, ZERO imports. Use importlib, DcsctlError, VOICE_INSTALL_HINT, VoiceModel, Any (all in scope). Signature: def _get_model(self, model_name: VoiceModel) -> Any:. Hold `with self._lock:` across the ENTIRE body (cache check AND model load!) so concurrent callers never double-load WhisperModel: inside `with self._lock:`, if `self._model is not None and self._loaded_name == model_name:` return `self._model`; `try: faster_whisper = importlib.import_module('faster_whisper')` `except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc`; `self._model = faster_whisper.WhisperModel(model_name, device='cpu', compute_type='int8', cpu_threads=2)`; `self._loaded_name = model_name`; `return self._model`.",
   "check": [
     "def test__get_model(monkeypatch):",
     "    import types",
@@ -19,8 +19,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/_get_model",
     "state": "passed",
-    "timestamp": 1798450974312,
-    "sourceHash": "sha256:a39f264efdb1060d287d07be1b9c4671c25dcac0b94185d44edf3e60142c3c09",
+    "timestamp": 1798473822370,
+    "sourceHash": "sha256:5ed291cffb84fbfcba77fc718518a172102a8ca95a8344adf25c5504770a49b0",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -39,5 +39,5 @@
     "dcsctl/core/errors/DcsctlError"
   ],
   "codeFile": "_get_model.py",
-  "codeHash": "sha256:a39f264efdb1060d287d07be1b9c4671c25dcac0b94185d44edf3e60142c3c09"
+  "codeHash": "sha256:5ed291cffb84fbfcba77fc718518a172102a8ca95a8344adf25c5504770a49b0"
 }

@@ -128,6 +128,18 @@ namespace JokerTelemetry
             }
         }
 
+        private void ClearHudState(bool clearHistory)
+        {
+            _hudTransient = false;
+            _hudBody = string.Empty;
+            _hudTitle = string.Empty;
+            _hudExpiresAt = 0f;
+            if (clearHistory)
+            {
+                _hudHistory.Clear();
+            }
+        }
+
         private void PollHudFiles(float now)
         {
             if (now < _nextHudPollUnscaledTime)
@@ -137,10 +149,7 @@ namespace JokerTelemetry
             _nextHudPollUnscaledTime = now + HudPollIntervalSeconds;
             if (_hudExpiresAt > 0f && now >= _hudExpiresAt)
             {
-                _hudTransient = false;
-                _hudBody = string.Empty;
-                _hudTitle = string.Empty;
-                _hudExpiresAt = 0f;
+                ClearHudState(false);
             }
             try
             {
@@ -167,11 +176,7 @@ namespace JokerTelemetry
                         _hudSeenId = bd.Id;
                         if (bd.TtlSeconds <= 0)
                         {
-                            _hudTransient = false;
-                            _hudBody = string.Empty;
-                            _hudTitle = string.Empty;
-                            _hudHistory.Clear();
-                            _hudExpiresAt = 0f;
+                            ClearHudState(true);
                         }
                         else
                         {
@@ -332,46 +337,45 @@ namespace JokerTelemetry
                 GUI.Label(pr, pillContent, _pillStyle);
                 y += 32f;
             }
-            if (_hudTransient && !string.IsNullOrEmpty(_hudBody))
+            bool transient = _hudTransient && !string.IsNullOrEmpty(_hudBody);
+            if (!transient && _hudHistory.Count == 0)
             {
-                float bw = Mathf.Min(920f, Screen.width - 40f);
-                float bx = (Screen.width - bw) * 0.5f;
+                return;
+            }
+            float bw = Mathf.Min(920f, Screen.width - 40f);
+            float bx = (Screen.width - bw) * 0.5f;
+            string title = string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle;
+            if (transient)
+            {
                 GUIContent bodyContent = new GUIContent(_hudBody);
                 float bodyH = Mathf.Clamp(_bodyStyle.CalcHeight(bodyContent, bw - 8f), 26f, 220f);
-                float totalH = 26f + bodyH + 6f;
-                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
-                string role = ClassifyHudRole(_hudTone, _hudTitle, _hudBody);
-                _titleStyle.normal.textColor = RoleColor(role);
-                _bodyStyle.normal.textColor = RoleColor(role);
-                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
+                GUI.DrawTexture(new Rect(bx, y, bw, 32f + bodyH), _hudBgTex);
+                Color rc = RoleColor(ClassifyHudRole(_hudTone, _hudTitle, _hudBody));
+                _titleStyle.normal.textColor = rc;
+                _bodyStyle.normal.textColor = rc;
+                GUI.Label(new Rect(bx, y, bw, 26f), title, _titleStyle);
                 GUI.Label(new Rect(bx, y + 24f, bw, bodyH + 4f), bodyContent, _bodyStyle);
+                return;
             }
-            else if (_hudHistory.Count > 0)
+            float[] rowHeights = new float[_hudHistory.Count];
+            float totalBodyH = 0f;
+            for (int i = 0; i < _hudHistory.Count; i++)
             {
-                float bw = Mathf.Min(920f, Screen.width - 40f);
-                float bx = (Screen.width - bw) * 0.5f;
-                float[] rowHeights = new float[_hudHistory.Count];
-                float totalBodyH = 0f;
-                for (int i = 0; i < _hudHistory.Count; i++)
-                {
-                    rowHeights[i] = Mathf.Clamp(
-                        _bodyStyle.CalcHeight(new GUIContent(_hudHistory[i].Value), bw - 8f),
-                        22f,
-                        56f);
-                    totalBodyH += rowHeights[i] + 2f;
-                }
-                float totalH = 26f + totalBodyH + 8f;
-                GUI.DrawTexture(new Rect(bx, y, bw, totalH), _hudBgTex);
-                string topRole = _hudHistory[_hudHistory.Count - 1].Key;
-                _titleStyle.normal.textColor = RoleColor(topRole);
-                GUI.Label(new Rect(bx, y, bw, 26f), string.IsNullOrEmpty(_hudTitle) ? "JOKER" : _hudTitle, _titleStyle);
-                float ry = y + 26f;
-                for (int i = 0; i < _hudHistory.Count; i++)
-                {
-                    _bodyStyle.normal.textColor = RoleColor(_hudHistory[i].Key);
-                    GUI.Label(new Rect(bx, ry, bw, rowHeights[i] + 2f), _hudHistory[i].Value, _bodyStyle);
-                    ry += rowHeights[i] + 2f;
-                }
+                rowHeights[i] = Mathf.Clamp(
+                    _bodyStyle.CalcHeight(new GUIContent(_hudHistory[i].Value), bw - 8f),
+                    22f,
+                    56f);
+                totalBodyH += rowHeights[i] + 2f;
+            }
+            GUI.DrawTexture(new Rect(bx, y, bw, 34f + totalBodyH), _hudBgTex);
+            _titleStyle.normal.textColor = RoleColor(_hudHistory[_hudHistory.Count - 1].Key);
+            GUI.Label(new Rect(bx, y, bw, 26f), title, _titleStyle);
+            float ry = y + 26f;
+            for (int i = 0; i < _hudHistory.Count; i++)
+            {
+                _bodyStyle.normal.textColor = RoleColor(_hudHistory[i].Key);
+                GUI.Label(new Rect(bx, ry, bw, rowHeights[i] + 2f), _hudHistory[i].Value, _bodyStyle);
+                ry += rowHeights[i] + 2f;
             }
         }
 

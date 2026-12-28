@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Targeted regression and 100% branch-coverage tests for PR #94 Round-1 review fixes."""
+"""Targeted regression and 100% branch-coverage tests for PR #94 review fixes (R1 & R2)."""
 
 from __future__ import annotations
 
+import importlib
 import sqlite3
+import sys
 import threading
 import time
 import tkinter as tk
@@ -29,6 +31,7 @@ from dcsctl.adapters import (
     tactical,
     trace_store,
     tts,
+    voice,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
@@ -37,6 +40,7 @@ from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.flight_phase import classify_flight_phase
 from dcsctl.core.guided_coach import build_coach_session
+from dcsctl.core.routing_gate import RouteContext, decide_route, match_local_shortcut
 from dcsctl.core.solvers import (
     Kinematics3D,
     PidState,
@@ -49,21 +53,39 @@ from dcsctl.core.solvers import (
 from dcsctl.core.tactical import (
     TacticalAirbase,
     TacticalContact,
+    TacticalEvent,
     TacticalSnapshot,
     _pick_vector_target,
 )
 from dcsctl.core.voice import clean_transcript
+from dcsctl.sims import bms as bms_mod
 from dcsctl.sims.nuclear_option import DEFAULT_BINDINGS, NuclearOptionPlugin
 
 
-def test_solvers_finite_guards_smooth_notch_and_safe_agl() -> None:
+def test_solvers_gcas_wings_level_auto_dodge_and_grid_overflow() -> None:
     st = PidState()
     assert st.last_dispense_s < -1000.0
     bad_wp, st_same = step_waypoint_pid(Kinematics3D(), WaypointTarget(), st, dt_s=float("nan"))
     assert bad_wp.reason == "invalid_telemetry"
     assert st_same == st
 
-    # Smooth continuous bank on notch (no bang-bang flip) and safe +4 deg pitch when AGL is None
+    # GCAS terrain pull-up levels wings (desired_bank_deg == 0.0) before/while climbing
+    gcas_cmd, _ = step_waypoint_pid(
+        Kinematics3D(
+            altitude_msl_ft=250.0,
+            altitude_agl_ft=200.0,
+            heading_deg=0.0,
+            bank_deg=45.0,
+            ias_kt=300.0,
+        ),
+        WaypointTarget(x_m=0.0, z_m=18520.0, altitude_ft=5000.0),
+        st,
+    )
+    assert gcas_cmd.reason == "gcas_pullup"
+    assert gcas_cmd.desired_bank_deg == 0.0
+    assert gcas_cmd.desired_pitch_deg >= 8.0
+
+    # Smooth continuous bank on notch and safe +4 deg pitch when AGL is None
     ctx = FlightContext(airborne=True, heading_deg=90.0)
     kin_notch = Kinematics3D(airborne=True, heading_deg=90.0, altitude_agl_ft=None)
     thr_notch = ThreatState(
@@ -74,21 +96,21 @@ def test_solvers_finite_guards_smooth_notch_and_safe_agl() -> None:
     assert abs(cmd_notch.desired_bank_deg) < 1.0
     assert cmd_notch.desired_pitch_deg == 4.0
 
-    # Non-finite unvalidated kinematics guard in step_auto_dodge
-    kin_nan = Kinematics3D.model_construct(
-        airborne=True, heading_deg=float("nan"), bank_deg=0.0, pitch_deg=0.0, altitude_agl_ft=5000.0
+    # step_auto_dodge requires BOTH ctx.airborne and kin.airborne
+    cmd_gnd, _, st_gnd = step_auto_dodge(
+        FlightContext(airborne=False, heading_deg=90.0), kin_notch, thr_notch, PidState(), now_s=2.0
     )
-    cmd_nan, _, st_nan = step_auto_dodge(ctx, kin_nan, thr_notch, PidState(), now_s=2.0)
-    assert cmd_nan is not None
-    assert cmd_nan.reason == "invalid_telemetry"
-    assert st_nan.dodge_active is False
+    assert cmd_gnd is None
+    assert st_gnd.dodge_active is False
 
-    # Radar grid search tolerates non-numeric plan fields via _as_int fallback
+    # Radar grid search tolerates non-numeric and 'inf' (OverflowError) plan fields
     act_bad, _ = step_radar_grid_search({"count": "bad"}, RadarGridState(), locked=False)
+    act_inf, _ = step_radar_grid_search({"count": "inf"}, RadarGridState(), locked=False)
     assert act_bad["action"] == "search_sweep"
+    assert act_inf["action"] == "search_sweep"
 
 
-def test_nuclear_option_checklists_and_voice_tactical_guards(tmp_path: Path) -> None:
+def test_routing_gate_shortcuts_vector_carrier_and_flight_phase(tmp_path: Path) -> None:
     plug = NuclearOptionPlugin(
         telemetry_path=tmp_path / "t.json",
         bindings={b.name: b for b in DEFAULT_BINDINGS},
@@ -107,33 +129,63 @@ def test_nuclear_option_checklists_and_voice_tactical_guards(tmp_path: Path) -> 
     assert clean_transcript("pop the board") == "pop the board"
     assert clean_transcript("return to the board") == "return to the boat"
 
-    # Sukhumi routes to airbase, NOT Russian bandit via 'su' substring
+    # H2: arbitrary airfields, spaced waypoints, and carrier target preservation
+    assert match_local_shortcut("vector to Kutaisi") == ("vector", "kutaisi")
+    assert match_local_shortcut("vector to WP 2") == ("vector", "wp2")
+    assert match_local_shortcut("vector to carrier") == ("vector", "carrier")
+    assert match_local_shortcut("vector") == ("", "")
+
+    # H1: question/negated checklist routing guards
+    rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
+    assert decide_route("can we skip this step?", True, True, rctx).target == "cloud"
+    assert decide_route("should I cancel the checklist?", True, True, rctx).target == "cloud"
+    assert decide_route("don't cancel the checklist", True, True, rctx).target == "cloud"
+    assert decide_route("stop the checklist", True, True, rctx).local_mode == "checklist"
+    d_how = decide_route("how do I cold start?", True, True, rctx)
+    assert d_how.local_mode == "checklist"
+    assert d_how.shortcut_hint == "start|cold_start|coach"
+
+    # Sukhumi routes to airbase; 'carrier' prefers carrier over closer land airbase
     snap = TacticalSnapshot(
         session="s1",
         model_time_s=10.0,
         own_coalition=2,
-        airbases=(TacticalAirbase(name="Sukhumi-Babushara", coalition=2, x=1000.0, y=0.0, z=0.0),),
+        airbases=(
+            TacticalAirbase(name="Sukhumi-Babushara", coalition=2, x=1000.0, y=0.0, z=0.0),
+            TacticalAirbase(name="CVN-71 Theodore Roosevelt", coalition=2, x=8000.0, y=0.0, z=0.0),
+        ),
         contacts=(
             TacticalContact(name="b1", type_name="Su-27", coalition=1, x=5000.0, y=5000.0, z=0.0),
         ),
     )
     picked = _pick_vector_target(snap, "Sukhumi", 0.0, 0.0)
     assert picked is not None
-    assert picked[0] == "Sukhumi-Babushara"
-    assert picked[1] == "airbase"
+    assert picked[:2] == ("Sukhumi-Babushara", "airbase")
+    picked_cvn = _pick_vector_target(snap, "carrier", 0.0, 0.0)
+    assert picked_cvn is not None
+    assert picked_cvn[:2] == ("CVN-71 Theodore Roosevelt", "airbase")
 
-    # Mission brief mentioning '10 nm' without pipe or with pipe does not trigger WVR
-    p_brief = classify_flight_phase(
-        FlightContext(
-            aircraft="FA-18C_hornet", session="s1", airborne=True, altitude_agl_ft=8000.0
-        ),
-        ThreatState(),
-        tactical_summary="Mission brief: Fly north for 10 nm to waypoint 1",
+    # L4: Mission brief mentioning '10 nm' or 'SAM/Ground' does not falsely trigger WVR/A2G
+    fctx = FlightContext(
+        aircraft="FA-18C_hornet", session="s1", airborne=True, altitude_agl_ft=8000.0
     )
-    assert p_brief.phase == "cruise_nav"
+    assert (
+        classify_flight_phase(
+            fctx, ThreatState(), tactical_summary="Mission brief: Fly north 10 nm to WP1"
+        ).phase
+        == "cruise_nav"
+    )
+    assert (
+        classify_flight_phase(
+            fctx,
+            ThreatState(),
+            tactical_summary="Mission brief: Avoid SAM/Ground threats | No threats.",
+        ).phase
+        == "cruise_nav"
+    )
 
 
-def test_enabled_sims_gating_ops_tool_and_semantic_step_picker(
+def test_enabled_sims_offline_fallback_and_bms_vector(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(sim_registry, "list_active_sim_controls", lambda *_a, **_k: None)
@@ -143,6 +195,53 @@ def test_enabled_sims_gating_ops_tool_and_semantic_step_picker(
     with pytest.raises(DcsctlError, match="No active simulator session"):
         dcs_tools.get_vector(tmp_path, "bandit", enabled_sims=("nuclear_option",))
 
+    # H4: offline DCS identity falls back to active BMS/NO controls (and keeps DCS offline if none)
+    monkeypatch.setattr(
+        dcs_tools, "identity", lambda _p: {"aircraft": "FA-18C_hornet", "session": "offline"}
+    )
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: [])
+    monkeypatch.setattr(dcs_tools, "load_keybind_map", lambda _p, _ac: {})
+    offline_dcs = dcs_tools.browse_command_tree(tmp_path)
+    assert offline_dcs["aircraft"] == "FA-18C_hornet"
+    monkeypatch.setattr(
+        sim_registry,
+        "list_active_sim_controls",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "bms-3d-1",
+            "commands": [{"label": "Landing Gear", "category": "Gear"}],
+        },
+    )
+    live_bms = dcs_tools.browse_command_tree(tmp_path)
+    assert live_bms["session"] == "bms-3d-1"
+
+    # M2: BMS in-3D with no contacts returns BMS dict instead of raising DCS error
+    monkeypatch.setattr(
+        tactical,
+        "fetch_tactical_snapshot",
+        lambda _p: (_ for _ in ()).throw(DcsctlError("DCS offline")),
+    )
+    monkeypatch.setattr(
+        sim_registry,
+        "load_plugin",
+        lambda _s: types.SimpleNamespace(
+            active_vector=lambda _t: {
+                "found": False,
+                "in_3d": True,
+                "session": "bms-3d-2",
+                "summary": "No active BMS steerpoint or RWR emitter bearing available.",
+            }
+        ),
+    )
+    bms_vec = dcs_tools.get_vector(tmp_path, "bandit")
+    assert bms_vec["sim"] == "bms"
+    assert bms_vec["session"] == "bms-3d-2"
+    assert bms_vec["found"] is False
+
+
+def test_ops_tool_guards_and_semantic_step_picker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = ChatStore(tmp_path)
     s_nodir = ChatSettings(dcs_dir="", cockpit_commands=True)
     store.save_settings(s_nodir)
@@ -154,26 +253,49 @@ def test_enabled_sims_gating_ops_tool_and_semantic_step_picker(
         sim_assistant._ops_tool(
             store, s_nodir, "spawn_aircraft", {"aircraft": "MiG-29A"}, threading.Event()
         )
+    s_dir = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    store.save_settings(s_dir)
+    for bad_dist in (True, "not-a-number"):
+        with pytest.raises(ValueError, match="numeric distance_nm"):
+            sim_assistant._ops_tool(
+                store,
+                s_dir,
+                "spawn_aircraft",
+                {"aircraft": "MiG-29A", "distance_nm": bad_dist},
+                threading.Event(),
+            )
+    for act, ut in (
+        ("do_it", "do not do it"),
+        ("next", "should we go to the next step?"),
+        ("skip", "can we skip this step?"),
+        ("cancel", "should I cancel the checklist?"),
+        ("cancel", "don't cancel the checklist"),
+    ):
+        with pytest.raises(ValueError, match="question or negated"):
+            sim_assistant._ops_tool(
+                store, s_dir, "coach_procedure", {"action": act}, threading.Event(), "c", ut
+            )
     with pytest.raises(ValueError, match="question or negated"):
         sim_assistant._ops_tool(
             store,
-            s_nodir,
-            "coach_procedure",
-            {"action": "do_it"},
-            threading.Event(),
-            "c",
-            "do not do it",
-        )
-    with pytest.raises(ValueError, match="question or negated"):
-        sim_assistant._ops_tool(
-            store,
-            s_nodir,
+            s_dir,
             "highlight_switch",
             {"query": "Master Arm"},
             threading.Event(),
             "c",
             "don't highlight master arm",
         )
+    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Cancelled.")
+    out_cancel, _ = sim_assistant._ops_tool(
+        store,
+        s_dir,
+        "coach_procedure",
+        {"action": "cancel"},
+        threading.Event(),
+        "c",
+        "stop coaching",
+    )
+    assert out_cancel == "Cancelled."
 
     called_kw: list[dict[str, Any]] = []
 
@@ -206,10 +328,10 @@ def test_enabled_sims_gating_ops_tool_and_semantic_step_picker(
     )
 
 
-def test_highlight_trace_tts_sapi_and_solver_runner_edge_branches(
+def test_highlight_and_trace_store_schema_resilience(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # highlight.auto_box_control does not cache empty load_aircraft_clickable results
+    # M3: highlight.auto_box_control handles empty and OSError from load_aircraft_clickable
     highlight._CLICKABLE_CACHE.clear()
     monkeypatch.setattr(
         dcs_runtime,
@@ -217,17 +339,20 @@ def test_highlight_trace_tts_sapi_and_solver_runner_edge_branches(
         lambda _p: {"phase": "simulation", "multiplayer": "false", "real_time": "1.0"},
     )
     monkeypatch.setattr(
-        dcs_runtime,
-        "find_install",
-        lambda: types.SimpleNamespace(path=str(tmp_path)),
+        dcs_runtime, "find_install", lambda: types.SimpleNamespace(path=str(tmp_path))
     )
     monkeypatch.setattr(highlight, "load_aircraft_clickable", lambda *_a: ())
     assert highlight.auto_box_control(tmp_path, "FA-18C_hornet", "Master Arm") == ""
     assert (str(tmp_path), "FA-18C_hornet") not in highlight._CLICKABLE_CACHE
+    monkeypatch.setattr(
+        highlight,
+        "load_aircraft_clickable",
+        lambda *_a: (_ for _ in ()).throw(OSError("unreadable")),
+    )
+    assert highlight.auto_box_control(tmp_path, "FA-18C_hornet", "Master Arm") == ""
 
-    # trace_store._ensure_schema handles duplicate column name and re-raises other OperationalError
+    # H6: trace_store._ensure_schema handles duplicate col, other OperationalError, & recreated DB
     store = ChatStore(tmp_path / "ts")
-    trace_store._MIGRATED_DBS.discard(str(store.path))
     with store.connect() as db:
         db.execute(
             "CREATE TABLE llm_usage(seq INTEGER PRIMARY KEY, provider TEXT, model TEXT, "
@@ -258,8 +383,6 @@ def test_highlight_trace_tts_sapi_and_solver_runner_edge_branches(
     monkeypatch.setattr(store, "connect", lambda: _DupConn(orig_connect()))
     trace_store._ensure_schema(store)
 
-    trace_store._MIGRATED_DBS.discard(str(store.path))
-
     class _ErrConn(_DupConn):
         def execute(self, sql: str, *a: Any) -> Any:
             if sql.startswith("ALTER TABLE"):
@@ -270,46 +393,83 @@ def test_highlight_trace_tts_sapi_and_solver_runner_edge_branches(
     with pytest.raises(sqlite3.OperationalError, match="disk I/O error"):
         trace_store._ensure_schema(store)
     monkeypatch.setattr(store, "connect", orig_connect)
-    trace_store._MIGRATED_DBS.discard(str(store.path))
+    store.path.unlink()
+    trace_store._ensure_schema(store)
+    assert store.path.is_file()
     assert trace_store.classify_llm_tier("openrouter", "mistralai/mistral-large-123b") == "frontier"
 
-    # SpeechQueue.speak_next aborts if interrupt() increments _gen right after pop
-    spoken: list[str] = []
-    backend = types.SimpleNamespace(speak=spoken.append, interrupt=lambda: None)
-    sq = tts.SpeechQueue(backend=backend)
-    sq.enqueue("Stale callout")
-    real_lock = sq._lock
-    exits = 0
 
-    class _RaceLock:
-        def __enter__(self) -> None:
-            real_lock.acquire()
+def test_voice_lock_and_tts_barge_in_race(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # H5: FasterWhisperTranscriber._get_model holds self._lock across model construction
+    tr = voice.FasterWhisperTranscriber()
+    lock_held: list[bool] = []
 
-        def __exit__(self, *_a: Any) -> None:
-            nonlocal exits
-            exits += 1
-            if exits == 1:
-                sq._gen += 1
-            real_lock.release()
+    class _LockedModel:
+        def __init__(self, *_a: Any, **_k: Any) -> None:
+            lock_held.append(tr._lock.locked())
 
-    sq._lock = _RaceLock()  # type: ignore[assignment]
-    assert sq.speak_next() == ""
-    assert spoken == []
+    monkeypatch.setattr(
+        importlib, "import_module", lambda _n: types.SimpleNamespace(WhisperModel=_LockedModel)
+    )
+    tr._get_model("tiny.en")
+    assert lock_held == [True]
+
+    # H7: SpeechQueue atomic _cancel_armed prevents speak() from wiping concurrent interrupt()
+    monkeypatch.setattr(sys, "platform", "win32")
+    sapi_called: list[str] = []
+
+    def _record_sapi(_w: Any, text: str, *_a: Any, **_k: Any) -> bool:
+        sapi_called.append(text)
+        return True
+
+    monkeypatch.setattr(tts, "speak_with_persistent_sapi", _record_sapi)
+    wsb = tts.WindowsSapiBackend(female=True)
+    wsb._worker = types.SimpleNamespace(cancel=lambda: None)  # type: ignore[assignment]
+    sq_w = tts.SpeechQueue(backend=wsb)
+    orig_wsb_speak = wsb.speak
+
+    def _raced_wsb_speak(text: str) -> None:
+        sq_w.interrupt(clear_queue=False)
+        orig_wsb_speak(text)
+
+    wsb.speak = _raced_wsb_speak  # type: ignore[method-assign]
+    sq_w.enqueue("Interrupted before SAPI")
+    sq_w.speak_next()
+    assert sapi_called == []
+    orig_wsb_speak("Direct SAPI")
+    assert sapi_called == ["Direct SAPI"]
+
+    fb_called: list[str] = []
+    fb = types.SimpleNamespace(speak=fb_called.append, interrupt=lambda: None)
+    kb = tts.KokoroBackend(model_dir=tmp_path, fallback=fb)
+    sq_k = tts.SpeechQueue(backend=kb)
+    orig_kb_speak = kb.speak
+
+    def _raced_kb_speak(text: str) -> None:
+        sq_k.interrupt(clear_queue=False)
+        orig_kb_speak(text)
+
+    kb.speak = _raced_kb_speak  # type: ignore[method-assign]
+    sq_k.enqueue("Interrupted before Kokoro")
+    sq_k.speak_next()
+    assert fb_called == []
+    orig_kb_speak("Direct Kokoro")
+    assert fb_called == ["Direct Kokoro"]
 
 
-def test_sapi_close_and_solver_runner_edge_branches(
+def test_sapi_close_radar_grid_and_checklist_cancel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # PersistentSapiWorker.close closes streams and waits on process
+    # PersistentSapiWorker.close suppresses OSError on stream close and waits on process
     closed: list[str] = []
-    fake_stream = types.SimpleNamespace(
+    bad_stream = types.SimpleNamespace(
         write=lambda _s: 1,
         flush=lambda: None,
-        close=lambda: closed.append("stream"),
+        close=lambda: (_ for _ in ()).throw(OSError("broken pipe")),
     )
     fake_proc = types.SimpleNamespace(
-        stdin=fake_stream,
-        stdout=fake_stream,
+        stdin=bad_stream,
+        stdout=bad_stream,
         poll=lambda: None,
         terminate=lambda: closed.append("term"),
         wait=lambda timeout=0.5: closed.append(f"wait:{timeout}"),
@@ -317,13 +477,19 @@ def test_sapi_close_and_solver_runner_edge_branches(
     sw = sapi_worker.PersistentSapiWorker()
     sw._proc = fake_proc  # type: ignore[assignment]
     sw.close()
-    assert closed == ["stream", "stream", "term", "wait:0.5"]
+    assert closed == ["term", "wait:0.5"]
 
-    # solver_runner: non-Hornet lock state, immediate stop, stop during wait, and post-attempt lock
-    assert solver_runner._read_dcs_lock_state(tmp_path, "F-16C_50", "s1") is False
+    # M4: execute_checklist_auto aborts immediately when stop is set mid-checklist
     settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    coach = build_coach_session("FA-18C_hornet", "aa_lock", "s1", mode="auto")
+    assert coach is not None
     stopped = threading.Event()
     stopped.set()
+    with pytest.raises(InterruptedError, match="Command cancelled"):
+        flight_engineer.execute_checklist_auto(settings, coach, stopped)
+
+    # M1: solver_runner forwards target_index & elev_pulses to handle_checklist_tool
+    assert solver_runner._read_dcs_lock_state(tmp_path, "F-16C_50", "s1") is False
     r_stop = solver_runner.run_dcs_radar_grid_lock(settings, "FA-18C_hornet", "s1", stopped)
     assert r_stop["attempts"] == 0
 
@@ -353,7 +519,13 @@ def test_sapi_close_and_solver_runner_edge_branches(
             ),
         ),
     )
-    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Executed")
+    seen_args: list[dict[str, Any]] = []
+
+    def _record_checklist(_s: Any, args: dict[str, Any], _st: Any) -> str:
+        seen_args.append(dict(args))
+        return "Executed"
+
+    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", _record_checklist)
     seq_post = iter([{"LS_LOCK": 0}, {"LS_LOCK": 1}])
     monkeypatch.setattr(
         world_state.get_world_engine(), "read_dcs_bios_values", lambda *_a: next(seq_post)
@@ -361,13 +533,88 @@ def test_sapi_close_and_solver_runner_edge_branches(
     stop_wait = threading.Event()
     monkeypatch.setattr(stop_wait, "wait", lambda _t=None: True)
     r_post = solver_runner.run_dcs_radar_grid_lock(
-        settings, "FA-18C_hornet", "s1", stop_wait, max_attempts=3
+        settings, "FA-18C_hornet", "s1", stop_wait, target_index=2, max_attempts=3
     )
     assert r_post["locked"] is True
     assert r_post["attempts"] == 1
+    assert seen_args[0]["procedure"] == "aa_lock"
+    assert seen_args[0]["target_index"] == 2
+    assert isinstance(seen_args[0]["elev_pulses"], int)
 
 
-def test_world_state_hud_overlay_and_chat_ui_poll_guards(
+def test_world_state_ir_shot_coalition_filter_and_bms_wrap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # H3: read_dcs_shot_threat classifies IR missiles as ir_threat=True, radar_lock=False
+    ir_snap = TacticalSnapshot(
+        session="s1",
+        model_time_s=20.0,
+        own_coalition=2,
+        player_name="Player",
+        contacts=(
+            TacticalContact(name="b1", type_name="MiG-29A", coalition=1, x=1000.0, y=5000.0, z=0.0),
+        ),
+        events=(
+            TacticalEvent(
+                event_id=1,
+                kind="SHOT",
+                model_time_s=19.0,
+                initiator="b1",
+                target="Player",
+                weapon="R-73",
+            ),
+        ),
+        airbases=(
+            TacticalAirbase(name="RedBase", coalition=1, x=500.0, y=0.0, z=0.0),
+            TacticalAirbase(name="BlueBase", coalition=2, x=5000.0, y=0.0, z=-1.0),
+        ),
+    )
+    monkeypatch.setattr(
+        world_state, "_load_fresh_tactical_snapshot", lambda _p, _st: (ir_snap, 0.0, 0.0, 0.0)
+    )
+    thr_ir, alert_ir = world_state.read_dcs_shot_threat(tmp_path, {}, ThreatState())
+    assert thr_ir.missile_launch is True
+    assert thr_ir.ir_threat is True
+    assert thr_ir.radar_lock is False
+    assert "R-73" in alert_ir
+    dodge_ir, _, _ = step_auto_dodge(
+        FlightContext(airborne=True, heading_deg=0.0),
+        Kinematics3D(airborne=True, heading_deg=0.0, altitude_agl_ft=5000.0),
+        thr_ir,
+        PidState(),
+        now_s=20.0,
+    )
+    assert dodge_ir is not None
+    assert dodge_ir.throttle_cmd == 0.35
+    assert dodge_ir.reason == "auto_dodge_ir_break"
+
+    # L2: _parse_dcs_tactical_file filters enemy airbases and wraps 359.99 deg to 000
+    t_str = world_state._parse_dcs_tactical_file(tmp_path, {})
+    assert "BlueBase" in t_str
+    assert "RedBase" not in t_str
+    assert "brg 000" in t_str
+
+    # L2 & M2: BMS active_vector in-3D empty and RWR bearing wrap (% 360)
+    fd = bms_mod.BmsFlightData()
+    fd.hsiBits = bms_mod.HSIBIT_FLYING
+    fd.RwrObjectCount = 1
+    fd.RWRsymbol[0] = 29
+    fd.bearing[0] = -0.001
+    fd.lethality[0] = 1.0
+    fd.selected[0] = 1
+    assert "brg 000" in bms_mod.format_rwr_picture(fd, 0.0)
+    fd_empty = bms_mod.BmsFlightData()
+    fd_empty.hsiBits = bms_mod.HSIBIT_FLYING
+    plug_bms = bms_mod.BmsSimPlugin(
+        reader=lambda name, _sz: bytes(fd_empty) if name == bms_mod.SHM_FLIGHT_DATA else None
+    )
+    vec_empty = plug_bms.active_vector("bandit")
+    assert vec_empty["found"] is False
+    assert vec_empty["in_3d"] is True
+    assert vec_empty["session"] == "bms-3d-1"
+
+
+def test_world_engine_hud_overlay_and_chat_ui_poll_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # WorldEngine._get_bios_catalog caches non-None catalogs
@@ -395,7 +642,7 @@ def test_world_state_hud_overlay_and_chat_ui_poll_guards(
     )
     assert ctrl.poll_progress(tmp_path, FlightContext(aircraft="FA-18C_hornet", session="s1")) == ""
 
-    # HudOverlay: pre-window render guard, missing banner_frame, and persistent history restore
+    # HudOverlay: pre-window render guard, hidden row text clear, and persistent history restore
     class _FakeVar:
         def __init__(self, value: str = "") -> None:
             self._v = value

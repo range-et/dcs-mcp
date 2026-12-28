@@ -663,6 +663,43 @@ def _extract_ded_notes(fd: BmsFlightData, fd2: BmsFlightData2 | None) -> tuple[s
     return tuple(notes)
 
 
+def _format_bms_vector(  # noqa: PLR0913 - compact shared vector builder for RWR and STPT
+    label: str,
+    kind: str,
+    bearing_deg: float,
+    own_hdg: float,
+    session: str,
+    *,
+    range_nm: float | None = None,
+    kias: float | None = None,
+) -> dict[str, object]:
+    brg = round(bearing_deg) % 360
+    delta = round((bearing_deg - own_hdg + 540.0) % 360.0 - 180.0)
+    tdir = "on nose" if abs(delta) < 8 else ("right" if delta > 0 else "left")
+    clk = (round(delta / 30.0) % 12) or 12
+    turn_txt = "dead ahead" if tdir == "on nose" else f"turn {tdir} {abs(delta)} deg"
+    out: dict[str, object] = {
+        "found": True,
+        "in_3d": True,
+        "session": session,
+        "label": label,
+        "kind": kind,
+        "bearing_deg": brg,
+        "turn_deg": delta,
+        "turn_dir": tdir,
+        "clock": clk,
+    }
+    if range_nm is not None:
+        eta = round((range_nm / kias) * 60.0, 1) if (kias is not None and kias >= 40.0) else None
+        eta_txt = f", ETA {eta:.1f} min" if eta is not None else ""
+        out["range_nm"] = range_nm
+        out["eta_min"] = eta
+        out["summary"] = f"{label}: heading {brg:03d} ({turn_txt}), {range_nm:.1f} NM{eta_txt}."
+    else:
+        out["summary"] = f"Priority RWR emitter: heading {brg:03d} ({turn_txt}, {clk} o'clock)."
+    return out
+
+
 def format_rwr_picture(fd: BmsFlightData, heading_deg: float | None = None) -> str:
     """Format active Falcon BMS RWR emitters with decoded symbols into clock/bearing brevity."""
     count = max(0, min(int(fd.RwrObjectCount), MAX_RWR_OBJECTS))
@@ -680,7 +717,7 @@ def format_rwr_picture(fd: BmsFlightData, heading_deg: float | None = None) -> s
             "LAUNCH" if fd.missileLaunch[idx] else ("LOCK" if fd.missileActivity[idx] else "SEARCH")
         )
         sym = _rwr_symbol_label(int(fd.RWRsymbol[idx]), idx)
-        items.append(f"{sym} ({tag}): {clk} o'clock (brg {round(brg):03d})")
+        items.append(f"{sym} ({tag}): {clk} o'clock (brg {round(brg) % 360:03d})")
     return "; ".join(items[:6]) if items else "RWR clear: no valid emitter bearings."
 
 
@@ -1213,58 +1250,39 @@ class BmsSimPlugin:
         """Compute instant heading, turn, range, and ETA for active BMS STPT or RWR emitter."""
         fd = self._read_3d_flight_data()
         if fd is None:
-            return {"found": False, "target": target, "summary": "Falcon BMS is not in 3D flight."}
+            return {
+                "found": False,
+                "in_3d": False,
+                "target": target,
+                "summary": "Falcon BMS is not in 3D flight.",
+            }
         hdg = _resolve_heading(fd)
         own_hdg = hdg if hdg is not None else 0.0
+        sess = f"bms-3d-{self._session_seq or 1}"
         q = target.strip().lower()
         want_rwr = any(k in q for k in ("bandit", "threat", "rwr", "bogey", "hostile", "enemy"))
         if want_rwr:
             threat = _extract_threat(fd, None, None)
             if threat.bearing_deg is not None:
-                brg = round(threat.bearing_deg) % 360
-                delta = round((threat.bearing_deg - own_hdg + 540.0) % 360.0 - 180.0)
-                tdir = "on nose" if abs(delta) < 8 else ("right" if delta > 0 else "left")
-                clk = (round(delta / 30.0) % 12) or 12
-                turn_txt = "dead ahead" if tdir == "on nose" else f"turn {tdir} {abs(delta)} deg"
-                rwr_msg = f"Priority RWR emitter: heading {brg:03d} ({turn_txt}, {clk} o'clock)."
-                return {
-                    "found": True,
-                    "label": "Priority RWR Emitter",
-                    "kind": "rwr",
-                    "bearing_deg": brg,
-                    "turn_deg": delta,
-                    "turn_dir": tdir,
-                    "clock": clk,
-                    "summary": rwr_msg,
-                }
+                return _format_bms_vector(
+                    "Priority RWR Emitter", "rwr", threat.bearing_deg, own_hdg, sess
+                )
         stpt_dist = _finite_float(fd.distanceToBeacon)
         stpt_brg = _finite_float(fd.bearingToBeacon)
         if stpt_dist is not None and stpt_dist > 0.0 and stpt_brg is not None:
-            brg_f = stpt_brg % 360.0
-            brg = round(brg_f) % 360
-            rng = round(stpt_dist, 1)
-            delta = round((brg_f - own_hdg + 540.0) % 360.0 - 180.0)
-            tdir = "on nose" if abs(delta) < 8 else ("right" if delta > 0 else "left")
-            clk = (round(delta / 30.0) % 12) or 12
-            spd = _finite_float(fd.kias)
-            eta = round((rng / spd) * 60.0, 1) if (spd is not None and spd >= 40.0) else None
-            turn_txt = "dead ahead" if tdir == "on nose" else f"turn {tdir} {abs(delta)} deg"
-            eta_txt = f", ETA {eta:.1f} min" if eta is not None else ""
-            stpt_msg = f"Active Steerpoint: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{eta_txt}."
-            return {
-                "found": True,
-                "label": "Active Steerpoint",
-                "kind": "steerpoint",
-                "bearing_deg": brg,
-                "range_nm": rng,
-                "turn_deg": delta,
-                "turn_dir": tdir,
-                "clock": clk,
-                "eta_min": eta,
-                "summary": stpt_msg,
-            }
+            return _format_bms_vector(
+                "Active Steerpoint",
+                "steerpoint",
+                stpt_brg % 360.0,
+                own_hdg,
+                sess,
+                range_nm=round(stpt_dist, 1),
+                kias=_finite_float(fd.kias),
+            )
         return {
             "found": False,
+            "in_3d": True,
+            "session": sess,
             "target": target,
             "summary": "No active BMS steerpoint or RWR emitter bearing available.",
         }

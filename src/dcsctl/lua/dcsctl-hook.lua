@@ -720,7 +720,7 @@ local function incoming_missile(self_data, world_objs)
     objs = res
   end
   if missile_tracks.session ~= state.session then missile_tracks = {session=state.session, seen={}} end
-  local prev_seen, next_seen = missile_tracks.seen, {}
+  local prev_seen, next_seen, mt = missile_tracks.seen, {}, api.getModelTime()
   local count, best_dist, best_az, best_name = 0, math.huge, nil, ''
   for id, obj in pairs(objs) do
     if type(obj) == 'table' and type(obj.Type) == 'table'
@@ -735,9 +735,10 @@ local function incoming_missile(self_data, world_objs)
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
         if dist <= 35000 then
           local key = tostring(id)
-          next_seen[key] = dist
-          local prev_d = prev_seen[key]
-          local closing = (prev_d ~= nil and dist < prev_d - 60.0)
+          next_seen[key] = {d=dist, t=mt}
+          local prev = prev_seen[key]
+          local dt = (prev ~= nil and finite(mt)) and (mt - prev.t) or 0
+          local closing = prev ~= nil and dt > 0.05 and ((prev.d - dist) / dt) >= 60.0
           if closing then
             count = count + 1
             if dist < best_dist then

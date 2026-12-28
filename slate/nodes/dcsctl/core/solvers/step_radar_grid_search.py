@@ -1,10 +1,4 @@
-def step_radar_grid_search(
-    radar_plan: dict[str, object],
-    state: RadarGridState,
-    *,
-    locked: bool,
-    has_aa_radar: bool = True,
-) -> tuple[dict[str, object], RadarGridState]:
+def step_radar_grid_search(radar_plan: dict[str, object], state: RadarGridState, *, locked: bool, has_aa_radar: bool = True) -> tuple[dict[str, object], RadarGridState]:
     if not has_aa_radar:
         nxt = state.model_copy(update={'exhausted': True, 'diagnosis': 'No A/A fire-control radar equipped; use optical gunsight.'})
         return ({'action': 'no_radar', 'diagnosis': nxt.diagnosis}, nxt)
@@ -15,7 +9,7 @@ def step_radar_grid_search(
     def _as_int(v: object, default: int) -> int:
         try:
             return int(float(str(v)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return default
 
     count = _as_int(radar_plan.get('count', 0), 0)
