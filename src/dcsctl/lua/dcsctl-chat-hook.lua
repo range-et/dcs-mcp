@@ -7,6 +7,10 @@ local strata = {
   ['strata-info'] = '0x3586E8ff',
   ['strata-success'] = '0x2FA35Eff',
   ['strata-warning'] = '0xE0A419ff',
+  ['strata-hud-pilot'] = '0x5CE1F6ff',
+  ['strata-hud-cmd'] = '0xF5B938ff',
+  ['strata-hud-joker'] = '0x7CE0A0ff',
+  ['strata-hud-alert'] = '0xF25C54ff',
 }
 -- END GENERATED MONAD
 -- SPDX-License-Identifier: GPL-3.0-or-later
@@ -112,6 +116,7 @@ end
 
 local function wrapHudText(text, maxCols, maxLines)
     local out, cur = {}, ''
+    local truncated = false
     for word in text:gmatch('%S+') do
         if #cur == 0 then
             cur = word
@@ -119,13 +124,30 @@ local function wrapHudText(text, maxCols, maxLines)
             cur = cur .. ' ' .. word
         else
             out[#out + 1] = cur
-            if #out >= maxLines then return table.concat(out, '\n'), #out end
+            if #out >= maxLines then
+                truncated = true
+                cur = ''
+                break
+            end
             cur = word
         end
     end
-    if #cur > 0 then out[#out + 1] = cur end
-    if #out == 0 then return '', 1 end
-    return table.concat(out, '\n'), #out
+    if #cur > 0 then
+        if #out < maxLines then
+            out[#out + 1] = cur
+        else
+            truncated = true
+        end
+    end
+    if #out == 0 then return '', 1, {''} end
+    if truncated then
+        local last = out[#out]
+        if #last + 3 > maxCols then
+            last = truncateUtf8(last, math.max(1, maxCols - 3)):gsub('%s+$', '')
+        end
+        out[#out] = last .. '...'
+    end
+    return table.concat(out, '\n'), #out, out
 end
 
 local function classifyHudRole(tone, title, body)
@@ -156,41 +178,53 @@ local function showHud(tone, title, body, ttl)
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
     if skin then hudTitle:setSkin(skin) end
     local cleanTitle = (title and #title > 0) and title:gsub('[\r\n]+', ' ') or 'JOKER'
-    local cleanBody = (body or ''):gsub('[\r\n]+', ' ')
+    local rawBody = (body or ''):gsub('%s*%[Debug%].*$', '')
+    local cleanBody = rawBody:gsub('[\r\n]+', ' '):gsub('%s+', ' '):match('^%s*(.-)%s*$') or ''
     if #cleanBody > 480 then cleanBody = truncateUtf8(cleanBody, 477):gsub('%s+$', '') .. '...' end
     local persist = (ttl or 18) >= 120
     local role = classifyHudRole(tone, cleanTitle, cleanBody)
+    local rowCols = math.max(82, math.floor((hudW - 36) / 9.2))
     if persist then
-        local wrapped = wrapHudText(cleanBody, 84, 5)
+        local wrapped = wrapHudText(cleanBody, rowCols, 5)
         hudLines[#hudLines + 1] = cleanTitle .. ': ' .. wrapped
         while #hudLines > 10 do table.remove(hudLines, 1) end
-        local rowText, rowLineCount = wrapHudText(cleanTitle .. ': ' .. cleanBody, 86, 2)
-        hudEntries[#hudEntries + 1] = {role = role, text = rowText, lines = rowLineCount}
+        local rowText, rowLineCount, rowLineList = wrapHudText(cleanTitle .. ': ' .. cleanBody, rowCols, 4)
+        hudEntries[#hudEntries + 1] = {role = role, text = rowText, lines = rowLineCount, lineList = rowLineList}
         while #hudEntries > 6 do table.remove(hudEntries, 1) end
+        local totalLines = 0
+        for _, e in ipairs(hudEntries) do totalLines = totalLines + e.lines end
+        while #hudEntries > 1 and totalLines > 12 do
+            totalLines = totalLines - hudEntries[1].lines
+            table.remove(hudEntries, 1)
+        end
         hudTitle:setText(truncateUtf8(cleanTitle, 80))
         hudBody:setText(table.concat(hudLines, '\n'))
         scrollHudToLatest()
         if hudRows and #hudRows > 0 then
+            hudTitle:setVisible(false)
             hudBody:setVisible(false)
-            local y = 32
-            for idx = 1, #hudRows do
-                local w = hudRows[idx]
-                local entry = hudEntries[idx]
-                if entry then
-                    local rh = entry.lines * 20 + 6
-                    local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
+            local y = 6
+            local rIdx = 1
+            for eIdx = 1, #hudEntries do
+                local entry = hudEntries[eIdx]
+                local rskin = hudRowSkins and (hudRowSkins[entry.role] or hudRowSkins.joker)
+                local lines = entry.lineList or {entry.text}
+                for lIdx = 1, #lines do
+                    if rIdx > #hudRows then break end
+                    local w = hudRows[rIdx]
                     if rskin then w:setSkin(rskin) end
-                    w:setBounds(14, y, hudW - 28, rh)
-                    w:setText(entry.text)
+                    w:setBounds(14, y, hudW - 28, 21)
+                    w:setText(lines[lIdx])
                     w:setVisible(true)
-                    y = y + rh + 2
-                else
-                    w:setVisible(false)
+                    y = y + 21
+                    rIdx = rIdx + 1
                 end
+                y = y + 3
             end
-            hudWindow:setBounds(hudX, 46, hudW, math.max(76, y + 8))
-            hudTitle:setBounds(14, 6, hudW - 28, 24)
-            hudTitle:setVisible(true)
+            for idx = rIdx, #hudRows do
+                hudRows[idx]:setVisible(false)
+            end
+            hudWindow:setBounds(hudX, 46, hudW, math.max(36, y + 4))
             hudWindow:setVisible(true)
             hudExpires = 0
             return
@@ -239,7 +273,7 @@ local function pollStatus()
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
     if skin then statusLabel:setSkin(skin) end
     local displayText = text:gsub('_hornet', ''):gsub('_50', ''):gsub('_', ' ')
-    statusLabel:setText(truncateUtf8(displayText, 96))
+    statusLabel:setText(truncateUtf8(displayText, 116))
     statusLabel:setVisible(true)
     statusWindow:setVisible(true)
 end
@@ -457,7 +491,7 @@ local function create()
         local ok, w = pcall(dxgui.GetScreenSize)
         if ok and type(w) == 'number' and w >= 800 then sw = w end
     end
-    hudW = math.min(920, sw - 80)
+    hudW = (sw >= 2400) and math.min(1120, sw - 80) or math.min(920, sw - 80)
     hudX = math.max(20, math.floor((sw - hudW) / 2))
     hudWindow = Window.new(hudX, 46, hudW, 84, '')
     hudWindow:setSkin(Skin.windowSkinChatMin())
@@ -472,7 +506,7 @@ local function create()
     hudBody:setMultiline(true)
     hudBody:setTextWrapping(true)
     hudBody:setReadOnly(true)
-    local statusW = math.min(560, sw - 80)
+    local statusW = (sw >= 2400) and math.min(720, sw - 80) or math.min(560, sw - 80)
     local statusX = math.max(20, math.floor((sw - statusW) / 2))
     statusWindow = Window.new(statusX, 12, statusW, 28, '')
     statusWindow:setSkin(Skin.windowSkinChatMin())
@@ -519,10 +553,10 @@ local function create()
     hudWindow:insertWidget(hudBody)
     hudRowSkins = {}
     local rowColors = {
-        pilot = strata['strata-text-primary'],
-        cmd = strata['strata-warning'],
-        joker = strata['strata-success'],
-        alert = strata['strata-warning'],
+        pilot = strata['strata-hud-pilot'],
+        cmd = strata['strata-hud-cmd'],
+        joker = strata['strata-hud-joker'],
+        alert = strata['strata-hud-alert'],
         info = strata['strata-info'],
     }
     for role, color in pairs(rowColors) do
@@ -540,9 +574,9 @@ local function create()
         hudRowSkins[role] = rs
     end
     hudRows = {}
-    for idx = 1, 6 do
+    for idx = 1, 12 do
         local rw = Static.new('')
-        rw:setBounds(14, 32 + (idx - 1) * 24, hudW - 28, 22)
+        rw:setBounds(14, 6 + (idx - 1) * 21, hudW - 28, 21)
         rw:setSkin(hudRowSkins.joker)
         rw:setVisible(false)
         hudWindow:insertWidget(rw)

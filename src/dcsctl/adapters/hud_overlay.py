@@ -38,10 +38,10 @@ _TONE_COLOR: dict[HudTone, str] = {
 }
 
 _ROLE_COLOR: dict[str, str] = {
-    "pilot": "#5CE1F6",
-    "cmd": "#F5B938",
-    "joker": "#7CE0A0",
-    "alert": "#F25C54",
+    "pilot": MONAD_DARK["strata-hud-pilot"],
+    "cmd": MONAD_DARK["strata-hud-cmd"],
+    "joker": MONAD_DARK["strata-hud-joker"],
+    "alert": MONAD_DARK["strata-hud-alert"],
     "info": MONAD_DARK["strata-info"],
 }
 

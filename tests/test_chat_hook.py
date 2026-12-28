@@ -524,7 +524,8 @@ def test_hud_infer_tone_distinguishes_warn_error_and_ok(chat_lua: Any) -> None:
 @pytest.mark.parametrize(
     ("screen_fn", "expected_x"),
     [
-        ("function() return 2560, 1440 end", 820),
+        ("function() return 2560, 1440 end", 720),
+        ("function() return 3440, 1440 end", 1160),
         ("function() error('no screen') end", 500),
     ],
 )
@@ -710,8 +711,8 @@ def test_top_hud_persistent_scrolling_log_and_status_underscore_cleanup(chat_lua
 
 def test_top_hud_color_coded_multi_row_roles(chat_lua: Any) -> None:
     g = chat_lua.globals()
-    # Stacked role-colored Static rows live at widget indices 13..18 (after status_label at 12).
-    hud_rows = [g.widgets[i] for i in range(13, 19)]
+    # 12 dedicated single-line role-colored Static widgets live at indices 13..24 (no \n clipping).
+    hud_rows = [g.widgets[i] for i in range(13, 25)]
     entries = [
         ("500-1", "thinking", "YOU", "Vector me to IP"),
         ("500-2", "ok", "JOKER · CMD", "Executed Master Arm ARM"),
@@ -726,19 +727,34 @@ def test_top_hud_color_coded_multi_row_roles(chat_lua: Any) -> None:
         g.callbacks.onSimulationFrame()
     visible_rows = [r for r in hud_rows if r.visible]
     assert len(visible_rows) == 6
-    # Distinct Monad token colors / alert styling for pilot, cmd/coach, joker, alert, info
-    styles = [
-        (
-            r.skin.skinData.states.released[1].text.color,
-            r.skin.skinData.states.released[1].text.fontSize,
-        )
-        for r in visible_rows
-    ]
-    assert styles[0] != styles[1]
-    assert styles[1] == styles[2]
-    assert styles[3] != styles[1]
-    assert styles[4] != styles[1]
-    assert styles[4][1] == 15
-    assert styles[5] != styles[0]
+    assert not g.widgets[9].visible  # redundant header hidden when color-coded rows render
+    # Distinct vivid Monad HUD token colors for pilot, cmd/coach, joker, alert, info
+    colors = [r.skin.skinData.states.released[1].text.color for r in visible_rows]
+    assert colors[0] != colors[1]
+    assert colors[1] == colors[2]
+    assert colors[3] != colors[1]
+    assert colors[4] != colors[1]
+    assert colors[4] != colors[3]
+    assert colors[5] != colors[0]
+    assert visible_rows[4].skin.skinData.states.released[1].text.fontSize == 15
     assert "YOU: Vector me to IP" in visible_rows[0].text
     assert "JOKER · CMS: MISSILE LAUNCH" in visible_rows[4].text
+
+    # [Debug] tails are stripped and long messages wrap across multiple single-line Static widgets!
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = (
+        "500-7\n120\nok\nJOKER\nMaster Arm armed. [Debug] Aircraft: F-16C_50 | Module: F-16C"
+    )
+    g.now = 705.0
+    g.callbacks.onSimulationFrame()
+    latest_vis = [r for r in hud_rows if r.visible][-1]
+    assert "[Debug]" not in latest_vis.text
+    assert "Master Arm armed." in latest_vis.text
+
+    huge = "word " * 120
+    g.files["test/dcsctl\\chat\\hud-banner.txt"] = f"500-8\n120\nok\nJOKER\n{huge}"
+    g.now = 706.0
+    g.callbacks.onSimulationFrame()
+    vis_after_huge = [r for r in hud_rows if r.visible]
+    assert len(vis_after_huge) >= 4
+    assert all("\n" not in r.text for r in vis_after_huge)
+    assert vis_after_huge[-1].text.endswith("...")

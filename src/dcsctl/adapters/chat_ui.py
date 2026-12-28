@@ -565,11 +565,17 @@ class ChatWindow:
 
     def _active_sim_tag(self) -> str:
         snap = world_state.get_world_engine().latest()
-        if snap is None or not snap.aircraft:
-            return ""
-        if snap.assessment.phase != "offline":
-            return f" · {snap.aircraft} [{snap.assessment.phase.upper()}]"
-        return f" · {snap.aircraft}"
+        base = ""
+        if snap is not None and snap.aircraft:
+            if snap.assessment.phase != "offline":
+                base = f" · {snap.aircraft} [{snap.assessment.phase.upper()}]"
+            else:
+                base = f" · {snap.aircraft}"
+        coach = world_state.get_coach_controller().active()
+        if coach is not None and not coach.completed and coach.steps:
+            step_num = min(coach.current_index + 1, len(coach.steps))
+            base += f" · CHECKLIST {step_num}/{len(coach.steps)}"
+        return base
 
     def _native_hud_active(self) -> bool:
         snap = world_state.get_world_engine().latest()

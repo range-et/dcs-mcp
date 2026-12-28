@@ -362,9 +362,9 @@ def test_guided_coach_core_models_and_checks() -> None:
     sess = build_coach_session("FA-18C_hornet", "radar lock", "s1")
     assert sess is not None
     assert sess.procedure_id == "aa_lock"
-    assert len(sess.steps) == 4
+    assert len(sess.steps) == 5
     assert build_coach_session("F-14BU", "catapult", "s1") is not None
-    assert build_coach_session("F-15C", "aa_lock") is None
+    assert build_coach_session("UnknownJet", "aa_lock") is None
     assert build_coach_session("FA-18C_hornet", "unknown_xyz") is None
 
     s_ne = CoachStep(step_index=0, title="A", instruction="A", bios_field="F", bios_target="!=0")
@@ -383,7 +383,7 @@ def test_guided_coach_core_models_and_checks() -> None:
     mini = CoachSession(
         procedure_id="p", title="Mini", aircraft="F-16C_50", steps=(plain_step, kb_step)
     )
-    assert "Say next when done." in format_coach_prompt(mini)
+    assert "Say next or do it." in format_coach_prompt(mini)
     mini2 = advance_coach_session(mini)
     assert "[keybind: TMS Up]" in format_coach_prompt(mini2)
     mini3 = advance_coach_session(mini2)
@@ -418,26 +418,27 @@ def test_guided_coach_controller_and_tool(tmp_path: Path, monkeypatch: pytest.Mo
     assert ctrl.poll_progress(tmp_path, FlightContext(session="s1")) == ""
 
     start_msg = ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1")
-    assert "Step 1/4" in start_msg
+    assert "Step 1/5" in start_msg
     assert "PNT_1" in start_msg
     assert ctrl.active() is not None
-    assert "Step 1/4" in ctrl.status()
+    assert "Step 1/5" in ctrl.status()
     assert ctrl.poll_progress(tmp_path, FlightContext(session="s1")) == ""
 
     bios_state["MASTER_MODE_AA_LT"] = 1
     note = ctrl.poll_progress(tmp_path, FlightContext(session="s1"))
     assert "Confirmed Master Mode A/A" in note
-    assert "Step 2/4" in note
+    assert "Step 2/5" in note
     assert "PNT_2" in note
     assert ctrl.pop_notification() == note
     assert ctrl.pop_notification() == ""
 
-    assert "Step 3/4" in ctrl.advance(tmp_path)
-    assert "Step 4/4" in ctrl.advance(tmp_path)
+    assert "Step 3/5" in ctrl.advance(tmp_path)
+    assert "Step 4/5" in ctrl.advance(tmp_path)
+    assert "Step 5/5" in ctrl.advance(tmp_path)
     assert "Checklist complete" in ctrl.advance(tmp_path)
     assert ctrl.active() is None
 
-    assert "No guided clickable checklist" in ctrl.start(tmp_path, "F-15C", "aa_lock", "s1")
+    assert "No guided clickable checklist" in ctrl.start(tmp_path, "UnknownJet", "aa_lock", "s1")
     ctrl.start(tmp_path, "FA-18C_hornet", "case1_landing", "s1")
     assert ctrl.poll_progress(tmp_path, FlightContext(session="s2")) == ""
     assert ctrl.active() is None
@@ -447,11 +448,11 @@ def test_guided_coach_controller_and_tool(tmp_path: Path, monkeypatch: pytest.Mo
         "fresh_bridge_status",
         lambda *_a, **_k: {"aircraft": "F-16C_50", "session": "s9"},
     )
-    assert "Step 1/2" in world_state.handle_coach_tool(
+    assert "Step 1/3" in world_state.handle_coach_tool(
         tmp_path, {"action": "start", "procedure": "landing"}
     )
-    assert "Step 2/2" in world_state.handle_coach_tool(tmp_path, {"action": "skip"})
-    assert "Step 2/2" in world_state.handle_coach_tool(tmp_path, {"action": "status"})
+    assert "Step 2/3" in world_state.handle_coach_tool(tmp_path, {"action": "skip"})
+    assert "Step 2/3" in world_state.handle_coach_tool(tmp_path, {"action": "status"})
     assert "cancelled" in world_state.handle_coach_tool(tmp_path, {"action": "cancel"}).lower()
     with pytest.raises(ValueError, match="requires a procedure"):
         world_state.handle_coach_tool(tmp_path, {"action": "start"})
@@ -520,7 +521,7 @@ def test_get_vector_adapter_and_sim_assistant_tools(
         "can you coach me through radar lock?",
     )
     assert msg is not None
-    assert "Step 1/4" in msg
+    assert "Step 1/5" in msg
     assert extra == {}
     msg2, extra2 = sim_assistant._ops_tool(
         store,

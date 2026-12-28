@@ -9,8 +9,26 @@ from pathlib import Path
 def render(css: str) -> tuple[str, str]:
     dark_block = css.split(":root {", 1)[1].split("}", 1)[0]
     light_block = css.split('[data-strata="light"] {', 1)[1].split("}", 1)[0]
-    keys = ("bg", "layer-01", "text-primary", "text-secondary", "info", "success", "warning")
-    dark = dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", dark_block))
+    keys = (
+        "bg",
+        "layer-01",
+        "text-primary",
+        "text-secondary",
+        "info",
+        "success",
+        "warning",
+        "hud-pilot",
+        "hud-cmd",
+        "hud-joker",
+        "hud-alert",
+    )
+    hud_defaults = {
+        "strata-hud-pilot": "#5CE1F6",
+        "strata-hud-cmd": "#F5B938",
+        "strata-hud-joker": "#7CE0A0",
+        "strata-hud-alert": "#F25C54",
+    }
+    dark = hud_defaults | dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", dark_block))
     light = dark | dict(re.findall(r"--(strata-[\w-]+):\s*(#[\da-fA-F]{6});", light_block))
     themes = {
         name: {"strata-" + k: values["strata-" + k] for k in keys}

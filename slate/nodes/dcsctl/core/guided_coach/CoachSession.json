@@ -6,10 +6,13 @@
   "contract": "Immutable StrictModel for CoachSession.",
   "locked": false,
   "order": 2,
+  "imports": [
+    "from typing import Literal"
+  ],
   "uses": [
     "dcsctl/core/models/StrictModel",
     "dcsctl/core/guided_coach/CoachStep"
   ],
   "codeFile": "CoachSession.py",
-  "codeHash": "sha256:6032c14513ae2be1dd175bb8ac034d7cda145674c6075419091a670682e4f4d3"
+  "codeHash": "sha256:9a874ab8e6e0ac0e4598f089d2a87a8f68a557d701e5e6c3aafe00db3d730f78"
 }

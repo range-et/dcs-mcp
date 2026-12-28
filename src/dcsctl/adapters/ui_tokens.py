@@ -11,6 +11,10 @@ THEMES = {
         "strata-info": "#3586E8",
         "strata-success": "#2FA35E",
         "strata-warning": "#E0A419",
+        "strata-hud-pilot": "#5CE1F6",
+        "strata-hud-cmd": "#F5B938",
+        "strata-hud-joker": "#7CE0A0",
+        "strata-hud-alert": "#F25C54",
     },
     "light": {
         "strata-bg": "#F4F2EC",
@@ -20,5 +24,9 @@ THEMES = {
         "strata-info": "#3586E8",
         "strata-success": "#2FA35E",
         "strata-warning": "#E0A419",
+        "strata-hud-pilot": "#5CE1F6",
+        "strata-hud-cmd": "#F5B938",
+        "strata-hud-joker": "#7CE0A0",
+        "strata-hud-alert": "#F25C54",
     },
 }

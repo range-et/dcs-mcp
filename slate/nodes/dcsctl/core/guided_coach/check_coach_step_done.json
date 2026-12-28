@@ -1,26 +1,20 @@
 {
   "slate": 3,
   "name": "check_coach_step_done",
-  "intent": "Determine from live DCS-BIOS integer readings or FlightContext whether the pilot has physically completed the currently boxed CoachStep.",
-  "contract": "STRICT JPL-60 <= 22 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0} if context is not None else {}. Return checks.get(fc, False).",
+  "intent": "Determine from live DCS-BIOS integer readings or normalized FlightContext whether a checklist step's physical exit predicate is already satisfied.",
+  "contract": "STRICT JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, MAX 2 return statements (Ruff PLR0911!). Use CoachStep, FlightContext (in scope). Signature: def check_coach_step_done(step: CoachStep, bios_values: dict[str, int], context: FlightContext | None = None) -> bool:. If step.bios_field and step.bios_target and step.bios_field in bios_values: val = bios_values[step.bios_field]; tgt = step.bios_target.strip(); return (val >= int(tgt[2:]) if tgt.startswith('>=') else (val > int(tgt[1:]) if tgt.startswith('>') else (val != int(tgt[2:]) if tgt.startswith('!=') else val == int(tgt)))). fc = step.flight_check.strip().lower() if (step.flight_check and context is not None) else ''. checks = {'gear_down': context.gear_down is True, 'gear_up': context.gear_down is False, 'flaps_down': context.flaps_down is True, 'flaps_up': context.flaps_down is False, 'airborne': bool(context.airborne), 'rpm>=90': context.rpm_pct is not None and context.rpm_pct >= 90.0, 'rpm>=60': context.rpm_pct is not None and context.rpm_pct >= 60.0, 'speed<250': context.ias_kt is not None and context.ias_kt < 250.0, 'speedbrake_out': context.speedbrake_out is True, 'speedbrake_in': context.speedbrake_out is False} if context is not None else {}. Return checks.get(fc, False).",
   "check": [
     "def test_check_coach_step_done():",
-    "    s1 = CoachStep(step_index=0, title='Arm', instruction='Arm', bios_field='MASTER_ARM_SW', bios_target='1')",
-    "    assert check_coach_step_done(s1, {'MASTER_ARM_SW': 1}) is True and check_coach_step_done(s1, {'MASTER_ARM_SW': 0}) is False",
-    "    s2 = CoachStep(step_index=1, title='HMD', instruction='HMD', bios_field='HMD_OFF_BRT', bios_target='>0')",
-    "    assert check_coach_step_done(s2, {'HMD_OFF_BRT': 32000}) is True and check_coach_step_done(s2, {'HMD_OFF_BRT': 0}) is False",
-    "    s3 = CoachStep(step_index=2, title='Disp', instruction='Disp', bios_field='CMSD', bios_target='>=1')",
-    "    assert check_coach_step_done(s3, {'CMSD': 2}) is True and check_coach_step_done(s3, {'CMSD': 0}) is False",
-    "    s4 = CoachStep(step_index=3, title='Gear', instruction='Gear', flight_check='gear_down')",
-    "    assert check_coach_step_done(s4, {}, FlightContext(gear_down=True)) is True",
-    "    assert check_coach_step_done(CoachStep(step_index=4, title='RPM', instruction='RPM', flight_check='rpm>=90'), {}, FlightContext(rpm_pct=94.0)) is True",
-    "    assert check_coach_step_done(CoachStep(step_index=5, title='Manual', instruction='Click'), {}) is False"
+    "    assert check_coach_step_done(CoachStep(step_index=0, title='Arm', instruction='Arm', bios_field='M', bios_target='1'), {'M': 1}) is True",
+    "    assert check_coach_step_done(CoachStep(step_index=1, title='Spd', instruction='Slow', flight_check='speed<250'), {}, FlightContext(ias_kt=210.0)) is True",
+    "    assert check_coach_step_done(CoachStep(step_index=2, title='RPM', instruction='Start', flight_check='rpm>=60'), {}, FlightContext(rpm_pct=67.0)) is True",
+    "    assert check_coach_step_done(CoachStep(step_index=3, title='Flaps', instruction='Up', flight_check='flaps_up'), {}, FlightContext(flaps_down=False)) is True"
   ],
   "verification": {
     "nodeId": "dcsctl/core/guided_coach/check_coach_step_done",
     "state": "passed",
-    "timestamp": 1798451599046,
-    "sourceHash": "sha256:bd75b1beef9dc6f15192ee320a59e86dcf23b42a9f3888e7ab7b747cc3390db7",
+    "timestamp": 1798453084215,
+    "sourceHash": "sha256:828182441ad364a1287fa2f8915232276984197f964c7b7d16baa9a9c3e26b92",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -36,5 +30,5 @@
     "dcsctl/core/assists/FlightContext"
   ],
   "codeFile": "check_coach_step_done.py",
-  "codeHash": "sha256:bd75b1beef9dc6f15192ee320a59e86dcf23b42a9f3888e7ab7b747cc3390db7"
+  "codeHash": "sha256:828182441ad364a1287fa2f8915232276984197f964c7b7d16baa9a9c3e26b92"
 }

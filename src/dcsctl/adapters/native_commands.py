@@ -33,7 +33,7 @@ def catalogue(dcs_dir: Path, aircraft: str, *, refresh: bool = False) -> list[Bi
     path = dcs_dir / "dcsctl" / f"catalog-{aircraft}.tsv"
     session = bridge_status(dcs_dir).get("session", "")
     if refresh or not path.exists():
-        with _action_lock(dcs_dir):
+        with _action_lock(dcs_dir, wait_s=1.8):
             sequence = send_request(dcs_dir, f"catalog {aircraft}", expected_session=session)
             _wait(dcs_dir, session, sequence, f"catalog {aircraft} ready", threading.Event())
     data = path.read_text(encoding="utf-8")
@@ -189,7 +189,7 @@ def execute_view(  # noqa: PLR0913 - explicit session and authorization boundary
 ) -> str:
     if not allow or stop.is_set():
         raise InvalidInputError("View commands are disabled or cancelled.")
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before view command.")
         wire = f"view {command_id}"
@@ -211,7 +211,7 @@ def execute_radio_menu(
     if not allow or stop.is_set() or not command_ids:
         raise InvalidInputError("Radio commands require opt-in and at least one menu step.")
     payload = ",".join(str(cid) for cid in command_ids)
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
             raise InvalidInputError("Session changed or request cancelled before radio command.")
         wire = f"radio {payload}"

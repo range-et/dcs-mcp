@@ -329,7 +329,7 @@ def send_locked_request(
     wait_interval: float = 0.1,
 ) -> tuple[int, dict[str, str]]:
     """Serialize ``send_request`` (and optional ack wait) under ``_action_lock``."""
-    with _action_lock(dcs_dir):
+    with _action_lock(dcs_dir, wait_s=1.8):
         seq = (
             send_request(dcs_dir, line)
             if expected_session is None

@@ -14,7 +14,7 @@ import math
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from dcsctl.adapters import (
     bios,
@@ -50,6 +50,7 @@ from dcsctl.core.guided_coach import (
     build_coach_session,
     check_coach_step_done,
     format_coach_prompt,
+    list_coach_procedures,
 )
 from dcsctl.core.models import StrictModel
 from dcsctl.core.tactical import (
@@ -650,10 +651,22 @@ class GuidedCoachController:
         self._session: CoachSession | None = None
         self._boxed_element: str = ""
         self._pending_notice: str = ""
+        self._target_cursor: int = -1
+        self._target_session: str = ""
 
     def active(self) -> CoachSession | None:
         with self._lock:
             return self._session
+
+    def next_target_index(self, session: str) -> int:
+        """Advance and return the per-session airborne target index for 'lock next target'."""
+        with self._lock:
+            if session != self._target_session:
+                self._target_session = session
+                self._target_cursor = 0
+            else:
+                self._target_cursor += 1
+            return self._target_cursor
 
     def _box_step(self, profile: Path, coach: CoachSession) -> str:
         with contextlib.suppress(DcsctlError, OSError):
@@ -667,16 +680,45 @@ class GuidedCoachController:
             profile, coach.aircraft, step.control_query, highlight_id=_COACH_HIGHLIGHT_ID
         )
 
-    def start(self, profile: Path, aircraft: str, procedure: str, session: str = "") -> str:
-        coach = build_coach_session(aircraft, procedure, session)
+    def _skip_satisfied_steps(self, profile: Path, coach: CoachSession) -> CoachSession:
+        latest = get_world_engine().latest()
+        ctx = latest.context if latest is not None and latest.session == coach.session else None
+        cur = coach
+        while not cur.completed and cur.current_index < len(cur.steps):
+            step = cur.steps[cur.current_index]
+            bios_vals = (
+                get_world_engine().read_dcs_bios_values(
+                    profile, cur.aircraft, cur.session, (step.bios_field,)
+                )
+                if step.bios_field and cur.session
+                else {}
+            )
+            if not check_coach_step_done(step, bios_vals, ctx):
+                break
+            cur = advance_coach_session(cur)
+        return cur
+
+    def start(  # noqa: PLR0913 - explicit coach/auto session params
+        self,
+        profile: Path,
+        aircraft: str,
+        procedure: str,
+        session: str = "",
+        *,
+        mode: Literal["coach", "auto"] = "coach",
+        sim: str = "dcs",
+    ) -> str:
+        coach = build_coach_session(aircraft, procedure, session, mode=mode, sim=sim)
         if coach is None:
             return (
                 f"No guided clickable checklist for {aircraft!r} / {procedure!r}. "
-                "Try aa_lock, carrier_launch, or landing."
+                "Try aa_lock, lock_next_target, carrier_launch, or landing."
             )
-        boxed = self._box_step(profile, coach)
+        if mode == "coach" and sim == "dcs":
+            coach = self._skip_satisfied_steps(profile, coach)
+        boxed = self._box_step(profile, coach) if mode == "coach" else ""
         with self._lock:
-            self._session = coach
+            self._session = None if coach.completed else coach
             self._boxed_element = boxed
             self._pending_notice = ""
         return format_coach_prompt(coach, boxed)
@@ -771,8 +813,9 @@ def handle_coach_tool(
     *,
     aircraft: str = "",
     session: str = "",
+    sim: str = "dcs",
 ) -> str:
-    """Dispatch the LLM coach_procedure tool (start, next/skip, status, cancel)."""
+    """Dispatch the LLM coach_procedure tool (list, start, next/skip, status, cancel)."""
     action = str(arguments.get("action", "start")).strip().lower()
     ctrl = get_coach_controller()
     if action in ("next", "skip"):
@@ -781,8 +824,20 @@ def handle_coach_tool(
         return ctrl.cancel(profile)
     if action == "status":
         return ctrl.status()
+    if action == "list":
+        ac = str(arguments.get("aircraft", "")).strip() or aircraft
+        if not ac:
+            st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
+            ac = st.get("aircraft", "").strip()
+        procs = list_coach_procedures(ac, sim)
+        if not procs:
+            return f"No executable checklists registered for {ac!r} ({sim})."
+        names = ", ".join(f"{p['procedure_id']} ({p['steps']} steps)" for p in procs)
+        return f"Checklists for {ac}: {names}."
     if action != "start":
-        raise ValueError("coach_procedure action must be start, next, skip, status, or cancel.")
+        raise ValueError(
+            "coach_procedure action must be start, do_it, next, skip, status, cancel, or list."
+        )
     proc = str(arguments.get("procedure", "")).strip()
     if not proc:
         raise ValueError("coach_procedure start requires a procedure string.")
@@ -792,4 +847,4 @@ def handle_coach_tool(
         st = dcs_runtime.fresh_bridge_status(profile, 5.0) or {}
         ac = st.get("aircraft", "").strip()
         sess = sess or st.get("session", "").strip()
-    return ctrl.start(profile, ac, proc, sess)
+    return ctrl.start(profile, ac, proc, sess, mode="coach", sim=sim)

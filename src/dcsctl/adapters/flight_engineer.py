@@ -8,7 +8,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from dcsctl.adapters import auto_cms, dcs_tools, sim_registry
+from dcsctl.adapters import (
+    auto_cms,
+    cockpit_ops,
+    dcs_runtime,
+    dcs_tools,
+    highlight,
+    sim_registry,
+    world_state,
+)
 from dcsctl.core.aircraft_modules import capabilities_for_aircraft
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError, InvalidInputError
@@ -19,7 +27,14 @@ from dcsctl.core.flight_engineer import (
     decide_engine_assist,
     plan_power_mode,
 )
+from dcsctl.core.guided_coach import (
+    CoachSession,
+    CoachStep,
+    build_coach_session,
+    check_coach_step_done,
+)
 from dcsctl.core.semantic_guard import is_destructive_request
+from dcsctl.core.tactical import compute_radar_plan
 
 _GENERIC_QUERY_TOKENS = frozenset({"control", "mode", "switch", "both", "auto"})
 _power_lock = threading.Lock()
@@ -286,3 +301,216 @@ class FlightEngineerController:
         with self._lock:
             self._last_alert_at[key] = ts
         return decision
+
+
+def _resolve_active_target(
+    settings: ChatSettings, arguments: dict[str, Any]
+) -> tuple[str, str, str]:
+    req_ac = str(arguments.get("aircraft", "")).strip()
+    dcs_dir = str(settings.dcs_dir).strip()
+    enabled = settings.enabled_sims
+    if dcs_dir and "dcs" in enabled:
+        st = dcs_runtime.fresh_bridge_status(Path(dcs_dir), 5.0)
+        if st and st.get("aircraft") and st.get("session"):
+            return "dcs", req_ac or st["aircraft"].strip(), st["session"].strip()
+    opt = sim_registry.active_optional_sim(enabled)
+    if opt is not None:
+        plugin, ctx, _ = opt
+        return plugin.sim_id, req_ac or ctx.aircraft or plugin.display_name, ctx.session
+    return "dcs", req_ac, ""
+
+
+def _read_dcs_radar_plan(profile: Path, target_index: int) -> dict[str, object] | None:
+    st = dcs_runtime.fresh_bridge_status(profile, 5.0)
+    if not st:
+        return None
+    loaded = world_state._load_fresh_tactical_snapshot(profile, st)
+    if loaded is None:
+        return None
+    snap, ox, oz, oh = loaded
+    raw_alt = st.get("flight.altitude_msl_m") or st.get("flight.altitude_agl_m") or "0"
+    try:
+        alt_ft = float(raw_alt) * 3.28084
+    except ValueError:
+        alt_ft = 0.0
+    return compute_radar_plan(snap, ox, oz, oh, alt_ft, target_index)
+
+
+def _pick_dcs_step_tool(
+    profile: Path,
+    aircraft: str,
+    query: str,
+    *,
+    want_value: bool = False,
+    bios_field: str = "",
+) -> tuple[Any | None, bool]:
+    tools = [
+        t
+        for t in dcs_tools.commands(profile, aircraft)
+        if (not t.unavailable or dcs_tools.gear_state(t) is not None)
+        and not is_destructive_request("", t.label)
+    ]
+    if bios_field:
+        exact = next(
+            (
+                t
+                for t in tools
+                if getattr(t, "identifier", "") == bios_field
+                and getattr(t, "interface", "") == "set_state"
+            ),
+            None,
+        )
+        if exact is not None:
+            return exact, True
+    if want_value:
+        pool = [t for t in tools if getattr(t, "value_schema", "")] or tools
+    else:
+        pool = [t for t in tools if not getattr(t, "value_schema", "")]
+    ranked = dcs_tools.rank_commands(pool, query)
+    return (ranked[0] if ranked else None), False
+
+
+def _execute_elev_slew(
+    settings: ChatSettings,
+    coach: CoachSession,
+    step: CoachStep,
+    pulses: int,
+    stop: threading.Event,
+) -> str:
+    if pulses == 0:
+        return ""
+    profile = Path(settings.dcs_dir)
+    direction = "Up" if pulses > 0 else "Down"
+    tool, _ = _pick_dcs_step_tool(profile, coach.aircraft, f"{step.command_query} {direction}")
+    if tool is None:
+        return ""
+    count = min(3, abs(pulses))
+    for _ in range(count):
+        dcs_tools.execute(
+            settings, dcs_tools.command_id(tool), None, coach.aircraft, coach.session, stop
+        )
+    return f"Elev {direction} x{count}"
+
+
+def _execute_checklist_step(
+    settings: ChatSettings,
+    coach: CoachSession,
+    step: CoachStep,
+    radar_plan: dict[str, object] | None,
+    stop: threading.Event,
+) -> str:
+    query = step.command_query.strip()
+    if not query:
+        return ""
+    profile = Path(settings.dcs_dir)
+    if step.command_value == "auto_elev":
+        pulses = int(str(radar_plan.get("elev_pulses", 0))) if radar_plan else 0
+        return _execute_elev_slew(settings, coach, step, pulses, stop)
+    if query.startswith("jester:"):
+        cockpit_ops.send_jester(settings, query[7:], stop)
+        return step.title
+    if query.startswith("sim:"):
+        sim_registry.execute_sim_control(query, settings.enabled_sims, allow_destructive=False)
+        return step.title
+    use_bios_target = bool(
+        not step.command_value and step.bios_field and step.bios_target.isdigit()
+    )
+    want_val = step.command_value.isdigit()
+    tool, matched_bios = _pick_dcs_step_tool(
+        profile,
+        coach.aircraft,
+        query,
+        want_value=want_val,
+        bios_field=step.bios_field if use_bios_target else "",
+    )
+    if tool is None:
+        return ""
+    if matched_bios:
+        val: int | None = int(step.bios_target)
+    elif want_val and getattr(tool, "interface", "") == "set_state":
+        val = int(step.command_value)
+    else:
+        val = None
+    reps = max(1, min(2, int(step.repeat_count)))
+    for _ in range(reps):
+        dcs_tools.execute(
+            settings, dcs_tools.command_id(tool), val, coach.aircraft, coach.session, stop
+        )
+    if step.control_query:
+        highlight.auto_box_control(profile, coach.aircraft, step.control_query, highlight_id=1)
+    return step.title
+
+
+def execute_checklist_auto(
+    settings: ChatSettings,
+    coach: CoachSession,
+    stop: threading.Event,
+    *,
+    sim: str = "dcs",
+) -> str:
+    """Execute all remaining steps of a checklist automatically with telemetry skip & radar slew."""
+    if not settings.commands_enabled:
+        raise ValueError("Enable cockpit commands in Settings first.")
+    profile = Path(settings.dcs_dir)
+    ctrl = world_state.get_coach_controller()
+    is_radar = coach.procedure_id in ("aa_lock", "lock_next_target", "bfm_dogfight")
+    radar_plan: dict[str, object] | None = None
+    if sim == "dcs" and is_radar:
+        t_idx = (
+            ctrl.next_target_index(coach.session) if coach.procedure_id == "lock_next_target" else 0
+        )
+        radar_plan = _read_dcs_radar_plan(profile, t_idx)
+    latest = world_state.get_world_engine().latest()
+    ctx = latest.context if latest is not None and latest.session == coach.session else None
+    done_notes: list[str] = []
+    for step in coach.steps[coach.current_index :]:
+        bios_vals = (
+            world_state.get_world_engine().read_dcs_bios_values(
+                profile, coach.aircraft, coach.session, (step.bios_field,)
+            )
+            if sim == "dcs" and step.bios_field and coach.session
+            else {}
+        )
+        if check_coach_step_done(step, bios_vals, ctx):
+            done_notes.append(f"{step.title} (ok)")
+            continue
+        try:
+            ran = _execute_checklist_step(settings, coach, step, radar_plan, stop)
+            if ran:
+                done_notes.append(ran)
+        except (DcsctlError, OSError, ValueError):
+            if not step.optional:
+                raise
+    ctrl.cancel(profile)
+    trail = " -> ".join(done_notes) if done_notes else "no controls required"
+    extras = [
+        str(radar_plan[k])
+        for k in ("summary", "need_turn")
+        if radar_plan is not None and str(radar_plan.get(k, "")).strip()
+    ]
+    suffix = f" {' '.join(extras)}" if extras else ""
+    return f"Executed checklist {coach.title}: {trail}.{suffix}"
+
+
+def handle_checklist_tool(
+    settings: ChatSettings, arguments: dict[str, Any], stop: threading.Event
+) -> str:
+    """Unified LLM entry point for coach (click-to-proceed) and auto ('do it') checklists."""
+    profile = Path(settings.dcs_dir)
+    action = str(arguments.get("action", "start")).strip().lower()
+    sim, ac, sess = _resolve_active_target(settings, arguments)
+    if action == "do_it":
+        cur = world_state.get_coach_controller().active()
+        if cur is None:
+            return "No active guided coaching checklist to execute."
+        return execute_checklist_auto(settings, cur, stop, sim=sim)
+    coach_mode = str(arguments.get("coach_mode", "coach")).strip().lower()
+    if action == "start" and coach_mode == "auto":
+        proc = str(arguments.get("procedure", "")).strip()
+        if not proc:
+            raise ValueError("coach_procedure start requires a procedure string.")
+        coach = build_coach_session(ac, proc, sess, mode="auto", sim=sim)
+        if coach is None:
+            return f"No executable checklist for {ac!r} / {proc!r}."
+        return execute_checklist_auto(settings, coach, stop, sim=sim)
+    return world_state.handle_coach_tool(profile, arguments, aircraft=ac, session=sess, sim=sim)

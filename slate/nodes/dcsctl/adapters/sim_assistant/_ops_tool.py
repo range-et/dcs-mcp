@@ -18,7 +18,7 @@ def _ops_tool(
         raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.')
     more = arguments.get('more_steps') is True or bool(re.search(r'\b(?:and|then)\b', user_text.lower()))
     if name == 'coach_procedure':
-        out = world_state.handle_coach_tool(Path(settings.dcs_dir), arguments)
+        out = flight_engineer.handle_checklist_tool(settings, arguments, stop)
         return (None, {'executed': out}) if more else (out, {})
     if name in ('set_auto_cms','set_engine_assist'):
         en = arguments.get('enabled')
@@ -28,20 +28,14 @@ def _ops_tool(
         store.save_settings(store.settings().model_copy(update={f: en}))
         out = f'{lbl} enabled.' if en else f'{lbl} disabled.'
         return (None, {'executed': out}) if more else (out, {})
-    if name == 'set_power_mode':
-        m = arguments.get('mode')
-        if not isinstance(m, str) or not m.strip():
-            raise ValueError('set_power_mode requires a mode string.')
-        out = flight_engineer.execute_power_mode(settings, m, stop)
-        return (None, {'executed': out}) if more else (out, {})
     if name == 'highlight_switch':
         q = arguments.get('query')
         if not isinstance(q, str) or not q.strip():
             raise ValueError('highlight_switch requires a query string.')
         out = cockpit_ops.highlight_switch(Path(settings.dcs_dir), q, enabled_sims=getattr(settings,'enabled_sims',('dcs',)), allow_send=bool(getattr(settings,'commands_enabled',False)))
         return (None, {'executed': out}) if more else (out, {})
-    if name in ('send_radio_menu','trigger_view','command_jester'):
-        k, fn = {'send_radio_menu':('steps',cockpit_ops.send_radio),'trigger_view':('name',cockpit_ops.send_view),'command_jester':('action',cockpit_ops.send_jester)}[name]
+    if name in ('set_power_mode','send_radio_menu','trigger_view','command_jester'):
+        k, fn = {'set_power_mode':('mode',flight_engineer.execute_power_mode),'send_radio_menu':('steps',cockpit_ops.send_radio),'trigger_view':('name',cockpit_ops.send_view),'command_jester':('action',cockpit_ops.send_jester)}[name]
         v = arguments.get(k)
         if not isinstance(v, str) or not v.strip():
             raise ValueError(f'{name} requires a {k} string.')
