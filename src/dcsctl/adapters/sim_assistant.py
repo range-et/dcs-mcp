@@ -5,16 +5,17 @@ from typing import Any
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.core.chat import ChatSettings
 from pathlib import Path
-from dcsctl.adapters import cockpit_ops, flight_engineer, tactical, dcs_tools, sim_registry, trace_store
+from dcsctl.adapters import cockpit_ops, flight_engineer, tactical, dcs_tools, trace_store, sim_registry
 import re
-from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_question_or_negated_action, check_command_semantics, is_mechanical_lock_mismatch, answer_grounding_flow, format_guard_error
+from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_question_or_negated_action, check_command_semantics, answer_grounding_flow, is_mechanical_lock_mismatch, format_guard_error
 from dcsctl.core.errors import DcsctlError, InvalidInputError
 from dcsctl.core.flight_phase import FlightPhase, phase_control_relevance, parse_phase_from_context
 import json
 import urllib.request
 from dcsctl.adapters.credentials import NoRedirect
-from collections.abc import Callable
+import time
 import urllib.error
+from collections.abc import Callable
 import uuid
 from dcsctl.core.routing_gate import extract_route_signals, route_turn_flow
 
@@ -505,6 +506,67 @@ def _local_payload(messages: list[dict[str, Any]], tools: list[dict[str, Any]] |
     }
 
 
+# slate: nodes/dcsctl/adapters/sim_assistant/_reply_loop
+# intent: Run the 8-step assistant tool-calling loop and capture fine-tuning-grade per-call steps (messages_sent, tools_shown, raw_response, tool_calls, usage, latency_ms) and full SFT messages in ctx.
+# contract: STRICT <=58 lines, <=48 stmts, 1-line def, 0 blanks, 0 imports. CRITICAL RUFF RULE: ZERO semicolons (no E702) and EVERY if/try/except body MUST be on the NEXT indented line (ZERO single-line `if x: y` or `try: y` — zero E701!). Unpack from ctx in ONE line: chat, text, key, system, tools, route_dec, local_sys, local_tools, discovered, r_ac, r_sim, turn_id, executed, traj_steps = (ctx['chat'], ctx['text'], ctx['key'], ctx['system'], ctx['tools'], ctx['route_dec'], ctx['local_sys'], ctx['local_tools'], ctx['discovered'], ctx['r_ac'], ctx['r_sim'], ctx['turn_id'], ctx['executed'], ctx['traj_steps']). local, slim = (route_dec.target == 'local'), (route_dec.target == 'local' and bool(local_sys)); messages, observed_live = _build_turn_messages(store, chat, system, text), _context_observed_live(system, text); ctx['messages'] = messages. For _turn in range(8): if stop.is_set(): raise InterruptedError('Request cancelled.'); if on_progress: on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…'); _LAST_USAGE.value = None; turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (slim and _turn == 0) else messages; turn_tools = local_tools if (slim and _turn == 0) else ([t for t in tools if t['function']['name'] == 'answer'] if _turn == 7 else tools); prov, mdl = ('lfm', 'lfm') if local else ('openrouter', settings.cloud_model); t0, sent_snap, shown_names = time.monotonic(), list(turn_msgs), [t['function']['name'] for t in turn_tools]; try: message = _complete(settings.cloud_model, key, turn_msgs, local, turn_tools) except (urllib.error.HTTPError, OSError, ValueError, KeyError, TypeError) as exc: traj_steps.append({'step': _turn, 'provider': prov, 'model': mdl, 'latency_ms': round((time.monotonic() - t0) * 1000), 'tools_shown': shown_names, 'messages_sent': sent_snap, 'error': str(exc)}); if local and key: local = slim = False and continue (on separate lines!); return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'; lat_ms, u_val = round((time.monotonic() - t0) * 1000), getattr(_LAST_USAGE, 'value', None); trace_store.record_llm_usage(store, prov, mdl, u_val, route_reason=route_dec.reason, local_mode=route_dec.local_mode, aircraft=r_ac, sim=r_sim, utterance=text, escalated=(route_dec.target == 'local' and not local), turn_id=turn_id); step_calls: list[dict[str, Any]] = []; step_rec: dict[str, Any] = {'step': _turn, 'provider': prov, 'model': mdl, 'latency_ms': lat_ms, 'usage': u_val, 'tools_shown': shown_names, 'messages_sent': sent_snap, 'raw_response': message, 'tool_calls': step_calls}; traj_steps.append(step_rec); if stop.is_set(): raise InterruptedError('Request cancelled.'); calls = message.get('tool_calls'); if not calls: messages.append(message); ans = message.get('content'); return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'; if not _valid_tool_calls(calls, set(shown_names)): step_rec['invalid_tool_calls'] = calls; return f"Executed {' -> '.join(executed)}; later tool request was invalid." if executed else 'The assistant returned an invalid tool request. No command sent.'; if slim and not key and any(c['function'].get('name') == 'escalate' for c in calls): slim = False and continue (on separate lines!); was_local = local; messages.append(message); finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress, step_calls); if finished is not None: return finished; reset = (was_local and not local) or (slim and not key); if reset: slim = False; if reset and not executed: prior = [str(m.get('content', '')) for m in messages if m.get('role') == 'tool' and 'escalated' not in str(m.get('content', ''))][-2:]; messages = _build_turn_messages(store, chat, system, text) + ([{'role': 'system', 'content': 'Prior local tool: ' + ' | '.join(prior)[:2000]}] if prior else []); ctx['messages'] = messages. Return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'. Check ONLY: def test_rl(tmp_path): s = ChatStore(tmp_path); ev = threading.Event(); ev.set(); ctx = {'chat': 'c', 'text': 'hi', 'key': 'k', 'system': 'SYS', 'tools': [], 'route_dec': type('D', (), {'target': 'cloud', 'reason': 'r', 'local_mode': 'none'})(), 'local_sys': '', 'local_tools': [], 'discovered': {}, 'r_ac': 'F-15C', 'r_sim': 'dcs', 'turn_id': 't1', 'executed': [], 'traj_steps': []}; pytest.raises(InterruptedError, _reply_loop, s, s.settings(), ctx, ev, None)
+def _reply_loop(store: ChatStore, settings: Any, ctx: dict[str, Any], stop: threading.Event, on_progress: Callable[[str], None] | None) -> str:
+    chat, text, key, system, tools, route_dec, local_sys, local_tools, discovered, r_ac, r_sim, turn_id, executed, traj_steps = (
+        ctx['chat'], ctx['text'], ctx['key'], ctx['system'], ctx['tools'], ctx['route_dec'], ctx['local_sys'], ctx['local_tools'],
+        ctx['discovered'], ctx['r_ac'], ctx['r_sim'], ctx['turn_id'], ctx['executed'], ctx['traj_steps'])
+    local, slim = (route_dec.target == 'local'), (route_dec.target == 'local' and bool(local_sys))
+    messages, observed_live = _build_turn_messages(store, chat, system, text), _context_observed_live(system, text)
+    ctx['messages'] = messages
+    for _turn in range(8):
+        if stop.is_set():
+            raise InterruptedError('Request cancelled.')
+        if on_progress:
+            on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…')
+        _LAST_USAGE.value = None
+        turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (slim and _turn == 0) else messages
+        turn_tools = local_tools if (slim and _turn == 0) else ([t for t in tools if t['function']['name'] == 'answer'] if _turn == 7 else tools)
+        prov, mdl = ('lfm', 'lfm') if local else ('openrouter', settings.cloud_model)
+        t0, sent_snap, shown_names = time.monotonic(), list(turn_msgs), [t['function']['name'] for t in turn_tools]
+        try:
+            message = _complete(settings.cloud_model, key, turn_msgs, local, turn_tools)
+        except (urllib.error.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
+            traj_steps.append({'step': _turn, 'provider': prov, 'model': mdl, 'latency_ms': round((time.monotonic() - t0) * 1000), 'tools_shown': shown_names, 'messages_sent': sent_snap, 'error': str(exc)})
+            if local and key:
+                local = slim = False
+                continue
+            return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
+        lat_ms, u_val = round((time.monotonic() - t0) * 1000), getattr(_LAST_USAGE, 'value', None)
+        trace_store.record_llm_usage(store, prov, mdl, u_val, route_reason=route_dec.reason, local_mode=route_dec.local_mode, aircraft=r_ac, sim=r_sim, utterance=text, escalated=(route_dec.target == 'local' and not local), turn_id=turn_id)
+        step_calls: list[dict[str, Any]] = []
+        step_rec: dict[str, Any] = {'step': _turn, 'provider': prov, 'model': mdl, 'latency_ms': lat_ms, 'usage': u_val, 'tools_shown': shown_names, 'messages_sent': sent_snap, 'raw_response': message, 'tool_calls': step_calls}
+        traj_steps.append(step_rec)
+        if stop.is_set():
+            raise InterruptedError('Request cancelled.')
+        calls = message.get('tool_calls')
+        if not calls:
+            ctx['messages'] = [*messages, {'role': 'assistant', **message}]
+            ans = message.get('content')
+            return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
+        if not _valid_tool_calls(calls, set(shown_names)):
+            step_rec['invalid_tool_calls'] = calls
+            return f"Executed {' -> '.join(executed)}; later tool request was invalid." if executed else 'The assistant returned an invalid tool request. No command sent.'
+        if slim and not key and any(c['function'].get('name') == 'escalate' for c in calls):
+            slim = False
+            continue
+        was_local = local
+        messages.append(message)
+        finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress, step_calls)
+        if finished is not None:
+            return finished
+        reset = (was_local and not local) or (slim and not key)
+        if reset:
+            slim = False
+        if reset and not executed:
+            prior = [str(m.get('content', '')) for m in messages if m.get('role') == 'tool' and 'escalated' not in str(m.get('content', ''))][-2:]
+            messages = _build_turn_messages(store, chat, system, text) + ([{'role': 'system', 'content': 'Prior local tool: ' + ' | '.join(prior)[:2000]}] if prior else [])
+            ctx['messages'] = messages
+    return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'
+
+
 # slate: nodes/dcsctl/adapters/sim_assistant/_request_context
 # intent: Precompute live aircraft, rolling world-model state, phase-shortlisted & phase-ranked direct/workflow installed commands, and applicable tools for a request.
 # contract: JPL-60 <= 28 lines, ZERO blank lines, ZERO imports, max 3 returns, NO E701. Use SYSTEM, schemas, _resolve_live_context, parse_phase_from_context, _collect_context_candidates, re (all pre-imported). tools = schemas(); found, live_ctx, air_brk, profile = _resolve_live_context(settings, text). If found is None: return SYSTEM, tools. phase, under_t = parse_phase_from_context(live_ctx). ac, sess = str(found.get('aircraft', '')), str(found.get('session', '')); jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []; wf_note = ''; live_note = ''; low_t = text.lower(); ask_jester = bool(re.search(r'\b(?:jester|iceman)\b', low_t)); brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in low_t for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\b(?:retract|stow|close|off|in)\b', low_t)). If sess not in ('', 'offline') and ac: (if live_ctx: live_note = '\n' + live_ctx); lines, wf_note = _collect_context_candidates(found, profile, text, ac, sess, air_brk, brk_in, phase, under_t, ask_jester, discovered). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'; mode_ln = '\nJoker mode: TEACHING (guided — box 1 switch and wait for pilot)' if getattr(settings, 'teaching_mode', False) else '\nJoker mode: ACTION (execute immediately — never ask say do it)'; sim_tag = f" [{found['sim']}]" if found.get('sim') else ''; head = f'\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{mode_ln}{live_note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools. Return SYSTEM + head + '\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\n' + '\n'.join(lines), tools. Unit Check ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())
@@ -579,8 +641,8 @@ def _resolve_live_context(
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/_run_turn_calls
-# intent: Execute one turn's validated tool calls sequentially, updating messages, observed_live, executed chain, and returning an early final reply when ready.
-# contract: Keep <24 lines, ZERO blank lines, ZERO imports. Standard multi-line PEP-8 ONLY (NO semicolons, NO single-line if:). Signature: def _run_turn_calls(store: ChatStore, settings: Any, calls: list[dict[str, Any]], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, text: str, observed_live: bool, chat: str, executed: list[str], messages: list[dict[str, Any]], on_progress: Callable[[str], None] | None) -> tuple[str | None, bool, bool]:. For item in calls: tname = item['function'].get('name', 'tool'); (if on_progress: on_progress(f'Running {tname}…')); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed)); (if _is_live_observation(tname, res): observed_live = True); (if 'executed' in res: executed.append(str(res['executed']))); (if len(executed) >= MAX_CHAIN_ACTIONS: return ' -> '.join(executed), local, observed_live); (if done is not None: return (' -> '.join([*executed, done]) if executed else done), local, observed_live); messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return None, local, observed_live. In Unit Check, write ONLY: def test_rtc(tmp_path): s = ChatStore(tmp_path); assert _run_turn_calls(s, s.settings(), [], 'k', False, {}, threading.Event(), 'hi', False, 'c', [], [], None) == (None, False, False)
+# intent: Execute one turn's validated tool calls sequentially, recording each tool call's name, parsed arguments, result, and final reply into step_calls when provided, updating messages, observed_live, executed chain, and returning an early final reply when ready.
+# contract: Keep <=32 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 ONLY (NO semicolons, NO E701). Signature: def _run_turn_calls(store: ChatStore, settings: Any, calls: list[dict[str, Any]], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, text: str, observed_live: bool, chat: str, executed: list[str], messages: list[dict[str, Any]], on_progress: Callable[[str], None] | None, step_calls: list[dict[str, Any]] | None = None) -> tuple[str | None, bool, bool]:. For item in calls: fn = item['function']; tname = fn.get('name', 'tool'); (if on_progress: on_progress(f'Running {tname}…')); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed)); (if step_calls is not None: raw_a = fn.get('arguments', ''); try: parsed_a = json.loads(raw_a) if isinstance(raw_a, str) else raw_a except (TypeError, ValueError): parsed_a = raw_a; step_calls.append({'id': str(item.get('id', '')), 'name': tname, 'arguments': parsed_a, 'result': res, 'final_reply': done})); (if _is_live_observation(tname, res): observed_live = True); (if 'executed' in res: executed.append(str(res['executed']))); (if len(executed) >= MAX_CHAIN_ACTIONS: return ' -> '.join(executed), local, observed_live); (if done is not None: return (' -> '.join([*executed, done]) if executed else done), local, observed_live); messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return None, local, observed_live. Unit Check ONLY: def test_rtc(tmp_path): s = ChatStore(tmp_path); assert _run_turn_calls(s, s.settings(), [], 'k', False, {}, threading.Event(), 'hi', False, 'c', [], [], None) == (None, False, False)
 def _run_turn_calls(
     store: ChatStore,
     settings: Any,
@@ -595,12 +657,21 @@ def _run_turn_calls(
     executed: list[str],
     messages: list[dict[str, Any]],
     on_progress: Callable[[str], None] | None,
+    step_calls: list[dict[str, Any]] | None = None,
 ) -> tuple[str | None, bool, bool]:
     for item in calls:
-        tname = item['function'].get('name', 'tool')
+        fn = item['function']
+        tname = fn.get('name', 'tool')
         if on_progress:
             on_progress(f'Running {tname}…')
         done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed))
+        if step_calls is not None:
+            raw_a = fn.get('arguments', '')
+            try:
+                parsed_a = json.loads(raw_a) if isinstance(raw_a, str) else raw_a
+            except (TypeError, ValueError):
+                parsed_a = raw_a
+            step_calls.append({'id': str(item.get('id', '')), 'name': tname, 'arguments': parsed_a, 'result': res, 'final_reply': done})
         if _is_live_observation(tname, res):
             observed_live = True
         if 'executed' in res:
@@ -810,9 +881,17 @@ def call(profile: Path, name: str, arguments: dict[str, Any], *, enabled_sims: t
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/reply
-# intent: Assistant loop.
-# contract: <=54L,<=50 stmts,PEP8,0 blanks/imports,1-line def/calls/unpacks. settings=store.settings(); local_pref=settings.local_interpreter=='lfm'. If not key and not local_pref: return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'. If getattr(settings,'confirm_destructive',True) and not is_question_or_negated_action(text): g_st,g_msg=evaluate_repeat_guard(text); if g_st=='repeat_required': return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.' if not settings.commands_enabled else g_msg. discovered: dict[str,tuple[str,str,str,str]]={}; system,tools=_request_context(settings,text,discovered); sig=extract_route_signals(system); r_ac,r_sim=sig.aircraft.split(' (',1)[0].split(' [',1)[0].strip(),('dcs' if sig.is_dcs else ('bms' if sig.supports_power else 'nuclear_option')); route_dec,local_sys,local_tools=route_turn_flow(text,local_pref,bool(key),system,tools); local,slim,turn_id=(route_dec.target=='local'),(route_dec.target=='local' and bool(local_sys)),uuid.uuid4().hex[:12]; messages,observed_live=_build_turn_messages(store,chat,system,text),_context_observed_live(system,text); executed: list[str]=[]. For _turn in range(8): if stop.is_set(): raise InterruptedError('Request cancelled.'); if on_progress: on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…'); _LAST_USAGE.value=None; turn_msgs=[{'role':'system','content':local_sys},{'role':'user','content':text[:3000]}] if (slim and _turn==0) else messages; turn_tools=local_tools if (slim and _turn==0) else ([t for t in tools if t['function']['name']=='answer'] if _turn==7 else tools); try: message=_complete(settings.cloud_model,key,turn_msgs,local,turn_tools) except (urllib.error.HTTPError,OSError,ValueError,KeyError,TypeError) as exc: (if local and key: local=slim=False; continue; return _http_error_text(exc.code) if isinstance(exc,urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'); trace_store.record_llm_usage(store,'lfm' if local else 'openrouter','lfm' if local else settings.cloud_model,getattr(_LAST_USAGE,'value',None),route_reason=route_dec.reason,local_mode=route_dec.local_mode,aircraft=r_ac,sim=r_sim,utterance=text,escalated=(route_dec.target=='local' and not local),turn_id=turn_id); if stop.is_set(): raise InterruptedError('Request cancelled.'); calls=message.get('tool_calls'); if not calls: ans=message.get('content'); return (answer_grounding_flow(text,ans,observed_live,bool(executed)) or ans[:8000]) if isinstance(ans,str) and ans.strip() else 'No answer returned.'; if not _valid_tool_calls(calls,{t['function']['name'] for t in turn_tools}): return f"Executed {' -> '.join(executed)}; later tool request was invalid." if executed else 'The assistant returned an invalid tool request. No command sent.'; if slim and not key and any(c['function'].get('name')=='escalate' for c in calls): slim=False; continue; was_local=local; messages.append(message); finished,local,observed_live=_run_turn_calls(store,settings,calls,key,local,discovered,stop,text,observed_live,chat,executed,messages,on_progress); if finished is not None: return finished; reset=(was_local and not local) or (slim and not key); if reset: slim=False; if reset and not executed: prior=[str(m.get('content','')) for m in messages if m.get('role')=='tool' and 'escalated' not in str(m.get('content',''))][-2:]; messages=_build_turn_messages(store,chat,system,text)+([{'role':'system','content':'Prior local tool: '+' | '.join(prior)[:2000]}] if prior else []). Return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'. Check ONLY: def test_r(tmp_path): assert 'not configured' in reply(ChatStore(tmp_path),'c','fuel','',threading.Event())
-def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Event, *, on_progress: Callable[[str], None] | None = None) -> str:
+# intent: Run one assistant turn via _reply_loop and always persist a full fine-tuning-grade append-only turn trajectory dump (tools, messages, per-step calls/results, live_context, reply) via trace_store.record_turn_trajectory.
+# contract: <=38 lines, multi-line PEP-8 ONLY (NO ;, NO E701), 0 blank lines, 0 imports. Use SYSTEM, uuid, trace_store, _request_context, _reply_loop, extract_route_signals, route_turn_flow, evaluate_repeat_guard, is_question_or_negated_action (all in scope). settings = store.settings(); local_pref = settings.local_interpreter == 'lfm'. If not key and not local_pref: return 'Cloud assistant is not configured. Set OPENROUTER_API_KEY or save a key in Settings. Use /workflow, /commands, /bindings, /telemetry <topic>, or /read <field ID> directly.'. If getattr(settings, 'confirm_destructive', True) and not is_question_or_negated_action(text): g_st, g_msg = evaluate_repeat_guard(text); if g_st == 'repeat_required': return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.' if not settings.commands_enabled else g_msg. discovered: dict[str, tuple[str, str, str, str]] = {}; system, tools = _request_context(settings, text, discovered); sig = extract_route_signals(system); r_ac = sig.aircraft.split(' (', 1)[0].split(' [', 1)[0].strip(); r_sim = 'dcs' if sig.is_dcs else ('bms' if sig.supports_power else 'nuclear_option'); route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools); turn_id = uuid.uuid4().hex[:12]; live_ctx = system[len(SYSTEM):].strip() if system.startswith(SYSTEM) else system; executed: list[str] = []; traj_steps: list[dict[str, Any]] = []; ctx: dict[str, Any] = {'chat': chat, 'text': text, 'key': key, 'system': system, 'tools': tools, 'route_dec': route_dec, 'local_sys': local_sys, 'local_tools': local_tools, 'discovered': discovered, 'r_ac': r_ac, 'r_sim': r_sim, 'turn_id': turn_id, 'executed': executed, 'traj_steps': traj_steps, 'messages': []}; out = ''; status = 'ok'. Try: out = _reply_loop(store, settings, ctx, stop, on_progress); return out. Except InterruptedError: status = 'cancelled'; raise. Finally: trace_store.record_turn_trajectory(store, {'turn_id': turn_id, 'chat_id': chat, 'sim': r_sim, 'aircraft': r_ac, 'route_target': route_dec.target, 'route_reason': route_dec.reason, 'local_mode': route_dec.local_mode, 'status': status, 'utterance': text, 'live_context': live_ctx, 'tools': tools, 'tools_offered': [t['function']['name'] for t in tools], 'messages': ctx['messages'], 'steps': traj_steps, 'executed': executed, 'reply': out}). Unit Check ONLY: def test_r(tmp_path): assert 'not configured' in reply(ChatStore(tmp_path), 'c', 'fuel', '', threading.Event())
+def reply(
+    store: ChatStore,
+    chat: str,
+    text: str,
+    key: str,
+    stop: threading.Event,
+    *,
+    on_progress: Callable[[str], None] | None = None,
+) -> str:
     settings = store.settings()
     local_pref = settings.local_interpreter == 'lfm'
     if not key and not local_pref:
@@ -827,48 +906,34 @@ def reply(store: ChatStore, chat: str, text: str, key: str, stop: threading.Even
     r_ac = sig.aircraft.split(' (', 1)[0].split(' [', 1)[0].strip()
     r_sim = 'dcs' if sig.is_dcs else ('bms' if sig.supports_power else 'nuclear_option')
     route_dec, local_sys, local_tools = route_turn_flow(text, local_pref, bool(key), system, tools)
-    local, slim, turn_id = (route_dec.target == 'local'), (route_dec.target == 'local' and bool(local_sys)), uuid.uuid4().hex[:12]
-    messages, observed_live = _build_turn_messages(store, chat, system, text), _context_observed_live(system, text)
+    turn_id = uuid.uuid4().hex[:12]
+    live_ctx = system[len(SYSTEM):].strip() if system.startswith(SYSTEM) else system
     executed: list[str] = []
-    for _turn in range(8):
-        if stop.is_set():
-            raise InterruptedError('Request cancelled.')
-        if on_progress:
-            on_progress('Asking local LFM…' if local else f'Asking OpenRouter ({settings.cloud_model})…')
-        _LAST_USAGE.value = None
-        turn_msgs = [{'role': 'system', 'content': local_sys}, {'role': 'user', 'content': text[:3000]}] if (slim and _turn == 0) else messages
-        turn_tools = local_tools if (slim and _turn == 0) else ([t for t in tools if t['function']['name'] == 'answer'] if _turn == 7 else tools)
-        try:
-            message = _complete(settings.cloud_model, key, turn_msgs, local, turn_tools)
-        except (urllib.error.HTTPError, OSError, ValueError, KeyError, TypeError) as exc:
-            if local and key:
-                local = slim = False
-                continue
-            return _http_error_text(exc.code) if isinstance(exc, urllib.error.HTTPError) else 'Language model unavailable. Use /workflow or /commands, or check the provider in Settings.'
-        trace_store.record_llm_usage(store, 'lfm' if local else 'openrouter', 'lfm' if local else settings.cloud_model, getattr(_LAST_USAGE, 'value', None), route_reason=route_dec.reason, local_mode=route_dec.local_mode, aircraft=r_ac, sim=r_sim, utterance=text, escalated=(route_dec.target == 'local' and not local), turn_id=turn_id)
-        if stop.is_set():
-            raise InterruptedError('Request cancelled.')
-        calls = message.get('tool_calls')
-        if not calls:
-            ans = message.get('content')
-            return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
-        if not _valid_tool_calls(calls, {t['function']['name'] for t in turn_tools}):
-            return f"Executed {' -> '.join(executed)}; later tool request was invalid." if executed else 'The assistant returned an invalid tool request. No command sent.'
-        if slim and not key and any(c['function'].get('name') == 'escalate' for c in calls):
-            slim = False
-            continue
-        was_local = local
-        messages.append(message)
-        finished, local, observed_live = _run_turn_calls(store, settings, calls, key, local, discovered, stop, text, observed_live, chat, executed, messages, on_progress)
-        if finished is not None:
-            return finished
-        reset = (was_local and not local) or (slim and not key)
-        if reset:
-            slim = False
-            if reset and not executed:
-                prior = [str(m.get('content', '')) for m in messages if m.get('role') == 'tool' and 'escalated' not in str(m.get('content', ''))][-2:]
-                messages = _build_turn_messages(store, chat, system, text) + ([{'role': 'system', 'content': 'Prior local tool: ' + ' | '.join(prior)[:2000]}] if prior else [])
-    return ' -> '.join(executed) if executed else 'Observation limit reached. Narrow the question or use /workflow or /telemetry <topic>.'
+    traj_steps: list[dict[str, Any]] = []
+    ctx: dict[str, Any] = {
+        'chat': chat, 'text': text, 'key': key, 'system': system, 'tools': tools,
+        'route_dec': route_dec, 'local_sys': local_sys, 'local_tools': local_tools,
+        'discovered': discovered, 'r_ac': r_ac, 'r_sim': r_sim, 'turn_id': turn_id,
+        'executed': executed, 'traj_steps': traj_steps, 'messages': []
+    }
+    out = ''
+    status = 'ok'
+    try:
+        out = _reply_loop(store, settings, ctx, stop, on_progress)
+        return out
+    except InterruptedError:
+        status = 'cancelled'
+        raise
+    finally:
+        trace_store.record_turn_trajectory(store, {
+            'turn_id': turn_id, 'chat_id': chat, 'sim': r_sim, 'aircraft': r_ac,
+            'route_target': route_dec.target, 'route_reason': route_dec.reason,
+            'local_mode': route_dec.local_mode, 'status': status, 'utterance': text,
+            'live_context': live_ctx, 'tools': tools,
+            'tools_offered': [t['function']['name'] for t in tools],
+            'messages': ctx['messages'], 'steps': traj_steps, 'executed': executed,
+            'reply': out
+        })
 
 
 # slate: nodes/dcsctl/adapters/sim_assistant/schemas

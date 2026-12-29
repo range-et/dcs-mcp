@@ -12,12 +12,21 @@ def _run_turn_calls(
     executed: list[str],
     messages: list[dict[str, Any]],
     on_progress: Callable[[str], None] | None,
+    step_calls: list[dict[str, Any]] | None = None,
 ) -> tuple[str | None, bool, bool]:
     for item in calls:
-        tname = item['function'].get('name', 'tool')
+        fn = item['function']
+        tname = fn.get('name', 'tool')
         if on_progress:
             on_progress(f'Running {tname}…')
         done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed))
+        if step_calls is not None:
+            raw_a = fn.get('arguments', '')
+            try:
+                parsed_a = json.loads(raw_a) if isinstance(raw_a, str) else raw_a
+            except (TypeError, ValueError):
+                parsed_a = raw_a
+            step_calls.append({'id': str(item.get('id', '')), 'name': tname, 'arguments': parsed_a, 'result': res, 'final_reply': done})
         if _is_live_observation(tname, res):
             observed_live = True
         if 'executed' in res:

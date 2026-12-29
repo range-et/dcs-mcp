@@ -2,3 +2,4 @@
 """Bounded SQLite request-linked trace and explicit pilot feedback persistence."""
 
 _SCHEMA_LOCK = threading.Lock()
+_TRAJ_LOCK = threading.Lock()

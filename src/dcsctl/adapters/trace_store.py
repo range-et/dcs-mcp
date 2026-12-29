@@ -9,6 +9,9 @@ from typing import Any
 import time
 import math
 import uuid
+import json
+from datetime import UTC, datetime
+from pathlib import Path
 
 
 # slate: nodes/dcsctl/adapters/trace_store/_prelude
@@ -18,6 +21,7 @@ import uuid
 """Bounded SQLite request-linked trace and explicit pilot feedback persistence."""
 
 _SCHEMA_LOCK = threading.Lock()
+_TRAJ_LOCK = threading.Lock()
 
 
 # slate: nodes/dcsctl/adapters/trace_store/_ensure_schema
@@ -233,6 +237,34 @@ def record_trace(store: ChatStore, chat: str, aircraft: str, session: str, route
             'DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY created DESC LIMIT 500)'
         )
     return req_id
+
+
+# slate: nodes/dcsctl/adapters/trace_store/record_turn_trajectory
+# intent: Append one full secret-redacted assistant turn trajectory (utterance, live_context, tools, model steps, tool calls/args/results, reply, outcome) to a daily append-only JSONL dump under store.path.parent/trajectories/.
+# contract: Multi-line PEP-8 ONLY (NO semicolons, NO E701), <=24 lines, 0 blank lines, 0 imports. Use _TRAJ_LOCK, UTC, datetime, json, time, Path, ChatStore, Any, classify_trace_outcome, redact_secrets (all in scope). Signature: def record_turn_trajectory(store: ChatStore, payload: dict[str, Any]) -> Path | None:. now = time.time(); dt = datetime.fromtimestamp(now, tz=UTC); day = dt.strftime('%Y-%m-%d'); iso_ts = dt.strftime('%Y-%m-%dT%H:%M:%SZ'). entry = {'schema_version': 1, 'ts': round(now, 3), 'iso_ts': iso_ts, **payload, 'outcome': classify_trace_outcome(str(payload.get('reply', '')))}. line = redact_secrets(json.dumps(entry, ensure_ascii=False, default=str)) + '\n'. folder = store.path.parent / 'trajectories'; out_path = folder / f'turns-{day}.jsonl'. Try: with _TRAJ_LOCK: folder.mkdir(parents=True, exist_ok=True); with out_path.open('a', encoding='utf-8') as fh: fh.write(line); return out_path. Except OSError: return None. Unit Check ONLY: def test_rtt(tmp_path): s = ChatStore(tmp_path); p = record_turn_trajectory(s, {'utterance': 'key sk-or-v1-secret123456', 'reply': 'Sent.', 'steps': []}); assert p is not None and p.is_file() and '[REDACTED_KEY]' in p.read_text(encoding='utf-8')
+def record_turn_trajectory(store: ChatStore, payload: dict[str, Any]) -> Path | None:
+    now = time.time()
+    dt = datetime.fromtimestamp(now, tz=UTC)
+    day = dt.strftime('%Y-%m-%d')
+    iso_ts = dt.strftime('%Y-%m-%dT%H:%M:%SZ')
+    entry = {
+        'schema_version': 1,
+        'ts': round(now, 3),
+        'iso_ts': iso_ts,
+        **payload,
+        'outcome': classify_trace_outcome(str(payload.get('reply', '')))
+    }
+    line = redact_secrets(json.dumps(entry, ensure_ascii=False, default=str)) + '\n'
+    folder = store.path.parent / 'trajectories'
+    out_path = folder / f'turns-{day}.jsonl'
+    try:
+        with _TRAJ_LOCK:
+            folder.mkdir(parents=True, exist_ok=True)
+            with out_path.open('a', encoding='utf-8') as fh:
+                fh.write(line)
+        return out_path
+    except OSError:
+        return None
 
 
 # slate: nodes/dcsctl/adapters/trace_store/usage_summary

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections import deque
 from concurrent.futures import Future
@@ -19,6 +20,8 @@ from dcsctl.adapters import (
     flight_engineer,
     hud_overlay,
     sapi_worker,
+    sim_assistant,
+    trace_store,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
@@ -464,3 +467,151 @@ def test_hud_isolation_and_clear_on_sim_switch(
         assert win._last_sim_session == "no-live"
     finally:
         world_state.reset_world_engine()
+
+
+def test_full_sft_turn_trajectory_logging_multi_step_cancel_and_oserror(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = ChatStore(tmp_path / "traj_store")
+    store.save_settings(ChatSettings(local_interpreter="none", cloud_model="openai/gpt-4.1-mini"))
+    cid = store.new_chat()
+
+    responses = iter(
+        [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {
+                            "name": "list_workflows",
+                            "arguments": '{"aircraft": "F-15C"}',
+                        },
+                    }
+                ],
+            },
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call_2",
+                        "type": "function",
+                        "function": {
+                            "name": "answer",
+                            "arguments": '{"message": "Workflows checked for F-15C."}',
+                        },
+                    }
+                ],
+            },
+        ]
+    )
+
+    def _fake_complete(
+        _model: str,
+        _key: str,
+        _msgs: list[dict[str, Any]],
+        _local: bool = False,
+        _tools: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        sim_assistant._LAST_USAGE.value = {"prompt_tokens": 120, "completion_tokens": 18}
+        return next(responses)
+
+    monkeypatch.setattr(sim_assistant, "_complete", _fake_complete)
+    out = sim_assistant.reply(
+        store, cid, "list workflows sk-or-v1-secret999999", "k", threading.Event()
+    )
+    assert out == "Workflows checked for F-15C."
+
+    traj_files = list((store.path.parent / "trajectories").glob("turns-*.jsonl"))
+    assert len(traj_files) == 1
+    raw_lines = traj_files[0].read_text(encoding="utf-8").splitlines()
+    assert len(raw_lines) == 1
+    assert "sk-or-v1-secret999999" not in raw_lines[0]
+    assert "[REDACTED_KEY]" in raw_lines[0]
+
+    rec = json.loads(raw_lines[0])
+    assert rec["schema_version"] == 1
+    assert rec["status"] == "ok"
+    assert rec["outcome"] == "ok"
+    assert rec["reply"] == "Workflows checked for F-15C."
+    assert len(rec["tools"]) == len(sim_assistant.schemas())
+    assert "list_workflows" in rec["tools_offered"]
+    assert len(rec["steps"]) == 2
+    assert rec["steps"][0]["provider"] == "openrouter"
+    assert rec["steps"][0]["model"] == "openai/gpt-4.1-mini"
+    assert rec["steps"][0]["usage"] == {"prompt_tokens": 120, "completion_tokens": 18}
+    assert "list_workflows" in rec["steps"][0]["tools_shown"]
+    assert rec["steps"][0]["tool_calls"][0]["name"] == "list_workflows"
+    assert rec["steps"][0]["tool_calls"][0]["arguments"] == {"aircraft": "F-15C"}
+    assert rec["steps"][0]["tool_calls"][0]["result"]["total"] >= 8
+    assert rec["steps"][1]["tool_calls"][0]["name"] == "answer"
+    assert rec["steps"][1]["tool_calls"][0]["final_reply"] == "Workflows checked for F-15C."
+    assert len(rec["steps"][1]["messages_sent"]) > len(rec["steps"][0]["messages_sent"])
+    assert any(m.get("role") == "tool" for m in rec["messages"])
+
+    # Bad JSON arguments in _run_turn_calls falls back cleanly to raw string
+    bad_calls: list[dict[str, Any]] = []
+    sim_assistant._run_turn_calls(
+        store,
+        store.settings(),
+        [{"id": "c_bad", "type": "function", "function": {"name": "answer", "arguments": "{bad"}}],
+        "k",
+        False,
+        {},
+        threading.Event(),
+        "hi",
+        False,
+        cid,
+        [],
+        [],
+        None,
+        bad_calls,
+    )
+    assert bad_calls[0]["arguments"] == "{bad"
+
+    # step_calls=None branch + _skip_candidate jester & out-of-phase branches
+    sim_assistant._run_turn_calls(
+        store,
+        store.settings(),
+        [
+            {
+                "id": "c_none",
+                "type": "function",
+                "function": {"name": "answer", "arguments": '{"message": "ok"}'},
+            }
+        ],
+        "k",
+        False,
+        {},
+        threading.Event(),
+        "hi",
+        False,
+        cid,
+        [],
+        [],
+        None,
+        None,
+    )
+    assert sim_assistant._skip_candidate(
+        "jester break lock", "F-14B", "Jester Break", "jester", True
+    )
+    assert sim_assistant._skip_candidate(
+        "lock bandit", "FA-18C_hornet", "Landing Gear Handle", "bind", False, phase="bvr_combat"
+    )
+
+    # Cancelled turn still logs trajectory with status='cancelled'
+    ev = threading.Event()
+    ev.set()
+    with pytest.raises(InterruptedError):
+        sim_assistant.reply(store, cid, "check fuel", "k", ev)
+    rec2 = json.loads(traj_files[0].read_text(encoding="utf-8").splitlines()[-1])
+    assert rec2["status"] == "cancelled"
+
+    # OSError during trajectory write returns None cleanly without raising
+    monkeypatch.setattr(
+        Path, "mkdir", lambda *_a, **_k: (_ for _ in ()).throw(OSError("disk full"))
+    )
+    assert trace_store.record_turn_trajectory(store, {"reply": "ok"}) is None
