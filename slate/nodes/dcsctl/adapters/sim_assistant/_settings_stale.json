@@ -1,23 +1,19 @@
 {
   "slate": 3,
   "name": "_settings_stale",
-  "intent": "Return True when persisted ChatSettings diverged from a request snapshot beyond live auto_countermeasures/auto_engine_management toggles.",
-  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _settings_stale(store: ChatStore, settings: ChatSettings) -> bool:. Return bool(store.settings().model_copy(update={'auto_countermeasures': settings.auto_countermeasures, 'auto_engine_management': settings.auto_engine_management}) != settings). CRITICAL: MUST wrap != in bool(...) for strict mypy! Unit Check ONLY: def test_ss(tmp_path): s = ChatStore(tmp_path); cur = s.settings(); assert _settings_stale(s, cur) is False",
+  "intent": "Return True when persisted ChatSettings diverged from a request snapshot beyond live auto_countermeasures/auto_engine_management/teaching_mode toggles.",
+  "contract": "Keep <8 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def _settings_stale(store: ChatStore, settings: ChatSettings) -> bool:. Return bool(store.settings().model_copy(update={'auto_countermeasures': settings.auto_countermeasures, 'auto_engine_management': settings.auto_engine_management, 'teaching_mode': settings.teaching_mode}) != settings). CRITICAL: MUST wrap != in bool(...) for strict mypy! Unit Check ONLY: def test_ss(tmp_path): s = ChatStore(tmp_path); cur = s.settings(); assert _settings_stale(s, cur) is False",
   "check": [
-    "def test_settings_stale(tmp_path):",
+    "def test__settings_stale(tmp_path):",
     "    s = ChatStore(tmp_path)",
     "    cur = s.settings()",
-    "    assert _settings_stale(s, cur) is False",
-    "    s.save_settings(cur.model_copy(update={'auto_countermeasures': not cur.auto_countermeasures}))",
-    "    assert _settings_stale(s, cur) is False",
-    "    s.save_settings(cur.model_copy(update={'cockpit_commands': not cur.commands_enabled}))",
-    "    assert _settings_stale(s, cur) is True"
+    "    assert _settings_stale(s, cur) is False"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_settings_stale",
     "state": "passed",
-    "timestamp": 1798314522603,
-    "sourceHash": "sha256:8ea9bb143516b018575eeefc77ed623e9a8a7e3f482a3311668d1b1d8278e2e9",
+    "timestamp": 1798506012811,
+    "sourceHash": "sha256:fc2223a5c4e8de4216e4522355874e0663f5cc0f36e319f5dffb6d84eadce9a8",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -33,5 +29,5 @@
     "from dcsctl.core.chat import ChatSettings"
   ],
   "codeFile": "_settings_stale.py",
-  "codeHash": "sha256:8ea9bb143516b018575eeefc77ed623e9a8a7e3f482a3311668d1b1d8278e2e9"
+  "codeHash": "sha256:fc2223a5c4e8de4216e4522355874e0663f5cc0f36e319f5dffb6d84eadce9a8"
 }

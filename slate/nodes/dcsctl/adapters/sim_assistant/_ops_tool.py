@@ -1,11 +1,13 @@
 def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, Any], stop: threading.Event, chat_id: str = "assistant", user_text: str = "") -> tuple[str | None, dict[str, Any] | None]:
     if name not in _OPS_TOOL_NAMES:
-        return None, None
+        return (None, None)
     if _settings_stale(store, settings):
         raise ValueError('Settings changed during interpretation. Repeat the request.')
-    ut, act, cmode = user_text.strip(), str(arguments.get('action', 'start')).strip().lower(), str(arguments.get('coach_mode', 'coach')).strip().lower()
-    qneg, rep = (is_question_or_negated_action(ut), evaluate_repeat_guard(ut)[0]) if ut else ('', 'none')
-    mut = name in ('set_auto_cms', 'set_engine_assist', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'build_scenario') or (name == 'coach_procedure' and (act in ('next', 'skip', 'do_it') or (act == 'start' and cmode == 'auto')))
+    ut = user_text.strip()
+    act = str(arguments.get('action', 'start')).strip().lower()
+    cmode = str(arguments.get('coach_mode') or ('coach' if getattr(settings, 'teaching_mode', False) else 'auto')).strip().lower()
+    qneg, rep = ('', 'none') if not ut else (is_question_or_negated_action(ut), evaluate_repeat_guard(ut)[0])
+    mut = name in ('set_auto_cms', 'set_engine_assist', 'set_teaching_mode', 'set_power_mode', 'send_radio_menu', 'trigger_view', 'command_jester', 'spawn_aircraft', 'build_scenario') or (name == 'coach_procedure' and (act in ('next', 'skip', 'do_it') or (act == 'start' and cmode == 'auto')))
     allow_qneg = (qneg == 'question' and not mut and not (name == 'coach_procedure' and act == 'cancel')) or (qneg == 'negated' and name == 'coach_procedure' and act == 'cancel' and not re.search(r"\b(?:don['\u2019]?t|do\s+not|never|not|belay|disregard|negative)\b", ut, re.I))
     if qneg and not allow_qneg:
         raise ValueError('Do not execute cockpit ops on a question or negated request.')
@@ -17,26 +19,24 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
         if not isinstance(ac, str) or not ac.strip():
             raise ValueError(f'{name} requires an aircraft string.')
         if name == 'build_scenario':
-            return None, _scenario_tool(settings, ac, arguments)
+            return (None, _scenario_tool(settings, ac, arguments))
         if not settings.commands_enabled:
             raise ValueError('Enable cockpit commands in Settings first.')
         if not ddir:
             raise ValueError('DCS Saved Games folder is not configured.')
         raw_d = arguments.get('distance_nm', 5)
         try:
-            if isinstance(raw_d, bool):
-                raise TypeError
-            dist_nm = float(raw_d)
+            dist_nm = float(raw_d) if not isinstance(raw_d, bool) else float('x')
         except (TypeError, ValueError) as exc:
             raise ValueError('spawn_aircraft requires a numeric distance_nm.') from exc
-        return tactical.spawn_aircraft(Path(ddir), ac, str(arguments.get('side', 'hostile')), dist_nm), {}
+        return (tactical.spawn_aircraft(Path(ddir), ac, str(arguments.get('side', 'hostile')), dist_nm), {})
     if name == 'coach_procedure':
         out = flight_engineer.handle_checklist_tool(settings, arguments, stop)
-    elif name in ('set_auto_cms', 'set_engine_assist'):
+    elif name in ('set_auto_cms', 'set_engine_assist', 'set_teaching_mode'):
         en = arguments.get('enabled')
         if not isinstance(en, bool):
             raise ValueError(f'{name} requires a boolean enabled flag.')
-        fld, lbl = ('auto_countermeasures', 'Auto countermeasures') if name == 'set_auto_cms' else ('auto_engine_management', 'Flight Engineer assist')
+        fld, lbl = {'set_auto_cms': ('auto_countermeasures', 'Auto countermeasures'), 'set_engine_assist': ('auto_engine_management', 'Flight Engineer assist'), 'set_teaching_mode': ('teaching_mode', 'Teaching mode')}[name]
         store.save_settings(store.settings().model_copy(update={fld: en}))
         out = f'{lbl} enabled.' if en else f'{lbl} disabled.'
     elif name == 'highlight_switch':

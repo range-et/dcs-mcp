@@ -50,6 +50,7 @@ class TacticalAirbase(StrictModel):
     x: float
     y: float
     z: float
+    category: str = ""
 
 
 # slate: nodes/dcsctl/core/tactical/TacticalEvent
@@ -120,8 +121,8 @@ def is_ground_threat(contact: TacticalContact) -> bool:
 
 
 # slate: nodes/dcsctl/core/tactical/parse_tactical_tsv
-# intent: Parse bounded tactical.tsv exported by dcsctl-hook.lua (including PLAYER unit name, WAYPOINT, BULLSEYE, BRIEF, CONTACT, AIRBASE, and EVENT lines) into a typed TacticalSnapshot, rejecting malformed or non-finite numbers with InvalidInputError.
-# contract: STRICT JPL-60 <= 44 lines, <= 11 branches (Ruff PLR0912!), <= 44 statements (PLR0915!), ZERO blank lines, ZERO import statements (math is ALREADY imported at module top level — NEVER write `import math`!). Combine every `elif p[0] == ... and len(p) == ...:` into ONE line (NO SIM102!). ALWAYS write `except ValueError as exc:` and `raise InvalidInputError('Malformed tactical snapshot numeric field.') from exc` (B904!). Signature: def parse_tactical_tsv(text: str) -> TacticalSnapshot:. lines = [ln for ln in text.splitlines() if ln.strip()]. If not lines: raise InvalidInputError('Empty tactical snapshot.'). hdr = lines[0].split('\t'). If len(hdr) != 3 or hdr[0] != '1': raise InvalidInputError('Invalid tactical snapshot header.'). def _f(s: str) -> float: v = float(s); (if not math.isfinite(v): raise ValueError('nan')); return v. own_coalition, player_name, bx, bz, brief = 2, '', None, None, ''. wps, contacts, airbases, events = [], [], [], []. Wrap model_time = _f(hdr[2]) and `for ln in lines[1:]: p = ln.split('\t')` in a SINGLE try/except ValueError as exc: if p[0] == 'PLAYER' and len(p) >= 2: own_coalition = int(p[1]); player_name = p[2].strip() if len(p) >= 3 else player_name; elif p[0] == 'BRIEF' and len(p) >= 2: brief = ' '.join(p[1:]).strip(); elif p[0] == 'BULLSEYE' and len(p) == 3: bx, bz = _f(p[1]), _f(p[2]); elif p[0] == 'WAYPOINT' and len(p) == 5: wps.append(TacticalWaypoint(name=p[1], x=_f(p[2]), y=_f(p[3]), z=_f(p[4]))); elif p[0] == 'CONTACT' and len(p) == 10: contacts.append(TacticalContact(name=p[1], type_name=p[2], coalition=int(p[3]), x=_f(p[4]), y=_f(p[5]), z=_f(p[6]), vx=_f(p[7]), vy=_f(p[8]), vz=_f(p[9]))); elif p[0] == 'AIRBASE' and len(p) == 6: airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5]))); elif p[0] == 'EVENT' and len(p) == 6: eid = int(p[1]); events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=_f(p[2]), initiator=p[3], target=p[4], weapon=p[5])). Return TacticalSnapshot(session=hdr[1], model_time_s=model_time, own_coalition=own_coalition, player_name=player_name, bullseye_x=bx, bullseye_z=bz, mission_brief=brief, waypoints=tuple(wps), contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events)).
+# intent: Parse bounded tactical.tsv exported by dcsctl-hook.lua (including PLAYER unit name, WAYPOINT, BULLSEYE, BRIEF, CONTACT, AIRBASE with optional Airbase.Category SHIP/HELIPAD/AIRDROME, and EVENT lines) into a typed TacticalSnapshot, rejecting malformed or non-finite numbers with InvalidInputError.
+# contract: STRICT JPL-60 <= 44 lines, <= 11 branches (Ruff PLR0912!), <= 44 statements (PLR0915!), ZERO blank lines, ZERO import statements (math is ALREADY imported at module top level — NEVER write `import math`!). Combine every `elif p[0] == ... and len(p) == ...:` into ONE line (NO SIM102!). ALWAYS write `except ValueError as exc:` and `raise InvalidInputError('Malformed tactical snapshot numeric field.') from exc` (B904!). Signature: def parse_tactical_tsv(text: str) -> TacticalSnapshot:. lines = [ln for ln in text.splitlines() if ln.strip()]. If not lines: raise InvalidInputError('Empty tactical snapshot.'). hdr = lines[0].split('\t'). If len(hdr) != 3 or hdr[0] != '1': raise InvalidInputError('Invalid tactical snapshot header.'). def _f(s: str) -> float: v = float(s); (if not math.isfinite(v): raise ValueError('nan')); return v. own_coalition, player_name, bx, bz, brief = 2, '', None, None, ''. wps, contacts, airbases, events = [], [], [], []. Wrap model_time = _f(hdr[2]) and `for ln in lines[1:]: p = ln.split('\t')` in a SINGLE try/except ValueError as exc: if p[0] == 'PLAYER' and len(p) >= 2: own_coalition = int(p[1]); player_name = p[2].strip() if len(p) >= 3 else player_name; elif p[0] == 'BRIEF' and len(p) >= 2: brief = ' '.join(p[1:]).strip(); elif p[0] == 'BULLSEYE' and len(p) == 3: bx, bz = _f(p[1]), _f(p[2]); elif p[0] == 'WAYPOINT' and len(p) == 5: wps.append(TacticalWaypoint(name=p[1], x=_f(p[2]), y=_f(p[3]), z=_f(p[4]))); elif p[0] == 'CONTACT' and len(p) == 10: contacts.append(TacticalContact(name=p[1], type_name=p[2], coalition=int(p[3]), x=_f(p[4]), y=_f(p[5]), z=_f(p[6]), vx=_f(p[7]), vy=_f(p[8]), vz=_f(p[9]))); elif p[0] == 'AIRBASE' and len(p) in (6, 7): airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5]), category=p[6].strip().upper() if len(p) == 7 else '')); elif p[0] == 'EVENT' and len(p) == 6: eid = int(p[1]); events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=_f(p[2]), initiator=p[3], target=p[4], weapon=p[5])). Return TacticalSnapshot(session=hdr[1], model_time_s=model_time, own_coalition=own_coalition, player_name=player_name, bullseye_x=bx, bullseye_z=bz, mission_brief=brief, waypoints=tuple(wps), contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events)).
 def parse_tactical_tsv(text: str) -> TacticalSnapshot:
     lines = [ln for ln in text.splitlines() if ln.strip()]
     if not lines:
@@ -151,8 +152,8 @@ def parse_tactical_tsv(text: str) -> TacticalSnapshot:
                 wps.append(TacticalWaypoint(name=p[1], x=_f(p[2]), y=_f(p[3]), z=_f(p[4])))
             elif p[0] == 'CONTACT' and len(p) == 10:
                 contacts.append(TacticalContact(name=p[1], type_name=p[2], coalition=int(p[3]), x=_f(p[4]), y=_f(p[5]), z=_f(p[6]), vx=_f(p[7]), vy=_f(p[8]), vz=_f(p[9])))
-            elif p[0] == 'AIRBASE' and len(p) == 6:
-                airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5])))
+            elif p[0] == 'AIRBASE' and len(p) in (6, 7):
+                airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5]), category=p[6].strip().upper() if len(p) == 7 else ''))
             elif p[0] == 'EVENT' and len(p) == 6:
                 eid = int(p[1])
                 events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=_f(p[2]), initiator=p[3], target=p[4], weapon=p[5]))
@@ -333,8 +334,8 @@ def format_awacs_call(
 
 
 # slate: nodes/dcsctl/core/tactical/_pick_vector_target
-# intent: Resolve a normalized target string against mission waypoints, bullseye, nearest airborne bandit, or friendly airbase/carrier into (label, kind, x, y, z).
-# contract: CRITICAL: STRICT <= 6 return statements (Ruff PLR0911 <=6!), <= 11 branches (PLR0912 <=12!), <= 38 lines, ZERO blank lines, ZERO imports, ZERO semicolons, NO E701! Put `def _pick_vector_target(...)` on ONE line. Use re, TacticalSnapshot, is_ground_threat (in scope). ql = ' '.join(q.strip().lower().split()); st_hit = ql in ('st', 'surface target', 'target', 'ammo dump', 'objective'); ip_hit = ql in ('ip', 'initial point'); digits = ''.join(ch for ch in ql if ch.isdigit()); wp_key = bool(digits and any(p in ql for p in ('wp', 'sp', 'steerpoint', 'waypoint'))); wp_pfx = r'\b(?:wp|sp|waypoint|steerpoint)[\s_-]*'; has_num_wps = any(re.search(wp_pfx + r'\d+(?!\d)', w.name.lower()) or (not re.match(r'^tp\d+$', w.name.lower()) and re.search(r'(?:^|\D)\d+$', w.name.lower())) for w in snapshot.waypoints). Pass 1 exact/prefixed waypoint match, Pass 2 non-TP trailing-digit / substring / unnumbered positional match: wp_hit = next((wp for wp in snapshot.waypoints if ql == wp.name.lower() or (wp_key and bool(re.search(wp_pfx + digits + r'(?!\d)', wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))), None) or next((wp for idx, wp in enumerate(snapshot.waypoints, 1) if (wp_key and not re.match(r'^tp\d+$', wp.name.lower()) and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower()))) or (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx) == digits)), None). If wp_hit is not None: return (wp_hit.name, 'waypoint', wp_hit.x, wp_hit.y, wp_hit.z). If (ql == 'bull' or 'bullseye' in ql) and snapshot.bullseye_x is not None and snapshot.bullseye_z is not None: return ('Bullseye', 'bullseye', snapshot.bullseye_x, 0.0, snapshot.bullseye_z). fabs = [ab for ab in snapshot.airbases if snapshot.own_coalition not in (1, 2) or ab.coalition == snapshot.own_coalition]. named_ab = [ab for ab in fabs if ql and ql in ab.name.lower()]. want_boat = any(k in ql for k in ('boat', 'carrier', 'mother', 'stennis', 'cvn')). boats = [ab for ab in fabs if any(k in ab.name.lower() for k in ('cvn', 'stennis', 'roosevelt', 'lincoln', 'washington', 'truman', 'forrestal', 'kuznecov', 'kuznetsov', 'tarawa', 'carrier'))] if want_boat else []. ab_pool = named_ab or (boats if want_boat else (fabs if any(k in ql for k in ('home', 'base', 'divert', 'airfield', 'airport')) else [])). If named_ab: ab = min(named_ab, key=lambda a: (a.x - own_x) ** 2 + (a.z - own_z) ** 2); return (ab.name, 'airbase', ab.x, ab.y, ab.z). If re.search(r'\b(?:bandit|enemy|bogey|hostile|fighter|mig|su|threat)\b', ql): hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition]; pool = [c for c in hostiles if not is_ground_threat(c)] or hostiles; if pool: best = min(pool, key=lambda c: (c.x - own_x) ** 2 + (c.z - own_z) ** 2); return (f'{best.type_name} ({best.name})', 'bandit', best.x, best.y, best.z). If ab_pool: ab = min(ab_pool, key=lambda a: (a.x - own_x) ** 2 + (a.z - own_z) ** 2); return (ab.name, 'airbase', ab.x, ab.y, ab.z). Return None. Unit Check ONLY (ZERO imports): def test_pvt(): s = TacticalSnapshot(session='s1', model_time_s=1.0, own_coalition=2, airbases=(TacticalAirbase(name='Batumi', coalition=2, x=50.0, y=0.0, z=0.0),)); assert _pick_vector_target(s, 'carrier', 0.0, 0.0) is None and _pick_vector_target(s, 'home', 0.0, 0.0)[0] == 'Batumi'
+# intent: Resolve target string to waypoint, bullseye, hostile contact, or friendly CARRIER/SHIP/AIRDROME.
+# contract: PEP-8 (<=6 returns, <=12 branches, <=44L, 0 blanks/imports/semicolons/E701, 1-line def). Use re, TacticalSnapshot, is_ground_threat. ql=' '.join(q.strip().lower().split()); st_hit=ql in ('st','surface target','target','ammo dump','objective'); ip_hit=ql in ('ip','initial point'); digits=''.join(ch for ch in ql if ch.isdigit()); wp_key=bool(digits and any(p in ql for p in ('wp','sp','steerpoint','waypoint'))); wp_pfx=r'\b(?:wp|sp|waypoint|steerpoint)[\s_-]*'; has_num_wps=any(re.search(wp_pfx+r'\d+(?!\d)',w.name.lower()) or (not re.match(r'^tp\d+$',w.name.lower()) and re.search(r'(?:^|\D)\d+$',w.name.lower())) for w in snapshot.waypoints). wp_hit=next((wp for wp in snapshot.waypoints if ql==wp.name.lower() or (wp_key and bool(re.search(wp_pfx+digits+r'(?!\d)',wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b',wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b',wp.name.lower())))),None) or next((wp for idx,wp in enumerate(snapshot.waypoints,1) if (wp_key and not re.match(r'^tp\d+$',wp.name.lower()) and bool(re.search(rf'(?:^|\D){digits}$',wp.name.lower()))) or (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx)==digits)),None). If wp_hit is not None: return (wp_hit.name,'waypoint',wp_hit.x,wp_hit.y,wp_hit.z). If (ql=='bull' or 'bullseye' in ql) and snapshot.bullseye_x is not None and snapshot.bullseye_z is not None: return ('Bullseye','bullseye',snapshot.bullseye_x,0.0,snapshot.bullseye_z). fabs=[ab for ab in snapshot.airbases if snapshot.own_coalition not in (1,2) or ab.coalition==snapshot.own_coalition]. named_ab=[ab for ab in fabs if ql and ql in ab.name.lower()]. want_boat=any(k in ql for k in ('boat','carrier','mother','mom','ship','stennis','cvn','truman','roosevelt','lincoln','washington','forrestal','tarawa','kuznetsov')). want_land=any(k in ql for k in ('airbase','airfield','airport','runway','divert')). want_home=any(k in ql for k in ('home','base','rtb')). _ship_kw=('cvn','stennis','roosevelt','lincoln','washington','truman','forrestal','kuznecov','kuznetsov','tarawa','carrier'). carriers=[ab for ab in fabs if ab.category=='CARRIER']. ships=carriers or [ab for ab in fabs if ab.category=='SHIP' or (not ab.category and any(k in ab.name.lower() for k in _ship_kw))]. lands=[ab for ab in fabs if ab.category in ('AIRDROME','HELIPAD') or (not ab.category and ab not in ships)]. ab_pool=named_ab or (ships if want_boat else ((lands or fabs) if want_land else ((carriers or fabs) if want_home else []))). If named_ab: ab=min(named_ab,key=lambda a:(a.x-own_x)**2+(a.z-own_z)**2); return (ab.name,'airbase',ab.x,ab.y,ab.z). hostiles=[c for c in snapshot.contacts if snapshot.own_coalition in (1,2) and c.coalition in (1,2) and c.coalition!=snapshot.own_coalition]. air_h=[c for c in hostiles if not is_ground_threat(c)] or hostiles. named_h=[c for c in air_h if ql and (ql in c.type_name.lower() or ql in c.name.lower())] if not ab_pool else []. want_bandit=bool(named_h) or bool(re.search(r'\b(?:bandit|bandits|enemy|bogey|hostile|fighter|mig|su|threat)\b',ql)). If want_bandit and (named_h or air_h): best=min(named_h or air_h,key=lambda c:(c.x-own_x)**2+(c.z-own_z)**2); return (f'{best.type_name} ({best.name})','bandit',best.x,best.y,best.z). If ab_pool: ab=min(ab_pool,key=lambda a:(a.x-own_x)**2+(a.z-own_z)**2); return (ab.name,'airbase',ab.x,ab.y,ab.z). Return None. Unit Check: def test_pvt(): s=TacticalSnapshot(session='s1',model_time_s=1.0,own_coalition=2,airbases=(TacticalAirbase(name='Unit #001',coalition=2,x=10.0,y=0.0,z=0.0,category='SHIP'),TacticalAirbase(name='STN',coalition=2,x=50.0,y=0.0,z=0.0,category='CARRIER'))); assert _pick_vector_target(s,'carrier',0.0,0.0)[0]=='STN'
 def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z: float) -> tuple[str, str, float, float, float] | None:
     ql = ' '.join(q.strip().split()).lower()
     st_hit = ql in ('st', 'surface target', 'target', 'ammo dump', 'objective')
@@ -342,28 +343,55 @@ def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z:
     digits = ''.join(ch for ch in ql if ch.isdigit())
     wp_key = bool(digits and any(p in ql for p in ('wp', 'sp', 'steerpoint', 'waypoint')))
     wp_pfx = r'\b(?:wp|sp|waypoint|steerpoint)[\s_-]*'
-    has_num_wps = any(re.search(wp_pfx + r'\d+(?!\d)', w.name.lower()) or (not re.match(r'^tp\d+$', w.name.lower()) and re.search(r'(?:^|\D)\d+$', w.name.lower())) for w in snapshot.waypoints)
-    wp_hit = next((wp for wp in snapshot.waypoints if ql == wp.name.lower() or (wp_key and bool(re.search(wp_pfx + digits + r'(?!\d)', wp.name.lower()))) or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower()))) or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))), None)
-    if wp_hit is None:
-        wp_hit = next((wp for idx, wp in enumerate(snapshot.waypoints, 1) if (wp_key and not re.match(r'^tp\d+$', wp.name.lower()) and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower()))) or (ql and not wp_key and ql in wp.name.lower()) or (wp_key and not has_num_wps and str(idx) == digits)), None)
+    has_num_wps = any(
+        re.search(wp_pfx + r'\d+(?!\d)', w.name.lower()) or
+        (not re.match(r'^tp\d+$', w.name.lower()) and re.search(r'(?:^|\D)\d+$', w.name.lower()))
+        for w in snapshot.waypoints
+    )
+    wp_hit = next(
+        (
+            wp
+            for wp in snapshot.waypoints
+            if ql == wp.name.lower()
+            or (wp_key and bool(re.search(wp_pfx + digits + r'(?!\d)', wp.name.lower())))
+            or (st_hit and bool(re.search(r'\b(?:st|target|dump)\b', wp.name.lower())))
+            or (ip_hit and bool(re.search(r'\bip\b', wp.name.lower())))
+        ),
+        None
+    ) or next(
+        (
+            wp
+            for idx, wp in enumerate(snapshot.waypoints, 1)
+            if (wp_key and not re.match(r'^tp\d+$', wp.name.lower()) and bool(re.search(rf'(?:^|\D){digits}$', wp.name.lower())))
+            or (ql and not wp_key and ql in wp.name.lower())
+            or (wp_key and not has_num_wps and str(idx) == digits)
+        ),
+        None
+    )
     if wp_hit is not None:
         return (wp_hit.name, 'waypoint', wp_hit.x, wp_hit.y, wp_hit.z)
     if (ql == 'bull' or 'bullseye' in ql) and snapshot.bullseye_x is not None and snapshot.bullseye_z is not None:
         return ('Bullseye', 'bullseye', snapshot.bullseye_x, 0.0, snapshot.bullseye_z)
     fabs = [ab for ab in snapshot.airbases if snapshot.own_coalition not in (1, 2) or ab.coalition == snapshot.own_coalition]
     named_ab = [ab for ab in fabs if ql and ql in ab.name.lower()]
-    want_boat = any(k in ql for k in ('boat', 'carrier', 'mother', 'stennis', 'cvn'))
-    boats = [ab for ab in fabs if any(k in ab.name.lower() for k in ('cvn', 'stennis', 'roosevelt', 'lincoln', 'washington', 'truman', 'forrestal', 'kuznecov', 'kuznetsov', 'tarawa', 'carrier'))] if want_boat else []
-    ab_pool = named_ab or (boats if want_boat else (fabs if any(k in ql for k in ('home', 'base', 'divert', 'airfield', 'airport')) else []))
+    want_boat = any(k in ql for k in ('boat', 'carrier', 'mother', 'mom', 'ship', 'stennis', 'cvn', 'truman', 'roosevelt', 'lincoln', 'washington', 'forrestal', 'tarawa', 'kuznetsov'))
+    want_land = any(k in ql for k in ('airbase', 'airfield', 'airport', 'runway', 'divert'))
+    want_home = any(k in ql for k in ('home', 'base', 'rtb'))
+    _ship_kw = ('cvn', 'stennis', 'roosevelt', 'lincoln', 'washington', 'truman', 'forrestal', 'kuznecov', 'kuznetsov', 'tarawa', 'carrier')
+    carriers = [ab for ab in fabs if ab.category == 'CARRIER']
+    ships = carriers or [ab for ab in fabs if ab.category == 'SHIP' or (not ab.category and any(k in ab.name.lower() for k in _ship_kw))]
+    lands = [ab for ab in fabs if ab.category in ('AIRDROME', 'HELIPAD') or (not ab.category and ab not in ships)]
+    ab_pool = named_ab or (ships if want_boat else ((lands or fabs) if want_land else ((carriers or fabs) if want_home else [])))
     if named_ab:
         ab = min(named_ab, key=lambda a: (a.x - own_x) ** 2 + (a.z - own_z) ** 2)
         return (ab.name, 'airbase', ab.x, ab.y, ab.z)
-    if re.search(r'\b(?:bandit|enemy|bogey|hostile|fighter|mig|su|threat)\b', ql):
-        hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition]
-        pool = [c for c in hostiles if not is_ground_threat(c)] or hostiles
-        if pool:
-            best = min(pool, key=lambda c: (c.x - own_x) ** 2 + (c.z - own_z) ** 2)
-            return (f'{best.type_name} ({best.name})', 'bandit', best.x, best.y, best.z)
+    hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition]
+    air_h = [c for c in hostiles if not is_ground_threat(c)] or hostiles
+    named_h = [c for c in air_h if ql and (ql in c.type_name.lower() or ql in c.name.lower())] if not ab_pool else []
+    want_bandit = bool(named_h) or bool(re.search(r'\b(?:bandit|bandits|enemy|bogey|hostile|fighter|mig|su|threat)\b', ql))
+    if want_bandit and (named_h or air_h):
+        best = min(named_h or air_h, key=lambda c: (c.x - own_x) ** 2 + (c.z - own_z) ** 2)
+        return (f'{best.type_name} ({best.name})', 'bandit', best.x, best.y, best.z)
     if ab_pool:
         ab = min(ab_pool, key=lambda a: (a.x - own_x) ** 2 + (a.z - own_z) ** 2)
         return (ab.name, 'airbase', ab.x, ab.y, ab.z)
@@ -371,8 +399,8 @@ def _pick_vector_target(snapshot: TacticalSnapshot, q: str, own_x: float, own_z:
 
 
 # slate: nodes/dcsctl/core/tactical/compute_vector
-# intent: Compute instant heading, turn direction/degrees, range NM, clock, altitude delta, ETA, and concise RIO summary from ownship to any requested mission waypoint, bullseye, nearest airborne bandit, or friendly airbase/carrier.
-# contract: STRICT JPL-60 <= 26 lines, <= 6 branches, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TacticalSnapshot, _pick_vector_target, compute_bra (all in scope). Signature: def compute_vector(snapshot: TacticalSnapshot, target: str, own_x: float, own_z: float, own_heading_deg: float, own_alt_ft: float | None = None, ias_kt: float | None = None) -> dict[str, object]:. q = ' '.join(target.strip().lower().split()) or 'bandit'. picked = _pick_vector_target(snapshot, q, own_x, own_z). If picked is None: return {'found': False, 'target': target, 'summary': f'No matching vector target for {target!r} in current mission.'}. lbl, kind, tx, ty, tz = picked; bra = compute_bra(own_x, own_z, own_heading_deg, tx, ty, tz); brg = round(float(bra['bearing_deg'])) % 360; rng = float(bra['range_nm']); delta = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0); tdir = 'on nose' if abs(delta) < 8 else ('right' if delta > 0 else 'left'); alt_ft = int(bra['altitude_ft']) if ty > 1.0 else None; alt_d = (alt_ft - round(own_alt_ft)) if (alt_ft is not None and own_alt_ft is not None) else None; eta = round((rng / ias_kt) * 60.0, 1) if (ias_kt is not None and ias_kt >= 40.0 and rng > 0.2) else None; turn_txt = 'dead ahead' if tdir == 'on nose' else f'turn {tdir} {abs(delta)} deg'; extra = f', {alt_ft} ft' if alt_ft is not None else ''; eta_txt = f', ETA {eta:.1f} min' if eta is not None else ''; summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{eta_txt}.'. Return {'found': True, 'label': lbl, 'kind': kind, 'bearing_deg': brg, 'range_nm': rng, 'turn_deg': delta, 'turn_dir': tdir, 'clock': int(bra['clock']), 'altitude_ft': alt_ft, 'alt_delta_ft': alt_d, 'eta_min': eta, 'summary': summary}.
+# intent: Compute instant heading, turn direction/degrees, range NM, clock, altitude delta, target aspect/speed for bandits, ETA, and concise RIO summary from ownship to any requested mission waypoint, bullseye, bandit, or friendly airbase/carrier.
+# contract: STRICT JPL-60 <= 32 lines, <= 8 branches, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use TacticalSnapshot, _pick_vector_target, compute_bra, compute_aspect (all in scope). Signature: def compute_vector(snapshot: TacticalSnapshot, target: str, own_x: float, own_z: float, own_heading_deg: float, own_alt_ft: float | None = None, ias_kt: float | None = None) -> dict[str, object]:. q = ' '.join(target.strip().lower().split()) or 'bandit'. picked = _pick_vector_target(snapshot, q, own_x, own_z). If picked is None: return {'found': False, 'target': target, 'summary': f'No matching vector target for {target!r} in current mission.'}. lbl, kind, tx, ty, tz = picked; bra = compute_bra(own_x, own_z, own_heading_deg, tx, ty, tz); brg = round(float(bra['bearing_deg'])) % 360; rng = float(bra['range_nm']); delta = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0); tdir = 'on nose' if abs(delta) < 8 else ('right' if delta > 0 else 'left'); alt_ft = int(bra['altitude_ft']) if ty > 1.0 else None; alt_d = (alt_ft - round(own_alt_ft)) if (alt_ft is not None and own_alt_ft is not None) else None; eta = round((rng / ias_kt) * 60.0, 1) if (ias_kt is not None and ias_kt >= 40.0 and rng > 0.2) else None. aspect: str | None = None; speed_kt: int | None = None. If kind == 'bandit': hit_c = next((c for c in snapshot.contacts if f'{c.type_name} ({c.name})' == lbl), None); (if hit_c is not None: asp = compute_aspect(own_x, own_z, hit_c.x, hit_c.z, hit_c.vx, hit_c.vz); aspect = str(asp['aspect']); speed_kt = int(str(asp['speed_kt']))). turn_txt = 'dead ahead' if tdir == 'on nose' else f'turn {tdir} {abs(delta)} deg'; extra = f', {alt_ft} ft' if alt_ft is not None else ''; asp_lbl = 'DRAGGING (cold)' if aspect == 'DRAGGING' else (aspect or ''); asp_txt = f', {asp_lbl} {speed_kt} kt' if (asp_lbl and speed_kt is not None) else ''; eta_txt = f', ETA {eta:.1f} min' if eta is not None else ''; summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{asp_txt}{eta_txt}.'. Return {'found': True, 'label': lbl, 'kind': kind, 'bearing_deg': brg, 'range_nm': rng, 'turn_deg': delta, 'turn_dir': tdir, 'clock': int(bra['clock']), 'altitude_ft': alt_ft, 'alt_delta_ft': alt_d, 'aspect': aspect, 'speed_kt': speed_kt, 'eta_min': eta, 'summary': summary}.
 def compute_vector(
     snapshot: TacticalSnapshot,
     target: str,
@@ -395,10 +423,20 @@ def compute_vector(
     alt_ft = int(bra['altitude_ft']) if ty > 1.0 else None
     alt_d = (alt_ft - round(own_alt_ft)) if (alt_ft is not None and own_alt_ft is not None) else None
     eta = round((rng / ias_kt) * 60.0, 1) if (ias_kt is not None and ias_kt >= 40.0 and rng > 0.2) else None
+    aspect: str | None = None
+    speed_kt: int | None = None
+    if kind == 'bandit':
+        hit_c = next((c for c in snapshot.contacts if f'{c.type_name} ({c.name})' == lbl), None)
+        if hit_c is not None:
+            asp = compute_aspect(own_x, own_z, hit_c.x, hit_c.z, hit_c.vx, hit_c.vz)
+            aspect = str(asp['aspect'])
+            speed_kt = int(str(asp['speed_kt']))
     turn_txt = 'dead ahead' if tdir == 'on nose' else f'turn {tdir} {abs(delta)} deg'
     extra = f', {alt_ft} ft' if alt_ft is not None else ''
+    asp_lbl = 'DRAGGING (cold)' if aspect == 'DRAGGING' else (aspect or '')
+    asp_txt = f', {asp_lbl} {speed_kt} kt' if (asp_lbl and speed_kt is not None) else ''
     eta_txt = f', ETA {eta:.1f} min' if eta is not None else ''
-    summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{eta_txt}.'
+    summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{asp_txt}{eta_txt}.'
     return {
         'found': True,
         'label': lbl,
@@ -410,6 +448,8 @@ def compute_vector(
         'clock': int(bra['clock']),
         'altitude_ft': alt_ft,
         'alt_delta_ft': alt_d,
+        'aspect': aspect,
+        'speed_kt': speed_kt,
         'eta_min': eta,
         'summary': summary,
     }
@@ -467,8 +507,15 @@ def find_player_shot_threats(
 
 # slate: nodes/dcsctl/core/tactical/compute_radar_plan
 # intent: Compute active air-to-air radar acquisition and multi-target TWS stepping plan (recommended mode ACM/TWS/RWS, range scale NM, antenna elevation angle and slew pulses, gimbal turn callout) from live tactical contacts.
-# contract: CRITICAL: STRICT multi-line PEP-8 (ZERO semicolons `;`, ZERO single-line `if cond: return ...`, ZERO blank lines, ZERO imports, <=36 lines, <=6 branches!). Put `def compute_radar_plan(...)` and every dict literal on ONE single line. CRITICAL: AFTER `if not hostiles: return ...`, `ranked` IS GUARANTEED NON-EMPTY — DO NOT write `if ranked else`, DO NOT write `if not active:`, DO NOT add a second empty check (dead branch fails 100% branch coverage!). hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition and not is_ground_threat(c)]. Next TWO lines MUST be `if not hostiles:` on line 1 and `    return {'count': 0, 'target_index': 0, 'targets': [], 'active': None, 'recommended_mode': 'RWS', 'recommended_range_nm': 40, 'elev_deg': 0.0, 'elev_pulses': 0, 'need_turn': '', 'summary': 'No airborne hostiles detected for radar acquisition.'}` on line 2 (NEVER on the same line as `if not hostiles:`!). ranked: list[dict[str, object]] = []. For c in hostiles: compute bra = compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), rng = float(bra['range_nm']), brg = round(float(bra['bearing_deg'])) % 360, rel = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), alt_ft = int(bra['altitude_ft']), alt_d = alt_ft - round(own_alt_ft), elev = round(max(-60.0, min(60.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, rng * 1852.0))))), 1) on SEPARATE lines, then ranked.append({'name': c.name, 'type_name': c.type_name, 'range_nm': rng, 'bearing_deg': brg, 'rel_deg': rel, 'clock': int(bra['clock']), 'alt_ft': alt_ft, 'alt_delta_ft': alt_d, 'elev_deg': elev}). Sort ranked by (float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))). idx = target_index % len(ranked). active = ranked[idx]. rng_a = float(str(active['range_nm'])). rel_a = int(str(active['rel_deg'])). elev_a = float(str(active['elev_deg'])). mode = 'ACM' if rng_a <= 10.0 else ('TWS' if len(ranked) >= 2 else 'RWS'). scale = next((s for s in (10, 20, 40, 80, 160) if s >= rng_a * 1.25), 160). pulses = max(-4, min(4, round(elev_a / 4.0))). turn_dir = 'right' if rel_a > 0 else 'left'. need_turn = f'Outside radar gimbal ({abs(rel_a)} deg {turn_dir}): turn {turn_dir} to heading {int(str(active["bearing_deg"])):03d}.' if abs(rel_a) > 55 else ''. summary = f'Bandit #{idx + 1}/{len(ranked)} {active["type_name"]}: {active["clock"]} o\'clock, {rng_a:.1f} NM, {active["alt_ft"]} ft (elev {elev_a:+.1f} deg) -> {mode} {scale} NM.'. Return {'count': len(ranked), 'target_index': idx, 'targets': ranked[:6], 'active': active, 'recommended_mode': mode, 'recommended_range_nm': scale, 'elev_deg': elev_a, 'elev_pulses': pulses, 'need_turn': need_turn, 'summary': summary}.
-def compute_radar_plan(snapshot: TacticalSnapshot, own_x: float, own_z: float, own_heading_deg: float, own_alt_ft: float, target_index: int = 0) -> dict[str, object]:
+# contract: CRITICAL: STRICT multi-line PEP-8 (ZERO semicolons `;`, ZERO single-line `if cond: return ...`, ZERO blank lines, ZERO imports, <=36 lines, <=6 branches!). Put `def compute_radar_plan(...)` and every dict literal on ONE single line. CRITICAL: AFTER `if not hostiles: return ...`, `ranked` IS GUARANTEED NON-EMPTY — DO NOT write `if ranked else`, DO NOT write `if not active:`, DO NOT add a second empty check (dead branch fails 100% branch coverage!). hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition and not is_ground_threat(c)]. Next TWO lines MUST be `if not hostiles:` on line 1 and `    return {'count': 0, 'target_index': 0, 'targets': [], 'active': None, 'recommended_mode': 'RWS', 'recommended_range_nm': 40, 'elev_deg': 0.0, 'elev_pulses': 0, 'need_turn': '', 'summary': 'No airborne hostiles detected for radar acquisition.'}` on line 2. ranked: list[dict[str, object]] = []. For c in hostiles: compute bra = compute_bra(own_x, own_z, own_heading_deg, c.x, c.y, c.z), rng = float(bra['range_nm']), brg = round(float(bra['bearing_deg'])) % 360, rel = round((float(bra['bearing_deg']) - own_heading_deg + 540.0) % 360.0 - 180.0), alt_ft = int(bra['altitude_ft']), alt_d = alt_ft - round(own_alt_ft), elev = round(max(-60.0, min(60.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, rng * 1852.0))))), 1) on SEPARATE lines, then ranked.append({'name': c.name, 'type_name': c.type_name, 'range_nm': rng, 'bearing_deg': brg, 'rel_deg': rel, 'clock': int(bra['clock']), 'alt_ft': alt_ft, 'alt_delta_ft': alt_d, 'elev_deg': elev}). Sort ranked so in-gimbal (abs(rel)<=55) contacts ALWAYS rank first: ranked.sort(key=lambda t: (0 if abs(int(str(t['rel_deg']))) <= 55 else 1, float(str(t['range_nm'])), abs(int(str(t['rel_deg']))))). idx = target_index % len(ranked). active = ranked[idx]. rng_a = float(str(active['range_nm'])). rel_a = int(str(active['rel_deg'])). elev_a = float(str(active['elev_deg'])). mode = 'ACM' if rng_a <= 10.0 else ('TWS' if len(ranked) >= 2 else 'RWS'). scale = next((s for s in (10, 20, 40, 80, 160) if s >= rng_a * 1.25), 160). pulses = max(-4, min(4, round(elev_a / 4.0))). turn_dir = 'right' if rel_a > 0 else 'left'. need_turn = f'Outside radar gimbal ({abs(rel_a)} deg {turn_dir}): turn {turn_dir} to heading {int(str(active["bearing_deg"])):03d}.' if abs(rel_a) > 55 else ''. summary = f'Bandit #{idx + 1}/{len(ranked)} {active["type_name"]}: {active["clock"]} o\'clock, {rng_a:.1f} NM, {active["alt_ft"]} ft (elev {elev_a:+.1f} deg) -> {mode} {scale} NM.'. Return {'count': len(ranked), 'target_index': idx, 'targets': ranked[:6], 'active': active, 'recommended_mode': mode, 'recommended_range_nm': scale, 'elev_deg': elev_a, 'elev_pulses': pulses, 'need_turn': need_turn, 'summary': summary}.
+def compute_radar_plan(
+    snapshot: TacticalSnapshot,
+    own_x: float,
+    own_z: float,
+    own_heading_deg: float,
+    own_alt_ft: float,
+    target_index: int = 0,
+) -> dict[str, object]:
     hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition and not is_ground_threat(c)]
     if not hostiles:
         return {'count': 0, 'target_index': 0, 'targets': [], 'active': None, 'recommended_mode': 'RWS', 'recommended_range_nm': 40, 'elev_deg': 0.0, 'elev_pulses': 0, 'need_turn': '', 'summary': 'No airborne hostiles detected for radar acquisition.'}
@@ -482,7 +529,7 @@ def compute_radar_plan(snapshot: TacticalSnapshot, own_x: float, own_z: float, o
         alt_d = alt_ft - round(own_alt_ft)
         elev = round(max(-60.0, min(60.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, rng * 1852.0))))), 1)
         ranked.append({'name': c.name, 'type_name': c.type_name, 'range_nm': rng, 'bearing_deg': brg, 'rel_deg': rel, 'clock': int(bra['clock']), 'alt_ft': alt_ft, 'alt_delta_ft': alt_d, 'elev_deg': elev})
-    ranked.sort(key=lambda t: (float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))))
+    ranked.sort(key=lambda t: (0 if abs(int(str(t['rel_deg']))) <= 55 else 1, float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))))
     idx = target_index % len(ranked)
     active = ranked[idx]
     rng_a = float(str(active['range_nm']))

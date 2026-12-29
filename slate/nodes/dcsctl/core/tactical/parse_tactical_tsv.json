@@ -1,12 +1,12 @@
 {
   "slate": 3,
   "name": "parse_tactical_tsv",
-  "intent": "Parse bounded tactical.tsv exported by dcsctl-hook.lua (including PLAYER unit name, WAYPOINT, BULLSEYE, BRIEF, CONTACT, AIRBASE, and EVENT lines) into a typed TacticalSnapshot, rejecting malformed or non-finite numbers with InvalidInputError.",
-  "contract": "STRICT JPL-60 <= 44 lines, <= 11 branches (Ruff PLR0912!), <= 44 statements (PLR0915!), ZERO blank lines, ZERO import statements (math is ALREADY imported at module top level — NEVER write `import math`!). Combine every `elif p[0] == ... and len(p) == ...:` into ONE line (NO SIM102!). ALWAYS write `except ValueError as exc:` and `raise InvalidInputError('Malformed tactical snapshot numeric field.') from exc` (B904!). Signature: def parse_tactical_tsv(text: str) -> TacticalSnapshot:. lines = [ln for ln in text.splitlines() if ln.strip()]. If not lines: raise InvalidInputError('Empty tactical snapshot.'). hdr = lines[0].split('\\t'). If len(hdr) != 3 or hdr[0] != '1': raise InvalidInputError('Invalid tactical snapshot header.'). def _f(s: str) -> float: v = float(s); (if not math.isfinite(v): raise ValueError('nan')); return v. own_coalition, player_name, bx, bz, brief = 2, '', None, None, ''. wps, contacts, airbases, events = [], [], [], []. Wrap model_time = _f(hdr[2]) and `for ln in lines[1:]: p = ln.split('\\t')` in a SINGLE try/except ValueError as exc: if p[0] == 'PLAYER' and len(p) >= 2: own_coalition = int(p[1]); player_name = p[2].strip() if len(p) >= 3 else player_name; elif p[0] == 'BRIEF' and len(p) >= 2: brief = ' '.join(p[1:]).strip(); elif p[0] == 'BULLSEYE' and len(p) == 3: bx, bz = _f(p[1]), _f(p[2]); elif p[0] == 'WAYPOINT' and len(p) == 5: wps.append(TacticalWaypoint(name=p[1], x=_f(p[2]), y=_f(p[3]), z=_f(p[4]))); elif p[0] == 'CONTACT' and len(p) == 10: contacts.append(TacticalContact(name=p[1], type_name=p[2], coalition=int(p[3]), x=_f(p[4]), y=_f(p[5]), z=_f(p[6]), vx=_f(p[7]), vy=_f(p[8]), vz=_f(p[9]))); elif p[0] == 'AIRBASE' and len(p) == 6: airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5]))); elif p[0] == 'EVENT' and len(p) == 6: eid = int(p[1]); events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=_f(p[2]), initiator=p[3], target=p[4], weapon=p[5])). Return TacticalSnapshot(session=hdr[1], model_time_s=model_time, own_coalition=own_coalition, player_name=player_name, bullseye_x=bx, bullseye_z=bz, mission_brief=brief, waypoints=tuple(wps), contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events)).",
+  "intent": "Parse bounded tactical.tsv exported by dcsctl-hook.lua (including PLAYER unit name, WAYPOINT, BULLSEYE, BRIEF, CONTACT, AIRBASE with optional Airbase.Category SHIP/HELIPAD/AIRDROME, and EVENT lines) into a typed TacticalSnapshot, rejecting malformed or non-finite numbers with InvalidInputError.",
+  "contract": "STRICT JPL-60 <= 44 lines, <= 11 branches (Ruff PLR0912!), <= 44 statements (PLR0915!), ZERO blank lines, ZERO import statements (math is ALREADY imported at module top level — NEVER write `import math`!). Combine every `elif p[0] == ... and len(p) == ...:` into ONE line (NO SIM102!). ALWAYS write `except ValueError as exc:` and `raise InvalidInputError('Malformed tactical snapshot numeric field.') from exc` (B904!). Signature: def parse_tactical_tsv(text: str) -> TacticalSnapshot:. lines = [ln for ln in text.splitlines() if ln.strip()]. If not lines: raise InvalidInputError('Empty tactical snapshot.'). hdr = lines[0].split('\\t'). If len(hdr) != 3 or hdr[0] != '1': raise InvalidInputError('Invalid tactical snapshot header.'). def _f(s: str) -> float: v = float(s); (if not math.isfinite(v): raise ValueError('nan')); return v. own_coalition, player_name, bx, bz, brief = 2, '', None, None, ''. wps, contacts, airbases, events = [], [], [], []. Wrap model_time = _f(hdr[2]) and `for ln in lines[1:]: p = ln.split('\\t')` in a SINGLE try/except ValueError as exc: if p[0] == 'PLAYER' and len(p) >= 2: own_coalition = int(p[1]); player_name = p[2].strip() if len(p) >= 3 else player_name; elif p[0] == 'BRIEF' and len(p) >= 2: brief = ' '.join(p[1:]).strip(); elif p[0] == 'BULLSEYE' and len(p) == 3: bx, bz = _f(p[1]), _f(p[2]); elif p[0] == 'WAYPOINT' and len(p) == 5: wps.append(TacticalWaypoint(name=p[1], x=_f(p[2]), y=_f(p[3]), z=_f(p[4]))); elif p[0] == 'CONTACT' and len(p) == 10: contacts.append(TacticalContact(name=p[1], type_name=p[2], coalition=int(p[3]), x=_f(p[4]), y=_f(p[5]), z=_f(p[6]), vx=_f(p[7]), vy=_f(p[8]), vz=_f(p[9]))); elif p[0] == 'AIRBASE' and len(p) in (6, 7): airbases.append(TacticalAirbase(name=p[1], coalition=int(p[2]), x=_f(p[3]), y=_f(p[4]), z=_f(p[5]), category=p[6].strip().upper() if len(p) == 7 else '')); elif p[0] == 'EVENT' and len(p) == 6: eid = int(p[1]); events.append(TacticalEvent(event_id=eid, kind=DCS_EVENT_NAMES.get(eid, str(eid)), model_time_s=_f(p[2]), initiator=p[3], target=p[4], weapon=p[5])). Return TacticalSnapshot(session=hdr[1], model_time_s=model_time, own_coalition=own_coalition, player_name=player_name, bullseye_x=bx, bullseye_z=bz, mission_brief=brief, waypoints=tuple(wps), contacts=tuple(contacts), airbases=tuple(airbases), events=tuple(events)).",
   "check": [
     "def test_parse_tactical_tsv():",
-    "    s = parse_tactical_tsv('1\\ts1\\t10.0\\nPLAYER\\t2\\tFord 2-1\\nBRIEF\\tStrike dump\\nWAYPOINT\\tIP\\t84721.0\\t6000.0\\t94261.0\\nBULLSEYE\\t100.0\\t200.0\\n')",
-    "    assert s.player_name == 'Ford 2-1' and len(s.waypoints) == 1 and s.waypoints[0].name == 'IP'",
+    "    s = parse_tactical_tsv('1\\ts1\\t10.0\\nPLAYER\\t2\\tFord 2-1\\nBRIEF\\tStrike dump\\nWAYPOINT\\tIP\\t84721.0\\t6000.0\\t94261.0\\nBULLSEYE\\t100.0\\t200.0\\nAIRBASE\\tSTN\\t2\\t10.0\\t0.0\\t20.0\\tSHIP\\nAIRBASE\\tBatumi\\t2\\t30.0\\t0.0\\t40.0\\n')",
+    "    assert s.player_name == 'Ford 2-1' and len(s.waypoints) == 1 and s.airbases[0].category == 'SHIP' and s.airbases[1].category == ''",
     "    with pytest.raises(Exception):",
     "        parse_tactical_tsv('1\\ts1\\tnan\\n')",
     "    with pytest.raises(Exception):",
@@ -15,8 +15,8 @@
   "verification": {
     "nodeId": "dcsctl/core/tactical/parse_tactical_tsv",
     "state": "passed",
-    "timestamp": 1798451626943,
-    "sourceHash": "sha256:d7d8e2b2e1f13f42663756b07397d13f2b3ff0e3f238d9fcd67e25a97bbcac26",
+    "timestamp": 1798514819815,
+    "sourceHash": "sha256:9ac667f3c9cce14265b6f5af8d5895ffd80cf2e6a6bd25e64a9cdb5b4d93461f",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -41,5 +41,5 @@
     "dcsctl/core/tactical/TacticalSnapshot"
   ],
   "codeFile": "parse_tactical_tsv.py",
-  "codeHash": "sha256:d7d8e2b2e1f13f42663756b07397d13f2b3ff0e3f238d9fcd67e25a97bbcac26"
+  "codeHash": "sha256:9ac667f3c9cce14265b6f5af8d5895ffd80cf2e6a6bd25e64a9cdb5b4d93461f"
 }

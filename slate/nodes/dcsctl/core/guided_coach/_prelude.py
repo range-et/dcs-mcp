@@ -106,6 +106,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Master Mode A/A", "instruction": "Press the A/A Master Mode button (left of HUD).", "control_query": "Master Mode Button - A/A", "command_query": "Master Mode Button - A/A", "bios_field": "MASTER_MODE_AA_LT", "bios_target": "1", "keybind": "1"},
                 {"title": "Master Arm ARM", "instruction": "Flip Master Arm UP to ARM (left eyebrow panel).", "control_query": "Master Arm Switch", "command_query": "Master Arm Switch - ARM", "bios_field": "MASTER_ARM_SW", "bios_target": "1"},
+                {"title": "Select AMRAAM", "instruction": "Select AIM-120 AMRAAM on Weapon Select.", "command_query": "Select AMRAAM", "optional": "1"},
                 {"title": "HMD Brightness ON", "instruction": "Rotate HMD OFF/BRT clockwise for helmet symbology.", "control_query": "HMD OFF/BRT Knob", "command_query": "HMD OFF/BRT Knob", "command_value": "45000", "bios_field": "HMD_OFF_BRT", "bios_target": ">0", "optional": "1"},
                 {"title": "Slew Radar Antenna Elevation", "instruction": "Slew radar antenna elevation toward bandit altitude band.", "command_query": "Radar Elevation Control", "command_value": "auto_elev", "optional": "1"},
                 {"title": "Right DDI SOI & AACQ Lock", "instruction": "Bump Sensor Control Switch Right to make RDR ATTK SOI and trigger AACQ lock.", "command_query": "Sensor Control Switch - Right", "repeat_count": "2", "bios_field": "LS_LOCK", "bios_target": "1", "keybind": "Sensor Control Switch - Right"},

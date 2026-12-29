@@ -28,14 +28,12 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             return None, False, result
         if name == 'search_commands' and isinstance(result.get('commands'), list):
             ac_r = str(result.get('aircraft', ''))
-            filtered = [
-                r for r in result['commands']
-                if not (
-                    (r.get('interface') == 'bind' and ' else ' in str(r.get('label', '')).lower()) or
-                    (r.get('interface') == 'set_state' and any(b in str(r.get('label', '')).lower() for b in ('button', 'pushbutton'))) or
-                    (bool(user_text.strip()) and bool(is_mechanical_lock_mismatch(user_text, str(r.get('label', '')), ac_r)))
-                )
-            ]
+            filtered = [r for r in result['commands'] if not (
+                (r.get('interface') == 'bind' and ' else ' in str(r.get('label', '')).lower()) or
+                (r.get('interface') == 'set_state' and any(b in str(r.get('label', '')).lower() for b in ('button', 'pushbutton'))) or
+                (r.get('interface') != 'bind' and any(w in str(r.get('label', '')).lower() for w in ('gun trigger', 'weapon release'))) or
+                (bool(user_text.strip()) and bool(is_mechanical_lock_mismatch(user_text, str(r.get('label', '')), ac_r)))
+            )]
             result = {**result, 'commands': filtered}
         for row in result.get('commands', result.get('controls', [])):
             row_id = row.get('id') or row.get('control_id')

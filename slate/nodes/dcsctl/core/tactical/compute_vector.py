@@ -20,10 +20,20 @@ def compute_vector(
     alt_ft = int(bra['altitude_ft']) if ty > 1.0 else None
     alt_d = (alt_ft - round(own_alt_ft)) if (alt_ft is not None and own_alt_ft is not None) else None
     eta = round((rng / ias_kt) * 60.0, 1) if (ias_kt is not None and ias_kt >= 40.0 and rng > 0.2) else None
+    aspect: str | None = None
+    speed_kt: int | None = None
+    if kind == 'bandit':
+        hit_c = next((c for c in snapshot.contacts if f'{c.type_name} ({c.name})' == lbl), None)
+        if hit_c is not None:
+            asp = compute_aspect(own_x, own_z, hit_c.x, hit_c.z, hit_c.vx, hit_c.vz)
+            aspect = str(asp['aspect'])
+            speed_kt = int(str(asp['speed_kt']))
     turn_txt = 'dead ahead' if tdir == 'on nose' else f'turn {tdir} {abs(delta)} deg'
     extra = f', {alt_ft} ft' if alt_ft is not None else ''
+    asp_lbl = 'DRAGGING (cold)' if aspect == 'DRAGGING' else (aspect or '')
+    asp_txt = f', {asp_lbl} {speed_kt} kt' if (asp_lbl and speed_kt is not None) else ''
     eta_txt = f', ETA {eta:.1f} min' if eta is not None else ''
-    summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{eta_txt}.'
+    summary = f'{lbl}: heading {brg:03d} ({turn_txt}), {rng:.1f} NM{extra}{asp_txt}{eta_txt}.'
     return {
         'found': True,
         'label': lbl,
@@ -35,6 +45,8 @@ def compute_vector(
         'clock': int(bra['clock']),
         'altitude_ft': alt_ft,
         'alt_delta_ft': alt_d,
+        'aspect': aspect,
+        'speed_kt': speed_kt,
         'eta_min': eta,
         'summary': summary,
     }

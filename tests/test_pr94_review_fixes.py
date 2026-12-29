@@ -139,21 +139,38 @@ def test_routing_gate_shortcuts_vector_carrier_and_flight_phase(tmp_path: Path) 
     assert clean_transcript("pop the board") == "pop the board"
     assert clean_transcript("return to the board") == "return to the boat"
 
-    # H2: arbitrary airfields, spaced waypoints, and carrier target preservation
-    assert match_local_shortcut("vector to Kutaisi") == ("vector", "kutaisi")
-    assert match_local_shortcut("vector to WP 2") == ("vector", "wp2")
-    assert match_local_shortcut("vector to carrier") == ("vector", "carrier")
-    assert match_local_shortcut("vector") == ("", "")
+    # Zero-regex routing: speech always goes directly to cloud LLM when configured.
+    assert match_local_shortcut("vector to Kutaisi") == ("", "")
+    assert match_local_shortcut("vector to WP 2") == ("", "")
+    assert match_local_shortcut("vector to carrier") == ("", "")
 
-    # H1: question/negated checklist routing guards
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
-    assert decide_route("can we skip this step?", True, True, rctx).target == "cloud"
-    assert decide_route("should I cancel the checklist?", True, True, rctx).target == "cloud"
-    assert decide_route("don't cancel the checklist", True, True, rctx).target == "cloud"
-    assert decide_route("stop the checklist", True, True, rctx).local_mode == "checklist"
-    d_how = decide_route("how do I cold start?", True, True, rctx)
-    assert d_how.local_mode == "checklist"
-    assert d_how.shortcut_hint == "start|cold_start|coach"
+    for phrase in (
+        "can we skip this step?",
+        "should I cancel the checklist?",
+        "don't cancel the checklist",
+        "stop the checklist",
+        "how do I cold start?",
+    ):
+        dec = decide_route(phrase, True, True, rctx)
+        assert dec.target == "cloud"
+        assert dec.reason == "cloud_direct"
+
+    # Real DCS SHIP/AIRDROME category resolution: carrier named 'STN' resolves for 'boat'/'carrier'.
+    snap_cat = TacticalSnapshot(
+        session="s-cat",
+        model_time_s=10.0,
+        own_coalition=2,
+        airbases=(
+            TacticalAirbase(name="STN", coalition=2, x=20000.0, y=0.0, z=0.0, category="SHIP"),
+            TacticalAirbase(
+                name="Batumi", coalition=2, x=5000.0, y=0.0, z=0.0, category="AIRDROME"
+            ),
+        ),
+    )
+    assert _pick_vector_target(snap_cat, "boat", 0.0, 0.0)[0] == "STN"  # type: ignore[index]
+    assert _pick_vector_target(snap_cat, "stennis", 0.0, 0.0)[0] == "STN"  # type: ignore[index]
+    assert _pick_vector_target(snap_cat, "airbase", 0.0, 0.0)[0] == "Batumi"  # type: ignore[index]
 
     # Sukhumi routes to airbase; 'carrier' prefers carrier over closer land airbase
     snap = TacticalSnapshot(
@@ -874,8 +891,8 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     sw._speaking_direct = False
     sw.cancel()
 
-    # MEDIUM #5 & #6: airport->home, nearest tanker/friendly->cloud, dont/not/belay blocked
-    assert match_local_shortcut("where is the nearest airport?") == ("vector", "home")
+    # MEDIUM #5 & #6: zero-regex speech routing; dont/not/belay blocked by semantic guard
+    assert match_local_shortcut("where is the nearest airport?") == ("", "")
     assert match_local_shortcut("where is the nearest tanker?") == ("", "")
     assert match_local_shortcut("where is the closest friendly?") == ("", "")
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
@@ -1247,7 +1264,7 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     ):
         assert match_local_shortcut(phrase) == ("", "")
         assert decide_route(phrase, True, True, rctx).local_mode != "checklist"
-    assert match_local_shortcut("lock him up") == ("checklist", "start|aa_lock|auto")
+    assert match_local_shortcut("lock him up") == ("", "")
 
     # HIGH #2: _resolve_checklist_context & _skip_satisfied_steps prefer live fresh status
     stale_snap = world_state.WorldSnapshot(
@@ -1551,7 +1568,10 @@ def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
         lambda *_a: {"aircraft": "F-14A-135-GR", "session": "s1"},
     )
     cfg = ChatSettings(
-        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "nuclear_option")
+        dcs_dir=str(tmp_path),
+        cockpit_commands=True,
+        teaching_mode=True,
+        enabled_sims=("dcs", "nuclear_option"),
     )
     flight_engineer.handle_checklist_tool(
         cfg, {"action": "start", "procedure": "aa_lock", "aircraft": "F-14"}, threading.Event()

@@ -24,6 +24,7 @@ class ChatSettings(StrictModel):
     world_ring_window_s: float = Field(default=12.0, ge=3.0, le=60.0)
     auto_countermeasures: bool = False
     auto_engine_management: bool = False
+    teaching_mode: bool = False
     confirm_destructive: bool = True
     enabled_sims: tuple[SimId, ...] = ("dcs",)
     voice_mode: VoiceMode = "ptt"

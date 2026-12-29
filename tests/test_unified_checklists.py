@@ -152,7 +152,7 @@ def test_coach_auto_skip_satisfied_and_status_pill_tag(
     ctrl = world_state.get_coach_controller()
     # Step 1 (Master Mode A/A) is already ON -> skips straight to Step 2 (Master Arm ARM)!
     msg = ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1", mode="coach")
-    assert "Step 2/5 (Master Arm ARM)" in msg
+    assert "Step 2/6 (Master Arm ARM)" in msg
     assert ctrl.next_target_index("s1") == 0
     assert ctrl.next_target_index("s1") == 1
     assert ctrl.next_target_index("s2") == 0
@@ -160,7 +160,7 @@ def test_coach_auto_skip_satisfied_and_status_pill_tag(
     win = object.__new__(chat_ui.ChatWindow)
     tag = win._active_sim_tag()
     assert "FA-18C_hornet" in tag
-    assert "CHECKLIST 2/5" in tag
+    assert "CHECKLIST 2/6" in tag
 
     world_state.reset_coach_controller()
     world_state.reset_world_engine()
@@ -232,12 +232,12 @@ def test_execute_checklist_auto_radar_slew_jester_and_bms(
     settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
     stop = threading.Event()
 
-    # Auto lock_next_target: slews elevation UP and steps to Bandit #1, then #2!
+    # Auto lock_next_target: runs TWS L&S step on Hornet at 20 NM and steps to Bandit #1, then #2!
     out1 = flight_engineer.handle_checklist_tool(
         settings, {"action": "start", "procedure": "lock_next_target", "coach_mode": "auto"}, stop
     )
     assert "Executed checklist Hornet TWS Multi-Track" in out1
-    assert "Elev Up x" in out1
+    assert any(tok in out1 for tok in ("TWS ", "BVR AACQ Lock", "TWS L&S Stepped"))
     assert "Bandit #1/2 MiG-29A" in out1
 
     out2 = flight_engineer.handle_checklist_tool(
@@ -561,5 +561,356 @@ def test_checklist_step_bios_and_fc3_gear_selection(
     monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: [fc3_gear])
     f15_tool, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "F-15C", "Landing Gear Down")
     assert f15_tool is fc3_gear
+    world_state.reset_coach_controller()
+    world_state.reset_world_engine()
+
+
+def test_hornet_tws_fallback_stores_and_winchester_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock  # noqa: PLC0415
+
+    from dcsctl.core.routing_gate import match_local_shortcut  # noqa: PLC0415
+
+    # 1) Zero-regex rule: match_local_shortcut never regex-parses pilot speech.
+    for phrase in ("lock both banded", "lock up the second bandied", "next bandage"):
+        assert match_local_shortcut(phrase) == ("", "")
+
+    # 2) Declarative weapon resolution falls back cleanly across Hornet, Viper, Tomcat, FC3.
+    world_state.reset_world_engine()
+    world_state.get_world_engine().record_sample(
+        FlightContext(aircraft="FA-18C_hornet", session="s1", stores="2xAIM-9X"),
+        ThreatState(),
+    )
+    monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: None)
+    assert (
+        flight_engineer._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
+        == "Select Sidewinder"
+    )
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a, **_k: {
+            "aircraft": "FA-18C_hornet",
+            "session": "s1",
+            "flight.payload.stores": "none",
+        },
+    )
+    assert (
+        flight_engineer._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
+        == "Select Gun"
+    )
+    f14_prof = flight_engineer.combat_profile_for("F-14A-135-GR")
+    assert f14_prof is not None
+    assert (
+        flight_engineer.select_best_weapon_query(f14_prof, "2xAIM-9L", 4.0)
+        == "Weapon Selector Sidewinder Missiles"
+    )
+    f15_prof = flight_engineer.combat_profile_for("Su-27")
+    assert f15_prof is not None
+    assert flight_engineer.select_best_weapon_query(f15_prof, "none", 10.0) == "Cannon"
+
+    # 3) Universal closed-loop step_radar_grid_search drives Hornet BVR -> WACQ fallback + aspect.
+    fake_tools = [
+        types.SimpleNamespace(label=lbl, category="HOTAS", interface="bind", unavailable="")
+        for lbl in (
+            "Right MDI PB 5",
+            "Right MDI PB 13",
+            "Right MDI PB 6",
+            "Sensor Control Switch - Right",
+            "Sensor Control Switch - Fwd",
+            "Sensor Control Switch - Left",
+            "Sensor Control Switch - Aft",
+            "Select Sparrow",
+            "Select Sidewinder",
+            "Select Gun",
+            "Target Management Switch - Up",
+            "Target Management Switch - Right",
+            "MSL STEP Button",
+            "DOGFIGHT/Missile Override Switch - DOGFIGHT",
+        )
+    ]
+    executed: list[str] = []
+
+    def _rec_cmd(_s: Any, cid: str, *_a: Any) -> str:
+        executed.append(cid)
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: fake_tools)
+    monkeypatch.setattr(dcs_tools, "command_id", lambda t: t.label)
+    monkeypatch.setattr(dcs_tools, "execute", _rec_cmd)
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a, **_k: {
+            "aircraft": "FA-18C_hornet",
+            "session": "s-tws",
+            "flight.payload.stores": "2xAIM-120C, 2xAIM-9X",
+        },
+    )
+    lock_checks = iter([False, False, False, False, False, True])
+    monkeypatch.setattr(
+        flight_engineer, "read_aircraft_lock_state", lambda *_a: next(lock_checks, True)
+    )
+    fast_stop = MagicMock(spec=threading.Event)
+    fast_stop.is_set.return_value = False
+    settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    coach = CoachSession(
+        procedure_id="aa_lock", title="AA", aircraft="FA-18C_hornet", session="s-tws", mode="auto"
+    )
+    hornet_prof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    assert hornet_prof is not None
+    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
+    lbl_mid, diag_mid = flight_engineer._run_closed_loop_radar_lock(
+        settings,
+        coach,
+        tmp_path,
+        hornet_prof,
+        fast_stop,
+        initial_plan={
+            "count": 1,
+            "recommended_mode": "RWS",
+            "recommended_range_nm": 20,
+            "elev_pulses": 0,
+            "active": {"range_nm": 8.8, "aspect": "DRAGGING", "speed_kt": 460},
+            "need_turn": "",
+        },
+    )
+    assert lbl_mid == "Wide WACQ 10 NM Lock"
+    assert "Solver cells:" in diag_mid
+    assert "DRAGGING (cold) 460 kt" in diag_mid
+    assert "Sensor Control Switch - Right" in executed
+    assert "Sensor Control Switch - Left" in executed
+    world_state.reset_coach_controller()
+    world_state.reset_world_engine()
+
+
+def test_multi_aircraft_winchester_auto_weapon_switch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock  # noqa: PLC0415
+
+    fake_tools = [
+        types.SimpleNamespace(label=lbl, category="HOTAS", interface="bind", unavailable="")
+        for lbl in ("Select Sparrow", "Select Sidewinder", "Select Gun", "MSL STEP Button")
+    ]
+    executed: list[str] = []
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: fake_tools)
+    monkeypatch.setattr(dcs_tools, "command_id", lambda t: t.label)
+
+    def _rec_win(_s: Any, cid: str, *_a: Any) -> str:
+        executed.append(cid)
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "execute", _rec_win)
+    fast_stop = MagicMock(spec=threading.Event)
+    fast_stop.is_set.return_value = False
+    settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+
+    # Multi-aircraft Winchester auto weapon switcher (Hornet + F-16C!).
+    flight_engineer.reset_winchester_state()
+    cur_status = {
+        "aircraft": "FA-18C_hornet",
+        "session": "s-win",
+        "flight.payload.stores": "1xAIM-120C, 2xAIM-7M, 2xAIM-9X",
+    }
+    monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: cur_status)
+    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
+    assert flight_engineer.check_winchester_weapon_switch(settings, fast_stop) is None
+    assert executed == []
+    cur_status["flight.payload.stores"] = "2xAIM-7M, 2xAIM-9X"
+    assert (
+        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        == "Winchester AMRAAM — switched to Sparrow."
+    )
+    assert executed == ["Select Sparrow"]
+    cur_status["flight.payload.stores"] = "none"
+    assert (
+        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        == "Winchester missiles — Guns selected."
+    )
+    assert executed == ["Select Sparrow", "Select Gun"]
+    # Also verify F-16C Viper Winchester switching works through the exact same declarative table!
+    executed.clear()
+    cur_status["aircraft"] = "F-16C_50"
+    cur_status["session"] = "s-viper"
+    cur_status["flight.payload.stores"] = "2xAIM-120C, 2xAIM-9X"
+    assert flight_engineer.check_winchester_weapon_switch(settings, fast_stop) is None
+    cur_status["flight.payload.stores"] = "2xAIM-9X"
+    assert (
+        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        == "Winchester AMRAAM — switched to Sidewinder."
+    )
+    assert executed == ["MSL STEP Button"]
+    flight_engineer.reset_winchester_state()
+    world_state.reset_coach_controller()
+    world_state.reset_world_engine()
+
+
+def test_universal_radar_solver_modes_and_world_carrier_details(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock  # noqa: PLC0415
+
+    # 1) world_state surfaces BOTH real SHIP carrier ('STN') and nearest land AIRDROME ('Batumi').
+    tdir = tmp_path / "dcsctl"
+    tdir.mkdir(parents=True, exist_ok=True)
+    (tdir / "tactical.tsv").write_text(
+        "1\ts-ship\t10.0\n"
+        "PLAYER\t2\tFord 1-1\n"
+        "AIRBASE\tSTN\t2\t-37040.0\t0.0\t0.0\tSHIP\n"
+        "AIRBASE\tBatumi\t2\t18520.0\t0.0\t0.0\tAIRDROME\n"
+        "CONTACT\tsu24\tSu-24M\t1\t18520.0\t5000.0\t0.0\t220.0\t0.0\t0.0\n",
+        encoding="utf-8",
+    )
+    tac_txt, b_nm, _, _ = world_state._parse_dcs_tactical_details(
+        tmp_path,
+        {
+            "session": "s-ship",
+            "model_time": "10.0",
+            "flight.self.Position.x": "0.0",
+            "flight.self.Position.z": "0.0",
+            "flight.self.Heading": "0.0",
+        },
+    )
+    assert "Carrier: STN (20.0 nm, brg 180)." in tac_txt
+    assert "Nearest friendly: Batumi (10.0 nm, brg 000)." in tac_txt
+    assert b_nm == 10.0
+
+    # 2) _run_closed_loop_radar_lock handles ACM VACQ, gimbal, search_sweep, TWS, and elev.
+    tools = [
+        types.SimpleNamespace(
+            label=lbl,
+            category="HOTAS",
+            interface="set_state" if lbl == "THROTTLE_RADAR_ELEV" else "bind",
+            identifier="THROTTLE_RADAR_ELEV" if lbl == "THROTTLE_RADAR_ELEV" else lbl,
+            value_schema="0..65535" if lbl == "THROTTLE_RADAR_ELEV" else "",
+            unavailable="",
+        )
+        for lbl in (
+            "Right MDI PB 5",
+            "Right MDI PB 13",
+            "Right MDI PB 6",
+            "Sensor Control Switch - Right",
+            "Sensor Control Switch - Fwd",
+            "Sensor Control Switch - Aft",
+            "Sensor Control Switch - Left",
+            "THROTTLE_RADAR_ELEV",
+            "Target Lock",
+            "Scan Zone Up",
+        )
+    ]
+    executed: list[str] = []
+    bios_sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: tools)
+    monkeypatch.setattr(dcs_tools, "command_id", lambda t: t.label)
+
+    def _rec_solv(_s: Any, cid: str, *_a: Any) -> str:
+        executed.append(cid)
+        return "ok"
+
+    monkeypatch.setattr(dcs_tools, "execute", _rec_solv)
+    from dcsctl.adapters import catalog_actions  # noqa: PLC0415
+
+    monkeypatch.setattr(catalog_actions, "_send", lambda k, v: bios_sent.append((k, v)))
+    monkeypatch.setattr(
+        dcs_runtime,
+        "fresh_bridge_status",
+        lambda *_a, **_k: {
+            "aircraft": "FA-18C_hornet",
+            "session": "s-solv",
+            "flight.payload.stores": "2xAIM-120C, 2xAIM-9X",
+        },
+    )
+    monkeypatch.setattr(flight_engineer, "read_aircraft_lock_state", lambda *_a: False)
+    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
+    fast_stop = MagicMock(spec=threading.Event)
+    fast_stop.is_set.return_value = False
+    settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    h_prof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    assert h_prof is not None
+    coach = CoachSession(
+        procedure_id="aa_lock", title="AA", aircraft="FA-18C_hornet", session="s-solv", mode="auto"
+    )
+    # Close ACM -> Step 0 tries VACQ, escalates to Helmet HACQ if unlocked across grid cells.
+    lbl_acm, diag_acm = flight_engineer._run_closed_loop_radar_lock(
+        settings,
+        coach,
+        tmp_path,
+        h_prof,
+        fast_stop,
+        initial_plan={
+            "count": 1,
+            "recommended_mode": "ACM",
+            "recommended_range_nm": 10,
+            "elev_pulses": 0,
+            "active": {"range_nm": 3.2},
+            "need_turn": "",
+        },
+    )
+    assert "Sensor Control Switch - Aft" in executed
+    assert lbl_acm == "Helmet HACQ"
+    assert "ACM:10:0" in diag_acm
+    # Close gimbal -> Helmet HACQ; far gimbal -> heading turn callout
+    lbl_hacq, _ = flight_engineer._run_closed_loop_radar_lock(
+        settings,
+        coach,
+        tmp_path,
+        h_prof,
+        fast_stop,
+        initial_plan={
+            "count": 1,
+            "need_turn": "Turn right 090",
+            "active": {"range_nm": 10.0, "bearing_deg": 90},
+        },
+    )
+    assert lbl_hacq == "Helmet HACQ"
+    lbl_far, _ = flight_engineer._run_closed_loop_radar_lock(
+        settings,
+        coach,
+        tmp_path,
+        h_prof,
+        fast_stop,
+        initial_plan={
+            "count": 1,
+            "need_turn": "Turn right 090",
+            "active": {"range_nm": 45.0, "bearing_deg": 90},
+        },
+    )
+    assert lbl_far == "Turn right 090"
+    # Search sweep when 0 hostiles
+    lbl_sw, _ = flight_engineer._run_closed_loop_radar_lock(
+        settings, coach, tmp_path, h_prof, fast_stop, initial_plan={"count": 0}
+    )
+    assert lbl_sw == "Radar Search Sweep"
+    # BVR TWS AUTO multi-track with elevation pulse through BIOS axis
+    lbl_tws, _ = flight_engineer._run_closed_loop_radar_lock(
+        settings,
+        coach,
+        tmp_path,
+        h_prof,
+        fast_stop,
+        initial_plan={
+            "count": 2,
+            "recommended_mode": "TWS",
+            "recommended_range_nm": 40,
+            "elev_pulses": 1,
+            "active": {"range_nm": 22.0, "aspect": "HOT", "speed_kt": 500},
+            "need_turn": "",
+        },
+    )
+    assert lbl_tws == "TWS AUTO Multi-Track (L&S + DT2)"
+    assert ("THROTTLE_RADAR_ELEV", "65535") in bios_sent
+    # Discrete elevation slew on F-15C
+    f15_prof = flight_engineer.combat_profile_for("F-15C")
+    assert f15_prof is not None
+    flight_engineer._apply_solver_elev(
+        settings,
+        CoachSession(procedure_id="aa_lock", title="AA", aircraft="F-15C", session="s1"),
+        f15_prof,
+        1,
+        fast_stop,
+    )
+    assert "Scan Zone Up" in executed
     world_state.reset_coach_controller()
     world_state.reset_world_engine()

@@ -21,4 +21,13 @@ def extract_route_signals(system: str) -> RouteContext:
     sig_text = aircraft + '\n' + '\n'.join(cands)
     is_dcs = not any(m in sig_text for m in ('- sim:bms:', '- sim:nuclear_option:', '[bms]', '[nuclear_option]', 'Falcon BMS', 'Nuclear Option'))
     supports_power = not any(m in sig_text for m in ('- sim:nuclear_option:', '[nuclear_option]', 'Nuclear Option'))
-    return RouteContext(aircraft=aircraft, flight_state=flight_state, no_aa_radar=no_radar, is_dcs=is_dcs, supports_power=supports_power, candidates=cands)
+    teaching = any(ln.strip().startswith('Joker mode: TEACHING') for ln in system.splitlines())
+    return RouteContext(
+        aircraft=aircraft,
+        flight_state=flight_state,
+        no_aa_radar=no_radar,
+        is_dcs=is_dcs,
+        supports_power=supports_power,
+        teaching_mode=teaching,
+        candidates=cands
+    )

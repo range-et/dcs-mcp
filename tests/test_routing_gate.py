@@ -51,78 +51,38 @@ def test_extract_route_signals_orders_direct_ahead_of_workflow() -> None:
 
 
 def test_decide_route_all_branches_and_offline_fallback() -> None:
+    from dcsctl.core.routing_gate import match_local_shortcut  # noqa: PLC0415
+
+    # Hard rule: zero regexes for speech/intent routing; match_local_shortcut is a no-op.
+    assert match_local_shortcut("lock up the bandits") == ("", "")
+    assert match_local_shortcut("vector me back to the boat", True) == ("", "")
+
     c = RouteContext(aircraft="F-16C_50", candidates=("- d1: LG Handle - DN [Gear]",))
     assert decide_route("gear down", False, True, c).target == "cloud"
     assert decide_route("gear down", False, True, c).reason == "local_disabled"
 
-    d_cmd = decide_route("gear down", True, True, c)
-    assert d_cmd.target == "local"
-    assert d_cmd.local_mode == "command"
-    assert d_cmd.allowed_tools == ("execute_command", "escalate")
-
-    d_pwr = decide_route("combat power", True, True, c)
-    assert d_pwr.target == "local"
-    assert d_pwr.local_mode == "power"
-    assert d_pwr.power_mode == "combat"
-    assert d_pwr.allowed_tools == ("set_power_mode", "escalate")
-
-    assert decide_route("how do I get more power?", True, True, c).reason == "question_or_negated"
-    assert decide_route("don't raise the flaps", True, True, c).reason == "question_or_negated"
-    assert decide_route("dogfight mode and lock him up", True, True, c).reason == "compound_request"
-    assert decide_route("gear down, flaps down now", True, True, c).reason == "compound_request"
-    assert decide_route("   ", True, True, c).reason == "length_out_of_bounds"
-    assert (
-        decide_route(
-            "please set the radar elevation knob to center right now", True, True, c
-        ).reason
-        == "length_out_of_bounds"
-    )
-    p51 = RouteContext(
-        aircraft="P-51D (session s1)", no_aa_radar=True, candidates=("- t: Lock Throttle",)
-    )
-    assert decide_route("lock him up", True, True, p51).reason == "non_radar_safety"
-    assert decide_route("enable auto countermeasures", True, True, c).reason == "ops_or_tactical"
-    assert decide_route("gear down", True, True, RouteContext()).reason == "no_aircraft"
-    assert decide_route("gear down", True, True, RouteContext(aircraft="F-16C_50")).reason == (
-        "no_candidates"
-    )
-    assert decide_route("throttle 70%", True, True, c).reason == "axis_request"
-    assert decide_route("flaps, gear down", True, True, c).reason == "compound_request"
-    assert decide_route("do it", True, True, c).reason == "ops_or_tactical"
-    assert decide_route("proceed", True, True, c).reason == "ops_or_tactical"
-    assert decide_route("no", True, True, c).reason == "question_or_negated"
-    assert decide_route("abort", True, True, c).reason == "question_or_negated"
-    assert decide_route("is the gear down", True, True, c).reason == "question_or_negated"
-    assert decide_route("check my fuel", True, True, c).reason == "question_or_negated"
-    assert decide_route("combat flaps", True, True, c).local_mode == "command"
-    assert decide_route("interrogate bogey", True, True, c).target == "cloud"
-    assert decide_route("wings swept", True, True, c).local_mode == "command"
-    assert (
-        decide_route(
-            "combat power",
-            True,
-            True,
-            RouteContext(aircraft="F-16C_50", is_dcs=False, supports_power=True),
-        ).reason
-        == "power_preset"
-    )
-    assert (
-        decide_route(
-            "combat power",
-            True,
-            True,
-            RouteContext(aircraft="FS-20", is_dcs=False, supports_power=False),
-        ).reason
-        == "non_power_sim"
-    )
-    assert decide_route("cut off idle", True, True, c).local_mode != "power"
+    # When cloud is configured, ALL speech turns route directly to cloud with full tools.
+    for phrase in (
+        "gear down",
+        "combat power",
+        "lock up the bandaids",
+        "vector me back to the boat",
+        "how do I get more power?",
+        "don't raise the flaps",
+        "drop tanks",
+    ):
+        dec = decide_route(phrase, True, True, c)
+        assert dec.target == "cloud"
+        assert dec.local_mode == "none"
+        assert dec.reason == "cloud_direct"
+        assert dec.allowed_tools == ()
 
     # Offline local-only (cloud_configured=False) keeps target='local' with full tools.
     off = decide_route("how do I get more power?", True, False, c)
     assert off.target == "local"
     assert off.local_mode == "none"
-    assert off.reason == "local_only_question_or_negated"
-    assert decide_route("throttle 70%", True, False, c).reason == "local_only_axis_request"
+    assert off.reason == "local_only_full_tools"
+    assert off.allowed_tools == ()
 
 
 def test_build_local_prompt_filter_tools_and_flow() -> None:
@@ -148,15 +108,13 @@ def test_build_local_prompt_filter_tools_and_flow() -> None:
         aircraft="F-16C_50",
         flight_state="Flight state: AIRBORNE",
         candidates=(
-            "- d1: LG Handle - DN [workflow]",
+            "- d1: LG Handle - DN [Landing Gear]",
             "- ax: Throttle Both [workflow axis {}]",
         ),
     )
     prompt_gear = build_local_prompt(dc, ctx_wf, "gear down")
     assert "LG Handle - DN" in prompt_gear
     assert "Throttle Both" not in prompt_gear
-    prompt_thr = build_local_prompt(dc, ctx_wf, "throttle 70%")
-    assert "Throttle Both" in prompt_thr
     prompt_minimal = build_local_prompt(
         dc, RouteContext(candidates=("- ax: Throttle Both [workflow axis {}]",)), "gear down"
     )
@@ -192,10 +150,10 @@ def test_build_local_prompt_filter_tools_and_flow() -> None:
         "- d1: LG Handle - DN [Landing Gear]\n"
     )
     res = route_turn_flow("gear down", True, True, sys_txt, tools)
-    assert res.decision.target == "local"
-    assert res.decision.local_mode == "command"
-    assert "LG Handle - DN" in res.local_system
-    assert len(res.local_tools) == 2
+    assert res.decision.target == "cloud"
+    assert res.decision.local_mode == "none"
+    assert res.local_system == ""
+    assert res.local_tools == tools
 
 
 @given(
@@ -231,7 +189,7 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     )
     monkeypatch.setattr(dcs_tools, "get_workflow", lambda *_a: None)
 
-    # Complex question bypasses local LFM and goes straight to cloud (1 call, local=False).
+    # Complex question goes straight to cloud (1 call, local=False, full tools).
     seen: list[tuple[bool, int]] = []
 
     def complete_direct(
@@ -245,6 +203,25 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
         store, store.new_chat(), "how do I squeeze more power?", "key", threading.Event()
     )
     assert seen == [(False, len(agent.schemas()) - 1)]
+
+    # Explicitly forced slim-local route decision (testing agent.reply escalation & fallback paths).
+    from dcsctl.core.routing_gate import RouteTurnFlowResult  # noqa: PLC0415
+
+    slim_dec = RouteDecision(
+        target="local",
+        local_mode="command",
+        reason="forced_slim",
+        allowed_tools=("execute_command", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=slim_dec,
+            local_system="Slim prompt",
+            local_tools=filter_tools_for_route(slim_dec, ts),
+        ),
+    )
 
     # Local semantic error ("flaps copmbat" -> Flaps Up) auto-escalates to cloud.
     seen.clear()
@@ -320,13 +297,13 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     assert seen[1][0] is False
 
     # Local-only mode (key == '') falls back from slim 2-tool to full local on semantic error.
-    seen.clear()
+    seen_lo: list[tuple[bool, int]] = []
     turn_idx = [0]
 
     def complete_slim_to_full(
         _m: str, _k: str, _msgs: Any, local: bool, tools: list[dict[str, Any]] | None = None
     ) -> dict[str, Any]:
-        seen.append((local, len(tools or ())))
+        seen_lo.append((local, len(tools or ())))
         turn_idx[0] += 1
         if turn_idx[0] == 1:
             return {
@@ -348,10 +325,9 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     assert "No combat flaps" in agent.reply(
         store, store.new_chat(), "flaps copmbat", "", threading.Event()
     )
-    assert seen[0] == (True, 2)
-    second_local, second_tool_count = seen[1]
-    assert second_local is True
-    assert second_tool_count > 2
+    assert seen_lo[0] == (True, 2)
+    assert seen_lo[1][0] is True
+    assert seen_lo[1][1] > 2
 
 
 def test_option_b_cloud_value_error_and_executed_local_only_branch(
@@ -669,6 +645,23 @@ def test_reply_enforces_turn_tools_allowlist(
         }
 
     monkeypatch.setattr(agent, "_complete", _rogue_complete)
+    from dcsctl.core.routing_gate import RouteTurnFlowResult  # noqa: PLC0415
+
+    slim_dec = RouteDecision(
+        target="local",
+        local_mode="command",
+        reason="forced_slim",
+        allowed_tools=("execute_command", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=slim_dec,
+            local_system="Slim",
+            local_tools=filter_tools_for_route(slim_dec, ts),
+        ),
+    )
     out = agent.reply(store, cid, "gear down", "sk-key", threading.Event())
     assert offered == [["execute_command", "escalate"]]
     assert "invalid tool request" in out.lower()
@@ -828,6 +821,23 @@ def test_greptile_hybrid_more_steps_and_malformed_after_executed(
         return next(turns)
 
     monkeypatch.setattr(agent, "_complete", _step_complete)
+    from dcsctl.core.routing_gate import RouteTurnFlowResult  # noqa: PLC0415
+
+    slim_dec = RouteDecision(
+        target="local",
+        local_mode="command",
+        reason="forced_slim",
+        allowed_tools=("execute_command", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=slim_dec,
+            local_system="Slim",
+            local_tools=filter_tools_for_route(slim_dec, ts),
+        ),
+    )
     out = agent.reply(store, cid, "gear down", "sk-key", threading.Event())
     # Turn 0 got slim local tools (2); Turn 1 unlocked full tools (>2) and reported prior action.
     assert seen_tool_counts[0] == 2

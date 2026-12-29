@@ -595,8 +595,11 @@ def test_plugin_controls_destructive_guard_and_dispense_cms(tmp_path: Path) -> N
     assert sent == []
 
 
-def test_send_binding_win32_rejects_unfocused_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    offline_plugin = NuclearOptionPlugin(bindings={})
+def test_send_binding_win32_rejects_unfocused_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(no_mod, "_is_process_running", lambda _name: False)
+    offline_plugin = NuclearOptionPlugin(telemetry_path=tmp_path / "missing.json", bindings={})
     with pytest.raises(DcsctlError, match="unavailable"):
         offline_plugin.execute_control("gear")
     with pytest.raises(DcsctlError, match="unavailable"):

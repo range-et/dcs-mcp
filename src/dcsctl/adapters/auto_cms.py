@@ -98,6 +98,7 @@ def _eligible_cms_tools(profile: Path, aircraft: str) -> list[Tool]:
         and not t.value_schema
         and not is_destructive_request("", t.label)
         and not _is_non_dispense_label(t.label)
+        and not (aircraft == "FA-18C_hornet" and "dispense button" in t.label.lower())
     ]
 
 
@@ -173,6 +174,7 @@ class AutoCmsController:
         self.last_bingo_alert_at = float("-inf")
         self._session = ""
         self._cms_cap_cache: dict[tuple[str, str], bool] = {}
+        self._hornet_bypass_session = ""
 
     def _has_dcs_cms(self, dcs_dir: str, aircraft: str) -> bool:
         key = (dcs_dir, aircraft)
@@ -216,6 +218,7 @@ class AutoCmsController:
             if ctx.session != self._session:
                 self._session = ctx.session
                 self._cms_cap_cache.clear()
+                self._hornet_bypass_session = ""
                 self.last_dispense_at = float("-inf")
                 self.last_launch_at = float("-inf")
                 self.last_bingo_alert_at = float("-inf")
@@ -280,6 +283,30 @@ class AutoCmsController:
                 self.last_bingo_alert_at = ts
         return decision
 
+    def _ensure_hornet_bypass(
+        self, settings: ChatSettings, ctx: FlightContext, stop: threading.Event
+    ) -> None:
+        if ctx.aircraft != "FA-18C_hornet" or self._hornet_bypass_session == ctx.session:
+            return
+        profile = Path(settings.dcs_dir)
+        vals = world_state.get_world_engine().read_dcs_bios_values(
+            profile, ctx.aircraft, ctx.session, ("CMSD_DISPENSE_SW",)
+        )
+        if vals.get("CMSD_DISPENSE_SW") == 2:
+            self._hornet_bypass_session = ctx.session
+            return
+        for tool in dcs_tools.commands(profile, ctx.aircraft):
+            if (
+                not tool.unavailable
+                and tool.identifier == "CMSD_DISPENSE_SW"
+                and tool.interface == "set_state"
+            ):
+                dcs_tools.execute(
+                    settings, dcs_tools.command_id(tool), 2, ctx.aircraft, ctx.session, stop
+                )
+                self._hornet_bypass_session = ctx.session
+                return
+
     def _dispatch(  # noqa: PLR0913, PLR0917
         self,
         settings: ChatSettings,
@@ -294,6 +321,7 @@ class AutoCmsController:
             if plugin is not None:
                 plugin.dispense_cms(action, threat)
                 return True
+            self._ensure_hornet_bypass(settings, ctx, stop)
             picks = pick_dcs_cms_commands(Path(settings.dcs_dir), ctx.aircraft, action, threat)
             if not picks:
                 return False

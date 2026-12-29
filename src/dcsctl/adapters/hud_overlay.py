@@ -75,9 +75,11 @@ def nuclear_option_hud_dir() -> Path:
     return local_data_dir("nuclear_option")
 
 
-def format_status_wire(tone: HudTone, status_text: str) -> str:
-    """Serialize compact 2-line wire payload for persistent status pills (DCS & Nuclear Option)."""
+def format_status_wire(tone: HudTone, status_text: str, timestamp_s: int | None = None) -> str:
+    """Serialize compact wire payload for persistent status pills (optional 3rd-line epoch heartbeat)."""
     clean = compact_hud_text(status_text, 96)
+    if timestamp_s is not None:
+        return f"{tone}\n{clean}\n{int(timestamp_s)}"
     return f"{tone}\n{clean}"
 
 

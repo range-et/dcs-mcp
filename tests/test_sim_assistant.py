@@ -392,6 +392,28 @@ def test_local_model_escalates_to_configured_cloud(
         return {"content": "Cloud answered."}
 
     monkeypatch.setattr(agent, "_complete", complete)
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    pwr_dec = RouteDecision(
+        target="local",
+        local_mode="power",
+        reason="forced_local_power",
+        power_mode="combat",
+        allowed_tools=("set_power_mode", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=pwr_dec,
+            local_system="Power local prompt",
+            local_tools=filter_tools_for_route(pwr_dec, ts),
+        ),
+    )
     result = agent.reply(store, store.new_chat(), "combat power", key, threading.Event())
     if key:
         assert result == "Cloud answered."
@@ -618,6 +640,27 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
         ]
     )
     monkeypatch.setattr(agent, "_complete", lambda *_a: next(chain_esc))
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    cmd_dec = RouteDecision(
+        target="local",
+        local_mode="command",
+        reason="forced_local_cmd",
+        allowed_tools=("execute_command", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=cmd_dec,
+            local_system="Cmd local prompt",
+            local_tools=filter_tools_for_route(cmd_dec, ts),
+        ),
+    )
     assert (
         agent.reply(store, chat, "master arm on", "key", threading.Event())
         == "Master arm set and checked."

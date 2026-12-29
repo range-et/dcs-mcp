@@ -303,14 +303,7 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
 
 
 def _read_dcs_lock_state(profile: Path, aircraft: str, session: str) -> bool:
-    if aircraft != "FA-18C_hornet":
-        return False
-    return (
-        world_state.get_world_engine()
-        .read_dcs_bios_values(profile, aircraft, session, ("LS_LOCK",))
-        .get("LS_LOCK")
-        == 1
-    )
+    return flight_engineer.read_aircraft_lock_state(profile, aircraft, session)
 
 
 def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args

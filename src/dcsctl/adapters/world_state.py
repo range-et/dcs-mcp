@@ -57,14 +57,17 @@ from dcsctl.core.guided_coach import (
 from dcsctl.core.models import StrictModel
 from dcsctl.core.tactical import (
     TacticalSnapshot,
+    compute_bra,
     find_player_shot_threats,
     format_gci_picture,
+    is_ground_threat,
     nearest_friendly_divert,
     parse_tactical_tsv,
 )
 
-TACTICAL_REFRESH_INTERVAL_S = 5.0
+TACTICAL_REFRESH_INTERVAL_S = 1.0
 TACTICAL_STALE_MAX_S = 30.0
+_TACTICAL_PUSH_FRESH_S = 1.2
 
 # Exact verified DCS-BIOS cockpit warning/caution/mode/clickable-RWR lamp specs.
 _FA18_ALERT_LAMPS: tuple[tuple[str, str], ...] = (
@@ -320,10 +323,34 @@ def read_dcs_shot_threat(
     return base_threat.model_copy(update=updates), f"MISSILE LAUNCH ({weapon} from {shooter})"
 
 
-def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
+def _nearest_airborne_bandit(
+    snap: TacticalSnapshot, ox: float, oz: float, oh: float
+) -> tuple[float | None, int | None, int | None]:
+    best: tuple[float, int, int] | None = None
+    for c in snap.contacts:
+        if (
+            snap.own_coalition in (1, 2)
+            and c.coalition in (1, 2)
+            and c.coalition != snap.own_coalition
+            and not is_ground_threat(c)
+        ):
+            bra = compute_bra(ox, oz, oh, c.x, c.y, c.z)
+            rng = round(float(bra["range_nm"]), 1)
+            if best is None or rng < best[0]:
+                best = (
+                    rng,
+                    round(float(bra["bearing_deg"])) % 360,
+                    round(float(bra["altitude_ft"])),
+                )
+    return best if best is not None else (None, None, None)
+
+
+def _parse_dcs_tactical_details(
+    profile: Path, status: dict[str, str]
+) -> tuple[str, float | None, int | None, int | None]:
     loaded = _load_fresh_tactical_snapshot(profile, status)
     if loaded is None:
-        return ""
+        return "", None, None, None
     snap, ox, oz, oh = loaded
     pic = format_gci_picture(snap.contacts, snap.own_coalition, ox, oz, oh)
     fabs = tuple(
@@ -331,15 +358,52 @@ def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
         for ab in snap.airbases
         if snap.own_coalition not in (1, 2) or ab.coalition == snap.own_coalition
     )
-    div = nearest_friendly_divert(fabs, ox, oz, oh)
-    dtxt = (
-        f" Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
-        f"brg {round(float(str(div['bearing_deg']))) % 360:03d})."
-        if div
-        else ""
+    ship_kw = (
+        "cvn",
+        "stennis",
+        "roosevelt",
+        "lincoln",
+        "washington",
+        "truman",
+        "forrestal",
+        "kuznecov",
+        "kuznetsov",
+        "tarawa",
+        "carrier",
     )
+    carriers = tuple(ab for ab in fabs if ab.category == "CARRIER")
+    ships = carriers or tuple(
+        ab
+        for ab in fabs
+        if ab.category == "SHIP" or (not ab.category and any(k in ab.name.lower() for k in ship_kw))
+    )
+    lands = tuple(
+        ab
+        for ab in fabs
+        if ab.category in ("AIRDROME", "HELIPAD") or (not ab.category and ab not in ships)
+    )
+    nav_parts: list[str] = []
+    if ships:
+        ship_div = nearest_friendly_divert(ships, ox, oz, oh)
+        if ship_div:
+            nav_parts.append(
+                f"Carrier: {ship_div['airbase']} ({float(str(ship_div['range_nm'])):.1f} nm, "
+                f"brg {round(float(str(ship_div['bearing_deg']))) % 360:03d})."
+            )
+    div = nearest_friendly_divert(lands or fabs, ox, oz, oh)
+    if div:
+        nav_parts.append(
+            f"Nearest friendly: {div['airbase']} ({float(str(div['range_nm'])):.1f} nm, "
+            f"brg {round(float(str(div['bearing_deg']))) % 360:03d})."
+        )
+    dtxt = f" {' '.join(nav_parts)}" if nav_parts else ""
     brief = f"Mission brief: {snap.mission_brief} | " if snap.mission_brief else ""
-    return f"{brief}{pic}{dtxt}"
+    b_nm, b_brg, b_alt = _nearest_airborne_bandit(snap, ox, oz, oh)
+    return f"{brief}{pic}{dtxt}", b_nm, b_brg, b_alt
+
+
+def _parse_dcs_tactical_file(profile: Path, status: dict[str, str]) -> str:
+    return _parse_dcs_tactical_details(profile, status)[0]
 
 
 def _parse_optional_deg(status: dict[str, str], key: str) -> float | None:
@@ -462,6 +526,17 @@ class WorldEngine:
                 out[cid] = val
         return out
 
+    def _tactical_file_fresh(self, profile: Path, status: dict[str, str]) -> bool:
+        loaded = _load_fresh_tactical_snapshot(profile, status)
+        if loaded is None:
+            return False
+        raw_mt = status.get("model_time", "")
+        return (
+            abs(float(raw_mt) - loaded[0].model_time_s) <= _TACTICAL_PUSH_FRESH_S
+            if raw_mt
+            else False
+        )
+
     def maybe_refresh_tactical_async(self, profile: Path, status: dict[str, str]) -> None:
         """Kick off a non-blocking DCS tactical.tsv refresh when unpaused in SP and stale."""
         if (
@@ -469,6 +544,7 @@ class WorldEngine:
             or status.get("multiplayer") == "true"
             or status.get("paused") == "true"
             or not status.get("session")
+            or self._tactical_file_fresh(profile, status)
         ):
             return
         now = time.monotonic()
@@ -500,6 +576,9 @@ class WorldEngine:
         timestamp_s: float | None = None,
         pitch_deg: float | None = None,
         bank_deg: float | None = None,
+        nearest_bandit_nm: float | None = None,
+        nearest_bandit_brg: int | None = None,
+        nearest_bandit_alt_ft: int | None = None,
         tactical_summary: str = "",
         cockpit_alerts: tuple[str, ...] = (),
     ) -> WorldSnapshot:
@@ -511,6 +590,9 @@ class WorldEngine:
             threat=threat,
             pitch_deg=pitch_deg,
             bank_deg=bank_deg,
+            nearest_bandit_nm=nearest_bandit_nm,
+            nearest_bandit_brg=nearest_bandit_brg,
+            nearest_bandit_alt_ft=nearest_bandit_alt_ft,
             cockpit_alerts=cockpit_alerts,
         )
         with self._lock:
@@ -569,7 +651,7 @@ class WorldEngine:
                 ):
                     alert_list.append(f"GEAR JAMMED/TRANSIT ({round(g_val * 100)}%)")
         cockpit_alerts = tuple(alert_list)
-        tac_summary = _parse_dcs_tactical_file(profile, status)
+        tac_summary, b_nm, b_brg, b_alt = _parse_dcs_tactical_details(profile, status)
         if allow_tactical_refresh:
             if (
                 sync_tactical
@@ -580,7 +662,7 @@ class WorldEngine:
             ):
                 with contextlib.suppress(DcsctlError, OSError, ValueError):
                     tactical.fetch_tactical_snapshot(profile)
-                    tac_summary = _parse_dcs_tactical_file(profile, status)
+                    tac_summary, b_nm, b_brg, b_alt = _parse_dcs_tactical_details(profile, status)
             self.maybe_refresh_tactical_async(profile, status)
         pitch_deg = _parse_optional_deg(status, "flight.self.Pitch")
         bank_deg = _parse_optional_deg(status, "flight.self.Bank")
@@ -590,6 +672,9 @@ class WorldEngine:
             timestamp_s=now_s,
             pitch_deg=pitch_deg,
             bank_deg=bank_deg,
+            nearest_bandit_nm=b_nm,
+            nearest_bandit_brg=b_brg,
+            nearest_bandit_alt_ft=b_alt,
             tactical_summary=tac_summary,
             cockpit_alerts=cockpit_alerts,
         )

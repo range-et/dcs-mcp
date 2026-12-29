@@ -30,6 +30,26 @@ feature and its feedback before moving on; distinguish implemented, tested with
 mocks, tested with actual models, and accepted in DCS. Preserve existing work and
 historical evidence without presenting superseded scope as current requirements.
 
+# Owner Testing & Incremental Delivery Rules (2026-12-28)
+
+- **ZERO REGEX FOR SPEECH / NATURAL-LANGUAGE INTENT ROUTING (HARD RULE):**
+  **NEVER** use regexes, hardcoded English phrase tables, synonym lists, or Whisper
+  homophone dictionaries (`bandit|banded|bandied|bandaids`, `match_local_shortcut`,
+  `_OPS_OR_COMPLEX_RE`, etc.) to parse, classify, or route pilot speech or natural
+  language. Natural-language understanding and intent-to-tool selection belong to
+  the LLM (local LLM with real tool definitions + `escalate` to frontier/cloud LLM),
+  never to brittle Python regexes. Deterministic code is strictly for structured
+  simulator telemetry/categories, math/physics, bounded control workflows, and
+  execution safety invariants.
+- **Pre-Built Mission End-to-End Pass Gate (including overnight tests):** To test or
+  mark an aircraft as passing in Joker, you **must** pick one of that aircraft's
+  **pre-built missions** and **fly it fully end-to-end through Joker** to mission
+  completion. Unit tests, mocks, synthetic probes, or "command sent / DCS-BIOS saw it"
+  checks do **not** pass an aircraft.
+- **Small Incremental Changes Only:** Ship and live-verify small, focused changes
+  with rapid user playtest check-ins instead of running multi-hour unverified coding
+  batches.
+
 # Slate v3 Stub -> Forge Workflow
 
 All non-`library` Python modules under `src/dcsctl/` are compiled from Slate v3

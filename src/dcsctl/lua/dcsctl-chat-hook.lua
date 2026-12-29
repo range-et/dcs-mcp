@@ -287,10 +287,21 @@ local function pollStatus()
     end
     local wire = file:read(256) or ''
     file:close()
-    if wire == statusSeen then return end
-    statusSeen = wire
-    local tone, text = wire:match('^([a-z]+)\n([^\r\n]+)')
-    if not tone or not text or #text == 0 then hideStatus(); return end
+    local tone, text, tsStr = wire:match('^([a-z]+)\n([^\r\n]+)\n?(%d*)')
+    if not tone or not text or #text == 0 then
+        hideStatus()
+        statusSeen = wire
+        return
+    end
+    local ts = tonumber(tsStr)
+    if ts and os and os.time and (os.time() - ts) > 8 then
+        hideStatus()
+        statusSeen = nil
+        return
+    end
+    local visualKey = tone .. '\n' .. text
+    if visualKey == statusSeen then return end
+    statusSeen = visualKey
     local skin = hudSkins and (hudSkins[tone] or hudSkins.ok)
     if skin then statusLabel:setSkin(skin) end
     local displayText = text:gsub('_hornet', ''):gsub('_50', ''):gsub('_', ' ')

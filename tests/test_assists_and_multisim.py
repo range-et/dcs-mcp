@@ -1080,6 +1080,7 @@ def test_chat_ui_auto_cms_echo_guard_and_settings_voice_change(
     cms_future: Future[AssistDecision | None] = Future()
     win.assist_pool = MagicMock()
     win.assist_pool.submit.return_value = cms_future
+    win._cms_thread = None  # type: ignore[assignment]
     win._poll_auto_cms()
     assert win.cms_job is cms_future
     win._poll_auto_cms()
@@ -1119,7 +1120,7 @@ def test_chat_ui_auto_cms_echo_guard_and_settings_voice_change(
     for frame in [loud] * GATE_MIN_SPEECH_FRAMES + [quiet] * GATE_HANG_FRAMES:
         cap._on_audio(frame, 480, None, None)
     win._poll_wake()
-    assert not win.wake_pending
+    assert win.wake_job is not None  # Wake-word transcription stays hot during TTS for barge-in
     assert win._tts_echo_until > time.monotonic()
     win._close()
 
@@ -1132,7 +1133,7 @@ def test_chat_ui_wake_echo_timestamp_and_stop_error_resilience(
     win._tts_echo_until = time.monotonic() + 5.0
     prev_seg = win.wake.segmenter
     win._poll_wake()
-    assert win.wake.segmenter is not prev_seg
+    assert win.wake.segmenter is prev_seg  # Segmenter stays hot for hands-free 'Joker' barge-in
 
     win._tts_echo_until = 0.0
     base = time.monotonic() - 10.0  # Simulate slow transcription after follow-up window ended
@@ -1145,13 +1146,17 @@ def test_chat_ui_wake_echo_timestamp_and_stop_error_resilience(
         return MagicMock(done=lambda: False)
 
     monkeypatch.setattr(win.pool, "submit", _fake_submit)
-    win.wake_pending.append((b"\x01\x00" * 480, base - 1.0))
+    win.wake_pending.append((b"\x01\x00" * 480, base - 1.0, True))
     win._poll_wake()
     assert seen_follow == [False]
     win.wake_job = None
-    win.wake_pending.append((b"\x01\x00" * 480, base + 2.0))
+    win.wake_pending.append((b"\x01\x00" * 480, base + 2.0, True))
     win._poll_wake()
     assert seen_follow == [False, True]
+    win.wake_job = None
+    win.wake_pending.append((b"\x01\x00" * 480, base + 2.0, False))
+    win._poll_wake()
+    assert seen_follow == [False, True, False]
     monkeypatch.setattr(win.wake, "stop", MagicMock(side_effect=RuntimeError("portaudio")))
     win._drop_wake()
     assert win.wake_job is None

@@ -285,13 +285,14 @@ def test_holistic_guards_router_bms_and_ranking_regressions() -> None:
         == "none"
     )
 
-    # 3. Hornet 'atc on' (Auto Throttle) does NOT trip radio ATC routing.
+    # 3. Zero-regex routing sends both 'atc on' and 'call atc inbound' straight to cloud LLM.
     ctx = routing_gate.RouteContext(aircraft="FA-18C_hornet", is_dcs=True, supports_power=True)
     dec_atc = routing_gate.decide_route("atc on", True, True, ctx)
-    assert dec_atc.reason != "ops_or_tactical"
+    assert dec_atc.target == "cloud"
+    assert dec_atc.reason == "cloud_direct"
     dec_radio = routing_gate.decide_route("call atc inbound", True, True, ctx)
     assert dec_radio.target == "cloud"
-    assert dec_radio.reason == "ops_or_tactical"
+    assert dec_radio.reason == "cloud_direct"
 
     # 4. Label > Category + acronym s-symmetry + volume demotion + Air-to-Ground in words().
     tools = [

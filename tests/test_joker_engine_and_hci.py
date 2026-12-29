@@ -1215,11 +1215,11 @@ def test_chat_ui_barge_in_world_poll_and_nuclear_option_fanout(
     assert len(submitted) == 1
     win._poll_world(store.settings())
 
-    # Rapid queued voice command drains automatically after in-flight job finishes
+    # Explicit 'queued ...' voice command drains automatically after in-flight job finishes
     reply_fut: Future[str] = Future()
     reply_fut.set_result("Master arm on.")
     win.jobs = [(reply_fut, win.active, None)]
-    win._deliver_transcript("lock him up")
+    win._deliver_transcript("queued lock him up")
     assert list(win._queued_voice) == [(win.active, "lock him up")]
     win.tts_job = Future()
     win._poll()

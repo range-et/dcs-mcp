@@ -20,7 +20,7 @@ local boot = tostring(os.time()) .. "-" .. tostring(math.floor(api.getRealTime()
 local generation = 0
 local state = { phase = "menu", mission = "", aircraft = "", last = "started", seq = 0,
   session = boot .. "-0", request_seq = 0 }
-local next_poll = 0
+local next_poll, next_tac_poll = 0, 0
 local next_ac_check = 0
 local airfield_cache = nil
 
@@ -764,6 +764,75 @@ local function incoming_missile(self_data, world_objs)
   }
 end
 
+local _SHOT_SNIPPET = [[
+  if not world or not world.event then return "" end
+  _G._dcsctl_events = _G._dcsctl_events or {}
+  if not _G._dcsctl_ev_installed and world.addEventHandler then
+    _G._dcsctl_ev_installed = true
+    world.addEventHandler({onEvent=function(self, e)
+      if not e or not world.event then return end
+      local id = e.id
+      if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
+        local ev = _G._dcsctl_events
+        local ok1, init = pcall(function()
+          return e.initiator and e.initiator.getName and e.initiator:getName() or ""
+        end)
+        local ok2, tgt = pcall(function()
+          local t = e.target or (e.weapon and e.weapon.getTarget and e.weapon:getTarget())
+          return t and t.getName and t:getName() or ""
+        end)
+        local ok3, wpn = pcall(function()
+          return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
+        end)
+        local function sc(v) return tostring(v or ""):gsub("[\t\r\n]+", " ") end
+        ev[#ev+1] = string.format("%d\t%.1f\t%s\t%s\t%s", id, e.time or 0,
+          sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or ""))
+        if #ev > 50 then table.remove(ev, 1) end
+      end
+    end})
+  end
+  local okpl, pl = pcall(function() return world.getPlayer and world.getPlayer() end)
+  local pname = (okpl and pl and pl.getName and pl:getName()) or ""
+  if pname == "" then return "" end
+  local nowt = timer and timer.getTime and timer.getTime() or 0
+  local hit_t = {}
+  local evs = _G._dcsctl_events
+  for i = #evs, 1, -1 do
+    local eid, ts, init, tgt, wpn = evs[i]:match("^(%d+)\t([^\t]+)\t([^\t]*)\t([^\t]*)\t(.*)$")
+    local n_id, n_t = tonumber(eid), tonumber(ts)
+    if n_id and n_t and tgt == pname and init ~= "" and init ~= pname then
+      if n_id == 2 or n_id == 8 then
+        if not hit_t[init] or n_t > hit_t[init] then hit_t[init] = n_t end
+      elseif n_id == 1 then
+        local age = nowt - n_t
+        if age >= -1.0 and age <= 12.0 and (not hit_t[init] or hit_t[init] < n_t) then
+          local brg = ""
+          pcall(function()
+            local u = Unit.getByName(init)
+            if u and u:isExist() and pl:isExist() then
+              local up, pp = u:getPoint(), pl:getPoint()
+              brg = string.format("%.1f", (math.atan2(up.z - pp.z, up.x - pp.x) * 57.2957795) % 360)
+            end
+          end)
+          return string.format("%.1f\t%s\t%s\t%s", math.max(0, age), init, wpn, brg)
+        end
+      end
+    end
+  end
+  return ""
+]]
+
+local function latest_player_shot()
+  if state.phase ~= 'simulation' or api.isMultiplayer() or api.getPause()
+      or not net or not net.dostring_in then return nil end
+  local ok, out = pcall(net.dostring_in, 'mission', _SHOT_SNIPPET)
+  if not ok or type(out) ~= 'string' or out == '' then return nil end
+  local age, shooter, wpn, brg = out:match('^([^\t]+)\t([^\t]*)\t([^\t]*)\t(.*)$')
+  if not age then return nil end
+  return {age = tonumber(age) or 0, shooter = clean(shooter):sub(1, 32), weapon = clean(wpn):sub(1, 32),
+    bearing_deg = tonumber(brg)}
+end
+
 local function write_flight(f)
   if state.phase ~= 'simulation' or not Export or not Export.LoIsOwnshipExportAllowed then return end
   local allowed, permitted = pcall(Export.LoIsOwnshipExportAllowed)
@@ -895,14 +964,32 @@ local function write_flight(f)
       end
     end
   end
+  local best_frame = 'relative'
+  local wrote_mtype = false
   local okm, inc = pcall(incoming_missile, self_data, world_objs)
   if okm and type(inc) == 'table' and inc.count and inc.count > 0 then
     launch = true
     emitters = math.max(emitters, inc.count)
-    if finite(inc.bearing_deg) then best_az = inc.bearing_deg end
+    if finite(inc.bearing_deg) then best_az = inc.bearing_deg; best_frame = 'relative' end
     f:write('flight.threat.missile_range_nm=', string.format('%.1f', inc.range_nm or 0), '\n'); count = count + 1
     if inc.name and inc.name ~= '' then
-      f:write('flight.threat.missile_type=', inc.name, '\n'); count = count + 1
+      f:write('flight.threat.missile_type=', inc.name, '\n'); count = count + 1; wrote_mtype = true
+    end
+  end
+  local oks, shot = pcall(latest_player_shot)
+  if oks and type(shot) == 'table' then
+    launch = true
+    emitters = math.max(emitters, 1)
+    if not wrote_mtype and shot.weapon and shot.weapon ~= '' then
+      f:write('flight.threat.missile_type=', shot.weapon, '\n'); count = count + 1
+    end
+    if shot.shooter and shot.shooter ~= '' then
+      f:write('flight.threat.shot_shooter=', shot.shooter, '\n'); count = count + 1
+    end
+    f:write('flight.threat.shot_age_s=', string.format('%.1f', shot.age or 0), '\n'); count = count + 1
+    if best_az == nil and finite(shot.bearing_deg) then
+      best_az = shot.bearing_deg
+      best_frame = 'compass'
     end
   end
   if has_tws or launch then
@@ -911,7 +998,7 @@ local function write_flight(f)
     f:write('flight.threat.missile_launch=', tostring(launch), '\n'); count = count + 1
     if best_az then
       f:write('flight.threat.bearing_deg=', string.format('%.1f', best_az), '\n'); count = count + 1
-      f:write('flight.threat.bearing_frame=relative\n'); count = count + 1
+      f:write('flight.threat.bearing_frame=', best_frame, '\n'); count = count + 1
     end
   end
   if type(Export.LoGetRoute) == 'function' then
@@ -922,6 +1009,239 @@ local function write_flight(f)
     f:write('flight.sample_model_time_s=', api.getModelTime(), '\n')
     f:write('flight.truncated=', tostring(count >= 400), '\n')
   end
+end
+
+local function refresh_tactical_file()
+    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in then
+      return false, "rejected: tactical unavailable"
+    else
+      local script = [[
+        if not world or not world.getAirbases then return "" end
+        _G._dcsctl_events = _G._dcsctl_events or {}
+        if not _G._dcsctl_ev_installed and world and world.addEventHandler then
+          _G._dcsctl_ev_installed = true
+          world.addEventHandler({onEvent=function(self, e)
+            if not e or not world.event then return end
+            local id = e.id
+            if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
+              local ev = _G._dcsctl_events
+              local ok1, init = pcall(function()
+                return e.initiator and e.initiator.getName and e.initiator:getName() or ""
+              end)
+              local ok2, tgt = pcall(function()
+                local t = e.target or (e.weapon and e.weapon.getTarget and e.weapon:getTarget())
+                return t and t.getName and t:getName() or ""
+              end)
+              local ok3, wpn = pcall(function()
+                return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
+              end)
+              local function sc(v) return tostring(v or ""):gsub("[\t\r\n]+", " ") end
+              ev[#ev+1] = string.format(
+                "%d\t%.1f\t%s\t%s\t%s", id, e.time or 0,
+                sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or "")
+              )
+              if #ev > 50 then table.remove(ev, 1) end
+            end
+          end})
+        end
+        local lines = {}
+        local okpl, player = pcall(function() return world and world.getPlayer and world.getPlayer() end)
+        if not okpl then player = nil end
+        local okex, pex = pcall(function() return player and (not player.isExist or player:isExist()) end)
+        if (not okex or not pex) and coalition and coalition.getPlayers then
+          for _, s in ipairs({2, 1}) do
+            local okp, pls = pcall(coalition.getPlayers, s)
+            if okp and type(pls) == "table" and pls[1] and (not pls[1].isExist or pls[1]:isExist()) then
+              player = pls[1]
+              break
+            end
+          end
+        end
+        local okside, side = pcall(function() return player and player.getCoalition and player:getCoalition() or 2 end)
+        side = (okside and side) or 2
+        local okpn, pname = pcall(function() return player and player.getName and player:getName() or "" end)
+        pname = (okpn and type(pname) == "string") and pname:gsub("[\t\r\n]+", " ") or ""
+        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname)
+          or ("PLAYER\t" .. tostring(side))
+        if env and env.mission then
+          pcall(function()
+            local function rd(k)
+              if type(k) ~= "string" or k == "" then return "" end
+              local v = (env.getValueDictByKey and env.getValueDictByKey(k)) or k
+              return type(v) == "string" and v or ""
+            end
+            local parts = {}
+            local tkey = (side == 1) and env.mission.descriptionRedTask or env.mission.descriptionBlueTask
+            local task = rd(tkey)
+            local desc = rd(env.mission.descriptionText)
+            if task ~= "" then parts[#parts+1] = task end
+            if desc ~= "" and desc ~= task then parts[#parts+1] = desc end
+            local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " ")
+            brief = brief:gsub("^%s+", ""):gsub("%s+$", "")
+            if #brief > 480 then brief = brief:sub(1, 477) .. "..." end
+            if brief ~= "" then lines[#lines+1] = "BRIEF\t" .. brief end
+            local okgn, gname = pcall(function()
+              local g = player and player.getGroup and player:getGroup()
+              return g and g.getName and g:getName() or ""
+            end)
+            gname = (okgn and type(gname) == "string") and gname or ""
+            local cname = (side == 1) and "red" or "blue"
+            local ctbl = env.mission.coalition and env.mission.coalition[cname]
+            local function emit_wp(lbl, x, y, z)
+              if type(x) == "number" and x == x and type(z) == "number" and z == z then
+                local alt = (type(y) == "number" and y == y) and y or 0
+                local sl = tostring(lbl or "WP"):gsub("[\t\r\n]+", " "):sub(1, 40)
+                lines[#lines+1] = string.format("WAYPOINT\t%s\t%.1f\t%.1f\t%.1f", sl, x, alt, z)
+              end
+            end
+            local chosen, player_fb = nil, nil
+            if ctbl and type(ctbl.country) == "table" then
+              for _, country in pairs(ctbl.country) do
+                for _, cat in ipairs({"plane", "helicopter"}) do
+                  local grps = country[cat] and country[cat].group
+                  if type(grps) == "table" then
+                    for _, grp in pairs(grps) do
+                      if gname ~= "" and rd(grp.name) == gname then
+                        chosen = grp; break
+                      end
+                      if type(grp.units) == "table" then
+                        for _, u in pairs(grp.units) do
+                          if pname ~= "" and rd(u.name) == pname then
+                            chosen = grp; break
+                          end
+                          if not player_fb and u.skill == "Player" then player_fb = grp end
+                        end
+                      end
+                      if chosen then break end
+                    end
+                  end
+                  if chosen then break end
+                end
+                if chosen then break end
+              end
+            end
+            local grp = chosen or player_fb
+            if grp then
+              local pts = grp.route and grp.route.points
+              if type(pts) == "table" then
+                for idx, pt in ipairs(pts) do
+                  local wlbl = rd(pt.name)
+                  if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
+                  emit_wp(wlbl, pt.x, pt.alt, pt.y)
+                end
+              end
+              if type(grp.NavTargetPoints) == "table" then
+                for idx, ntp in ipairs(grp.NavTargetPoints) do
+                  local nlbl = rd(ntp.text_comment)
+                  if nlbl == "" then nlbl = "TP" .. tostring(idx) end
+                  emit_wp(nlbl, ntp.x, 0, ntp.y)
+                end
+              end
+            end
+          end)
+        end
+        if coalition and coalition.getMainRefPoint then
+          local okb, ref = pcall(coalition.getMainRefPoint, side)
+          if okb and type(ref) == "table" and type(ref.x) == "number" and ref.x == ref.x
+              and type(ref.z) == "number" and ref.z == ref.z then
+            lines[#lines+1] = string.format("BULLSEYE\t%.1f\t%.1f", ref.x, ref.z)
+          end
+        end
+        if coalition and coalition.getGroups then
+          local seen = {}
+          local okg, groups = pcall(coalition.getGroups, side)
+          for _, grp in ipairs((okg and groups) or {}) do
+            pcall(function()
+              local ctrl = grp and grp.getController and grp:getController()
+              if ctrl and ctrl.getDetectedTargets then
+                for _, det in ipairs(ctrl:getDetectedTargets() or {}) do
+                  pcall(function()
+                    local obj = det and det.object
+                    if obj and obj.isExist and obj:isExist() and obj.getName then
+                      local nm = obj:getName()
+                      if nm and not seen[nm] then
+                        seen[nm] = true
+                        local p = obj.getPoint and obj:getPoint() or {x=0,y=0,z=0}
+                        local v = obj.getVelocity and obj:getVelocity() or {x=0,y=0,z=0}
+                        local c = obj.getCoalition and obj:getCoalition() or 0
+                        local tn = obj.getTypeName and obj:getTypeName() or ""
+                        local function sc(s) return tostring(s or ""):gsub("[\t\r\n]+", " ") end
+                        lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
+                          sc(nm), sc(tn), c, p.x or 0, p.y or 0, p.z or 0, v.x or 0, v.y or 0, v.z or 0)
+                      end
+                    end
+                  end)
+                end
+              end
+            end)
+          end
+        end
+        if world and world.getAirbases then
+          local oka, airbases = pcall(world.getAirbases)
+          local ship_cat = (Airbase and Airbase.Category and Airbase.Category.SHIP) or 2
+          local heli_cat = (Airbase and Airbase.Category and Airbase.Category.HELIPAD) or 1
+          for _, ab in ipairs((oka and airbases) or {}) do
+            pcall(function()
+              if ab and (not ab.isExist or ab:isExist()) and ab.getCoalition and ab:getCoalition() == side then
+                local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
+                local nm = ab.getName and ab:getName() or ""
+                if nm ~= "" then
+                  local cat = "AIRDROME"
+                  if ab.getDesc then
+                    local okd, desc = pcall(function() return ab:getDesc() end)
+                    if okd and type(desc) == "table" then
+                      local attrs = type(desc.attributes) == "table" and desc.attributes or nil
+                      if attrs and attrs["Aircraft Carriers"] then
+                        cat = "CARRIER"
+                      elseif desc.category == ship_cat or (attrs and attrs["Ships"]) then
+                        cat = "SHIP"
+                      elseif desc.category == heli_cat then
+                        cat = "HELIPAD"
+                      end
+                    end
+                  end
+                  nm = tostring(nm):gsub("[\t\r\n]+", " ")
+                  lines[#lines+1] = string.format(
+                    "AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f\t%s",
+                    nm, side, p.x or 0, p.y or 0, p.z or 0, cat
+                  )
+                end
+              end
+            end)
+          end
+        end
+        for _, ev in ipairs(_G._dcsctl_events or {}) do
+          lines[#lines+1] = "EVENT\t" .. ev
+        end
+        return table.concat(lines, "\n")
+      ]]
+      local function is_valid_tac(s)
+        return type(s) == "string" and (
+          s:match("^PLAYER\t") or s:match("^AIRBASE\t") or s:match("^CONTACT\t")
+          or s:match("^BULLSEYE\t") or s:match("^EVENT\t") or s:match("^BRIEF\t")
+        )
+      end
+      local ok, out = pcall(net.dostring_in, "mission", script)
+      if not ok or not is_valid_tac(out) then
+        ok, out = pcall(net.dostring_in, "server", script)
+      end
+      if ok and is_valid_tac(out) then
+        local tf = io.open(dir .. "tactical.tsv.tmp", "w")
+        if tf then
+          tf:write("1\t", state.session, "\t", string.format("%.1f", api.getModelTime()), "\n", out, "\n")
+          tf:close()
+          local rm_t = os.remove(dir .. "tactical.tsv")
+          if rm_t or not lfs.attributes(dir .. "tactical.tsv", "mode") then
+            os.rename(dir .. "tactical.tsv.tmp", dir .. "tactical.tsv")
+          end
+          return true, "tactical ready"
+        else
+          return false, "rejected: tactical write failed"
+        end
+      else
+        return false, "rejected: tactical failed"
+      end
+    end
 end
 
 local function write_status()
@@ -943,8 +1263,10 @@ local function write_status()
   end
   write_flight(f)
   f:close()
-  os.remove(status_path)
-  os.rename(status_path .. ".tmp", status_path)
+  local rm_s = os.remove(status_path)
+  if rm_s or not lfs.attributes(status_path, "mode") then
+    os.rename(status_path .. ".tmp", status_path)
+  end
 end
 
 local function poll()
@@ -1120,218 +1442,8 @@ local function poll()
       state.last = applied and ("unhighlight " .. tostring(hid)) or "rejected: unhighlight failed"
     end
   elseif cmd == "tactical" and arg == "" then
-    if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in then
-      state.last = "rejected: tactical unavailable"
-    else
-      local script = [[
-        if not world or not world.getAirbases then return "" end
-        _G._dcsctl_events = _G._dcsctl_events or {}
-        if not _G._dcsctl_ev_installed and world and world.addEventHandler then
-          _G._dcsctl_ev_installed = true
-          world.addEventHandler({onEvent=function(self, e)
-            if not e or not world.event then return end
-            local id = e.id
-            if id == world.event.S_EVENT_SHOT or id == world.event.S_EVENT_HIT or id == world.event.S_EVENT_DEAD then
-              local ev = _G._dcsctl_events
-              local ok1, init = pcall(function()
-                return e.initiator and e.initiator.getName and e.initiator:getName() or ""
-              end)
-              local ok2, tgt = pcall(function()
-                local t = e.target or (e.weapon and e.weapon.getTarget and e.weapon:getTarget())
-                return t and t.getName and t:getName() or ""
-              end)
-              local ok3, wpn = pcall(function()
-                return e.weapon and e.weapon.getTypeName and e.weapon:getTypeName() or ""
-              end)
-              local function sc(v) return tostring(v or ""):gsub("[\t\r\n]+", " ") end
-              ev[#ev+1] = string.format(
-                "%d\t%.1f\t%s\t%s\t%s", id, e.time or 0,
-                sc(ok1 and init or ""), sc(ok2 and tgt or ""), sc(ok3 and wpn or "")
-              )
-              if #ev > 50 then table.remove(ev, 1) end
-            end
-          end})
-        end
-        local lines = {}
-        local okpl, player = pcall(function() return world and world.getPlayer and world.getPlayer() end)
-        if not okpl then player = nil end
-        local okex, pex = pcall(function() return player and (not player.isExist or player:isExist()) end)
-        if (not okex or not pex) and coalition and coalition.getPlayers then
-          for _, s in ipairs({2, 1}) do
-            local okp, pls = pcall(coalition.getPlayers, s)
-            if okp and type(pls) == "table" and pls[1] and (not pls[1].isExist or pls[1]:isExist()) then
-              player = pls[1]
-              break
-            end
-          end
-        end
-        local okside, side = pcall(function() return player and player.getCoalition and player:getCoalition() or 2 end)
-        side = (okside and side) or 2
-        local okpn, pname = pcall(function() return player and player.getName and player:getName() or "" end)
-        pname = (okpn and type(pname) == "string") and pname:gsub("[\t\r\n]+", " ") or ""
-        lines[#lines+1] = pname ~= "" and ("PLAYER\t" .. tostring(side) .. "\t" .. pname)
-          or ("PLAYER\t" .. tostring(side))
-        if env and env.mission then
-          pcall(function()
-            local function rd(k)
-              if type(k) ~= "string" or k == "" then return "" end
-              local v = (env.getValueDictByKey and env.getValueDictByKey(k)) or k
-              return type(v) == "string" and v or ""
-            end
-            local parts = {}
-            local tkey = (side == 1) and env.mission.descriptionRedTask or env.mission.descriptionBlueTask
-            local task = rd(tkey)
-            local desc = rd(env.mission.descriptionText)
-            if task ~= "" then parts[#parts+1] = task end
-            if desc ~= "" and desc ~= task then parts[#parts+1] = desc end
-            local brief = table.concat(parts, " | "):gsub("[%c\t]+", " "):gsub("%s+", " ")
-            brief = brief:gsub("^%s+", ""):gsub("%s+$", "")
-            if #brief > 480 then brief = brief:sub(1, 477) .. "..." end
-            if brief ~= "" then lines[#lines+1] = "BRIEF\t" .. brief end
-            local okgn, gname = pcall(function()
-              local g = player and player.getGroup and player:getGroup()
-              return g and g.getName and g:getName() or ""
-            end)
-            gname = (okgn and type(gname) == "string") and gname or ""
-            local cname = (side == 1) and "red" or "blue"
-            local ctbl = env.mission.coalition and env.mission.coalition[cname]
-            local function emit_wp(lbl, x, y, z)
-              if type(x) == "number" and x == x and type(z) == "number" and z == z then
-                local alt = (type(y) == "number" and y == y) and y or 0
-                local sl = tostring(lbl or "WP"):gsub("[\t\r\n]+", " "):sub(1, 40)
-                lines[#lines+1] = string.format("WAYPOINT\t%s\t%.1f\t%.1f\t%.1f", sl, x, alt, z)
-              end
-            end
-            local chosen, player_fb = nil, nil
-            if ctbl and type(ctbl.country) == "table" then
-              for _, country in pairs(ctbl.country) do
-                for _, cat in ipairs({"plane", "helicopter"}) do
-                  local grps = country[cat] and country[cat].group
-                  if type(grps) == "table" then
-                    for _, grp in pairs(grps) do
-                      if gname ~= "" and rd(grp.name) == gname then
-                        chosen = grp; break
-                      end
-                      if type(grp.units) == "table" then
-                        for _, u in pairs(grp.units) do
-                          if pname ~= "" and rd(u.name) == pname then
-                            chosen = grp; break
-                          end
-                          if not player_fb and u.skill == "Player" then player_fb = grp end
-                        end
-                      end
-                      if chosen then break end
-                    end
-                  end
-                  if chosen then break end
-                end
-                if chosen then break end
-              end
-            end
-            local grp = chosen or player_fb
-            if grp then
-              local pts = grp.route and grp.route.points
-              if type(pts) == "table" then
-                for idx, pt in ipairs(pts) do
-                  local wlbl = rd(pt.name)
-                  if wlbl == "" then wlbl = "WP" .. tostring(idx - 1) end
-                  emit_wp(wlbl, pt.x, pt.alt, pt.y)
-                end
-              end
-              if type(grp.NavTargetPoints) == "table" then
-                for idx, ntp in ipairs(grp.NavTargetPoints) do
-                  local nlbl = rd(ntp.text_comment)
-                  if nlbl == "" then nlbl = "TP" .. tostring(idx) end
-                  emit_wp(nlbl, ntp.x, 0, ntp.y)
-                end
-              end
-            end
-          end)
-        end
-        if coalition and coalition.getMainRefPoint then
-          local okb, ref = pcall(coalition.getMainRefPoint, side)
-          if okb and type(ref) == "table" and type(ref.x) == "number" and ref.x == ref.x
-              and type(ref.z) == "number" and ref.z == ref.z then
-            lines[#lines+1] = string.format("BULLSEYE\t%.1f\t%.1f", ref.x, ref.z)
-          end
-        end
-        if coalition and coalition.getGroups then
-          local seen = {}
-          local okg, groups = pcall(coalition.getGroups, side)
-          for _, grp in ipairs((okg and groups) or {}) do
-            pcall(function()
-              local ctrl = grp and grp.getController and grp:getController()
-              if ctrl and ctrl.getDetectedTargets then
-                for _, det in ipairs(ctrl:getDetectedTargets() or {}) do
-                  pcall(function()
-                    local obj = det and det.object
-                    if obj and obj.isExist and obj:isExist() and obj.getName then
-                      local nm = obj:getName()
-                      if nm and not seen[nm] then
-                        seen[nm] = true
-                        local p = obj.getPoint and obj:getPoint() or {x=0,y=0,z=0}
-                        local v = obj.getVelocity and obj:getVelocity() or {x=0,y=0,z=0}
-                        local c = obj.getCoalition and obj:getCoalition() or 0
-                        local tn = obj.getTypeName and obj:getTypeName() or ""
-                        local function sc(s) return tostring(s or ""):gsub("[\t\r\n]+", " ") end
-                        lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
-                          sc(nm), sc(tn), c, p.x or 0, p.y or 0, p.z or 0, v.x or 0, v.y or 0, v.z or 0)
-                      end
-                    end
-                  end)
-                end
-              end
-            end)
-          end
-        end
-        if world and world.getAirbases then
-          local oka, airbases = pcall(world.getAirbases)
-          for _, ab in ipairs((oka and airbases) or {}) do
-            pcall(function()
-              if ab and (not ab.isExist or ab:isExist()) and ab.getCoalition and ab:getCoalition() == side then
-                local p = ab.getPoint and ab:getPoint() or {x=0,y=0,z=0}
-                local nm = ab.getName and ab:getName() or ""
-                if nm ~= "" then
-                  nm = tostring(nm):gsub("[\t\r\n]+", " ")
-                  lines[#lines+1] = string.format(
-                    "AIRBASE\t%s\t%d\t%.1f\t%.1f\t%.1f",
-                    nm, side, p.x or 0, p.y or 0, p.z or 0
-                  )
-                end
-              end
-            end)
-          end
-        end
-        for _, ev in ipairs(_G._dcsctl_events or {}) do
-          lines[#lines+1] = "EVENT\t" .. ev
-        end
-        return table.concat(lines, "\n")
-      ]]
-      local function is_valid_tac(s)
-        return type(s) == "string" and (
-          s:match("^PLAYER\t") or s:match("^AIRBASE\t") or s:match("^CONTACT\t")
-          or s:match("^BULLSEYE\t") or s:match("^EVENT\t") or s:match("^BRIEF\t")
-        )
-      end
-      local ok, out = pcall(net.dostring_in, "mission", script)
-      if not ok or not is_valid_tac(out) then
-        ok, out = pcall(net.dostring_in, "server", script)
-      end
-      if ok and is_valid_tac(out) then
-        local tf = io.open(dir .. "tactical.tsv.tmp", "w")
-        if tf then
-          tf:write("1\t", state.session, "\t", string.format("%.1f", api.getModelTime()), "\n", out, "\n")
-          tf:close()
-          os.remove(dir .. "tactical.tsv")
-          os.rename(dir .. "tactical.tsv.tmp", dir .. "tactical.tsv")
-          state.last = "tactical ready"
-        else
-          state.last = "rejected: tactical write failed"
-        end
-      else
-        state.last = "rejected: tactical failed"
-      end
-    end
+    local _, tmsg = refresh_tactical_file()
+    state.last = tmsg
   elseif cmd == "spawn" then
     -- One passive AI aircraft ahead of the player, same heading, for lock practice.
     local typ, side, dist = arg:match("^([%w_%.%-]+),(%a+),(%d+)$")
@@ -1415,6 +1527,7 @@ end
 local function reset_session_state(clear_step, phase)
   binding_catalogues, releases, missile_tracks = {}, {}, {}
   radio_queue, eject_queue, carrier_track, airfield_cache = nil, nil, nil, nil
+  next_tac_poll = 0
   if clear_step then flight_step = nil end
   clear_active_highlight()
   generation = generation + 1
@@ -1448,8 +1561,13 @@ function cb.onSimulationFrame()
   pcall(step_radio_queue)
   pcall(step_eject_queue)
   pcall(step_highlight_expiry)
+  if state.phase == "simulation" and not api.isMultiplayer() and not api.getPause()
+      and now >= next_tac_poll then
+    next_tac_poll = now + 0.5
+    pcall(refresh_tactical_file)
+  end
   if now < next_poll then return end
-  next_poll = now + 0.5
+  next_poll = now + 0.25
   local ok, err = pcall(poll)
   if not ok then state.last = "request failed: " .. clean(err):sub(1,160) end
   pcall(write_status)
@@ -1460,7 +1578,12 @@ function cb.onMissionLoadBegin()
   pcall(write_status)
 end
 function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); pcall(write_status) end
-function cb.onSimulationStart() state.phase = "simulation"; next_ac_check = 0; pcall(write_status) end
+function cb.onSimulationStart()
+  state.phase = "simulation"
+  next_ac_check = 0
+  next_tac_poll = 0
+  pcall(write_status)
+end
 function cb.onSimulationStop()
   reset_session_state(true, "menu")
   pcall(write_status)

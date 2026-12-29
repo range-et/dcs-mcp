@@ -1,23 +1,21 @@
 {
   "slate": 3,
   "name": "build_local_prompt",
-  "intent": "Build an ultra-compact local LLM system prompt containing only direct matching candidates (falling back to workflow candidates only when direct candidates are empty) or normalized power preset for fast, accurate 2-tool routing.",
-  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=36 lines, ZERO blank lines, ZERO imports. Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, LOCAL_SYSTEM_CHECKLIST, LOCAL_SYSTEM_VECTOR, _AXIS_REQUEST_RE, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\\n'.join(parts). If decision.local_mode == 'checklist': act, proc, cmode = (decision.shortcut_hint.split('|') + ['', '', 'coach'])[:3]; parts = [LOCAL_SYSTEM_CHECKLIST]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested call: action={act!r}, procedure={proc!r}, coach_mode={cmode!r}'); return '\\n'.join(parts). If decision.local_mode == 'vector': parts = [LOCAL_SYSTEM_VECTOR]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested target: {decision.shortcut_hint or \"bandit\"}'); return '\\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); want_axis = bool(_AXIS_REQUEST_RE.search(user_text)); direct = [c for c in context.candidates if '[workflow' not in c]; non_axis = [c for c in context.candidates if '[workflow axis' not in c]; pool = direct if (direct and not want_axis) else (list(context.candidates) if (want_axis or not non_axis) else non_axis); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='checklist', reason='ok', shortcut_hint='start|aa_lock|auto'); assert 'aa_lock' in build_local_prompt(d, RouteContext(aircraft='FA-18C_hornet'))",
+  "intent": "Build a compact local LLM system prompt without any speech regexes when an explicit local_mode is requested, or return empty string for full-tool turns.",
+  "contract": "Multi-line PEP-8 ONLY (NO semicolons, NO single-line if:), <=34 lines, ZERO blank lines, ZERO imports, ZERO regexes. Use LOCAL_MAX_CANDIDATES, LOCAL_SYSTEM_COMMAND, LOCAL_SYSTEM_POWER, LOCAL_SYSTEM_CHECKLIST, LOCAL_SYSTEM_VECTOR, RouteContext, RouteDecision (all in scope). Signature: def build_local_prompt(decision: RouteDecision, context: RouteContext, user_text: str = '') -> str:. Start with `_ = user_text`. If decision.local_mode == 'power': parts = [LOCAL_SYSTEM_POWER]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Normalized mode: {decision.power_mode}'); return '\\n'.join(parts). If decision.local_mode == 'checklist': act, proc, cmode = [*decision.shortcut_hint.split('|'), '', '', 'coach'][:3]; parts = [LOCAL_SYSTEM_CHECKLIST]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested call: action={act!r}, procedure={proc!r}, coach_mode={cmode!r}'); return '\\n'.join(parts). If decision.local_mode == 'vector': parts = [LOCAL_SYSTEM_VECTOR]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); parts.append(f'Suggested target: {decision.shortcut_hint or \"bandit\"}'); return '\\n'.join(parts). If decision.local_mode == 'command': parts = [LOCAL_SYSTEM_COMMAND]; (if context.aircraft: parts.append(f'Aircraft: {context.aircraft}')); (if context.flight_state: parts.append(context.flight_state.split(',', 1)[0])); parts.append('Installed controls:'); direct = [c for c in context.candidates if '[workflow' not in c]; pool = direct or list(context.candidates); parts.extend(pool[:LOCAL_MAX_CANDIDATES]); return '\\n'.join(parts). Return ''. Unit Check ONLY: def test_blp(): d = RouteDecision(target='local', local_mode='command', reason='ok'); assert 'Gear' in build_local_prompt(d, RouteContext(candidates=('- g: Gear',)))",
   "check": [
     "def test_build_local_prompt():",
     "    d = RouteDecision(target='local', local_mode='command', reason='ok')",
     "    c = RouteContext(flight_state='Flight state: ON GROUND', candidates=('- f1: Folding Wings [Systems]', '- f2: Flaps Landing Position [workflow]'))",
     "    out = build_local_prompt(d, c, 'unfold wings')",
     "    assert 'Folding Wings' in out and 'Flaps Landing Position' not in out",
-    "    c2 = RouteContext(candidates=('- g: LG Handle - DN [workflow]', '- t: Throttle [workflow axis]'))",
-    "    out2 = build_local_prompt(d, c2, 'gear down')",
-    "    assert 'LG Handle - DN' in out2 and 'Throttle' not in out2"
+    "    assert build_local_prompt(RouteDecision(target='cloud', local_mode='none', reason='cloud_direct'), c) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/routing_gate/build_local_prompt",
-    "state": "stale",
-    "timestamp": 1798457162630,
-    "sourceHash": "sha256:791aa527c9c8ceed645e4891996ff32c2eb75f9e8402fbe717360149d0325bf8",
+    "state": "passed",
+    "timestamp": 1798514750858,
+    "sourceHash": "sha256:2d7624f2e82fc33fe943729fa4de37a24c773fc2756688809e6c4795fa40027d",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -34,5 +32,5 @@
     "dcsctl/core/routing_gate/RouteDecision"
   ],
   "codeFile": "build_local_prompt.py",
-  "codeHash": "sha256:65ac3946cd29da6a5622f55423cdd4c090dd1bfe6d872a72c29f5f6a81955077"
+  "codeHash": "sha256:2d7624f2e82fc33fe943729fa4de37a24c773fc2756688809e6c4795fa40027d"
 }

@@ -353,6 +353,29 @@ def test_greptile_sim_assistant_chat_backend_and_highlight(
         return next(call_iter)
 
     monkeypatch.setattr(sim_assistant, "_complete", _fake_complete)
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    monkeypatch.setattr(
+        sim_assistant,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=(
+                d := RouteDecision(
+                    target="local",
+                    local_mode="vector",
+                    reason="forced_local_vec",
+                    shortcut_hint="wp9",
+                    allowed_tools=("get_vector", "escalate"),
+                )
+            ),
+            local_system="Vector local prompt",
+            local_tools=filter_tools_for_route(d, ts),
+        ),
+    )
     ans = sim_assistant.reply(store, chat, "vector to wp 9", "sk-test", threading.Event())
     assert "WP1" in ans
     assert cloud_msgs
@@ -762,12 +785,20 @@ def test_greptile_chat_ui_voice_queue_and_native_hud_detection(
     submitted: list[tuple[str, str]] = []
     win._submit = lambda cid, txt, *_a: submitted.append((cid, txt))  # type: ignore[method-assign]
 
-    # #33: 3rd queued command reports dropped oldest instead of silent eviction
-    win._deliver_transcript("cmd one")
-    win._deliver_transcript("cmd two")
-    win._deliver_transcript("cmd three")
+    # #33: explicit 'queue ...' commands queue up to 2; plain commands preempt immediately
+    win._deliver_transcript("queue cmd one")
+    win._deliver_transcript("queue cmd two")
+    win._deliver_transcript("queue cmd three")
     assert "dropped 'cmd one'" in win.status.set.call_args.args[0]
     assert list(win._queued_voice) == [(c1, "cmd two"), (c1, "cmd three")]
+
+    # Non-queued command preempts immediately (clears queue & submits without waiting)
+    win._cancelled_jobs = set()
+    win._job_cancels = {}
+    win._deliver_transcript("switch to sidewinder")
+    assert not win._queued_voice
+    assert submitted[-1] == (c1, "switch to sidewinder")
+    submitted.clear()
 
     # #20: switching to c2 still drains queued command to c1; deleted chat entry is dropped
     win.active = c2
