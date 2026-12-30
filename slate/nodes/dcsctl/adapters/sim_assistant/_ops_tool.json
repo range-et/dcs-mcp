@@ -1,7 +1,7 @@
 {
   "slate": 3,
   "name": "_ops_tool",
-  "intent": "Dispatch cockpit ops tool calls with safety guards.",
+  "intent": "Dispatch LLM-selected cockpit ops, radar targeting, checklist, assist, view, radio, Jester, and scenario tools without speech-regex intent blocking.",
   "contract": "Idiomatic multi-line PEP-8 Python (ALWAYS newline+indent after every colon, ZERO E701, ZERO semicolons, ZERO global, NEVER assign _OPS_TOOL_NAMES—already defined in globals, <=50 stmts, <=58 lines, 0 blanks/imports, 1-line def). 1) When name not in _OPS_TOOL_NAMES return (None, None). 2) When _settings_stale(store, settings) raise ValueError('Settings changed during interpretation. Repeat the request.'). 3) Compute ut=user_text.strip(), act=str(arguments.get('action','start')).strip().lower(), cmode=str(arguments.get('coach_mode') or ('coach' if getattr(settings,'teaching_mode',False) else 'auto')).strip().lower(). Compute qneg,rep=(is_question_or_negated_action(ut),evaluate_repeat_guard(ut)[0]) if ut else ('','none'). mut=name in ('set_auto_cms','set_engine_assist','set_teaching_mode','set_power_mode','send_radio_menu','trigger_view','command_jester','spawn_aircraft','build_scenario') or (name=='coach_procedure' and (act in ('next','skip','do_it') or (act=='start' and cmode=='auto'))). allow_qneg=(qneg=='question' and not mut and not (name=='coach_procedure' and act=='cancel')) or (qneg=='negated' and name=='coach_procedure' and act=='cancel' and not re.search(r\"\\b(?:don['\\u2019]?t|do\\s+not|never|not|belay|disregard|negative)\\b\",ut,re.I)). When qneg and not allow_qneg raise ValueError('Do not execute cockpit ops on a question or negated request.'). When mut and rep!='none' raise ValueError('Use execute_command with an installed cockpit control for guarded weapon/destructive calls, never a cockpit-ops helper.'). more,ddir=arguments.get('more_steps') is True or bool(re.search(r'\\b(?:and|then)\\b',user_text.lower())),str(getattr(settings,'dcs_dir','')).strip(). 4) Handle BOTH in ONE if (name in ('spawn_aircraft','build_scenario')): ac=arguments.get('aircraft'); when not isinstance(ac,str) or not ac.strip() raise ValueError(f'{name} requires an aircraft string.'); when name=='build_scenario' return (None,_scenario_tool(settings,ac,arguments)); when not settings.commands_enabled raise ValueError('Enable cockpit commands in Settings first.'); when not ddir raise ValueError('DCS Saved Games folder is not configured.'); raw_d=arguments.get('distance_nm',5); in try compute dist_nm=float(raw_d) if not isinstance(raw_d,bool) else float('x'), in except (TypeError,ValueError) as exc raise ValueError('spawn_aircraft requires a numeric distance_nm.') from exc; return (tactical.spawn_aircraft(Path(ddir),ac,str(arguments.get('side','hostile')),dist_nm),{}). 5) When name=='coach_procedure' set out=flight_engineer.handle_checklist_tool(settings,arguments,stop). Elif name in ('set_auto_cms','set_engine_assist','set_teaching_mode'): en=arguments.get('enabled'); when not isinstance(en,bool) raise ValueError(f'{name} requires a boolean enabled flag.'); fld,lbl={'set_auto_cms':('auto_countermeasures','Auto countermeasures'),'set_engine_assist':('auto_engine_management','Flight Engineer assist'),'set_teaching_mode':('teaching_mode','Teaching mode')}[name]; store.save_settings(store.settings().model_copy(update={fld:en})); out=f'{lbl} enabled.' if en else f'{lbl} disabled.'. Elif name=='highlight_switch': q=arguments.get('query'); when not isinstance(q,str) or not q.strip() raise ValueError('highlight_switch requires a query string.'); when not ddir and not any(s!='dcs' for s in getattr(settings,'enabled_sims',('dcs',))) raise ValueError('DCS Saved Games folder is not configured.'); out=cockpit_ops.highlight_switch(Path(ddir) if ddir else Path('.'),q,enabled_sims=getattr(settings,'enabled_sims',('dcs',)),allow_send=bool(getattr(settings,'commands_enabled',False))). Else: k,fn={'set_power_mode':('mode',flight_engineer.execute_power_mode),'send_radio_menu':('steps',cockpit_ops.send_radio),'trigger_view':('name',cockpit_ops.send_view),'command_jester':('action',cockpit_ops.send_jester)}[name]; v=arguments.get(k); when not isinstance(v,str) or not v.strip() raise ValueError(f'{name} requires a {k} string.'); out=fn(settings,v,stop). 6) Return (None,{'executed':out}) if more else (out,{}).",
   "check": [
     "def test__ops_tool(tmp_path):",
@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_ops_tool",
     "state": "passed",
-    "timestamp": 1798509621512,
-    "sourceHash": "sha256:e43a0d4c40843762bc2ca5b98039cec21e4f20edcad754c2d054974e6244eaac",
+    "timestamp": 1798616521972,
+    "sourceHash": "sha256:918e625ebeb5aea150e142a965cff6ca92da5bc221356ce8ca0f851fd4c4ac79",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,13 +24,11 @@
   "locked": false,
   "order": 3,
   "imports": [
-    "import re",
     "import threading",
     "from pathlib import Path",
     "from typing import Any",
     "from dcsctl.adapters import cockpit_ops, flight_engineer, tactical",
-    "from dcsctl.adapters.chat_store import ChatStore",
-    "from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_question_or_negated_action"
+    "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude",
@@ -38,5 +36,5 @@
     "dcsctl/adapters/sim_assistant/_settings_stale"
   ],
   "codeFile": "_ops_tool.py",
-  "codeHash": "sha256:e43a0d4c40843762bc2ca5b98039cec21e4f20edcad754c2d054974e6244eaac"
+  "codeHash": "sha256:918e625ebeb5aea150e142a965cff6ca92da5bc221356ce8ca0f851fd4c4ac79"
 }

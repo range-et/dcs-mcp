@@ -1,0 +1,54 @@
+{
+  "slate": 3,
+  "name": "__init__",
+  "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
+  "intent": "Initialize shared-mode ring capture with bounded pre-roll deque, recording buffer, lock, RMS profile cache, and optional on_rms callback.",
+  "contract": "<= 14 lines, ZERO imports. frame_ms = (FRAME_SAMPLES * 1000.0) / SAMPLE_RATE_HZ. preroll_frames = max(1, round(max(0, pre_roll_ms) / frame_ms)). Set self._lock = threading.Lock(), self._preroll: deque[tuple[float, ...]] = deque(maxlen=preroll_frames), self._recording: list[tuple[float, ...]] = [], self._recorded_samples = 0, self._capturing = False, self._stream: Any = None, self._on_rms = on_rms, self.last_rms_slices: tuple[float, ...] = ().",
+  "context": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "check": [
+    "def test___init__(monkeypatch):",
+    "    import sys",
+    "    from collections import deque",
+    "    import threading",
+    "    from typing import Any, Callable",
+    "",
+    "    # Mock dependencies in module scope",
+    "    monkeypatch.setattr(sys.modules[AlwaysOpenRingCapture.__module__], \"FRAME_SAMPLES\", 1024)",
+    "    monkeypatch.setattr(sys.modules[AlwaysOpenRingCapture.__module__], \"SAMPLE_RATE_HZ\", 44100.0)",
+    "",
+    "    obj = AlwaysOpenRingCapture(pre_roll_ms=300)",
+    "    assert isinstance(obj._lock, type(threading.Lock()))",
+    "    assert isinstance(obj._preroll, deque)",
+    "    assert obj._preroll.maxlen == 13  # 300ms / (1024*1000/44100) ≈ 12.8 → round → 13",
+    "    assert isinstance(obj._recording, list)",
+    "    assert obj._recorded_samples == 0",
+    "    assert obj._capturing is False",
+    "    assert obj._stream is None",
+    "    assert obj._on_rms is None",
+    "    assert obj.last_rms_slices == ()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/__init__",
+    "state": "passed",
+    "timestamp": 1798594557955,
+    "sourceHash": "sha256:cb4c973a71cdee866d29db7a0be1d515f8ef74c3d2da3f3bf37a949a0ce5e47a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections import deque",
+    "from collections.abc import Callable",
+    "import threading",
+    "from typing import Any"
+  ],
+  "codeFile": "__init__.py",
+  "codeHash": "sha256:cb4c973a71cdee866d29db7a0be1d515f8ef74c3d2da3f3bf37a949a0ce5e47a"
+}

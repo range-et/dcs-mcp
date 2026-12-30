@@ -608,19 +608,19 @@ def test_batch5_ranking_flight_phase_flaps_and_asr() -> None:
     assert parse_dcs_flight_state({"flight.mechanical.flaps.value": "0.20"}).flaps_down is True
 
     assert (
-        clean_transcript("shotless on the board near tanis") == "shuttle on the boat near Stennis"
+        clean_transcript("shotless on the board near tanis") == "shotless on the board near tanis"
     )
     assert (
         clean_transcript("second make in fireball with gunfallen")
-        == "second MiG in furball with gun funnel"
+        == "second make in fireball with gunfallen"
     )
     assert (
         clean_transcript("window I turn to year point with nightfishing")
-        == "when do I turn to steerpoint with night vision"
+        == "window I turn to year point with nightfishing"
     )
     assert (
         clean_transcript("tri emergency gear auto arc label's gone")
-        == "try emergency gear auto alert label's gone"
+        == "tri emergency gear auto arc label's gone"
     )
 
 

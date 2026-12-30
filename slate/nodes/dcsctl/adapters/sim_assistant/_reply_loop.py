@@ -34,7 +34,7 @@ def _reply_loop(store: ChatStore, settings: Any, ctx: dict[str, Any], stop: thre
         if not calls:
             ctx['messages'] = [*messages, {'role': 'assistant', **message}]
             ans = message.get('content')
-            return (answer_grounding_flow(text, ans, observed_live, bool(executed)) or ans[:8000]) if isinstance(ans, str) and ans.strip() else 'No answer returned.'
+            return ans[:8000] if isinstance(ans, str) and ans.strip() else 'No answer returned.'
         if not _valid_tool_calls(calls, set(shown_names)):
             step_rec['invalid_tool_calls'] = calls
             return f"Executed {' -> '.join(executed)}; later tool request was invalid." if executed else 'The assistant returned an invalid tool request. No command sent.'

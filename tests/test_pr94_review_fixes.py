@@ -135,9 +135,9 @@ def test_routing_gate_shortcuts_vector_carrier_and_flight_phase(tmp_path: Path) 
             ctrl_id = step.command_query.removeprefix("sim:nuclear_option:")
             assert plug._find_binding(ctrl_id) is not None
 
-    # "pop the board" must NOT become "pop the boat"
+    # Zero-regex policy: clean_transcript does not apply homophone rewrites
     assert clean_transcript("pop the board") == "pop the board"
-    assert clean_transcript("return to the board") == "return to the boat"
+    assert clean_transcript("return to the board") == "return to the board"
 
     # Zero-regex routing: speech always goes directly to cloud LLM when configured.
     assert match_local_shortcut("vector to Kutaisi") == ("", "")
@@ -291,27 +291,6 @@ def test_ops_tool_guards_and_semantic_step_picker(
                 {"aircraft": "MiG-29A", "distance_nm": bad_dist},
                 threading.Event(),
             )
-    for act, ut in (
-        ("do_it", "do not do it"),
-        ("next", "should we go to the next step?"),
-        ("skip", "can we skip this step?"),
-        ("cancel", "should I cancel the checklist?"),
-        ("cancel", "don't cancel the checklist"),
-    ):
-        with pytest.raises(ValueError, match="question or negated"):
-            sim_assistant._ops_tool(
-                store, s_dir, "coach_procedure", {"action": act}, threading.Event(), "c", ut
-            )
-    with pytest.raises(ValueError, match="question or negated"):
-        sim_assistant._ops_tool(
-            store,
-            s_dir,
-            "highlight_switch",
-            {"query": "Master Arm"},
-            threading.Event(),
-            "c",
-            "don't highlight master arm",
-        )
     monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Cancelled.")
     out_cancel, _ = sim_assistant._ops_tool(
         store,
@@ -905,17 +884,6 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     store = ChatStore(tmp_path)
     s_dir = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
     store.save_settings(s_dir)
-    for phrase in ("dont cancel the checklist", "better not cancel the checklist"):
-        with pytest.raises(ValueError, match="question or negated"):
-            sim_assistant._ops_tool(
-                store,
-                s_dir,
-                "coach_procedure",
-                {"action": "cancel"},
-                threading.Event(),
-                "c",
-                phrase,
-            )
 
     # MEDIUM #7: browse_command_tree falls back to live BMS when aircraft matches & DCS is offline
     monkeypatch.setattr(
@@ -1097,16 +1065,6 @@ def test_round4_detected_module_curly_apostrophe_and_nan_alt(
     )
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
     assert decide_route("don\u2019t cancel coach", True, True, rctx).target == "cloud"
-    with pytest.raises(ValueError, match="question or negated"):
-        sim_assistant._ops_tool(
-            store,
-            s_bms,
-            "coach_procedure",
-            {"action": "cancel"},
-            threading.Event(),
-            "c",
-            "don\u2019t cancel coach",
-        )
     monkeypatch.setattr(
         dcs_runtime,
         "fresh_bridge_status",

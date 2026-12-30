@@ -27,8 +27,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/WakeListener/transcribe",
     "state": "passed",
-    "timestamp": 1798261206390,
-    "sourceHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3",
+    "timestamp": 1798596163442,
+    "sourceHash": "sha256:8661d0c28c8088bacf91059c09e3e725b0ee7b156884c6bdb410c1522bc260e1",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -39,10 +39,16 @@
   "describedBy": "human",
   "locked": false,
   "order": 4,
+  "imports": [
+    "import struct",
+    "from dcsctl.core.voice import SAMPLE_WIDTH_BYTES"
+  ],
   "uses": [
+    "dcsctl/adapters/voice/compute_rms_profile",
     "dcsctl/core/voice/clean_transcript",
+    "dcsctl/core/voice/is_steady_noise_filler",
     "dcsctl/core/voice/match_wake_word"
   ],
   "codeFile": "transcribe.py",
-  "codeHash": "sha256:93986162b21f199bf506b4341d5983947d4c2c6d65bff3a87131876e70a414e3"
+  "codeHash": "sha256:8661d0c28c8088bacf91059c09e3e725b0ee7b156884c6bdb410c1522bc260e1"
 }

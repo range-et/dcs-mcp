@@ -18,8 +18,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/ContinuousCapture/__init__",
     "state": "passed",
-    "timestamp": 1798259804833,
-    "sourceHash": "sha256:9f56c24e6b290ee2dc7496c8a56b43336f433e3aad7694ad517268eb6408eb1c",
+    "timestamp": 1798601797841,
+    "sourceHash": "sha256:f2265d7c67464783ee9a1d0d5206d938fb8112edec2a5a31ac1f8aec82d9b49b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -33,9 +33,10 @@
   "imports": [
     "import threading",
     "from collections import deque",
+    "from collections.abc import Callable",
     "from typing import Any",
     "from dcsctl.core.voice import CAPTURE_QUEUE_FRAMES"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:9f56c24e6b290ee2dc7496c8a56b43336f433e3aad7694ad517268eb6408eb1c"
+  "codeHash": "sha256:f2265d7c67464783ee9a1d0d5206d938fb8112edec2a5a31ac1f8aec82d9b49b"
 }

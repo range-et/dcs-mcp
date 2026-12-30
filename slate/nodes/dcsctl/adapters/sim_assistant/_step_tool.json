@@ -17,8 +17,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_step_tool",
     "state": "passed",
-    "timestamp": 1798508638649,
-    "sourceHash": "sha256:ea03c748d1e349e7d97cdff8a4658005dd4a94ad17d67d30ed9025cb91464988",
+    "timestamp": 1798616524475,
+    "sourceHash": "sha256:063a831ccb43c9451abb5b42c5973963583fa6cc2890342d3ea5032685d3d83c",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -34,7 +34,7 @@
     "from typing import Any",
     "from dcsctl.adapters.chat_store import ChatStore",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.semantic_guard import answer_grounding_flow, format_guard_error, is_mechanical_lock_mismatch"
+    "from dcsctl.core.semantic_guard import format_guard_error"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_search_or_call",
@@ -42,5 +42,5 @@
     "dcsctl/adapters/sim_assistant/_exec_command"
   ],
   "codeFile": "_step_tool.py",
-  "codeHash": "sha256:ea03c748d1e349e7d97cdff8a4658005dd4a94ad17d67d30ed9025cb91464988"
+  "codeHash": "sha256:063a831ccb43c9451abb5b42c5973963583fa6cc2890342d3ea5032685d3d83c"
 }

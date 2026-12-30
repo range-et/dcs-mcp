@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "radar_spec_for_aircraft",
+  "intent": "Return Chuck's Guide and DCS manual verified RadarHardwareSpec for any supported DCS aircraft module.",
+  "contract": "Deterministic single-dict lookup mapping FA-18C_hornet (AN/APG-73), F-14A/B/BU (AN/AWG-9), F-16C_50 (AN/APG-68(V)5), F-5E-3/F-5E-3_FC (AN/APQ-159), F-15C/F-22A (AN/APG-63(V)1), Su-27/Su-33/J-11A (N001 Mech), and MiG-29A/G/S (N019 Rubin) to their verified hardware specs.",
+  "check": [
+    "def test_radar_spec_for_aircraft():",
+    "    h = radar_spec_for_aircraft('FA-18C_hornet')",
+    "    assert h.radar_name == 'AN/APG-73' and h.gimbal_az_deg == 70.0 and h.lhacq_range_nm == 40.0",
+    "    t = radar_spec_for_aircraft('F-14B')",
+    "    assert t.radar_name == 'AN/AWG-9' and t.has_pulse_notch_mode and t.range_scales_nm == (25, 50, 100, 200, 400)",
+    "    m = radar_spec_for_aircraft('MiG-29S')",
+    "    assert m.radar_name == 'N019 Rubin' and m.gimbal_el_down_deg == 38.0 and m.tws_max_tracks == 2",
+    "    f5 = radar_spec_for_aircraft('F-5E-3_FC')",
+    "    assert f5.radar_name == 'AN/APQ-159' and f5.gimbal_az_deg == 45.0 and f5.wvr_only"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/radar_spec_for_aircraft",
+    "state": "passed",
+    "timestamp": 1798605551069,
+    "sourceHash": "sha256:5e9ab46629c906a15693a33bfdc9c35d07cfddbc802f06aeed0f975184dc2e14",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarHardwareSpec"
+  ],
+  "codeFile": "radar_spec_for_aircraft.py",
+  "codeHash": "sha256:5e9ab46629c906a15693a33bfdc9c35d07cfddbc802f06aeed0f975184dc2e14"
+}

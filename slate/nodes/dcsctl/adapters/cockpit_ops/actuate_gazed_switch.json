@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "actuate_gazed_switch",
+  "intent": "Actuate the cockpit switch currently under the pilot's 3D helmet gaze using the installed DCS command catalogue while enforcing safety and permission checks.",
+  "contract": "Keep <= 36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def actuate_gazed_switch(settings: ChatSettings, value: float | None, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ddir = str(getattr(settings, 'dcs_dir', '')).strip(). If not ddir: raise InvalidInputError('DCS Saved Games folder is not configured.'). snap = world_state.get_world_engine().latest(). gazed = getattr(snap, 'gazed_switch', None) if snap is not None else None. If gazed is None: return 'No cockpit switch is currently under your helmet gaze. Look directly at a switch and try again.'. hint = str(getattr(gazed, 'hint', '') or '').strip(). If not hint: return 'No labeled cockpit switch is currently under your helmet gaze.'. If is_destructive_request('', hint): return f'{hint} is a guarded destructive control; use the explicit repeat call instead of gaze actuation.'. profile = Path(ddir); state = dcs_tools.identity(profile); ac, sess = state['aircraft'], state['session']. found = dcs_tools.list_commands(profile, hint); cmds = [c for c in found.get('commands', []) if not c.get('unavailable')]. If not cmds: return f'Looking at {hint}, but no executable cockpit command matched it in {ac}.'. cid = str(cmds[0]['id']); val = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None. res = dcs_tools.execute(settings, cid, val, ac, sess, stop). Return f'Gazed switch ({hint}): {res}'.",
+  "check": [
+    "def test_actuate_gazed_switch():",
+    "    ev = threading.Event()",
+    "    ev.set()",
+    "    pytest.raises(InterruptedError, actuate_gazed_switch, ChatSettings(), None, ev)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/cockpit_ops/actuate_gazed_switch",
+    "state": "passed",
+    "timestamp": 1798596044386,
+    "sourceHash": "sha256:43ad34043aa2a406ae34a87c8732f722b44d4bde8b0d3f9d7b92726c066140dd",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "imports": [
+    "import threading",
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_tools, world_state",
+    "from dcsctl.core.semantic_guard import is_destructive_request"
+  ],
+  "uses": [
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/core/chat/ChatSettings",
+    "dcsctl/core/errors/InvalidInputError"
+  ],
+  "codeFile": "actuate_gazed_switch.py",
+  "codeHash": "sha256:43ad34043aa2a406ae34a87c8732f722b44d4bde8b0d3f9d7b92726c066140dd"
+}

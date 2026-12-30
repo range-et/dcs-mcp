@@ -615,3 +615,313 @@ def test_full_sft_turn_trajectory_logging_multi_step_cancel_and_oserror(
         Path, "mkdir", lambda *_a, **_k: (_ for _ in ()).throw(OSError("disk full"))
     )
     assert trace_store.record_turn_trajectory(store, {"reply": "ok"}) is None
+
+
+def test_barge_interrupt_ring_and_crisp_tts(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys  # noqa: PLC0415
+
+    from dcsctl.adapters.voice import ContinuousCapture, FasterWhisperTranscriber  # noqa: PLC0415
+    from dcsctl.core.tts import MAX_SPOKEN_CHARS, sanitize_for_speech  # noqa: PLC0415
+
+    assert chat_ui._is_barge_interrupt("Hey Joker", "") is True
+    assert chat_ui._is_barge_interrupt("shut up", "shut up") is True
+    assert chat_ui._is_barge_interrupt("stop", "Auto countermeasures stopped") is False
+    assert chat_ui._is_barge_interrupt("stop", "Bandit 12 o'clock 15 miles") is True
+    assert chat_ui._is_barge_interrupt("vector me to bandit", "") is False
+    assert chat_ui._is_barge_interrupt("", "") is False
+
+    cap = ContinuousCapture()
+    loud_frame = b"\x00\x20" * 480
+    for _ in range(10):
+        cap._on_audio(loud_frame, 480, None, None)
+    assert len(cap.recent_pcm()) == len(loud_frame) * 10
+    cap.clear_recent()
+    assert cap.recent_pcm() == b""
+
+    ft = FasterWhisperTranscriber()
+    fake_seg = SimpleNamespace(text=" Joker ")
+    fake_model = MagicMock(transcribe=MagicMock(return_value=([fake_seg], None)))
+    monkeypatch.setattr(ft, "_get_model", lambda _m: fake_model)
+    assert ft.transcribe_fast(loud_frame, "sherpa-parakeet") == "Joker"
+    assert fake_model.transcribe.call_args.kwargs["beam_size"] == 1
+
+    stopped: list[bool] = []
+    monkeypatch.setitem(
+        sys.modules, "sounddevice", SimpleNamespace(stop=lambda: stopped.append(True))
+    )
+    sapi_worker.stop_audio()
+    assert stopped == [True]
+
+    assert MAX_SPOKEN_CHARS == 190
+    spoken = sanitize_for_speech(
+        "Executed checklist Hornet A/A: Step 1 -> Step 2. "
+        "LOCKED! Bandit #1 MiG-29A. Solver cells: TWS:160:0."
+    )
+    assert "Solver cells" not in spoken
+    assert spoken == "LOCKED! Bandit 1 MiG-29A."
+
+
+def test_instant_barge_in_mute_and_rwr_off_neutral_halo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time  # noqa: PLC0415
+
+    from dcsctl.adapters.voice import ContinuousCapture, FasterWhisperTranscriber  # noqa: PLC0415
+
+    store = ChatStore(tmp_path / "shutup")
+    store.save_settings(ChatSettings(voice_tts_mic_click=True))
+    cid = store.new_chat()
+    win = _make_barge_window(store, cid)
+    win.jobs = []
+    win._speak = chat_ui.ChatWindow._speak.__get__(win, chat_ui.ChatWindow)
+    win.tts_pool = MagicMock()
+    win.voice = SimpleNamespace(state="idle")
+    win._barge_job, win._last_barge_peek_at = None, 0.0
+    win._barge_cut_pending, win._barge_cut_at = False, 0.0
+    win._tts_mute_until, win._last_spoken_text = 0.0, "bandit 12 o'clock 20 miles"
+    win.follow_up_since, win.follow_up_until = 0.0, 0.0
+    win._publish_status = MagicMock()
+
+    stopped_audio: list[bool] = []
+    monkeypatch.setattr(sapi_worker, "stop_audio", lambda: stopped_audio.append(True))
+    clicks: list[str] = []
+    monkeypatch.setattr(sapi_worker, "play_mic_click", lambda kind, **_kw: clicks.append(kind))
+
+    cap = ContinuousCapture()
+    loud_frame = b"\x00\x20" * 480
+    for _ in range(12):
+        cap._on_audio(loud_frame, 480, None, None)
+    win.wake = SimpleNamespace(
+        segmenter=SimpleNamespace(buffer=bytearray()),
+        capture=cap,
+        transcriber=FasterWhisperTranscriber(),
+    )
+    peek_fut: Future[str] = Future()
+    win.pool = MagicMock(submit=MagicMock(return_value=peek_fut))
+    win._poll_barge_peek(20.0, speaking=True)
+    assert win._barge_job is peek_fut
+    peek_fut.set_result("shut up")
+    win._poll_barge_peek(20.1, speaking=True)
+    assert stopped_audio
+    assert cap.recent_pcm() == b""
+    assert clicks == ["in"]
+
+    win._tts_mute_until = time.monotonic() + 10.0
+    win._speak("Background chatter should not talk over pilot")
+    win.tts_pool.submit.assert_not_called()
+
+    delivered: list[str] = []
+    win._deliver_transcript = delivered.append
+    win._wake_result(
+        "No, Joker, lock the guy right in front of me",
+        "No, Joker, lock the guy right in front of me",
+    )
+    assert delivered == ["lock the guy right in front of me"]
+    assert win._tts_mute_until == 0.0
+
+    win.speech.muted = False
+    win.speech.enqueue.return_value = 1
+    win._speak("Cleared hot.")
+    win.speech.interrupt.assert_called_with(clear_queue=True)
+    win.tts_pool.submit.assert_called_once()
+
+
+def test_barge_peek_never_self_cancels_freshly_submitted_command(tmp_path: Path) -> None:
+    import time  # noqa: PLC0415
+
+    from dcsctl.adapters.voice import ContinuousCapture, FasterWhisperTranscriber  # noqa: PLC0415
+
+    store = ChatStore(tmp_path / "self_cancel")
+    cid = store.new_chat()
+    win = _make_barge_window(store, cid)
+    win.jobs = []
+    win._barge_job, win._barge_job_started_at = None, 0.0
+    win._last_barge_peek_at, win._last_submit_at = 0.0, 0.0
+    cap = ContinuousCapture()
+    loud_frame = b"\x00\x20" * 480
+    for _ in range(12):
+        cap._on_audio(loud_frame, 480, None, None)
+    win.wake = SimpleNamespace(
+        segmenter=SimpleNamespace(buffer=bytearray()),
+        capture=cap,
+        transcriber=FasterWhisperTranscriber(),
+    )
+    assert cap.recent_pcm() != b""
+    job_fut: Future[str] = Future()
+    win.pool = MagicMock(submit=MagicMock(return_value=job_fut))
+    win._submit(cid, "lock him up")
+    assert cap.recent_pcm() == b""
+    # Residual recent_pcm() without active segmenter speech must NOT cancel an in-flight job.
+    for _ in range(12):
+        cap._on_audio(loud_frame, 480, None, None)
+    win._poll_barge_peek(time.monotonic() + 1.0, speaking=False)
+    assert win._barge_job is None
+    assert job_fut not in win._cancelled_jobs
+
+
+def test_rwr_off_keeps_neutral_halo_not_warn(tmp_path: Path) -> None:
+    from dcsctl.adapters.world_state import WorldSnapshot  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
+    from dcsctl.core.flight_phase import PhaseAssessment  # noqa: PLC0415
+    from dcsctl.core.gaze import CameraPose  # noqa: PLC0415
+
+    store = ChatStore(tmp_path / "halo_rwr")
+    win = _make_barge_window(store, store.new_chat())
+    win.voice = SimpleNamespace(state="idle")
+    win.follow_up_until = 0.0
+    win.helmet_overlay = MagicMock(last_rect=(0, 0, 1920, 1080))
+    win.helmet_overlay.is_sim_foreground.return_value = True
+    win._voice_rms, win._voice_rms_at = 0.0, 0.0
+    snap_rwr_off = WorldSnapshot(
+        sim="dcs",
+        aircraft="FA-18C_hornet",
+        context=FlightContext(airborne=False, paused=False),
+        threat=ThreatState(),
+        assessment=PhaseAssessment(phase="carrier_deck", summary="On deck"),
+        cockpit_alerts=("Master Arm SAFE", "RWR OFF"),
+    )
+    pose = CameraPose(px=0.0, py=0.0, pz=0.0, menu_open=False)
+    win._apply_helmet_halo(store.settings(), snap_rwr_off, pose, True, 100.0)
+    win._apply_helmet_halo(store.settings(), snap_rwr_off, pose, True, 100.5)
+    assert win.helmet_overlay.apply_visual.call_args[0][0].state == "neutral"
+
+    snap_rwr_sam = snap_rwr_off.model_copy(update={"cockpit_alerts": ("RWR SAM",)})
+    win._apply_helmet_halo(store.settings(), snap_rwr_sam, pose, True, 101.0)
+    win._apply_helmet_halo(store.settings(), snap_rwr_sam, pose, True, 101.6)
+    assert win.helmet_overlay.apply_visual.call_args[0][0].state == "warn"
+
+
+def test_t6_smart_lock_guards_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dcsctl.adapters.world_state import WorldSnapshot  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext  # noqa: PLC0415
+    from dcsctl.core.flight_phase import PhaseAssessment  # noqa: PLC0415
+
+    assert ChatSettings().smart_lock_button == "Joy0:Btn30"
+    assert ChatSettings().smart_unlock_button == "Joy0:Btn29"
+    assert chat_ui._validate_hotas_binding("Smart Lock", "", allow_blank=True) == ""
+    with pytest.raises(ValueError, match="Unsupported Smart Lock"):
+        chat_ui._validate_hotas_binding("Smart Lock", "Bogus99", allow_blank=True)
+
+    store = ChatStore(tmp_path / "t6_guards")
+    store.save_settings(ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path)))
+    win = _make_barge_window(store, store.new_chat())
+    eng = world_state.get_world_engine()
+    try:
+        eng._latest = WorldSnapshot(
+            sim="dcs",
+            aircraft="FA-18C_hornet",
+            session="s1",
+            context=FlightContext(airborne=True, paused=True),
+            assessment=PhaseAssessment(phase="bvr_combat", summary="Paused"),
+        )
+        assert win._can_run_smart_lock(store.settings()) is False
+        assert win._can_run_smart_lock(ChatSettings(cockpit_commands=False)) is False
+
+        eng._latest = None
+        monkeypatch.setattr(
+            dcs_runtime,
+            "fresh_bridge_status",
+            lambda *_a: {"aircraft": "FA-18C_hornet", "session": "s1", "paused": "true"},
+        )
+        assert win._can_run_smart_lock(store.settings()) is False
+        monkeypatch.setattr(
+            dcs_runtime,
+            "fresh_bridge_status",
+            lambda *_a: {"aircraft": "FA-18C_hornet", "session": "s1", "paused": "false"},
+        )
+        assert win._can_run_smart_lock(store.settings()) is True
+
+        monkeypatch.setattr(
+            flight_engineer,
+            "execute_radar_targeting",
+            lambda *_a, **_k: (_ for _ in ()).throw(InterruptedError("stop")),
+        )
+        assert win._run_smart_lock(store.settings(), "acquire") == ("acquire", "")
+        monkeypatch.setattr(
+            flight_engineer,
+            "execute_radar_targeting",
+            lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("boom")),
+        )
+        assert "Radar command failed: boom" in win._run_smart_lock(store.settings(), "drop")[1]
+    finally:
+        world_state.reset_world_engine()
+
+
+def test_t6_smart_lock_and_unlock_hotas_bypass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcsctl.adapters.voice import PttEdgeTracker  # noqa: PLC0415
+    from dcsctl.adapters.world_state import WorldSnapshot  # noqa: PLC0415
+    from dcsctl.core.assists import FlightContext  # noqa: PLC0415
+    from dcsctl.core.flight_phase import PhaseAssessment  # noqa: PLC0415
+
+    store = ChatStore(tmp_path / "t6_hotas")
+    store.save_settings(
+        ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path), voice_tts_enabled=True)
+    )
+    win = _make_barge_window(store, store.new_chat())
+    win.jobs = []
+    pressed: set[tuple[int, int]] = set()
+
+    class _FakePoller:
+        def is_pressed(self, _key: str) -> bool:
+            return False
+
+        def is_joy_button_pressed(self, slot: int, btn: int) -> bool:
+            return (slot, btn) in pressed
+
+    poller: Any = _FakePoller()
+    win._lock_btn_tracker = PttEdgeTracker(poller)
+    win._unlock_btn_tracker = PttEdgeTracker(poller)
+    win._smart_lock_job = None
+
+    class _InlinePool:
+        def submit(self, fn: Any, *args: Any) -> Future[Any]:
+            fut: Future[Any] = Future()
+            fut.set_result(fn(*args))
+            return fut
+
+    win.assist_pool = _InlinePool()
+    target_calls: list[tuple[str, str]] = []
+
+    def _fake_targeting(
+        _settings: ChatSettings, *, action: str, intent: str = "gaze", **_kw: Any
+    ) -> str:
+        target_calls.append((action, intent))
+        if action == "acquire":
+            return "Locked Su-24M, 12 o'clock, 4.0 miles, 200 ft, hot. AIM-9 ready."
+        return "Lock dropped (RWS)."
+
+    monkeypatch.setattr(flight_engineer, "execute_radar_targeting", _fake_targeting)
+    eng = world_state.get_world_engine()
+    try:
+        eng._latest = WorldSnapshot(
+            sim="dcs",
+            aircraft="FA-18C_hornet",
+            session="s1",
+            context=FlightContext(airborne=True, paused=False, multiplayer=False),
+            assessment=PhaseAssessment(phase="bvr_combat", summary="Live"),
+        )
+        pressed.add((0, 30))
+        win._poll_smart_lock_buttons()
+        assert target_calls == [("acquire", "gaze")]
+        win.speech.interrupt.assert_called_with(clear_queue=True)
+        win._poll_smart_lock_buttons()
+        win._publish_hud.assert_called_with(
+            "ok",
+            "JOKER · RADAR",
+            "Locked Su-24M, 12 o'clock, 4.0 miles, 200 ft, hot. AIM-9 ready.",
+            ttl=12,
+        )
+        win._speak.assert_called_with(
+            "Locked Su-24M, 12 o'clock, 4.0 miles, 200 ft, hot. AIM-9 ready."
+        )
+        pressed.clear()
+        win._poll_smart_lock_buttons()
+        pressed.add((0, 29))
+        win._poll_smart_lock_buttons()
+        win._poll_smart_lock_buttons()
+        assert target_calls == [("acquire", "gaze"), ("drop", "gaze")]
+        win._speak.assert_called_with("Lock dropped (RWS).")
+    finally:
+        world_state.reset_world_engine()

@@ -1,0 +1,50 @@
+{
+  "slate": 3,
+  "name": "solve_radar_engagement",
+  "intent": "Compute a Chuck's Guide per-aircraft state-delta auto-radar solution (or explicit NO SOLUTION when target is outside the radar's 3D cone or detection range).",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=42 lines total (put RadarEngagementPlan(...) on ONE single line — long lines are allowed!), ZERO imports in body (RadarHardwareSpec, RadarIntent, RadarState, RadarTargetSpec, RadarEngagementPlan, _pick_engagement_target, _solve_module_radar_params, _check_radar_cone_solution are in scope). Rules: (1) `hw = spec if spec is not None else RadarHardwareSpec()`; `scales = hw.range_scales_nm or (10, 20, 40, 80, 160)`. (2) If not targets: `msg = f'NO SOLUTION ({hw.radar_name}): No airborne hostiles detected.'`; return `RadarEngagementPlan(intent=intent, radar_name=hw.radar_name, has_solution=False, no_solution_reason=msg, summary=msg)`. (3) `ranked = tuple(sorted(targets, key=lambda t: (-t.threat_score, t.range_nm, abs(t.rel_deg))))`; `cone = tuple(t for t in ranked if t.in_gimbal and t.in_radar_range)[:max(1, hw.tws_max_tracks or 10)]`; `tgt, already = _pick_engagement_target(ranked, cone, radar_state, intent, last_target_name)`. (4) `wpn = 'ir' if (tgt.range_nm <= 6.0 and has_ir) else ('fox3' if (has_fox3 and not hw.wvr_only) else ('fox1' if (has_fox1 and not hw.wvr_only) else ('ir' if has_ir else 'gun')))`. (5) `dmode, acm_sub, drng, daz, dbars, dprf, daz_zone = _solve_module_radar_params(tgt, cone, hw, intent, has_fox3, has_fox1, has_hmd)`. (6) `rsteps = (scales.index(drng) - scales.index(radar_state.range_scale_nm)) if (radar_state.range_scale_nm in scales and drng in scales) else 0`. (7) If `radar_state.elev_deg is not None`: `edelta, eunk = round(tgt.elev_deg - radar_state.elev_deg, 1), False`; elif `radar_state.elev_band_ft is not None`: `lo, hi = radar_state.elev_band_ft`; `edelta, eunk = (0.0, False) if (lo <= tgt.alt_ft <= hi) else (round(tgt.elev_deg, 1), True)`; else: `edelta, eunk = round(tgt.elev_deg, 1), True`. (8) `has_sol, turn, no_sol = _check_radar_cone_solution(tgt, hw)`. (9) Build `steps = [s for s in ('radar OPR' if radar_state.power in ('off', 'stby') else '', 'Mode A/A' if (radar_state.master_mode and radar_state.master_mode != 'A/A') else '', f'mode {radar_state.mode}->{dmode}' if (radar_state.mode and radar_state.mode != dmode) else '', f'range {radar_state.range_scale_nm}->{drng} NM' if rsteps != 0 else '', f'elev {edelta:+.1f} deg' if abs(edelta) > 2.5 else '', 'NO SOLUTION' if not has_sol else ('already locked' if (already and intent != 'cycle') else f'{intent} {acm_sub or dmode}')) if s]`. (10) `mlbl = f'{dmode}/{acm_sub}' if acm_sub and acm_sub != dmode else dmode`; `summary = no_sol if not has_sol else f'{hw.radar_name} SOLUTION: {tgt.unit_type} ({tgt.clock} o\\'clock, {tgt.range_nm:.1f} NM, {tgt.alt_ft} ft, {tgt.aspect or \"UNK\"} {tgt.speed_kt} kt) -> {mlbl} {drng} NM {daz} deg/{dbars}B' + (f' {dprf}' if dprf else '') + (f' [{daz_zone}]' if daz_zone else '') + '.'`. (11) Return on ONE single line: `return RadarEngagementPlan(intent=intent, radar_name=hw.radar_name, has_solution=has_sol, no_solution_reason=no_sol, target=tgt, cone_targets=cone, desired_mode=dmode, desired_acm_submode=acm_sub, desired_range_nm=drng, desired_az_deg=daz, desired_bars=dbars, desired_prf=dprf, desired_az_zone=daz_zone, desired_weapon_class=wpn, elev_delta_deg=edelta, elev_relative_unknown=eunk, range_delta_steps=rsteps, already_on_target=already, need_turn=turn, steps_needed=tuple(steps), summary=summary)`.",
+  "check": [
+    "def test_solve_radar_engagement():",
+    "    fa18 = radar_spec_for_aircraft('FA-18C_hornet')",
+    "    t1 = score_radar_target('Alpha', 'Su-24M', '1', 18.0, 90, 5, 12, 5000, 5000.0, aspect='HOT', speed_kt=450, spec=fa18)",
+    "    t2 = score_radar_target('Bravo', 'Su-24M', '2', 19.0, 100, 15, 1, 5000, 5000.0, aspect='HOT', speed_kt=450, from_gaze=True, spec=fa18)",
+    "    st = RadarState(power='opr', mode='TWS', range_scale_nm=80, elev_deg=0.0, locked=True, locked_target_id='1')",
+    "    p_cyc = solve_radar_engagement((t1, t2), st, intent='cycle', spec=fa18)",
+    "    assert p_cyc.has_solution and p_cyc.target is not None and p_cyc.target.name == 'Bravo' and p_cyc.desired_mode == 'TWS' and p_cyc.range_delta_steps == -1",
+    "    t_out = score_radar_target('Far', 'A-50', '3', 126.0, 80, 10, 12, 28000, 20000.0, aspect='BEAM', speed_kt=350, spec=radar_spec_for_aircraft('F-14B'))",
+    "    p_no = solve_radar_engagement((t_out,), st, intent='nearest', spec=radar_spec_for_aircraft('F-14B'))",
+    "    assert p_no.has_solution is False and 'NO SOLUTION (AN/AWG-9)' in p_no.no_solution_reason",
+    "    t_wvr = score_radar_target('Close', 'MiG-29A', '4', 4.0, 95, 10, 12, 5000, 5000.0, aspect='HOT', speed_kt=500, from_gaze=True, spec=fa18)",
+    "    p_wvr = solve_radar_engagement((t_wvr,), st, intent='gaze', has_hmd=True, spec=fa18)",
+    "    assert p_wvr.has_solution and p_wvr.desired_mode == 'HACQ' and p_wvr.desired_weapon_class == 'ir'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/solve_radar_engagement",
+    "state": "passed",
+    "timestamp": 1798605815541,
+    "sourceHash": "sha256:c834cd111fcefbf3c78f30fece3ee8a2d2f9fd575f6052438de80ded32be0386",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "uses": [
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarState",
+    "dcsctl/core/radar/RadarHardwareSpec",
+    "dcsctl/core/radar/radar_spec_for_aircraft",
+    "dcsctl/core/radar/RadarTargetSpec",
+    "dcsctl/core/radar/RadarEngagementPlan",
+    "dcsctl/core/radar/score_radar_target",
+    "dcsctl/core/radar/_pick_engagement_target",
+    "dcsctl/core/radar/_solve_module_radar_params",
+    "dcsctl/core/radar/_check_radar_cone_solution"
+  ],
+  "codeFile": "solve_radar_engagement.py",
+  "codeHash": "sha256:c834cd111fcefbf3c78f30fece3ee8a2d2f9fd575f6052438de80ded32be0386"
+}

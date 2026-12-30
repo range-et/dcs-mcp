@@ -10,8 +10,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_request_context",
     "state": "passed",
-    "timestamp": 1798506098186,
-    "sourceHash": "sha256:a19fdf796095b28729fa64d457fe7b0151cec98613a3f041f126657bda7e873f",
+    "timestamp": 1798616528161,
+    "sourceHash": "sha256:093c3cba445638b18150576ae68043405ebaecd4c13a073c68b45b665057779e",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -22,7 +22,6 @@
   "describedBy": "human",
   "locked": false,
   "imports": [
-    "import re",
     "from typing import Any",
     "from dcsctl.core.flight_phase import parse_phase_from_context"
   ],
@@ -33,5 +32,5 @@
     "dcsctl/adapters/sim_assistant/_collect_context_candidates"
   ],
   "codeFile": "_request_context.py",
-  "codeHash": "sha256:a19fdf796095b28729fa64d457fe7b0151cec98613a3f041f126657bda7e873f"
+  "codeHash": "sha256:093c3cba445638b18150576ae68043405ebaecd4c13a073c68b45b665057779e"
 }

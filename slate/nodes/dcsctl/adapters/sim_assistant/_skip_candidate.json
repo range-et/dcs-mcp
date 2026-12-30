@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_skip_candidate",
     "state": "passed",
-    "timestamp": 1798508623879,
-    "sourceHash": "sha256:772214f3601da7f2e653b782d4216deac80fbcd830c0ed5470181f3236df6565",
+    "timestamp": 1798616864915,
+    "sourceHash": "sha256:82e16c5278689c0161cf2701202d01a4e7e64ee4a017bfd657f227f13febec64",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,10 +24,8 @@
   "describedBy": "human",
   "locked": false,
   "imports": [
-    "import re",
-    "from dcsctl.core.flight_phase import FlightPhase, phase_control_relevance",
-    "from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard, is_mechanical_lock_mismatch"
+    "from dcsctl.core.flight_phase import FlightPhase"
   ],
   "codeFile": "_skip_candidate.py",
-  "codeHash": "sha256:772214f3601da7f2e653b782d4216deac80fbcd830c0ed5470181f3236df6565"
+  "codeHash": "sha256:82e16c5278689c0161cf2701202d01a4e7e64ee4a017bfd657f227f13febec64"
 }

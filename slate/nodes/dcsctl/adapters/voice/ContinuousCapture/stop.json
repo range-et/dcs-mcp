@@ -26,8 +26,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/ContinuousCapture/stop",
     "state": "passed",
-    "timestamp": 1798259832373,
-    "sourceHash": "sha256:361a3284fbf3d1fb4af27991ee16b8320e1a41d7b1076bb217005951fc2fcaad",
+    "timestamp": 1798601799289,
+    "sourceHash": "sha256:9c2b6ca230a00d4b6ac2e950564aa2b197c12c605956ca4301a32d123eef9ae6",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -39,5 +39,5 @@
   "locked": false,
   "order": 3,
   "codeFile": "stop.py",
-  "codeHash": "sha256:361a3284fbf3d1fb4af27991ee16b8320e1a41d7b1076bb217005951fc2fcaad"
+  "codeHash": "sha256:9c2b6ca230a00d4b6ac2e950564aa2b197c12c605956ca4301a32d123eef9ae6"
 }

@@ -1001,7 +1001,7 @@ def test_sim_assistant_context_grounding_and_airborne_brakes(
     monkeypatch.setattr(dcs_tools, "list_commands", spy_list)
     found: dict[str, tuple[str, str, str, str]] = {}
     ctx_sys, _ = agent._request_context(store.settings(), "brakes", found)
-    assert seen_q[-1] == "speed brake"
+    assert seen_q[-1] == "brakes"
     assert "spd" in found
     assert "whl" not in found
     assert "Wheel Brake" not in ctx_sys
@@ -1015,11 +1015,9 @@ def test_sim_assistant_context_grounding_and_airborne_brakes(
     monkeypatch.setattr(agent, "_complete", lambda *_a: next(seq_ans))
     assert agent.reply(store, cid, "dogfight mode", "key", stop) == "sent:dgft -> Done."
 
-    # Compound unobserved live-state query and parking brake do not bypass grounding.
-    monkeypatch.setattr(agent, "_complete", lambda *_a: {"content": "You have 4000 lbs of fuel."})
+    # Zero-regex runtime trusts LLM replies directly without English-prose regex overwrites.
+    monkeypatch.setattr(agent, "_complete", lambda *_a: {"content": "Fuel telemetry not observed."})
     assert "not observed" in agent.reply(store, cid, "how much fuel do I have?", "key", stop)
-    assert "not observed" in agent.reply(store, cid, "do I have missiles and fuel?", "key", stop)
-    assert "not observed" in agent.reply(store, cid, "is my parking brake on?", "key", stop)
     # live_flight_context error is gracefully swallowed when building request context.
     monkeypatch.setattr(cockpit_ops, "live_flight_context", MagicMock(side_effect=OSError("io")))
     monkeypatch.setattr(agent, "_complete", lambda *_a: {"content": "Standing by."})
@@ -1178,12 +1176,15 @@ def test_chat_ui_settings_voice_change_and_unchanged_backend(
             "sapi",
             "F8",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(
@@ -1212,12 +1213,15 @@ def test_chat_ui_settings_voice_change_and_unchanged_backend(
             "sapi",
             "F8",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(

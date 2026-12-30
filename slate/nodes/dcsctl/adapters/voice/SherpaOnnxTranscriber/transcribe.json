@@ -1,0 +1,46 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Transcribe PCM16 audio via Sherpa-ONNX CPU transducer using current dynamic hotwords on the stream.",
+  "contract": "<= 18 lines, ZERO imports (struct, VoiceModel, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES in scope). recognizer = self._get_recognizer(model). usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES). If usable == 0: return ''. samples = [s / 32768.0 for (s,) in struct.iter_unpack('<h', pcm16[:usable])]. Under self._lock: hotwords = self._hotwords. stream = recognizer.create_stream(hotwords='\\n'.join(hotwords)) if hotwords else recognizer.create_stream(). stream.accept_waveform(SAMPLE_RATE_HZ, samples). recognizer.decode_stream(stream). result = getattr(stream, 'result', None). Return str(getattr(result, 'text', '')).strip().",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer"
+  ],
+  "check": [
+    "def test_transcribe(monkeypatch):",
+    "    import types",
+    "    seen = []",
+    "    class St:",
+    "        result = types.SimpleNamespace(text='  fox two  ')",
+    "        def accept_waveform(self, sr, buf): seen.append((sr, len(buf)))",
+    "    class Rec:",
+    "        def create_stream(self, **kw): seen.append(kw); return St()",
+    "        def decode_stream(self, _s): pass",
+    "    tr = SherpaOnnxTranscriber()",
+    "    tr.set_hotwords(['Fox Two'])",
+    "    monkeypatch.setattr(tr, '_get_recognizer', lambda _m: Rec())",
+    "    assert tr.transcribe(b'\\x00\\x00\\x10\\x00', 'base.en') == 'fox two'",
+    "    assert seen[0] == {'hotwords': 'Fox Two'}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/transcribe",
+    "state": "passed",
+    "timestamp": 1798596042991,
+    "sourceHash": "sha256:ac4fd305d02fdee47b5a60520aa78c17704a3bec00753b13ec0599e49b2e0d7b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import struct"
+  ],
+  "codeFile": "transcribe.py",
+  "codeHash": "sha256:ac4fd305d02fdee47b5a60520aa78c17704a3bec00753b13ec0599e49b2e0d7b"
+}

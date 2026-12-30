@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "create_transcriber",
+  "intent": "Select SherpaOnnxTranscriber or FasterWhisperTranscriber with graceful auto fallback when Sherpa-ONNX or weights are unavailable.",
+  "contract": "<= 12 lines, ZERO imports (Literal, SpeechTranscriber, SherpaOnnxTranscriber, FasterWhisperTranscriber in scope). If backend == 'faster_whisper': return FasterWhisperTranscriber(). sherpa = SherpaOnnxTranscriber(model_dir=model_dir). If backend == 'sherpa' or sherpa.is_available(): return sherpa. Return FasterWhisperTranscriber().",
+  "context": [
+    "dcsctl/adapters/voice/SpeechTranscriber",
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+    "dcsctl/adapters/voice/FasterWhisperTranscriber"
+  ],
+  "check": [
+    "def test_create_transcriber(monkeypatch):",
+    "    assert isinstance(create_transcriber('faster_whisper'), FasterWhisperTranscriber)",
+    "    assert isinstance(create_transcriber('sherpa'), SherpaOnnxTranscriber)",
+    "    monkeypatch.setattr(SherpaOnnxTranscriber, 'is_available', lambda _self: False)",
+    "    assert isinstance(create_transcriber('auto'), FasterWhisperTranscriber)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/create_transcriber",
+    "state": "passed",
+    "timestamp": 1798594566212,
+    "sourceHash": "sha256:0f3f8e91ffa7c9943c3fd573b54c1795c5d15db97705ec0bd925587ec34efe87",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "create_transcriber.py",
+  "codeHash": "sha256:0f3f8e91ffa7c9943c3fd573b54c1795c5d15db97705ec0bd925587ec34efe87"
+}

@@ -1,0 +1,57 @@
+{
+  "slate": 3,
+  "name": "set_hotwords",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Update active acoustic BPE hotwords used on subsequent recognizer streams (cleaned and case-insensitively deduplicated).",
+  "contract": "<= 16 lines, ZERO imports (Sequence in scope). Deduplicate non-empty trimmed strings case-insensitively while preserving order. Under self._lock: self._hotwords = tuple(cleaned).",
+  "check": [
+    "def test_set_hotwords():",
+    "    import sys",
+    "    from collections.abc import Sequence",
+    "    from threading import Lock",
+    "    import pytest",
+    "",
+    "    class SherpaOnnxTranscriber:",
+    "        def __init__(self):",
+    "            self._lock = Lock()",
+    "            self._hotwords = ()",
+    "",
+    "    def set_hotwords(self, words: Sequence[str]) -> None:",
+    "        seen = set()",
+    "        cleaned = []",
+    "        for w in words:",
+    "            s = w.strip()",
+    "            if s and s.lower() not in seen:",
+    "                seen.add(s.lower())",
+    "                cleaned.append(s)",
+    "        with self._lock:",
+    "            self._hotwords = tuple(cleaned)",
+    "",
+    "    # Monkeypatch method into class",
+    "    SherpaOnnxTranscriber.set_hotwords = set_hotwords",
+    "",
+    "    # Mock dependencies if needed (none required here)",
+    "    obj = SherpaOnnxTranscriber()",
+    "    obj.set_hotwords([\"  Hello  \", \"WORLD\", \"hello\", \"  Test  \", \"test\", \"\"])",
+    "    assert obj._hotwords == (\"Hello\", \"WORLD\", \"Test\")"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/set_hotwords",
+    "state": "passed",
+    "timestamp": 1798594562838,
+    "sourceHash": "sha256:a0d51b7e834569cd225564c112aad3f537f41d241e600905e97e8794c80f96bb",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections.abc import Sequence"
+  ],
+  "codeFile": "set_hotwords.py",
+  "codeHash": "sha256:a0d51b7e834569cd225564c112aad3f537f41d241e600905e97e8794c80f96bb"
+}

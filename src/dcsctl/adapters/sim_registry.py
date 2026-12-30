@@ -20,7 +20,7 @@ from dcsctl.core.assists import (
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
-from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard
+from dcsctl.core.semantic_guard import evaluate_repeat_guard
 from dcsctl.sims import (
     SIM_INSTALL_SPECS,
     SimPlugin,
@@ -232,18 +232,19 @@ def _guard_label(label: str, ident: str) -> str:
 
 
 def _enforce_sim_guard(user_text: str, g_label: str, allow_destructive: bool) -> bool:
-    g_status, g_detail = evaluate_repeat_guard(user_text, g_label)
-    if user_text.strip():
-        err = check_command_semantics(user_text, g_label, "keybind", None)
-        if err == "repeat_call_required":
-            if not allow_destructive:
-                raise InvalidInputError(g_detail)
-        elif err:
-            raise InvalidInputError(err)
-        return allow_destructive or g_status == "satisfied"
-    if g_status == "repeat_required" and not allow_destructive:
-        raise InvalidInputError(g_detail)
-    return allow_destructive
+    ctrl_st, ctrl_cue = evaluate_repeat_guard("", g_label)
+    if ctrl_st != "repeat_required":
+        return allow_destructive
+    if allow_destructive:
+        return True
+    u_st, u_cue = (
+        evaluate_repeat_guard(user_text, g_label)
+        if user_text.strip()
+        else ("repeat_required", ctrl_cue)
+    )
+    if u_st != "satisfied":
+        raise InvalidInputError(u_cue if u_st == "repeat_required" else ctrl_cue)
+    return True
 
 
 def execute_sim_control(  # noqa: PLR0913 - explicit multi-sim session and safety boundary

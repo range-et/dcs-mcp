@@ -4,11 +4,40 @@
   "classOwner": "dcsctl/adapters/voice/VoiceController",
   "intent": "Run offline transcription, clean output, and always reset controller state to idle.",
   "contract": "Deterministic typed method transcribe on VoiceController.",
+  "check": [
+    "def test_voice_controller_transcribe():",
+    "    class _Cap:",
+    "        last_rms_slices = (0.01, 0.01, 0.01, 0.01, 0.01, 0.01)",
+    "        def start(self): pass",
+    "        def stop(self): return b''",
+    "    class _Tr:",
+    "        def transcribe(self, pcm16, model): return 'thank you'",
+    "    vc = VoiceController(capture=_Cap(), transcriber=_Tr())",
+    "    assert vc.transcribe(b'\\x00\\x00' * 100, 'base.en') == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/VoiceController/transcribe",
+    "state": "passed",
+    "timestamp": 1798596162751,
+    "sourceHash": "sha256:9e4da8fa25dc6c6c3eb01e5760c9ad1ea8f8ff5e518c6a77131f876aa03b3beb",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 3,
+  "imports": [
+    "import struct",
+    "from dcsctl.core.voice import SAMPLE_WIDTH_BYTES"
+  ],
   "uses": [
-    "dcsctl/core/voice/clean_transcript"
+    "dcsctl/adapters/voice/compute_rms_profile",
+    "dcsctl/core/voice/clean_transcript",
+    "dcsctl/core/voice/is_steady_noise_filler"
   ],
   "codeFile": "transcribe.py",
-  "codeHash": "sha256:6570531708eee291e8d982ffb5205fda427e2540b24a295f62c56761b1403584"
+  "codeHash": "sha256:9e4da8fa25dc6c6c3eb01e5760c9ad1ea8f8ff5e518c6a77131f876aa03b3beb"
 }

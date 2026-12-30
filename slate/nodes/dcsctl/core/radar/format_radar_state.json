@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "format_radar_state",
+  "intent": "Format a live cross-module RadarState into a concise single-line cockpit sensor status string for Joker LLM context.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, <=32 lines total, ZERO imports in body. Use RadarState (in scope). Signature: def format_radar_state(state: RadarState) -> str:. Build `parts: list[str] = []`. If `state.power != 'unknown'`: append `state.power.upper()`. If `state.mode`: append `f'mode {state.mode} ({state.range_scale_nm} NM)'` if `state.range_scale_nm` else `f'mode {state.mode}'`. Elif `state.range_scale_nm`: append `f'range {state.range_scale_nm} NM'`. If `state.elev_deg is not None`: append `f'elev {state.elev_deg:+.1f} deg'`. Elif `state.elev_band_ft is not None`: append `f'scan {state.elev_band_ft[0]}-{state.elev_band_ft[1]} ft'`. If `state.locked`: lbl = 'LOCKED' + (' SHOOT' if state.shoot_cue else ''); if `state.locked_range_nm is not None`: lbl += f' ({state.locked_range_nm:.1f} NM)'; append lbl. Elif `state.track_count > 0`: append `f'tracking {state.track_count}'`. Elif `parts`: append `'NO LOCK'`. If `state.active_weapon`: append `f'wpn {state.active_weapon}'`. If `state.master_mode`: append `f'Mode {state.master_mode}'`. If `state.master_arm`: append `f'Master Arm {state.master_arm}'`. If `state.hmd_on is not None`: append `'HMD ON' if state.hmd_on else 'HMD OFF'`. If not parts: return ''. Return `'Radar state: ' + ', '.join(parts) + '.'`.",
+  "check": [
+    "def test_format_radar_state():",
+    "    assert format_radar_state(RadarState()) == ''",
+    "    s = RadarState(power='opr', mode='TWS', range_scale_nm=80, elev_deg=1.5, locked=True, shoot_cue=True, master_mode='A/A', master_arm='ARM', hmd_on=True)",
+    "    txt = format_radar_state(s)",
+    "    assert 'OPR' in txt and 'mode TWS (80 NM)' in txt and 'elev +1.5 deg' in txt and 'LOCKED SHOOT' in txt and 'HMD ON' in txt"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/format_radar_state",
+    "state": "passed",
+    "timestamp": 1798622412693,
+    "sourceHash": "sha256:c39b6e07c94f321f1c6f3d3e884da53d47950e678bd0ee398bf093e5a007bf5a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarState"
+  ],
+  "codeFile": "format_radar_state.py",
+  "codeHash": "sha256:c39b6e07c94f321f1c6f3d3e884da53d47950e678bd0ee398bf093e5a007bf5a"
+}

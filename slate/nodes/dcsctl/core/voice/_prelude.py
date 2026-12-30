@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pure voice push-to-talk key definitions, settings helpers, and transcript cleanup."""
 
-VoiceModel = Literal["tiny.en", "base.en", "small.en"]
+VoiceModel = Literal["tiny.en", "base.en", "small.en", "sherpa-parakeet", "sherpa-zipformer"]
+SttBackend = Literal["auto", "sherpa", "faster_whisper"]
 VoiceState = Literal["idle", "listening", "transcribing"]
 VoiceMode = Literal["ptt", "wake"]
 GateEvent = Literal["none", "start", "end", "drop"]
 
-VOICE_MODELS: tuple[VoiceModel, ...] = ("tiny.en", "base.en", "small.en")
+VOICE_MODELS: tuple[VoiceModel, ...] = (
+    "tiny.en",
+    "base.en",
+    "small.en",
+    "sherpa-parakeet",
+    "sherpa-zipformer",
+)
+STT_BACKENDS: tuple[SttBackend, ...] = ("auto", "sherpa", "faster_whisper")
 SAMPLE_RATE_HZ = 16_000
 CHANNELS = 1
 SAMPLE_WIDTH_BYTES = 2
@@ -27,7 +35,7 @@ GATE_MAX_FRAMES = 333
 PREROLL_FRAMES = 10
 FOLLOW_UP_SECONDS = 6.0
 WAKE_RE = re.compile(
-    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)(?![\w'\u2019])[\s,.:;!?-]*",
+    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?joker(?![\w'\u2019])[\s,.:;!?-]*",
     re.IGNORECASE,
 )
 
@@ -77,34 +85,34 @@ _SILENCE_TOKENS = frozenset(
     }
 )
 
-_VOICE_FIXES: tuple[tuple[str, str], ...] = (
-    (r"\bbrake\s+lock\b", "break lock"),
-    (r"\blockup\b", "lock up"),
-    (r"\bbandages?\b", "bandits"),
-    (r"\bthe\s+mix\b", "the MiGs"),
-    (r"\bvector\s+me(?:ter|et)\b", "vector me to"),
-    (r"\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b", "where are the bandits"),
-    (r"\bair\s+breaks?\b", "airbrake"),
-    (r"\bspeed\s+breaks?\b", "speedbrake"),
-    (r"\bwheel\s+breaks?\b", "wheel brakes"),
-    (r"\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)", "ILS"),
-    (r"\bfox[\s-]*(?:one|1)\b", "fox 1"),
-    (r"\bfox[\s-]*(?:two|to|too|2)\b", "fox 2"),
-    (r"\bfox[\s-]*(?:three|3)\b", "fox 3"),
-    (r"\blantern\b", "lantirn"),
-    (r"\bunsto\b", "unstow"),
-    (r"\bat\s*flier\b|\batflier\b", "atflir"),
-    (r"\bshk\s*val\s*on\b|\bskval\s*on\b|\bshk\s*valon\b", "shkval on"),
-    (r"\bshk\s*val\b|\bskval\b", "shkval"),
-    (r"\bshot\s*less\b", "shuttle"),
-    (r"\bsecond\s+make\b", "second MiG"),
-    (r"(?<!\bpop )(?<!\bextend )(?<!\bretract )(?<!\bdeploy )(?<!\bopen )(?<!\bclose )(?<!\bstow )\bthe\s+board\b", "the boat"),
-    (r"\bwindow\s+i\s+turn\b", "when do I turn"),
-    (r"\btri\s+emergency\s+gear\b", "try emergency gear"),
-    (r"\b(?:tanis|stannis)\b", "Stennis"),
-    (r"\bnight\s*fishing\b", "night vision"),
-    (r"\byear\s+point\b", "steerpoint"),
-    (r"\bauto\s+arc\b", "auto alert"),
-    (r"\bfireball\b", "furball"),
-    (r"\bgun\s*fallen\b", "gun funnel"),
+# Core aviation brevity and cockpit hotwords for acoustic BPE biasing (zero intent regexes).
+CORE_AVIATION_HOTWORDS: tuple[str, ...] = (
+    "Joker",
+    "Auto CMS",
+    "Chaff",
+    "Flare",
+    "Master Arm",
+    "BVR",
+    "ACM",
+    "Fox One",
+    "Fox Two",
+    "Fox Three",
+    "Rifle",
+    "Magnum",
+    "Winchester",
+    "RTB",
+    "Speedbrake",
+    "Airbrake",
+    "Tailhook",
+    "Landing Gear",
+    "Flaps",
+    "TACAN",
+    "ILS",
+    "AWACS",
+    "Jester",
+    "HMCS",
+    "Break Lock",
+    "Bogey Dope",
+    "Declare",
+    "Picture",
 )

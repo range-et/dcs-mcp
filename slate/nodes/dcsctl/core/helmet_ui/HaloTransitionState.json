@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "HaloTransitionState",
+  "kind": "class",
+  "intent": "Immutable state tracking gentle fade-out to zero and fade-back-in color transitions for the optical helmet halo.",
+  "contract": "Immutable StrictModel for HaloTransitionState.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/helmet_ui/_prelude"
+  ],
+  "codeFile": "HaloTransitionState.py",
+  "codeHash": "sha256:b88487e0d0dff228b4f79bdb5eb0f3527f9add0297243fba66058b71bf4850c7"
+}

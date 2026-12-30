@@ -9,20 +9,32 @@ import threading
 import importlib
 import ctypes
 import sys
+import struct
 from collections import deque
+from collections.abc import Callable, Sequence
+import contextlib
+import math
+from pathlib import Path
+import os
 from dcsctl.core.errors import DcsctlError
-from dcsctl.core.voice import ptt_vk_code, parse_joy_ptt, compute_rms_pcm16, clean_transcript, UtteranceSegmenter, match_wake_word
+from dcsctl.core.voice import ptt_vk_code, parse_joy_ptt, compute_rms_pcm16, clean_transcript, is_steady_noise_filler, UtteranceSegmenter, match_wake_word
 
 
 # slate: nodes/dcsctl/adapters/voice/_prelude
 # intent: Offline CPU voice capture, Faster-Whisper STT, and global Windows PTT polling.
 # contract: Deterministic typed unit for _prelude.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Offline CPU voice capture, Faster-Whisper STT, and global Windows PTT polling."""
+"""Offline CPU voice capture, Sherpa-ONNX & Faster-Whisper STT, and global Windows PTT polling."""
 
 VOICE_INSTALL_HINT = (
     "Voice extras are not installed. Run `uv sync --extra voice` to enable offline STT."
 )
+SHERPA_INSTALL_HINT = (
+    "Sherpa-ONNX is not installed. Install `sherpa-onnx` or fall back to Faster-Whisper."
+)
+DEFAULT_PRE_ROLL_MS = 300
+RMS_PROFILE_SLICES = 20
+SHERPA_HOTWORDS_SCORE = 1.5
 AVIATION_INITIAL_PROMPT = (
     "Hey Joker. Jester, brakes, speedbrake, airbrake, pop the boards, tailhook, landing gear, "
     "flaps, dogfight, select guns, break lock, unlock, drop lock, master arm, go hot, "
@@ -196,11 +208,24 @@ class FasterWhisperTranscriber:
     # intent: Transcribe PCM16 audio via Faster-Whisper CPU int8 using beam_size=3, condition_on_previous_text=False, and aviation vocabulary initial_prompt.
     # contract: Keep <8 lines, ZERO blank lines, ZERO imports. CRITICAL: NEVER redefine SAMPLE_WIDTH_BYTES or AVIATION_INITIAL_PROMPT (both are already in module prelude!). Signature: def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:. whisper = self._get_model(model); np = importlib.import_module('numpy'); usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES); audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0; segments, _info = whisper.transcribe(audio, beam_size=3, vad_filter=True, condition_on_previous_text=False, initial_prompt=AVIATION_INITIAL_PROMPT); return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip()). In Unit Check, write ONLY: def test_tr(): assert 'speedbrake' in AVIATION_INITIAL_PROMPT
     def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:
-        whisper = self._get_model(model)
+        eff_model: VoiceModel = 'base.en' if model.startswith('sherpa-') else model
+        whisper = self._get_model(eff_model)
         np = importlib.import_module('numpy')
         usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
         audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0
         segments, _info = whisper.transcribe(audio, beam_size=3, vad_filter=True, condition_on_previous_text=False, initial_prompt=AVIATION_INITIAL_PROMPT)
+        return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip())
+
+    # slate: nodes/dcsctl/adapters/voice/FasterWhisperTranscriber/transcribe_fast
+    # intent: Fast greedy beam_size=1 transcription for sub-200ms mid-speech barge-in wake-word and interrupt peeking.
+    # contract: Keep <=10 lines, NO docstring, ZERO blank lines, ZERO imports (importlib, SAMPLE_WIDTH_BYTES, VoiceModel are in scope). Signature: def transcribe_fast(self, pcm16: bytes, model: VoiceModel) -> str:. eff_model: VoiceModel = 'base.en' if model.startswith('sherpa-') else model. whisper = self._get_model(eff_model). np = importlib.import_module('numpy'). usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES). audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0. segments, _info = whisper.transcribe(audio, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt='Joker. Hey Joker. Stop. Shut up. Quiet. Cancel.'). return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip()).
+    def transcribe_fast(self, pcm16: bytes, model: VoiceModel) -> str:
+        eff_model: VoiceModel = 'base.en' if model.startswith('sherpa-') else model
+        whisper = self._get_model(eff_model)
+        np = importlib.import_module('numpy')
+        usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
+        audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0
+        segments, _info = whisper.transcribe(audio, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt='Joker. Hey Joker. Stop. Shut up. Quiet. Cancel.')
         return ' '.join(str(seg.text).strip() for seg in segments if str(seg.text).strip())
 
 
@@ -340,9 +365,17 @@ class VoiceController:
     def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:
         try:
             raw = self.transcriber.transcribe(pcm16, model)
-            return clean_transcript(raw)
+            cleaned = clean_transcript(raw)
+            slices = getattr(self.capture, 'last_rms_slices', ())
+            if not slices and len(pcm16) >= SAMPLE_WIDTH_BYTES:
+                usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
+                samples = [s / 32768.0 for (s,) in struct.iter_unpack('<h', pcm16[:usable])]
+                slices = compute_rms_profile(samples)
+            if cleaned and slices and max(slices) < 0.025 and is_steady_noise_filler(cleaned, slices):
+                return ''
+            return cleaned
         finally:
-            self.state = "idle"
+            self.state = 'idle'
 
     # slate: nodes/dcsctl/adapters/voice/VoiceController/poll_ptt
     # intent: Delegate global PTT edge detection to PttEdgeTracker.
@@ -360,6 +393,9 @@ class VoiceController:
                 self.capture.stop()
             finally:
                 self.state = "idle"
+        close_fn = getattr(self.capture, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 # slate: nodes/dcsctl/adapters/voice/ContinuousCapture
@@ -371,17 +407,25 @@ class ContinuousCapture:
     # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/__init__
     # intent: Create an idle capture with a lock, a bounded frame queue and no open stream.
     # contract: Keep <5 lines. self._lock = threading.Lock(). self._frames: deque[bytes] = deque(maxlen=CAPTURE_QUEUE_FRAMES). self._stream: Any = None. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
-    def __init__(self) -> None:
+    def __init__(self, on_rms: Callable[[float], None] | None = None) -> None:
         self._lock = threading.Lock()
         self._frames: deque[bytes] = deque(maxlen=CAPTURE_QUEUE_FRAMES)
+        self._recent: deque[bytes] = deque(maxlen=50)
         self._stream: Any = None
+        self._on_rms = on_rms
 
     # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/_on_audio
     # intent: PortAudio callback: queue one block of int16 PCM, dropping the oldest when the queue is full.
     # contract: Keep <4 lines. With self._lock: self._frames.append(bytes(indata)). Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation! CRITICAL: exactly two lines, `with self._lock:` then `self._frames.append(bytes(indata))`; the deque maxlen already drops the oldest, so never check its length or pop.
     def _on_audio(self, indata: Any, _frames: int, _time_info: Any, _status: Any) -> None:
+        raw = bytes(indata)
         with self._lock:
-            self._frames.append(bytes(indata))
+            self._frames.append(raw)
+            self._recent.append(raw)
+        cb = getattr(self, '_on_rms', None)
+        if cb is not None and raw:
+            with contextlib.suppress(Exception):
+                cb(min(1.0, compute_rms_pcm16(raw) / 32768.0))
 
     # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/start
     # intent: Lazy-import sounddevice and open a 16 kHz mono int16 stream delivering 30 ms blocks.
@@ -415,6 +459,7 @@ class ContinuousCapture:
                 stream.close()
         with self._lock:
             self._frames.clear()
+            self._recent.clear()
 
     # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/drain
     # intent: Take every queued frame, oldest first.
@@ -424,6 +469,20 @@ class ContinuousCapture:
             frames = list(self._frames)
             self._frames.clear()
             return frames
+
+    # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/recent_pcm
+    # intent: Return the rolling ~1.5 s raw PCM16 tail captured by ContinuousCapture for low-latency barge-in detection independent of noise-floor gating.
+    # contract: Keep <=6 lines, NO docstring, ZERO blank lines, ZERO imports. Signature: def recent_pcm(self) -> bytes:. Under `with self._lock:` return `b''.join(self._recent)`.
+    def recent_pcm(self) -> bytes:
+        with self._lock:
+            return b''.join(self._recent)
+
+    # slate: nodes/dcsctl/adapters/voice/ContinuousCapture/clear_recent
+    # intent: Clear the rolling raw PCM16 barge-in ring after a barge-in cut so the same wake word does not re-trigger.
+    # contract: Keep <=5 lines, NO docstring, ZERO blank lines, ZERO imports. Signature: def clear_recent(self) -> None:. Under `with self._lock:` call `self._recent.clear()`.
+    def clear_recent(self) -> None:
+        with self._lock:
+            self._recent.clear()
 
 
 # slate: nodes/dcsctl/adapters/voice/WakeListener
@@ -476,9 +535,292 @@ class WakeListener:
     # contract: Keep <9 lines, MAX 3 return statements. heard = clean_transcript(self.transcriber.transcribe(pcm16, model)). command = match_wake_word(heard). If command is not None: return heard, command. If follow_up and heard: return heard, heard. Return heard, None. CRITICAL: clean_transcript, match_wake_word and VoiceModel are already in scope; write no import lines at all (no slate.* modules), in the body or any test. Format EVERY if-return across 2 lines (NO E701!). ZERO import statements in Implementation!
     def transcribe(self, pcm16: bytes, model: VoiceModel, follow_up: bool) -> tuple[str, str | None]:
         heard = clean_transcript(self.transcriber.transcribe(pcm16, model))
+        if heard and len(pcm16) >= SAMPLE_WIDTH_BYTES:
+            usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
+            samples = [s / 32768.0 for (s,) in struct.iter_unpack('<h', pcm16[:usable])]
+            slices = compute_rms_profile(samples)
+            if slices and max(slices) < 0.025 and is_steady_noise_filler(heard, slices):
+                return '', None
         command = match_wake_word(heard)
         if command is not None:
             return heard, command
         if follow_up and heard:
             return heard, heard
         return heard, None
+
+
+# slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture
+# intent: Shared-mode always-open 16 kHz mono float32 microphone capture with bounded pre-roll ring, 20-slice RMS profile, quiet-mic peak normalization, and live on_rms callback.
+# contract: Deterministic typed adapter class AlwaysOpenRingCapture implementing AudioCapture.
+class AlwaysOpenRingCapture:
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/__init__
+    # intent: Initialize shared-mode ring capture with bounded pre-roll deque, recording buffer, lock, RMS profile cache, and optional on_rms callback.
+    # contract: <= 14 lines, ZERO imports. frame_ms = (FRAME_SAMPLES * 1000.0) / SAMPLE_RATE_HZ. preroll_frames = max(1, round(max(0, pre_roll_ms) / frame_ms)). Set self._lock = threading.Lock(), self._preroll: deque[tuple[float, ...]] = deque(maxlen=preroll_frames), self._recording: list[tuple[float, ...]] = [], self._recorded_samples = 0, self._capturing = False, self._stream: Any = None, self._on_rms = on_rms, self.last_rms_slices: tuple[float, ...] = ().
+    def __init__(self, pre_roll_ms: int = 300, on_rms: Callable[[float], None] | None = None) -> None:
+        frame_ms = (FRAME_SAMPLES * 1000.0) / SAMPLE_RATE_HZ
+        preroll_frames = max(1, round(max(0, pre_roll_ms) / frame_ms))
+        self._lock = threading.Lock()
+        self._preroll: deque[tuple[float, ...]] = deque(maxlen=preroll_frames)
+        self._recording: list[tuple[float, ...]] = []
+        self._recorded_samples = 0
+        self._capturing = False
+        self._stream: Any = None
+        self._on_rms = on_rms
+        self.last_rms_slices: tuple[float, ...] = ()
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/_on_audio
+    # intent: PortAudio float32 callback: push frame into pre-roll ring, append while capturing up to MAX_RECORD_BYTES, and emit live RMS to on_rms callback.
+    # contract: <= 28 lines, ZERO imports (contextlib, math, Any, MAX_RECORD_BYTES, SAMPLE_WIDTH_BYTES in scope). Extract mono float tuple `chunk`: if hasattr(indata, 'reshape'): raw = indata.reshape(-1).tolist(); else raw = list(indata). Convert each item: float(x[0]) if isinstance(x, (list, tuple)) else float(x). If not chunk: return. rms = math.sqrt(sum(v * v for v in chunk) / len(chunk)). max_samples = MAX_RECORD_BYTES // SAMPLE_WIDTH_BYTES. Under self._lock: self._preroll.append(chunk); if self._capturing: remaining = max_samples - self._recorded_samples; if remaining > 0: piece = chunk[:remaining]; self._recording.append(piece); self._recorded_samples += len(piece). Outside lock: if self._on_rms is not None: with contextlib.suppress(Exception): self._on_rms(rms).
+    def _on_audio(self, indata: Any, _frames: int, _time_info: Any, _status: Any) -> None:
+        raw = indata.reshape(-1).tolist() if hasattr(indata, "reshape") else list(indata)
+        chunk = tuple(float(x[0]) if isinstance(x, list | tuple) else float(x) for x in raw)
+        if not chunk:
+            return
+        rms = math.sqrt(sum(v * v for v in chunk) / len(chunk))
+        max_samples = MAX_RECORD_BYTES // SAMPLE_WIDTH_BYTES
+        with self._lock:
+            self._preroll.append(chunk)
+            if self._capturing:
+                remaining = max_samples - self._recorded_samples
+                if remaining > 0:
+                    piece = chunk[:remaining]
+                    self._recording.append(piece)
+                    self._recorded_samples += len(piece)
+        if self._on_rms is not None:
+            with contextlib.suppress(Exception):
+                self._on_rms(rms)
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/close
+    # intent: Stop and close the persistent sounddevice.InputStream cleanly and clear ring and recording buffers.
+    # contract: <= 14 lines, ZERO imports. stream = self._stream; self._stream = None. If stream is not None: try: stream.stop() finally: stream.close(). Under self._lock: self._capturing = False; self._preroll.clear(); self._recording.clear(); self._recorded_samples = 0.
+    def close(self) -> None:
+        stream = self._stream
+        self._stream = None
+        if stream is not None:
+            try:
+                stream.stop()
+            finally:
+                stream.close()
+        with self._lock:
+            self._capturing = False
+            self._preroll.clear()
+            self._recording.clear()
+            self._recorded_samples = 0
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/open
+    # intent: Open and start the persistent shared-mode 16 kHz mono float32 sounddevice.InputStream if not already open.
+    # contract: <= 16 lines, ZERO imports (importlib, DcsctlError, VOICE_INSTALL_HINT, SAMPLE_RATE_HZ, CHANNELS, FRAME_SAMPLES in scope). If self._stream is not None: return. Try sounddevice = importlib.import_module('sounddevice') except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc. Create stream = sounddevice.InputStream(samplerate=SAMPLE_RATE_HZ, channels=CHANNELS, dtype='float32', blocksize=FRAME_SAMPLES, callback=self._on_audio). stream.start(). self._stream = stream.
+    def open(self) -> None:
+        if self._stream is not None:
+            return
+        try:
+            sounddevice = importlib.import_module('sounddevice')
+        except ImportError as exc:
+            raise DcsctlError(VOICE_INSTALL_HINT) from exc
+        stream = sounddevice.InputStream(
+            samplerate=SAMPLE_RATE_HZ,
+            channels=CHANNELS,
+            dtype='float32',
+            blocksize=FRAME_SAMPLES,
+            callback=self._on_audio
+        )
+        stream.start()
+        self._stream = stream
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/start
+    # intent: Ensure stream is open and begin capturing immediately with the buffered pre-roll frames prepended.
+    # contract: <= 10 lines, ZERO imports. Call self.open(). Under self._lock: self._recording = list(self._preroll); self._recorded_samples = sum(len(chunk) for chunk in self._recording); self._capturing = True.
+    def start(self) -> None:
+        self.open()
+        with self._lock:
+            self._recording = list(self._preroll)
+            self._recorded_samples = sum(len(chunk) for chunk in self._recording)
+            self._capturing = True
+
+    # slate: nodes/dcsctl/adapters/voice/AlwaysOpenRingCapture/stop
+    # intent: Finish active PTT recording without closing the persistent stream, compute 20-slice RMS profile, and return peak-normalized PCM16 bytes.
+    # contract: <= 14 lines, ZERO imports (compute_rms_profile, normalize_float32_to_pcm16, RMS_PROFILE_SLICES in scope). Under self._lock: self._capturing = False; chunks = self._recording; self._recording = []; self._recorded_samples = 0. samples = [v for chunk in chunks for v in chunk]. self.last_rms_slices = compute_rms_profile(samples, RMS_PROFILE_SLICES). Return normalize_float32_to_pcm16(samples).
+    def stop(self) -> bytes:
+        with self._lock:
+            self._capturing = False
+            chunks = self._recording
+            self._recording = []
+            self._recorded_samples = 0
+        samples = [v for chunk in chunks for v in chunk]
+        self.last_rms_slices = compute_rms_profile(samples, RMS_PROFILE_SLICES)
+        return normalize_float32_to_pcm16(samples)
+
+
+# slate: nodes/dcsctl/adapters/voice/compute_rms_profile
+# intent: Compute a bounded multi-slice RMS amplitude profile over mono float32 audio samples.
+# contract: Pure deterministic helper, <= 20 lines, ZERO imports (Sequence and math are in imports). If not samples or slices <= 0: return (). count = min(slices, len(samples)). Partition samples evenly into `count` non-empty contiguous slices using start = (i * n) // count and end = ((i + 1) * n) // count. For each slice compute math.sqrt(sum(v * v for v in seg) / len(seg)). Return tuple of floats.
+def compute_rms_profile(samples: Sequence[float], slices: int = 20) -> tuple[float, ...]:
+    if not samples or slices <= 0:
+        return ()
+    n = len(samples)
+    count = min(slices, n)
+    result: list[float] = []
+    for i in range(count):
+        start = (i * n) // count
+        end = ((i + 1) * n) // count
+        seg = samples[start:end]
+        result.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
+    return tuple(result)
+
+
+# slate: nodes/dcsctl/adapters/voice/create_transcriber
+# intent: Select SherpaOnnxTranscriber or FasterWhisperTranscriber with graceful auto fallback when Sherpa-ONNX or weights are unavailable.
+# contract: <= 12 lines, ZERO imports (Literal, SpeechTranscriber, SherpaOnnxTranscriber, FasterWhisperTranscriber in scope). If backend == 'faster_whisper': return FasterWhisperTranscriber(). sherpa = SherpaOnnxTranscriber(model_dir=model_dir). If backend == 'sherpa' or sherpa.is_available(): return sherpa. Return FasterWhisperTranscriber().
+def create_transcriber(backend: Literal["auto", "sherpa", "faster_whisper"] = "auto", model_dir: str | None = None) -> SpeechTranscriber:
+    if backend == "faster_whisper":
+        return FasterWhisperTranscriber()
+    sherpa = SherpaOnnxTranscriber(model_dir=model_dir)
+    if backend == "sherpa" or sherpa.is_available():
+        return sherpa
+    return FasterWhisperTranscriber()
+
+
+# slate: nodes/dcsctl/adapters/voice/normalize_float32_to_pcm16
+# intent: Apply quiet-mic peak normalization to mono float32 samples and pack into little-endian 16-bit PCM bytes.
+# contract: Pure deterministic helper, <= 18 lines, ZERO imports (Sequence and struct are in imports). If not samples: return b''. peak = max(abs(float(v)) for v in samples). gain = min(max_gain, target_peak / peak) if 0.002 < peak < 0.25 else 1.0. Convert each sample v: scaled = max(-1.0, min(1.0, float(v) * gain)), i16 = max(-32768, min(32767, round(scaled * 32767.0))). Return struct.pack(f'<{len(samples)}h', *ints).
+def normalize_float32_to_pcm16(samples: Sequence[float], target_peak: float = 0.6, max_gain: float = 10.0) -> bytes:
+    if not samples:
+        return b''
+    peak = max(abs(float(v)) for v in samples)
+    gain = min(max_gain, target_peak / peak) if 0.002 < peak < 0.25 else 1.0
+    scaled_samples = [max(-1.0, min(1.0, float(v) * gain)) for v in samples]
+    ints = [max(-32768, min(32767, round(s * 32767.0))) for s in scaled_samples]
+    return struct.pack(f'<{len(ints)}h', *ints)
+
+
+# slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber
+# intent: Optional CPU INT8 Sherpa-ONNX Parakeet-TDT / Zipformer transducer transcriber with dynamic hotwords and silent 0.5 s warm-up decode.
+# contract: Deterministic typed adapter class SherpaOnnxTranscriber implementing SpeechTranscriber.
+class SherpaOnnxTranscriber:
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/__init__
+    # intent: Initialize Sherpa-ONNX CPU transducer transcriber settings, hotwords state, and lazy recognizer cache.
+    # contract: <= 12 lines, ZERO imports (Path, threading, Any, SHERPA_HOTWORDS_SCORE in scope). Set self._lock = threading.Lock(), self._model_dir: Path | None = Path(model_dir) if model_dir is not None else None, self._num_threads = max(1, num_threads), self._hotwords_score = float(hotwords_score), self._hotwords: tuple[str, ...] = (), self._loaded_name: str | None = None, self._recognizer: Any = None.
+    def __init__(self, model_dir: str | Path | None = None, num_threads: int = 2, hotwords_score: float = 1.5) -> None:
+        self._lock = threading.Lock()
+        self._model_dir: Path | None = Path(model_dir) if model_dir is not None else None
+        self._num_threads = max(1, num_threads)
+        self._hotwords_score = float(hotwords_score)
+        self._hotwords: tuple[str, ...] = ()
+        self._loaded_name: str | None = None
+        self._recognizer: Any = None
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer
+    # intent: Lazy-load CPU INT8 Sherpa-ONNX transducer recognizer with num_threads=2, hotwords_score=1.5, and run a silent 0.5 s warm-up decode.
+    # contract: <= 32 lines, ZERO imports (importlib, Any, DcsctlError, SHERPA_INSTALL_HINT, SAMPLE_RATE_HZ in scope). Hold self._lock across cache check and load. If self._recognizer is not None and self._loaded_name == model_name: return self._recognizer. Try sherpa_onnx = importlib.import_module('sherpa_onnx') except ImportError as exc: raise DcsctlError(SHERPA_INSTALL_HINT) from exc. files = self._resolve_model_files(model_name); if files is None: raise DcsctlError(f'Sherpa-ONNX model files not found for {model_name}.'). tokens, encoder, decoder, joiner = files. model_type = 'nemo_transducer' if 'parakeet' in model_name.lower() or 'parakeet' in encoder.lower() else ''. recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(tokens=tokens, encoder=encoder, decoder=decoder, joiner=joiner, num_threads=self._num_threads, sample_rate=SAMPLE_RATE_HZ, feature_dim=80, decoding_method='modified_beam_search', provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type). Warm up with 0.5 s silence: warmup = recognizer.create_stream(); warmup.accept_waveform(SAMPLE_RATE_HZ, [0.0] * (SAMPLE_RATE_HZ // 2)); recognizer.decode_stream(warmup). self._recognizer = recognizer; self._loaded_name = model_name; return recognizer.
+    def _get_recognizer(self, model_name: str) -> Any:
+        with self._lock:
+            if self._recognizer is not None and self._loaded_name == model_name:
+                return self._recognizer
+            try:
+                sherpa_onnx = importlib.import_module('sherpa_onnx')
+            except ImportError as exc:
+                raise DcsctlError(SHERPA_INSTALL_HINT) from exc
+            files = self._resolve_model_files(model_name)
+            if files is None:
+                raise DcsctlError(f'Sherpa-ONNX model files not found for {model_name}.')
+            tokens, encoder, decoder, joiner = files
+            model_type = 'nemo_transducer' if 'parakeet' in model_name.lower() or 'parakeet' in encoder.lower() or 'parakeet' in tokens.lower() else ''
+            extra: dict[str, Any] = {}
+            bpe_vocab = Path(tokens).parent / 'bpe.vocab'
+            if bpe_vocab.is_file():
+                extra['modeling_unit'] = 'bpe'
+                extra['bpe_vocab'] = str(bpe_vocab)
+            recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+                tokens=tokens, encoder=encoder, decoder=decoder, joiner=joiner,
+                num_threads=self._num_threads, sample_rate=SAMPLE_RATE_HZ,
+                feature_dim=80, decoding_method='modified_beam_search',
+                provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type, **extra
+            )
+            warmup = recognizer.create_stream()
+            warmup.accept_waveform(SAMPLE_RATE_HZ, [0.0] * (SAMPLE_RATE_HZ // 2))
+            recognizer.decode_stream(warmup)
+            self._recognizer = recognizer
+            self._loaded_name = model_name
+            return recognizer
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/_resolve_model_files
+    # intent: Locate tokens.txt and encoder/decoder/joiner ONNX files (preferring INT8 weights) inside the configured or default Sherpa-ONNX model directory.
+    # contract: <= 28 lines, ZERO imports (os, sys, Path in scope). base = self._model_dir; if base is None: env_dir = os.environ.get('DCSCTL_SHERPA_MODEL_DIR', '').strip(); base = Path(env_dir) if env_dir else (Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'stt' if sys.platform == 'win32' else Path.home() / '.local' / 'share' / 'dcsctl' / 'models' / 'stt'). sub = base / model_name; search = sub if sub.is_dir() else base. If not search.is_dir(): return None. tokens = search / 'tokens.txt'; if not tokens.is_file(): return None. Helper pick(prefix): candidates = sorted(search.glob(f'{prefix}*.onnx'), key=lambda p: (0 if 'int8' in p.name.lower() else 1, p.name)); return candidates[0] if candidates else None. Find encoder, decoder, joiner; if any is None: return None. Return (str(tokens), str(encoder), str(decoder), str(joiner)).
+    def _resolve_model_files(self, model_name: str) -> tuple[str, str, str, str] | None:
+        base = self._model_dir
+        if base is None:
+            env_dir = os.environ.get("DCSCTL_SHERPA_MODEL_DIR", "").strip()
+            base = (
+                Path(env_dir)
+                if env_dir
+                else (
+                    Path.home() / "AppData" / "Local" / "dcsctl" / "models" / "stt"
+                    if sys.platform == "win32"
+                    else Path.home() / ".local" / "share" / "dcsctl" / "models" / "stt"
+                )
+            )
+        candidates_dirs = [base / model_name]
+        if not model_name.startswith("sherpa-"):
+            candidates_dirs.extend([base / "sherpa-parakeet", base / "sherpa-zipformer"])
+        candidates_dirs.append(base)
+        search = next((d for d in candidates_dirs if d.is_dir() and (d / "tokens.txt").is_file()), None)
+        if search is None:
+            return None
+        tokens = search / "tokens.txt"
+
+        def pick(prefix: str) -> Path | None:
+            candidates = sorted(
+                search.glob(f"{prefix}*.onnx"),
+                key=lambda p: (0 if "int8" in p.name.lower() else 1, p.name),
+            )
+            return candidates[0] if candidates else None
+
+        encoder = pick("encoder")
+        decoder = pick("decoder")
+        joiner = pick("joiner")
+        if encoder is None or decoder is None or joiner is None:
+            return None
+        return (str(tokens), str(encoder), str(decoder), str(joiner))
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/is_available
+    # intent: Return True only when sherpa_onnx is importable and model ONNX files exist on disk.
+    # contract: <= 6 lines, ZERO imports (importlib.util in scope). Return importlib.util.find_spec('sherpa_onnx') is not None and self._resolve_model_files(model) is not None.
+    def is_available(self, model: str = 'sherpa-parakeet') -> bool:
+        return importlib.util.find_spec('sherpa_onnx') is not None and self._resolve_model_files(model) is not None
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/set_hotwords
+    # intent: Update active acoustic BPE hotwords used on subsequent recognizer streams (cleaned and case-insensitively deduplicated).
+    # contract: <= 16 lines, ZERO imports (Sequence in scope). Deduplicate non-empty trimmed strings case-insensitively while preserving order. Under self._lock: self._hotwords = tuple(cleaned).
+    def set_hotwords(self, words: Sequence[str]) -> None:
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for w in words:
+            s = w.strip()
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                cleaned.append(s)
+        with self._lock:
+            self._hotwords = tuple(cleaned)
+
+    # slate: nodes/dcsctl/adapters/voice/SherpaOnnxTranscriber/transcribe
+    # intent: Transcribe PCM16 audio via Sherpa-ONNX CPU transducer using current dynamic hotwords on the stream.
+    # contract: <= 18 lines, ZERO imports (struct, VoiceModel, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES in scope). recognizer = self._get_recognizer(model). usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES). If usable == 0: return ''. samples = [s / 32768.0 for (s,) in struct.iter_unpack('<h', pcm16[:usable])]. Under self._lock: hotwords = self._hotwords. stream = recognizer.create_stream(hotwords='\n'.join(hotwords)) if hotwords else recognizer.create_stream(). stream.accept_waveform(SAMPLE_RATE_HZ, samples). recognizer.decode_stream(stream). result = getattr(stream, 'result', None). Return str(getattr(result, 'text', '')).strip().
+    def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:
+        recognizer = self._get_recognizer(model)
+        usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
+        if usable == 0:
+            return ""
+        samples = [s / 32768.0 for (s,) in struct.iter_unpack("<h", pcm16[:usable])]
+        with self._lock:
+            hotwords = self._hotwords
+        stream = (
+            recognizer.create_stream(hotwords=" / ".join(hotwords))
+            if hotwords
+            else recognizer.create_stream()
+        )
+        stream.accept_waveform(SAMPLE_RATE_HZ, samples)
+        recognizer.decode_stream(stream)
+        result = getattr(stream, "result", None)
+        return str(getattr(result, "text", "")).strip()

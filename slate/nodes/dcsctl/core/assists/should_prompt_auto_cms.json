@@ -1,0 +1,62 @@
+{
+  "slate": 3,
+  "name": "should_prompt_auto_cms",
+  "intent": "Decide whether Joker should proactively ask the pilot to enable Auto-CMS when Auto-CMS is currently disabled and the pilot is spiked, under missile launch, or enters combat mode.",
+  "contract": "Keep <= 26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def should_prompt_auto_cms(context: FlightContext, threat: ThreatState, auto_cms_enabled: bool, last_prompt_at: float, now: float, cooldown_s: float = 45.0, combat_mode_active: bool = False) -> str:. If auto_cms_enabled or context.paused or context.multiplayer or not context.airborne: return ''. If now - last_prompt_at < cooldown_s: return ''. If threat.chaff_count == 0 and threat.flare_count == 0: return ''. If threat.missile_launch or threat.ir_threat: return 'Missile launch — Auto-CMS is off. Want me to enable Auto-CMS?'. If threat.radar_lock: return 'Spiked — Auto-CMS is off. Want me to enable Auto-CMS?'. If combat_mode_active: return 'Combat mode active — want me to enable Auto-CMS?'. Return ''.",
+  "context": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState"
+  ],
+  "cases": [
+    {
+      "code": "assert should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(radar_lock=True), True, 0.0, 100.0) == ''"
+    },
+    {
+      "code": "assert should_prompt_auto_cms(FlightContext(airborne=False), ThreatState(radar_lock=True), False, 0.0, 100.0) == ''"
+    },
+    {
+      "code": "assert 'Spiked' in should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(radar_lock=True, chaff_count=10), False, 0.0, 100.0)"
+    },
+    {
+      "code": "assert 'Missile launch' in should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(missile_launch=True, flare_count=10), False, 0.0, 100.0)"
+    },
+    {
+      "code": "assert 'Combat mode' in should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(chaff_count=10), False, 0.0, 100.0, combat_mode_active=True)"
+    },
+    {
+      "code": "assert should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(radar_lock=True, chaff_count=0, flare_count=0), False, 0.0, 100.0) == ''"
+    },
+    {
+      "code": "assert should_prompt_auto_cms(FlightContext(airborne=True), ThreatState(radar_lock=True, chaff_count=10), False, 80.0, 100.0, cooldown_s=45.0) == ''"
+    }
+  ],
+  "check": [
+    "def test_should_prompt_auto_cms():",
+    "    air = FlightContext(airborne=True)",
+    "    assert should_prompt_auto_cms(air, ThreatState(radar_lock=True), True, 0.0, 100.0) == ''",
+    "    assert 'Spiked' in should_prompt_auto_cms(air, ThreatState(radar_lock=True, chaff_count=8), False, 0.0, 100.0)",
+    "    assert 'Missile launch' in should_prompt_auto_cms(air, ThreatState(missile_launch=True, flare_count=8), False, 0.0, 100.0)",
+    "    assert 'Combat mode' in should_prompt_auto_cms(air, ThreatState(), False, 0.0, 100.0, combat_mode_active=True)",
+    "    assert should_prompt_auto_cms(air, ThreatState(), False, 0.0, 100.0, combat_mode_active=False) == ''"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/assists/should_prompt_auto_cms",
+    "state": "passed",
+    "timestamp": 1798593887638,
+    "sourceHash": "sha256:a686aef5f431292c666b095f0c6b1bf7a56a77c638d82bd69e59b949c3f258aa",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "uses": [
+    "dcsctl/core/assists/FlightContext",
+    "dcsctl/core/assists/ThreatState"
+  ],
+  "codeFile": "should_prompt_auto_cms.py",
+  "codeHash": "sha256:a686aef5f431292c666b095f0c6b1bf7a56a77c638d82bd69e59b949c3f258aa"
+}

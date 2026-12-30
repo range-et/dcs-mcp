@@ -10,8 +10,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/reply",
     "state": "passed",
-    "timestamp": 1798527318655,
-    "sourceHash": "sha256:79f905fea5668b156bf3fca8afa0cfe934340e881ce18ecb8e3c66065042f14f",
+    "timestamp": 1798616522823,
+    "sourceHash": "sha256:d16e6a00c78a9b5e80deb20335937073b29de2e69726a6937a3abab85710b15d",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,8 +28,7 @@
     "from typing import Any",
     "from dcsctl.adapters import trace_store",
     "from dcsctl.adapters.chat_store import ChatStore",
-    "from dcsctl.core.routing_gate import extract_route_signals, route_turn_flow",
-    "from dcsctl.core.semantic_guard import evaluate_repeat_guard, is_question_or_negated_action"
+    "from dcsctl.core.routing_gate import extract_route_signals, route_turn_flow"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude",
@@ -37,5 +36,5 @@
     "dcsctl/adapters/sim_assistant/_reply_loop"
   ],
   "codeFile": "reply.py",
-  "codeHash": "sha256:79f905fea5668b156bf3fca8afa0cfe934340e881ce18ecb8e3c66065042f14f"
+  "codeHash": "sha256:d16e6a00c78a9b5e80deb20335937073b29de2e69726a6937a3abab85710b15d"
 }

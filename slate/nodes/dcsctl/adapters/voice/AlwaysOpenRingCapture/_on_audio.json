@@ -1,0 +1,67 @@
+{
+  "slate": 3,
+  "name": "_on_audio",
+  "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
+  "intent": "PortAudio float32 callback: push frame into pre-roll ring, append while capturing up to MAX_RECORD_BYTES, and emit live RMS to on_rms callback.",
+  "contract": "<= 28 lines, ZERO imports (contextlib, math, Any, MAX_RECORD_BYTES, SAMPLE_WIDTH_BYTES in scope). Extract mono float tuple `chunk`: if hasattr(indata, 'reshape'): raw = indata.reshape(-1).tolist(); else raw = list(indata). Convert each item: float(x[0]) if isinstance(x, (list, tuple)) else float(x). If not chunk: return. rms = math.sqrt(sum(v * v for v in chunk) / len(chunk)). max_samples = MAX_RECORD_BYTES // SAMPLE_WIDTH_BYTES. Under self._lock: self._preroll.append(chunk); if self._capturing: remaining = max_samples - self._recorded_samples; if remaining > 0: piece = chunk[:remaining]; self._recording.append(piece); self._recorded_samples += len(piece). Outside lock: if self._on_rms is not None: with contextlib.suppress(Exception): self._on_rms(rms).",
+  "context": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "check": [
+    "def test__on_audio(monkeypatch):",
+    "    import sys",
+    "    from unittest.mock import MagicMock",
+    "    from math import sqrt",
+    "",
+    "    # Mock dependencies",
+    "    mock_lock = MagicMock()",
+    "    mock_lock.__enter__ = MagicMock(return_value=None)",
+    "    mock_lock.__exit__ = MagicMock(return_value=None)",
+    "",
+    "    capture = AlwaysOpenRingCapture()",
+    "    capture._lock = mock_lock",
+    "    capture._capturing = True",
+    "    capture._recorded_samples = 0",
+    "    capture._preroll = []",
+    "    capture._recording = []",
+    "    capture._on_rms = MagicMock()",
+    "",
+    "    # Mock constants",
+    "    monkeypatch.setattr(sys.modules[capture.__module__], \"MAX_RECORD_BYTES\", 1024)",
+    "    monkeypatch.setattr(sys.modules[capture.__module__], \"SAMPLE_WIDTH_BYTES\", 4)",
+    "",
+    "    # Test with mono float data",
+    "    indata = [0.5, -0.5, 0.0, 0.5]",
+    "    capture._on_audio(indata, 4, None, None)",
+    "",
+    "    assert len(capture._preroll) == 1",
+    "    assert capture._preroll[0] == (0.5, -0.5, 0.0, 0.5)",
+    "    assert capture._recorded_samples == 4",
+    "    assert len(capture._recording) == 1",
+    "    assert capture._recording[0] == (0.5, -0.5, 0.0, 0.5)",
+    "    rms_val = capture._on_rms.call_args[0][0]",
+    "    expected_rms = sqrt((0.5**2 + (-0.5)**2 + 0.0**2 + 0.5**2) / 4)",
+    "    assert rms_val == pytest.approx(expected_rms, rel=1e-6)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/_on_audio",
+    "state": "passed",
+    "timestamp": 1798594582066,
+    "sourceHash": "sha256:364ef9623aa3162ee8e53c8f6d520e9b95800776d108f7617d9aaeb0f227f379",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import contextlib",
+    "import math",
+    "from typing import Any"
+  ],
+  "codeFile": "_on_audio.py",
+  "codeHash": "sha256:364ef9623aa3162ee8e53c8f6d520e9b95800776d108f7617d9aaeb0f227f379"
+}

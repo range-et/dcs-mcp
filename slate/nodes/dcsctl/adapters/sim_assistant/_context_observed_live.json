@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_context_observed_live",
     "state": "passed",
-    "timestamp": 1798487312727,
-    "sourceHash": "sha256:2c530bb467ee9129efdf6d3dadc91d1094024e31f1eebcc5e84365b050e97248",
+    "timestamp": 1798593954023,
+    "sourceHash": "sha256:13a1f1087af294debec2c77695f2ece4f1a09e54c70dd9c61a4e3914d0d311c2",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,5 +27,5 @@
     "import re"
   ],
   "codeFile": "_context_observed_live.py",
-  "codeHash": "sha256:2c530bb467ee9129efdf6d3dadc91d1094024e31f1eebcc5e84365b050e97248"
+  "codeHash": "sha256:13a1f1087af294debec2c77695f2ece4f1a09e54c70dd9c61a4e3914d0d311c2"
 }

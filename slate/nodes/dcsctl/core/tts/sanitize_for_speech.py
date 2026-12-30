@@ -5,6 +5,7 @@ def sanitize_for_speech(text: str) -> str:
     if m_chk:
         joined = (m_chk.group(2) or '').strip() or f'{m_chk.group(1).strip()} complete.'
     cleaned = re.sub(r'\s*\[Keybind:[^\]]*\]', '', joined)
+    cleaned = re.sub(r'\s*Solver cells:\s*[^.]+\.?', '', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\s*Aircraft effect unverified;\s*no retry\.?', '', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'Command not confirmed:\s*Potential momentary control[^.]*\.{1,2}\s*(?:No automatic retry\.?)?', 'Control unavailable.', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\s*No automatic retry\.?', '', cleaned, flags=re.IGNORECASE)

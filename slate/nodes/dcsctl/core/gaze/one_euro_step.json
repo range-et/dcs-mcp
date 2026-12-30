@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "one_euro_step",
+  "intent": "Advance the Casiez 1-Euro adaptive low-pass filter by one sample for jitter-free, low-latency gaze smoothing.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=26 lines, ZERO imports (math is already imported). Signature: def one_euro_step(state: OneEuroFilterState, value: float, dt: float, min_cutoff: float = 1.2, beta: float = 0.04, d_cutoff: float = 1.0) -> tuple[float, OneEuroFilterState]:. If not state.initialized: return (value, OneEuroFilterState(initialized=True, x_prev=value, dx_prev=0.0)). If dt <= 0.0: return (state.x_prev, state). Otherwise: dx = (value - state.x_prev) / dt; r_d = 2.0 * math.pi * max(d_cutoff, 1e-6) * dt; a_d = r_d / (r_d + 1.0); dx_hat = a_d * dx + (1.0 - a_d) * state.dx_prev; cutoff = max(min_cutoff, 1e-6) + max(beta, 0.0) * abs(dx_hat); r_x = 2.0 * math.pi * cutoff * dt; a_x = r_x / (r_x + 1.0); x_hat = a_x * value + (1.0 - a_x) * state.x_prev; return (x_hat, OneEuroFilterState(initialized=True, x_prev=x_hat, dx_prev=dx_hat)).",
+  "check": [
+    "def test_one_euro_step():",
+    "    val0, st0 = one_euro_step(OneEuroFilterState(), 10.0, 0.016)",
+    "    assert val0 == 10.0 and st0.initialized is True and st0.x_prev == 10.0 and st0.dx_prev == 0.0",
+    "    val_z, st_z = one_euro_step(st0, 20.0, 0.0)",
+    "    assert val_z == 10.0 and st_z == st0",
+    "    val_slow, st1 = one_euro_step(st0, 10.5, 0.016)",
+    "    assert 10.0 < val_slow < 10.5",
+    "    val_fast, _ = one_euro_step(st0, 100.0, 0.016)",
+    "    assert (val_fast - 10.0) / 90.0 > (val_slow - 10.0) / 0.5"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/one_euro_step",
+    "state": "passed",
+    "timestamp": 1798594351156,
+    "sourceHash": "sha256:bfcb72c8c50d9f14fe6782a44d485b48dfa4d449215e95e249444f726df14378",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/gaze/OneEuroFilterState"
+  ],
+  "codeFile": "one_euro_step.py",
+  "codeHash": "sha256:bfcb72c8c50d9f14fe6782a44d485b48dfa4d449215e95e249444f726df14378"
+}

@@ -512,16 +512,6 @@ def test_flight_engineer_slash_assistant_and_mcp_wiring(
     assert pwr_res == ("radiators open", {})
     with pytest.raises(ValueError, match="requires a mode string"):
         sim_assistant._ops_tool(store, store.settings(), "set_power_mode", {"mode": ""}, stop)
-    with pytest.raises(ValueError, match="question"):
-        sim_assistant._ops_tool(
-            store,
-            store.settings(),
-            "set_power_mode",
-            {"mode": "combat"},
-            stop,
-            "c1",
-            "how do I get more power?",
-        )
 
     # Slash _finish enforces repeat-call guard when confirm_destructive=True (1x refused, 3x runs).
     eject_tool = Tool("native", "d83", "bind", "Eject (3 times)", "Emergency")

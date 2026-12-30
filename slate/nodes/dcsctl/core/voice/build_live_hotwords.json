@@ -1,0 +1,40 @@
+{
+  "slate": 3,
+  "name": "build_live_hotwords",
+  "intent": "Build a clean, deduplicated, bounded tuple of domain and live-mission aviation/cockpit hotwords for Sherpa-ONNX acoustic BPE biasing with zero regex intent routing.",
+  "contract": "Pure deterministic function, <= 28 lines, ZERO imports. If max_words <= 0 return (). Seed candidates in priority order: ('Joker', aircraft), gaze_names, callsigns, airfields, stores, then CORE_AVIATION_HOTWORDS (already in scope from _prelude). Clean each candidate by replacing '_' with ' ', collapsing whitespace via ' '.join(s.split()), stripping '.,!?;:|', skipping items with len < 2, capping length to 48 chars. Deduplicate case-insensitively preserving first-seen casing and stop at max_words. Return tuple(out).",
+  "context": [
+    "dcsctl/core/voice/_prelude"
+  ],
+  "cases": [
+    "build_live_hotwords('FA-18C_hornet', airfields=('Batumi',), callsigns=('Overlord 1-1',), stores=('AIM-120C',), gaze_names=('Stennis',), max_words=12)[0] == 'Joker'",
+    "'FA-18C hornet' in build_live_hotwords('FA-18C_hornet', max_words=10)",
+    "'Batumi' in build_live_hotwords('F-16C', airfields=('Batumi', 'batumi'), max_words=10)",
+    "len(build_live_hotwords('F-14B', max_words=5)) == 5",
+    "build_live_hotwords('F-14B', max_words=0) == ()"
+  ],
+  "check": [
+    "def test_build_live_hotwords():",
+    "    hw = build_live_hotwords('FA-18C_hornet', airfields=('Batumi', 'batumi'), callsigns=('Overlord 1-1',), stores=('AIM-120C',), gaze_names=('Stennis',), max_words=12)",
+    "    assert hw[0] == 'Joker'",
+    "    assert 'FA-18C hornet' in hw and 'Batumi' in hw and 'Stennis' in hw",
+    "    assert len(hw) == 12",
+    "    assert build_live_hotwords('F-14B', max_words=0) == ()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/voice/build_live_hotwords",
+    "state": "passed",
+    "timestamp": 1798594765387,
+    "sourceHash": "sha256:a3f985624102c125df05997bc2f3285d2920a50d3586721dd2ff1c465a5a97b8",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "build_live_hotwords.py",
+  "codeHash": "sha256:a3f985624102c125df05997bc2f3285d2920a50d3586721dd2ff1c465a5a97b8"
+}

@@ -1,5 +1,6 @@
 def transcribe(self, pcm16: bytes, model: VoiceModel) -> str:
-    whisper = self._get_model(model)
+    eff_model: VoiceModel = 'base.en' if model.startswith('sherpa-') else model
+    whisper = self._get_model(eff_model)
     np = importlib.import_module('numpy')
     usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES)
     audio = np.frombuffer(pcm16[:usable], dtype=np.int16).astype(np.float32) / 32768.0

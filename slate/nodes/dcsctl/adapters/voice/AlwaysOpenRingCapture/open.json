@@ -1,0 +1,43 @@
+{
+  "slate": 3,
+  "name": "open",
+  "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
+  "intent": "Open and start the persistent shared-mode 16 kHz mono float32 sounddevice.InputStream if not already open.",
+  "contract": "<= 16 lines, ZERO imports (importlib, DcsctlError, VOICE_INSTALL_HINT, SAMPLE_RATE_HZ, CHANNELS, FRAME_SAMPLES in scope). If self._stream is not None: return. Try sounddevice = importlib.import_module('sounddevice') except ImportError as exc: raise DcsctlError(VOICE_INSTALL_HINT) from exc. Create stream = sounddevice.InputStream(samplerate=SAMPLE_RATE_HZ, channels=CHANNELS, dtype='float32', blocksize=FRAME_SAMPLES, callback=self._on_audio). stream.start(). self._stream = stream.",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "check": [
+    "def test_open(monkeypatch):",
+    "    import types",
+    "    started = []",
+    "    class S:",
+    "        def __init__(self, **kw): self.kw = kw",
+    "        def start(self): started.append(self.kw['dtype'])",
+    "    monkeypatch.setattr(importlib, 'import_module', lambda _n: types.SimpleNamespace(InputStream=S))",
+    "    cap = AlwaysOpenRingCapture()",
+    "    cap.open()",
+    "    cap.open()",
+    "    assert started == ['float32']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/open",
+    "state": "passed",
+    "timestamp": 1798594559375,
+    "sourceHash": "sha256:481c3ad9ec6017484cb3b7deec6ebeaf5131e40745d8b379151ab81d9d40c8d2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import importlib"
+  ],
+  "codeFile": "open.py",
+  "codeHash": "sha256:481c3ad9ec6017484cb3b7deec6ebeaf5131e40745d8b379151ab81d9d40c8d2"
+}

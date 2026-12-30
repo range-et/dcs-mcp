@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "clear_recent",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Clear the rolling raw PCM16 barge-in ring after a barge-in cut so the same wake word does not re-trigger.",
+  "contract": "Keep <=5 lines, NO docstring, ZERO blank lines, ZERO imports. Signature: def clear_recent(self) -> None:. Under `with self._lock:` call `self._recent.clear()`.",
+  "check": [
+    "def test_clear_recent():",
+    "    cap = ContinuousCapture()",
+    "    cap._recent.append(b'xx')",
+    "    cap.clear_recent()",
+    "    assert list(cap._recent) == []"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/clear_recent",
+    "state": "passed",
+    "timestamp": 1798601837355,
+    "sourceHash": "sha256:ea859676d815b5ac08b874a29c34cdca205b4f0adcd985a5be9338e5beb1d20c",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "codeFile": "clear_recent.py",
+  "codeHash": "sha256:ea859676d815b5ac08b874a29c34cdca205b4f0adcd985a5be9338e5beb1d20c"
+}

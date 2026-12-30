@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "_check_radar_cone_solution",
+  "intent": "Verify whether a target lies inside a radar's Chuck's Guide 3D azimuth cone, elevation cone, and aspect-aware detection range; return explicit NO SOLUTION reason and turn/pitch vector otherwise.",
+  "contract": "Deterministic helper returning (has_solution, turn_vector, no_solution_reason).",
+  "check": [
+    "def test__check_radar_cone_solution():",
+    "    f14 = radar_spec_for_aircraft('F-14B')",
+    "    t_far = score_radar_target('A', 'A-50', '1', 126.0, 80, 10, 12, 28000, 20000.0, aspect='BEAM', speed_kt=350, spec=f14)",
+    "    ok, turn, reason = _check_radar_cone_solution(t_far, f14)",
+    "    assert not ok and 'NO SOLUTION (AN/AWG-9)' in reason and '080' in turn"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/_check_radar_cone_solution",
+    "state": "passed",
+    "timestamp": 1798605773744,
+    "sourceHash": "sha256:2267de86c2270a8d38c194f47a510ed466744ee42322e57464cf93f248cdd1b8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "uses": [
+    "dcsctl/core/radar/RadarHardwareSpec",
+    "dcsctl/core/radar/radar_spec_for_aircraft",
+    "dcsctl/core/radar/RadarTargetSpec",
+    "dcsctl/core/radar/score_radar_target"
+  ],
+  "codeFile": "_check_radar_cone_solution.py",
+  "codeHash": "sha256:2267de86c2270a8d38c194f47a510ed466744ee42322e57464cf93f248cdd1b8"
+}

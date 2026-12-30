@@ -26,20 +26,18 @@ def _exec_command(
         else:
             ids = ', '.join(list(discovered)[:6]) or 'none'
             raise ValueError(f'Unknown command_id {cid!r}; discover the command in this turn (available: {ids}).')
-    aircraft, session, label, iface = discovered[cid]
-    reason = check_command_semantics(user_text, label, iface, val, aircraft) if label and user_text.strip() else ''
+    aircraft, session, label, _iface = discovered[cid]
     stale = _settings_stale(store, settings)
-    if reason == 'repeat_call_required':
+    ctrl_guard, ctrl_cue = evaluate_repeat_guard('', label, val) if label else ('none', '')
+    if ctrl_guard == 'repeat_required' and getattr(settings, 'confirm_destructive', True):
         if stale:
             raise ValueError('Settings changed during interpretation. Repeat the request.')
         if not settings.commands_enabled:
             return 'Command not confirmed: Enable cockpit commands in Settings first. No automatic retry.', {}
-        if getattr(settings, 'confirm_destructive', True):
+        u_guard, u_cue = evaluate_repeat_guard(user_text, label, val) if user_text.strip() else ('repeat_required', ctrl_cue)
+        if u_guard != 'satisfied':
             discovered.pop(cid, None)
-            return evaluate_repeat_guard(user_text, label, val)[1], {}
-        reason = ''
-    if reason:
-        raise ValueError(reason)
+            return (u_cue if u_guard == 'repeat_required' else ctrl_cue), {}
     if stale:
         raise ValueError('Settings changed during interpretation. Repeat the request.')
     try:

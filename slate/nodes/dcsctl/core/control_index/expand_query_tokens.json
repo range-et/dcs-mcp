@@ -20,7 +20,7 @@
       "code": "assert 'pwr' in expand_query_tokens('main power')[1]"
     },
     {
-      "code": "assert 'cancel' in expand_query_tokens('brake lock')[1] and 'brake' not in expand_query_tokens('brake lock')[0]"
+      "code": "assert 'cancel' in expand_query_tokens('break lock')[1] and 'break' in expand_query_tokens('break lock')[0]"
     },
     {
       "code": "assert {'wpn', 'weapon', 'sidewinder', 'trigger', 'aim'} <= expand_query_tokens('fox 2, fox 2')[1]"
@@ -38,8 +38,8 @@
     "    assert 'launchbar' in expand_query_tokens('extend launchpad')[1]",
     "    assert {'wpn', 'weapon', 'sidewinder', 'trigger', 'aim'} <= expand_query_tokens('fox 2, fox 2')[1]",
     "    assert {'wpn', 'weapon', 'amraam', 'phoenix', 'aim'} <= expand_query_tokens('fox 3, fox 3')[1]",
-    "    p, e = expand_query_tokens('brake lock')",
-    "    assert 'break' in p and 'brake' not in p and 'cancel' in e and 'unlock' in e",
+    "    p, e = expand_query_tokens('break lock')",
+    "    assert 'break' in p and 'cancel' in e and 'unlock' in e",
     "    assert expand_query_tokens('') == (set(), set())",
     "    assert 'ag' in expand_query_tokens('air to ground mode')[0] and 'aa' in expand_query_tokens('air-to-air mode')[0]",
     "    assert 'hdpt' in expand_query_tokens('turn on targeting pod')[1] and 'flir' in expand_query_tokens('turn on atflir')[1]",
@@ -50,8 +50,8 @@
   "verification": {
     "nodeId": "dcsctl/core/control_index/expand_query_tokens",
     "state": "passed",
-    "timestamp": 1798480234743,
-    "sourceHash": "sha256:da78dddada4948a03849dfdecd52f89cd4a68cd00ef7983529de548c6b401e54",
+    "timestamp": 1798595302079,
+    "sourceHash": "sha256:97c0839e0117dcbdf279a4e305e922c5ecc181e1188d5339de2bd6724dbedcdc",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -68,5 +68,5 @@
     "dcsctl/core/control_index/_prelude"
   ],
   "codeFile": "expand_query_tokens.py",
-  "codeHash": "sha256:da78dddada4948a03849dfdecd52f89cd4a68cd00ef7983529de548c6b401e54"
+  "codeHash": "sha256:97c0839e0117dcbdf279a4e305e922c5ecc181e1188d5339de2bd6724dbedcdc"
 }

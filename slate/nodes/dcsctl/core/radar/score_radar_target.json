@@ -1,0 +1,44 @@
+{
+  "slate": 3,
+  "name": "score_radar_target",
+  "intent": "Compute 3D elevation angle, closing velocity, Chuck's Guide 3D azimuth/elevation cone & aspect-aware range containment, and continuous lethal-threat priority score.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, <=48 lines total, ZERO imports in body (math, _FIGHTER_TOKENS, _STRIKER_TOKENS, _SUPPORT_TOKENS, _HELI_TOKENS, RadarHardwareSpec, RadarTargetSpec are in scope). Compute: `alt_d = alt_ft - round(own_alt_ft)`; `elev = round(max(-85.0, min(85.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, range_nm * 1852.0))))), 1)`. `ut = unit_type.lower()`. `cls_pts`: `-25.0` if any(t in ut for t in _SUPPORT_TOKENS) else (`45.0` if any(t in ut for t in _FIGHTER_TOKENS) else (`30.0` if any(t in ut for t in _STRIKER_TOKENS) else (`20.0` if any(t in ut for t in _HELI_TOKENS) else `15.0`))). `asp = aspect.upper().strip()`. `asp_pts, c_mul = {'HOT': (25.0, 1.0), 'FLANK': (15.0, 0.5), 'BEAM': (5.0, 0.0), 'DRAGGING': (-10.0, -1.0)}.get(asp, (0.0, 0.0))`. `closing = round(own_spd_kt + c_mul * speed_kt)`. Cone & range limits from `spec` if provided else fallback kwargs: `az_lim = spec.gimbal_az_deg if spec is not None else gimbal_deg`; `el_up = spec.gimbal_el_up_deg if spec is not None else gimbal_deg`; `el_dn = spec.gimbal_el_down_deg if spec is not None else gimbal_deg`; `rng_lim = (spec.max_rear_nm if asp == 'DRAGGING' else spec.max_bvr_nm) if spec is not None else max_radar_range_nm`. `in_az = abs(rel_deg) <= az_lim`; `in_el = -el_dn <= elev <= el_up`; `in_gmb = in_az and in_el`; `in_rng = range_nm <= rng_lim`. `score = cls_pts + asp_pts + max(-10.0, min(15.0, closing / 40.0)) + max(0.0, 60.0 - range_nm * 0.75) - abs(rel_deg) * 0.35 - (0.0 if in_rng else 80.0) - (0.0 if in_gmb else 25.0) + (200.0 if from_gaze else 0.0)`. Return `RadarTargetSpec(name=name, unit_type=unit_type, obj_id=obj_id, range_nm=round(range_nm, 1), bearing_deg=bearing_deg % 360, rel_deg=rel_deg, clock=clock, alt_ft=alt_ft, alt_delta_ft=alt_d, elev_deg=elev, aspect=asp, speed_kt=speed_kt, closing_kt=closing, threat_score=round(score, 2), in_az_cone=in_az, in_el_cone=in_el, in_gimbal=in_gmb, in_radar_range=in_rng, from_gaze=from_gaze)`.",
+  "check": [
+    "def test_score_radar_target():",
+    "    f14_spec = radar_spec_for_aircraft('F-14B')",
+    "    mig = score_radar_target('Alpha', 'MiG-23MLD', '1', 41.0, 120, 60, 2, 20000, 20000.0, aspect='HOT', speed_kt=500, spec=f14_spec)",
+    "    awacs = score_radar_target('Echo', 'A-50', '2', 126.0, 80, 20, 1, 28000, 20000.0, aspect='BEAM', speed_kt=350, spec=f14_spec)",
+    "    assert mig.threat_score > awacs.threat_score and mig.in_gimbal and mig.in_radar_range and not awacs.in_radar_range",
+    "    m29_spec = radar_spec_for_aircraft('MiG-29A')",
+    "    low = score_radar_target('Low', 'F-16C', '3', 3.0, 90, 0, 12, 1000, 20000.0, aspect='DRAGGING', speed_kt=450, spec=m29_spec)",
+    "    assert low.in_el_cone is False and low.in_gimbal is False",
+    "    far_rear = score_radar_target('Cold', 'F-16C', '4', 25.0, 90, 0, 12, 20000, 20000.0, aspect='DRAGGING', speed_kt=450, spec=m29_spec)",
+    "    assert far_rear.in_radar_range is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/score_radar_target",
+    "state": "passed",
+    "timestamp": 1798616531049,
+    "sourceHash": "sha256:b2605889afc4c68ae28e1f6522ce6cd99d3579d6ea3bbc4a53f8d7032d06bfac",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarHardwareSpec",
+    "dcsctl/core/radar/radar_spec_for_aircraft",
+    "dcsctl/core/radar/RadarTargetSpec"
+  ],
+  "codeFile": "score_radar_target.py",
+  "codeHash": "sha256:b2605889afc4c68ae28e1f6522ce6cd99d3579d6ea3bbc4a53f8d7032d06bfac"
+}

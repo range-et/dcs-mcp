@@ -1,0 +1,50 @@
+{
+  "slate": 3,
+  "name": "_get_recognizer",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Lazy-load CPU INT8 Sherpa-ONNX transducer recognizer with num_threads=2, hotwords_score=1.5, and run a silent 0.5 s warm-up decode.",
+  "contract": "<= 32 lines, ZERO imports (importlib, Any, DcsctlError, SHERPA_INSTALL_HINT, SAMPLE_RATE_HZ in scope). Hold self._lock across cache check and load. If self._recognizer is not None and self._loaded_name == model_name: return self._recognizer. Try sherpa_onnx = importlib.import_module('sherpa_onnx') except ImportError as exc: raise DcsctlError(SHERPA_INSTALL_HINT) from exc. files = self._resolve_model_files(model_name); if files is None: raise DcsctlError(f'Sherpa-ONNX model files not found for {model_name}.'). tokens, encoder, decoder, joiner = files. model_type = 'nemo_transducer' if 'parakeet' in model_name.lower() or 'parakeet' in encoder.lower() else ''. recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(tokens=tokens, encoder=encoder, decoder=decoder, joiner=joiner, num_threads=self._num_threads, sample_rate=SAMPLE_RATE_HZ, feature_dim=80, decoding_method='modified_beam_search', provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type). Warm up with 0.5 s silence: warmup = recognizer.create_stream(); warmup.accept_waveform(SAMPLE_RATE_HZ, [0.0] * (SAMPLE_RATE_HZ // 2)); recognizer.decode_stream(warmup). self._recognizer = recognizer; self._loaded_name = model_name; return recognizer.",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber/_resolve_model_files"
+  ],
+  "check": [
+    "def test_get_recognizer(monkeypatch):",
+    "    import types",
+    "    seen = []",
+    "    class St:",
+    "        def accept_waveform(self, sr, buf): seen.append((sr, len(buf)))",
+    "    class Rec:",
+    "        @classmethod",
+    "        def from_transducer(cls, **kw): seen.append(kw['num_threads']); return cls()",
+    "        def create_stream(self): return St()",
+    "        def decode_stream(self, _s): seen.append('decoded')",
+    "    tr = SherpaOnnxTranscriber()",
+    "    monkeypatch.setattr(tr, '_resolve_model_files', lambda _m: ('t', 'parakeet.onnx', 'd', 'j'))",
+    "    monkeypatch.setattr(importlib, 'import_module', lambda _n: types.SimpleNamespace(OfflineRecognizer=Rec))",
+    "    r1 = tr._get_recognizer('sherpa-parakeet')",
+    "    r2 = tr._get_recognizer('sherpa-parakeet')",
+    "    assert r1 is r2 and seen == [2, (16000, 8000), 'decoded']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer",
+    "state": "passed",
+    "timestamp": 1798596042310,
+    "sourceHash": "sha256:133fb6a287e8ada3f1c14b238427999ffd02bd9065e2260da8de0aae430a09fa",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import importlib",
+    "from typing import Any"
+  ],
+  "codeFile": "_get_recognizer.py",
+  "codeHash": "sha256:133fb6a287e8ada3f1c14b238427999ffd02bd9065e2260da8de0aae430a09fa"
+}

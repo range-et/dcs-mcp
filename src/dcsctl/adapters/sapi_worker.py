@@ -168,6 +168,13 @@ def play_pcm16_interruptible(
     return True
 
 
+def stop_audio() -> None:
+    """Immediately halt any active sounddevice playback for instant barge-in silence."""
+    with contextlib.suppress(Exception):
+        sd = importlib.import_module("sounddevice")
+        sd.stop()
+
+
 def play_mic_click(kind: str = "in", *, device_name: str = "") -> None:
     """Play a crisp 25 ms non-blocking cockpit intercom click on wake/PTT."""
     with contextlib.suppress(Exception):

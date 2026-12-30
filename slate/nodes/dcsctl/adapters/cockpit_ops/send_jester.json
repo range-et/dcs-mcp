@@ -2,9 +2,11 @@
   "slate": 3,
   "name": "send_jester",
   "intent": "Validate permissions and live F-14A/B/BU session, resolve a semantic Jester/Iceman action, and dispatch via native_commands.execute_jester.",
-  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). cid, value, _label = resolve_jester_action(state['aircraft'], action). Return native_commands.execute_jester(profile, state['aircraft'], cid, value, True, stop, expected_session=state['session']). ZERO imports! In Unit Check, write ONLY: def test_sj(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, send_jester, ChatSettings(), 'break_lock', ev)",
+  "contract": "Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> str:. Supports both JESTER_BIND_ACTIONS (installed Heatblur F-14 Jester AI device commands via dcs_tools.search/execute) and JESTER_ACTIONS proxy commands via native_commands.execute_jester.",
   "check": [
     "def test_send_jester():",
+    "    import threading",
+    "    from dcsctl.core.chat import ChatSettings",
     "    ev = threading.Event()",
     "    ev.set()",
     "    with pytest.raises(InterruptedError):",
@@ -12,9 +14,9 @@
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/cockpit_ops/send_jester",
-    "state": "stale",
-    "timestamp": 1798190321417,
-    "sourceHash": "sha256:c212268b46600636b48589f96f3a5f2bed7260a98818c3723546c3373551d854",
+    "state": "passed",
+    "timestamp": 1798604969917,
+    "sourceHash": "sha256:41c1e3f04cac1a2a5971b5481d56dff16540f3e5d19e406af701a4855d895212",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,8 +28,10 @@
   "locked": false,
   "order": 3,
   "uses": [
-    "dcsctl/adapters/cockpit_ops/_prelude"
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/core/crew_ai/_prelude",
+    "dcsctl/core/crew_ai/resolve_jester_action"
   ],
   "codeFile": "send_jester.py",
-  "codeHash": "sha256:78bfaac880997e2028055b6e9ef65971cfc6d7d806901452c25e9472c547954d"
+  "codeHash": "sha256:41c1e3f04cac1a2a5971b5481d56dff16540f3e5d19e406af701a4855d895212"
 }

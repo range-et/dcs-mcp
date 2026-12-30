@@ -97,9 +97,9 @@ def test_core_voice_helpers_and_settings() -> None:
     assert compute_rms_pcm16(_tone_pcm16(100, 1000)) == pytest.approx(1000.0)
 
     assert clean_transcript("  gear\n  down  ") == "gear down"
-    assert clean_transcript("Hey Joker, brake lock.") == "Hey Joker, break lock."
-    assert clean_transcript("ILLS button") == "ILS button"
-    assert clean_transcript("pop the speed break") == "pop the speedbrake"
+    assert clean_transcript("Hey Joker, brake lock.") == "Hey Joker, brake lock."
+    assert clean_transcript("ILLS button") == "ILLS button"
+    assert clean_transcript("pop the speed break") == "pop the speed break"
     assert clean_transcript("   ") == ""
     assert clean_transcript("[BLANK_AUDIO]") == ""
     assert len(clean_transcript("a" * 9000)) == 8000
@@ -494,7 +494,7 @@ def test_match_wake_word() -> None:
     assert match_wake_word("Joker, lock up the F-4E.") == "lock up the F-4E."
     assert match_wake_word("Hey Joker what's my fuel") == "what's my fuel"
     assert match_wake_word("okay joker: gear down") == "gear down"
-    assert match_wake_word("Choker, flaps up") == "flaps up"
+    assert match_wake_word("Choker, flaps up") is None
     assert match_wake_word("Joker.") == ""
     assert match_wake_word("lock up the joker") is None
     assert match_wake_word("Jokerman, go") is None
@@ -821,12 +821,15 @@ def test_chat_window_wake_start_error_and_settings_save(
             "af_heart",
             "F8",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(

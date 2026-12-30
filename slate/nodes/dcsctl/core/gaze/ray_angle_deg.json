@@ -1,0 +1,34 @@
+{
+  "slate": 3,
+  "name": "ray_angle_deg",
+  "intent": "Compute the angular separation in degrees [0, 180] between a 3D gaze ray and the vector from origin to target.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=18 lines, ZERO imports (math is already imported). Signature: def ray_angle_deg(origin: tuple[float, float, float], ray_dir: tuple[float, float, float], target: tuple[float, float, float]) -> float:. Compute tx = target[0] - origin[0], ty = target[1] - origin[1], tz = target[2] - origin[2]. Compute r_len = math.hypot(ray_dir[0], ray_dir[1], ray_dir[2]) and t_len = math.hypot(tx, ty, tz). If r_len <= 1e-12 or t_len <= 1e-12: return 180.0. Compute cos_a = (ray_dir[0] * tx + ray_dir[1] * ty + ray_dir[2] * tz) / (r_len * t_len), clamp to [-1.0, 1.0], and return math.degrees(math.acos(cos_a)).",
+  "check": [
+    "def test_ray_angle_deg():",
+    "    assert abs(ray_angle_deg((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (5.0, 0.0, 0.0)) - 0.0) < 1e-6",
+    "    assert abs(ray_angle_deg((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 2.0, 0.0)) - 90.0) < 1e-6",
+    "    assert abs(ray_angle_deg((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (-3.0, 0.0, 0.0)) - 180.0) < 1e-6",
+    "    assert ray_angle_deg((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)) == 180.0",
+    "    assert ray_angle_deg((1.0, 2.0, 3.0), (1.0, 0.0, 0.0), (1.0, 2.0, 3.0)) == 180.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/ray_angle_deg",
+    "state": "passed",
+    "timestamp": 1798594216393,
+    "sourceHash": "sha256:dbd74b212d17d820d8f31c1294c37bbc159e32df5cf7eda2e61508a1daf0b508",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 8,
+  "imports": [
+    "import math"
+  ],
+  "codeFile": "ray_angle_deg.py",
+  "codeHash": "sha256:dbd74b212d17d820d8f31c1294c37bbc159e32df5cf7eda2e61508a1daf0b508"
+}

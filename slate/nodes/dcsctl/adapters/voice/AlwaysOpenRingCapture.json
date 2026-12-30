@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "AlwaysOpenRingCapture",
+  "kind": "class",
+  "intent": "Shared-mode always-open 16 kHz mono float32 microphone capture with bounded pre-roll ring, 20-slice RMS profile, quiet-mic peak normalization, and live on_rms callback.",
+  "contract": "Deterministic typed adapter class AlwaysOpenRingCapture implementing AudioCapture.",
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "AlwaysOpenRingCapture.py",
+  "codeHash": "sha256:8ae7ea752f40f9605d7c82ace8d2abf75b8dfa4490c38abe3777634c3a74d87e"
+}

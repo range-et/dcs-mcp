@@ -2,7 +2,7 @@
 """Pure offline TTS sanitization (stripping [Debug] lines) and priority speech queue."""
 
 SpeechPriority = Literal["urgent", "routine"]
-MAX_SPOKEN_CHARS = 320
+MAX_SPOKEN_CHARS = 190
 MAX_SPEECH_QUEUE = 16
 
 _UNIT_FORMS: dict[str, tuple[str, str]] = {

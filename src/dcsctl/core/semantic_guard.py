@@ -49,7 +49,7 @@ def answer_grounding_flow(user_text: str, answer_text: str, observed_live: bool,
 def _classify_guarded_kind(user_text: str, control_label: str = '', control_value: Any = None) -> tuple[str, str, str]:
     u = user_text.lower().strip()
     u = re.sub(r'\bfox[\s-]*(?:one|1)\b', 'fox1', u)
-    u = re.sub(r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox2', u)
+    u = re.sub(r'\bfox[\s-]*(?:two|2)\b', 'fox2', u)
     u = re.sub(r'\bfox[\s-]*(?:three|3)\b', 'fox3', u)
     lbl = control_label.lower().strip()
     is_zero = control_value in (0, 0.0, '0', False)
@@ -103,7 +103,7 @@ def check_action_grounding(user_text: str, answer_text: str, acted: bool) -> str
     u_low = user_text.strip().lower()
     is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'are we ', 'am i ', 'what is ', 'what have ', 'what are ', 'what do ', 'what did ', 'what am ', "what's ", 'whats ', 'which ', 'who ', 'where ', 'have we ', 'have i ', 'do we ', 'do i ', 'did we ', 'did i ', 'should the ', 'should my ', 'why ', 'check my ', 'check the ', 'walk me ', 'explain ', 'tell me ')) or any(k in u_low for k in ('walk me through', 'checklist', 'procedure'))
     advisory = ('should be', 'can be', 'would be')
-    explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
+    explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'are off', 'is off', 'release stopped', 'countermeasures stopped', 'auto countermeasures off', 'master arm is off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', "i'll apply the command", 'sequence complete')
     short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco')
     err = 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'
     first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip()

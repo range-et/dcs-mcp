@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "SwitchGazeTarget",
+  "kind": "class",
+  "intent": "Immutable clickable cockpit switch target in cockpit-local coordinates with gaze angle and screen projection.",
+  "contract": "Immutable StrictModel for SwitchGazeTarget.",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/gaze/_prelude"
+  ],
+  "codeFile": "SwitchGazeTarget.py",
+  "codeHash": "sha256:32e5118c75dc4e2749d4aeaf81e39e6b441ea8080378af604c489f20e4cf8c17"
+}

@@ -1,4 +1,5 @@
 def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, user_text: str = "", observed_live: bool = False, chat: str = "assistant", acted: bool = False) -> tuple[str | None, bool, dict[str, Any]]:
+    _ = (observed_live, acted)
     try:
         arguments = json.loads(item['function']['arguments'])
         if not isinstance(arguments, dict):
@@ -8,8 +9,7 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
             msg = arguments.get('message')
             if not isinstance(msg, str) or not msg.strip():
                 raise ValueError('Answer requires a nonempty message.')
-            ungrounded = answer_grounding_flow(user_text, msg, observed_live, acted)
-            return (ungrounded or msg[:8000]), local, {}
+            return msg[:8000], local, {}
         if name == 'escalate':
             if local and key:
                 return None, False, {'status': 'escalated to cloud; preserve the original request'}
@@ -27,12 +27,10 @@ def _step_tool(store: ChatStore, settings: Any, item: dict[str, Any], key: str, 
                 return result['summary'], local, {}
             return None, False, result
         if name == 'search_commands' and isinstance(result.get('commands'), list):
-            ac_r = str(result.get('aircraft', ''))
             filtered = [r for r in result['commands'] if not (
                 (r.get('interface') == 'bind' and ' else ' in str(r.get('label', '')).lower()) or
                 (r.get('interface') == 'set_state' and any(b in str(r.get('label', '')).lower() for b in ('button', 'pushbutton'))) or
-                (r.get('interface') != 'bind' and any(w in str(r.get('label', '')).lower() for w in ('gun trigger', 'weapon release'))) or
-                (bool(user_text.strip()) and bool(is_mechanical_lock_mismatch(user_text, str(r.get('label', '')), ac_r)))
+                (r.get('interface') != 'bind' and any(w in str(r.get('label', '')).lower() for w in ('gun trigger', 'weapon release')))
             )]
             result = {**result, 'commands': filtered}
         for row in result.get('commands', result.get('controls', [])):

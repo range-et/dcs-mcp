@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "compute_rms_profile",
+  "intent": "Compute a bounded multi-slice RMS amplitude profile over mono float32 audio samples.",
+  "contract": "Pure deterministic helper, <= 20 lines, ZERO imports (Sequence and math are in imports). If not samples or slices <= 0: return (). count = min(slices, len(samples)). Partition samples evenly into `count` non-empty contiguous slices using start = (i * n) // count and end = ((i + 1) * n) // count. For each slice compute math.sqrt(sum(v * v for v in seg) / len(seg)). Return tuple of floats.",
+  "cases": [
+    "compute_rms_profile([], 20) == ()",
+    "compute_rms_profile([0.5, -0.5, 0.5, -0.5], 0) == ()",
+    "len(compute_rms_profile([0.25] * 40, 20)) == 20"
+  ],
+  "check": [
+    "def test_compute_rms_profile():",
+    "    assert compute_rms_profile([], 20) == ()",
+    "    assert compute_rms_profile([0.5, -0.5], 0) == ()",
+    "    prof = compute_rms_profile([0.5, -0.5, 0.0, 0.0], 2)",
+    "    assert len(prof) == 2 and abs(prof[0] - 0.5) < 1e-6 and prof[1] == 0.0"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/compute_rms_profile",
+    "state": "passed",
+    "timestamp": 1798594556601,
+    "sourceHash": "sha256:ed090586eafe6069edfe24fab820dc95a7bd4a2f590665014563c75366352bc1",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections.abc import Sequence",
+    "import math"
+  ],
+  "codeFile": "compute_rms_profile.py",
+  "codeHash": "sha256:ed090586eafe6069edfe24fab820dc95a7bd4a2f590665014563c75366352bc1"
+}

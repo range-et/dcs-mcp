@@ -20,16 +20,40 @@ local boot = tostring(os.time()) .. "-" .. tostring(math.floor(api.getRealTime()
 local generation = 0
 local state = { phase = "menu", mission = "", aircraft = "", last = "started", seq = 0,
   session = boot .. "-0", request_seq = 0 }
-local next_poll, next_tac_poll = 0, 0
+local next_poll, next_tac_poll, next_ind_poll = 0, 0, 0
 local next_ac_check = 0
 local airfield_cache = nil
+local menu_open = true
+local last_cam_udp = -1
+local cam_udp_sock = nil
+local cam_udp_init_tried = false
+local cam_fov_failed = false
+local radio_scan_cache = nil
+local weather_cache = nil
+local gaze_tracks = {}
+local radio_messages = {}
+local radio_msg_path = dir .. "radio-messages.tsv"
+local indicators_path = dir .. "indicators.txt"
 
 local function clean(v)
   return (tostring(v or ""):gsub("[\r\n=]", " "))
 end
 
+local function clean_pipe(v)
+  return (clean(v):gsub("[\t|]", " "))
+end
+
+local function json_str(v)
+  return (tostring(v or ""):gsub("[%c]", " "):gsub("\\", "\\\\"):gsub('"', '\\"'))
+end
+
 local function finite(v)
   return type(v) == "number" and v == v and v > -math.huge and v < math.huge
+end
+
+local function json_num(v, fmt)
+  if finite(v) then return string.format(fmt, v) end
+  return "null"
 end
 
 local fc3 = {['F-15C']='F-15C', ['A-10A']='a-10a', ['Su-25']='su-25', ['Su-25T']='su-25T',
@@ -833,6 +857,455 @@ local function latest_player_shot()
     bearing_deg = tonumber(brg)}
 end
 
+local function valid_vec3(v)
+  return type(v) == 'table' and finite(v.x) and finite(v.y) and finite(v.z)
+end
+
+local function read_camera_pose()
+  if not Export or type(Export.LoGetCameraPosition) ~= 'function' then return nil end
+  local ok, cam = pcall(Export.LoGetCameraPosition)
+  if not ok or type(cam) ~= 'table' then return nil end
+  if not (valid_vec3(cam.p) and valid_vec3(cam.x) and valid_vec3(cam.y) and valid_vec3(cam.z)) then
+    return nil
+  end
+  return cam
+end
+
+local function resolve_camera_udp_port()
+  local raw = _G and _G.dcsctl_camera_udp_port
+  if raw == nil and os and type(os.getenv) == 'function' then
+    local ok, env_v = pcall(os.getenv, 'DCSCTL_CAMERA_UDP_PORT')
+    if ok then raw = env_v end
+  end
+  local port = tonumber(raw)
+  if finite(port) and port >= 1 and port <= 65535 and port == math.floor(port) then
+    return port
+  end
+  return 17960
+end
+
+local function get_cam_udp()
+  if cam_udp_sock ~= nil then return cam_udp_sock end
+  if cam_udp_init_tried then return nil end
+  cam_udp_init_tried = true
+  if lfs and type(lfs.currentdir) == 'function' then
+    local okd, cur = pcall(lfs.currentdir)
+    if okd and type(cur) == 'string' and cur ~= '' then
+      local lua_p = cur .. '/LuaSocket/?.lua'
+      local dll_p = cur .. '/LuaSocket/?.dll'
+      if type(package.path) == 'string' and not package.path:find('LuaSocket', 1, true) then
+        package.path = package.path .. ';' .. lua_p
+      end
+      if type(package.cpath) == 'string' and not package.cpath:find('LuaSocket', 1, true) then
+        package.cpath = package.cpath .. ';' .. dll_p
+      end
+    end
+  end
+  local ok, sockmod = pcall(require, 'socket')
+  if not ok or type(sockmod) ~= 'table' or type(sockmod.udp) ~= 'function' then return nil end
+  local oku, udp = pcall(sockmod.udp)
+  if not oku or not udp then return nil end
+  pcall(function() if type(udp.settimeout) == 'function' then udp:settimeout(0) end end)
+  cam_udp_sock = udp
+  return cam_udp_sock
+end
+
+local function read_camera_fov()
+  if cam_fov_failed or not Export or type(Export.LoCreateCameraRequest) ~= 'function' then
+    return nil
+  end
+  local ok, req = pcall(Export.LoCreateCameraRequest)
+  if not ok then
+    cam_fov_failed = true
+    return nil
+  end
+  if type(req) == 'table' and finite(req.fov) and req.fov > 0 and req.fov < 180 then
+    return req.fov
+  end
+  return nil
+end
+
+local function emit_camera_udp(now)
+  if state.phase ~= 'simulation' or not Export
+      or type(Export.LoGetCameraPosition) ~= 'function'
+      or type(Export.LoIsOwnshipExportAllowed) ~= 'function' then
+    return
+  end
+  local oka, permitted = pcall(Export.LoIsOwnshipExportAllowed)
+  if not oka or not permitted then return end
+  local udp = get_cam_udp()
+  if not udp or type(udp.sendto) ~= 'function' then return end
+  local cam = read_camera_pose()
+  if not cam then return end
+  local sx, sy, sz, hdg, pitch, bank = nil, nil, nil, nil, nil, nil
+  if type(Export.LoGetSelfData) == 'function' then
+    local oks, sd = pcall(Export.LoGetSelfData)
+    if oks and type(sd) == 'table' then
+      if type(sd.Position) == 'table' then
+        sx, sy, sz = sd.Position.x, sd.Position.y, sd.Position.z
+      end
+      hdg, pitch, bank = sd.Heading, sd.Pitch, sd.Bank
+    end
+  end
+  local fov = read_camera_fov()
+  local is_paused = false
+  if api and type(api.getPause) == 'function' then
+    local okp, pv = pcall(api.getPause)
+    if okp and pv then is_paused = true end
+  end
+  local menu_or_pause = menu_open or is_paused
+  local payload = string.format(
+    '{"px":%s,"py":%s,"pz":%s,"xx":%s,"xy":%s,"xz":%s,"yx":%s,"yy":%s,"yz":%s,'
+      .. '"zx":%s,"zy":%s,"zz":%s,"sx":%s,"sy":%s,"sz":%s,"hdg":%s,"pitch":%s,'
+      .. '"bank":%s,"phase":"%s","menu":%s,"fov":%s,"t":%.3f}',
+    json_num(cam.p.x, '%.3f'), json_num(cam.p.y, '%.3f'), json_num(cam.p.z, '%.3f'),
+    json_num(cam.x.x, '%.5f'), json_num(cam.x.y, '%.5f'), json_num(cam.x.z, '%.5f'),
+    json_num(cam.y.x, '%.5f'), json_num(cam.y.y, '%.5f'), json_num(cam.y.z, '%.5f'),
+    json_num(cam.z.x, '%.5f'), json_num(cam.z.y, '%.5f'), json_num(cam.z.z, '%.5f'),
+    json_num(sx, '%.3f'), json_num(sy, '%.3f'), json_num(sz, '%.3f'),
+    json_num(hdg, '%.5f'), json_num(pitch, '%.5f'), json_num(bank, '%.5f'),
+    json_str(state.phase), menu_or_pause and 'true' or 'false',
+    json_num(fov, '%.2f'), finite(now) and now or 0
+  )
+  if #payload <= 512 then
+    pcall(udp.sendto, udp, payload, '127.0.0.1', resolve_camera_udp_port())
+  end
+end
+
+local function world_obj_category(obj)
+  local t = type(obj.Type) == 'table' and obj.Type or nil
+  if not t then return 'ground' end
+  if t.level1 == 4 then return nil end
+  if t.level1 == 1 then return 'air' end
+  if t.level1 == 3 then return 'ship' end
+  if t.level1 == 2 or t.level1 == 5 then return 'ground' end
+  return 'ground'
+end
+
+local function world_obj_coalition(obj, own_coalition_id)
+  local cid = obj.CoalitionID
+  if own_coalition_id == 1 or own_coalition_id == 2 then
+    if cid == own_coalition_id then return 'friendly' end
+    if cid == 1 or cid == 2 then return 'hostile' end
+    if cid == 0 then return 'neutral' end
+  end
+  if type(obj.Coalition) == 'string' and obj.Coalition ~= '' then
+    local low = clean_pipe(obj.Coalition):lower()
+    if low == 'enemies' or low == 'hostile' then return 'hostile' end
+    if low == 'allies' or low == 'friendly' then return 'friendly' end
+    if low == 'neutral' then return 'neutral' end
+    return clean_pipe(obj.Coalition):sub(1, 16)
+  end
+  if cid == 1 then return 'red' end
+  if cid == 2 then return 'blue' end
+  if cid == 0 then return 'neutral' end
+  return 'unknown'
+end
+
+local function track_gaze_kinematics(id, obj, cam_p)
+  local spd_kt = finite(obj.Speed) and math.floor(obj.Speed * 1.9438445 + 0.5) or 0
+  local aspect = ''
+  local mt = api.getModelTime()
+  if finite(mt) and id ~= nil and type(obj.Position) == 'table' then
+    local prev = gaze_tracks[id]
+    local vx, vz = nil, nil
+    if prev and prev.session == state.session then
+      local dt = mt - prev.t
+      if dt >= 0.35 and dt <= 8.0 then
+        vx = (obj.Position.x - prev.x) / dt
+        vz = (obj.Position.z - prev.z) / dt
+        local spd_mps = math.sqrt(vx * vx + vz * vz)
+        if spd_kt == 0 then spd_kt = math.floor(spd_mps * 1.9438445 + 0.5) end
+        if spd_mps >= 15.0 then
+          local tox, toz = cam_p.x - obj.Position.x, cam_p.z - obj.Position.z
+          local to_len = math.sqrt(tox * tox + toz * toz)
+          if to_len >= 10.0 then
+            local c = (vx * tox + vz * toz) / (spd_mps * to_len)
+            if c >= 0.70 then aspect = 'HOT'
+            elseif c >= 0.25 then aspect = 'FLANK'
+            elseif c >= -0.35 then aspect = 'BEAM'
+            else aspect = 'DRAGGING' end
+          end
+        end
+        gaze_tracks[id] = {
+          session=state.session, x=obj.Position.x, z=obj.Position.z, t=mt,
+          spd_kt=spd_kt, aspect=aspect,
+        }
+      elseif dt < 0 or dt > 8.0 then
+        gaze_tracks[id] = {
+          session=state.session, x=obj.Position.x, z=obj.Position.z, t=mt,
+          spd_kt=spd_kt, aspect='',
+        }
+      else
+        if spd_kt == 0 and finite(prev.spd_kt) then spd_kt = prev.spd_kt end
+        aspect = prev.aspect or ''
+      end
+    else
+      gaze_tracks[id] = {
+        session=state.session, x=obj.Position.x, z=obj.Position.z, t=mt,
+        spd_kt=spd_kt, aspect='',
+      }
+    end
+  end
+  return spd_kt, aspect
+end
+
+local function collect_world_gaze(cam, world_objs, own_coalition_id)
+  local fx, fy, fz = cam.x.x, cam.x.y, cam.x.z
+  local flen = math.sqrt(fx * fx + fy * fy + fz * fz)
+  if not finite(flen) or flen < 1e-6 then return {}, {} end
+  fx, fy, fz = fx / flen, fy / flen, fz / flen
+  local cos_limit = 0.951056516
+  local player_id = nil
+  if Export and type(Export.LoGetPlayerPlaneId) == 'function' then
+    local okp, pid = pcall(Export.LoGetPlayerPlaneId)
+    if okp then player_id = pid end
+  end
+  local hits = {}
+  local hostile_hits = {}
+  if type(world_objs) == 'table' then
+    for id, obj in pairs(world_objs) do
+      if (player_id == nil or id ~= player_id) and type(obj) == 'table'
+          and valid_vec3(obj.Position) then
+        local cat = world_obj_category(obj)
+        if cat ~= nil then
+          local dx = obj.Position.x - cam.p.x
+          local dy = obj.Position.y - cam.p.y
+          local dz = obj.Position.z - cam.p.z
+          local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+          if dist >= 5.0 and dist <= 150000.0 then
+            local dot = (dx * fx + dy * fy + dz * fz) / dist
+            if dot >= cos_limit then
+              if dot > 1.0 then dot = 1.0 end
+              local look_deg = math.acos(dot) * 57.2957795
+              if look_deg <= 18.0 then
+                local nm = (type(obj.UnitName) == 'string' and obj.UnitName ~= '')
+                  and obj.UnitName or tostring(obj.Name or 'Unknown')
+                local utype = tostring(obj.Name or '')
+                local spd_kt, aspect = track_gaze_kinematics(id, obj, cam.p)
+                local coal = world_obj_coalition(obj, own_coalition_id)
+                local rng_nm = dist / 1852.0
+                local entry = {
+                  name = clean_pipe(nm):sub(1, 36),
+                  unit_type = clean_pipe(utype):sub(1, 28),
+                  category = cat,
+                  coalition = coal,
+                  range_nm = rng_nm,
+                  look_deg = look_deg,
+                  alt_ft = math.floor(obj.Position.y * 3.2808399 + 0.5),
+                  speed_kt = spd_kt,
+                  aspect = aspect,
+                  obj_id = tostring(id or ''),
+                  gaze_score = 1.0 / ((1.0 + look_deg / 3.0) * (1.0 + rng_nm / 15.0)),
+                }
+                hits[#hits + 1] = entry
+                if cat == 'air' and coal == 'hostile' then
+                  hostile_hits[#hostile_hits + 1] = entry
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  local okt, terrain = pcall(require, 'terrain')
+  if okt and type(terrain) == 'table' and type(terrain.GetTerrainConfig) == 'function' then
+    local oka, airdromes = pcall(terrain.GetTerrainConfig, 'Airdromes')
+    if oka and type(airdromes) == 'table' then
+      for _, af in pairs(airdromes) do
+        local p = type(af) == 'table' and af.reference_point or nil
+        if p and finite(p.x) and finite(p.y) and not af.abandoned then
+          local ay = 0.0
+          if type(terrain.GetHeight) == 'function' then
+            local okh, h = pcall(terrain.GetHeight, p.x, p.y)
+            if okh and finite(h) then ay = h end
+          end
+          local dx = p.x - cam.p.x
+          local dy = ay - cam.p.y
+          local dz = p.y - cam.p.z
+          local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+          if dist >= 50.0 and dist <= 111120.0 then
+            local dot = (dx * fx + dy * fy + dz * fz) / dist
+            if dot >= cos_limit then
+              if dot > 1.0 then dot = 1.0 end
+              local look_deg = math.acos(dot) * 57.2957795
+              if look_deg <= 18.0 then
+                local aname = (type(af.names) == 'table' and af.names.en)
+                  or tostring(af.id or 'Airfield')
+                hits[#hits + 1] = {
+                  name = clean_pipe(aname):sub(1, 36),
+                  unit_type = 'Airdrome',
+                  category = 'airfield',
+                  coalition = 'neutral',
+                  range_nm = dist / 1852.0,
+                  look_deg = look_deg,
+                  alt_ft = math.floor(ay * 3.2808399 + 0.5),
+                  speed_kt = 0,
+                }
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  table.sort(hits, function(a, b)
+    if math.abs(a.look_deg - b.look_deg) > 1e-4 then return a.look_deg < b.look_deg end
+    return a.range_nm < b.range_nm
+  end)
+  table.sort(hostile_hits, function(a, b)
+    if math.abs(a.gaze_score - b.gaze_score) > 1e-6 then return a.gaze_score > b.gaze_score end
+    if math.abs(a.look_deg - b.look_deg) > 1e-4 then return a.look_deg < b.look_deg end
+    return a.range_nm < b.range_nm
+  end)
+  local out = {}
+  for i = 1, math.min(3, #hits) do out[i] = hits[i] end
+  local hout = {}
+  for i = 1, math.min(5, #hostile_hits) do hout[i] = hostile_hits[i] end
+  return out, hout
+end
+
+local function scan_cockpit_radios()
+  local now = api.getRealTime()
+  if radio_scan_cache and radio_scan_cache.session == state.session
+      and now < radio_scan_cache.expires then
+    return radio_scan_cache.value
+  end
+  local radios = {}
+  if Export and type(Export.GetDevice) == 'function' then
+    for id = 1, 120 do
+      local okd, dev = pcall(Export.GetDevice, id)
+      if okd and dev ~= nil then
+        local okf, has_freq = pcall(function() return type(dev.get_frequency) == 'function' end)
+        local oko, has_on = pcall(function() return type(dev.is_on) == 'function' end)
+        if okf and has_freq and oko and has_on then
+          local ok1, freq_raw = pcall(function() return dev:get_frequency() end)
+          local ok2, on_raw = pcall(function() return dev:is_on() end)
+          if ok1 and finite(freq_raw) and freq_raw >= 0 then
+            local mod_str = 'AM'
+            local okm, mod_val = pcall(function()
+              if type(dev.get_modulation) == 'function' then return dev:get_modulation() end
+              return nil
+            end)
+            if okm and mod_val ~= nil then
+              if mod_val == 1 or tostring(mod_val):upper() == 'FM' then
+                mod_str = 'FM'
+              elseif mod_val == 0 or tostring(mod_val):upper() == 'AM' then
+                mod_str = 'AM'
+              else
+                mod_str = clean_pipe(tostring(mod_val)):sub(1, 8)
+              end
+            end
+            local freq_mhz = freq_raw >= 10000 and (freq_raw / 1000000.0) or freq_raw
+            radios[#radios + 1] = {
+              dev_id = id,
+              freq_mhz = freq_mhz,
+              mod = mod_str,
+              on = (ok2 and on_raw) and true or false,
+            }
+          end
+        end
+      end
+    end
+  end
+  table.sort(radios, function(a, b)
+    if a.on ~= b.on then return a.on end
+    return a.dev_id < b.dev_id
+  end)
+  local top = {}
+  for i = 1, math.min(4, #radios) do top[i] = radios[i] end
+  radio_scan_cache = {session = state.session, expires = now + 1.0, value = top}
+  return top
+end
+
+local function write_radio_messages_file()
+  local rf = io.open(radio_msg_path .. '.tmp', 'w')
+  if not rf then return end
+  rf:write('1\t', state.session, '\n')
+  for _, m in ipairs(radio_messages) do
+    rf:write(string.format('%.1f\t%s\t%s\n', m.t, m.src, m.text))
+  end
+  rf:close()
+  local rm_r = os.remove(radio_msg_path)
+  if rm_r or not (lfs and lfs.attributes and lfs.attributes(radio_msg_path, 'mode')) then
+    os.rename(radio_msg_path .. '.tmp', radio_msg_path)
+  end
+end
+
+local function record_radio_message(source, msg, subtitles)
+  local body = (type(msg) == 'string' and msg ~= '') and msg
+    or (type(subtitles) == 'string' and subtitles or nil)
+  if type(body) ~= 'string' then return end
+  local text = clean(body):gsub('\t', ' '):gsub('%s+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+  if text == '' then return end
+  text = text:sub(1, 220)
+  local mt = api.getModelTime()
+  local ts = finite(mt) and mt or 0.0
+  radio_messages[#radio_messages + 1] = {t = ts, src = source, text = text}
+  while #radio_messages > 8 do table.remove(radio_messages, 1) end
+  write_radio_messages_file()
+end
+
+local function read_weather(self_data, airfield)
+  local now = api.getRealTime()
+  local out = nil
+  if weather_cache and weather_cache.session == state.session and now < weather_cache.expires then
+    out = weather_cache.value
+  else
+    local w = {}
+    if Export and type(Export.LoGetBasicAtmospherePressure) == 'function' then
+      local okp, mmhg = pcall(Export.LoGetBasicAtmospherePressure)
+      if okp and finite(mmhg) and mmhg > 400 and mmhg < 1000 then
+        w.qnh_inhg = mmhg / 25.4
+        w.qnh_hpa = mmhg * 1.33322387415
+      end
+    end
+    if Export and type(Export.LoGetWindAtPoint) == 'function'
+        and type(self_data) == 'table' and valid_vec3(self_data.Position) then
+      local p = self_data.Position
+      local okw, r1, r2, r3 = pcall(Export.LoGetWindAtPoint, p.x, p.y, p.z, false)
+      local wx, wz = nil, nil
+      if okw then
+        if type(r1) == 'table' then
+          wx, wz = r1.x, r1.z
+        elseif finite(r1) and finite(r3) then
+          wx, wz = r1, r3
+        elseif finite(r1) and finite(r2) then
+          wx, wz = r1, r2
+        end
+      end
+      if finite(wx) and finite(wz) then
+        local spd_mps = math.sqrt(wx * wx + wz * wz)
+        if spd_mps < 0.05 then
+          w.wind_dir_deg = 0.0
+          w.wind_kt = 0.0
+        else
+          w.wind_dir_deg = (math.atan2(-wz, -wx) * 57.2957795) % 360
+          w.wind_kt = spd_mps * 1.94384449
+        end
+      end
+    end
+    weather_cache = {session = state.session, expires = now + 1.0, value = w}
+    out = w
+  end
+  local rwy_hdg, rwy_name = nil, nil
+  if type(airfield) == 'table' and type(airfield.runways) == 'table' then
+    local rw = airfield.runways[1]
+    if type(rw) == 'table' then
+      if finite(rw.edge1x) and finite(rw.edge1y) and finite(rw.edge2x) and finite(rw.edge2y) then
+        rwy_hdg = (math.atan2(rw.edge2y - rw.edge1y, rw.edge2x - rw.edge1x) * 57.2957795) % 360
+      elseif finite(rw.course) then
+        rwy_hdg = (rw.course * 57.2957795) % 360
+      end
+      if type(rw.edge1name) == 'string' and rw.edge1name ~= '' then
+        rwy_name = clean(rw.edge1name):sub(1, 16)
+      end
+    end
+  end
+  return out, rwy_hdg, rwy_name
+end
+
 local function write_flight(f)
   if state.phase ~= 'simulation' or not Export or not Export.LoIsOwnshipExportAllowed then return end
   local allowed, permitted = pcall(Export.LoIsOwnshipExportAllowed)
@@ -863,23 +1336,201 @@ local function write_flight(f)
   flatten('step', {active=flight_step ~= nil,
     remaining_sim_seconds=flight_step and math.max(0,flight_step.until_time-api.getModelTime()) or 0}, 0)
   local self_data, agl_m = nil, nil
-  for _, pair in ipairs(sources) do
-    local name, function_name = pair[1], pair[2]
-    if type(Export[function_name]) == 'function' then
-      local ok, value = pcall(Export[function_name])
-      if ok then
-        if name == 'self' and type(value) == 'table' then self_data = value end
-        if name == 'altitude_agl_m' and finite(value) then agl_m = value end
-        flatten(name, value, 0)
-      end
-    end
-  end
   local world_objs = nil
   if type(Export.LoGetWorldObjects) == 'function' and type(Export.LoIsObjectExportAllowed) == 'function' then
     local oka, allowed_obj = pcall(Export.LoIsObjectExportAllowed)
     if oka and allowed_obj then
       local okw, wo = pcall(Export.LoGetWorldObjects)
       if okw and type(wo) == 'table' then world_objs = wo end
+    end
+  end
+  local cam = read_camera_pose()
+  local self_src = sources[1]
+  if type(Export[self_src[2]]) == 'function' then
+    local oks, sd = pcall(Export[self_src[2]])
+    if oks then
+      if type(sd) == 'table' then self_data = sd end
+      flatten(self_src[1], sd, 0)
+    end
+  end
+  local own_coal = type(self_data) == 'table' and self_data.CoalitionID or nil
+  if cam and count < 400 then
+    local cam_fields = {
+      {'px', string.format('%.3f', cam.p.x)}, {'py', string.format('%.3f', cam.p.y)},
+      {'pz', string.format('%.3f', cam.p.z)},
+      {'xx', string.format('%.6f', cam.x.x)}, {'xy', string.format('%.6f', cam.x.y)},
+      {'xz', string.format('%.6f', cam.x.z)},
+      {'yx', string.format('%.6f', cam.y.x)}, {'yy', string.format('%.6f', cam.y.y)},
+      {'yz', string.format('%.6f', cam.y.z)},
+      {'zx', string.format('%.6f', cam.z.x)}, {'zy', string.format('%.6f', cam.z.y)},
+      {'zz', string.format('%.6f', cam.z.z)},
+    }
+    for _, cf in ipairs(cam_fields) do
+      if count < 400 then
+        f:write('flight.cam.', cf[1], '=', cf[2], '\n')
+        count = count + 1
+      end
+    end
+  end
+  if count < 400 then
+    f:write('flight.cam.menu_open=', tostring(menu_open), '\n')
+    count = count + 1
+  end
+  if cam and count < 400 then
+    local okg, gaze_hits, hostile_gaze = pcall(collect_world_gaze, cam, world_objs, own_coal)
+    if okg and type(gaze_hits) == 'table' then
+      for idx, g in ipairs(gaze_hits) do
+        if count < 400 then
+          f:write('flight.gaze.world.', idx, '=',
+            string.format('%s|%s|%s|%s|%.1f|%.1f|%d|%d|%s|%s',
+              g.name, g.unit_type, g.category, g.coalition,
+              g.range_nm, g.look_deg, g.alt_ft, g.speed_kt,
+              clean_pipe(g.aspect or ''), clean_pipe(g.obj_id or '')), '\n')
+          count = count + 1
+        end
+      end
+    end
+    if okg and type(hostile_gaze) == 'table' then
+      for idx, g in ipairs(hostile_gaze) do
+        if count < 400 then
+          f:write('flight.gaze.hostile.', idx, '=',
+            string.format('%s|%s|%s|%s|%.1f|%.1f|%d|%d|%s|%s',
+              g.name, g.unit_type, g.category, g.coalition,
+              g.range_nm, g.look_deg, g.alt_ft, g.speed_kt,
+              clean_pipe(g.aspect or ''), clean_pipe(g.obj_id or '')), '\n')
+          count = count + 1
+        end
+      end
+    end
+  end
+  for i = 2, #sources do
+    local name, function_name = sources[i][1], sources[i][2]
+    if type(Export[function_name]) == 'function' then
+      local ok, value = pcall(Export[function_name])
+      if ok then
+        if name == 'altitude_agl_m' and finite(value) then agl_m = value end
+        flatten(name, value, 0)
+      end
+    end
+  end
+  if count < 400 and Export then
+    if type(Export.LoGetSightingSystemInfo) == 'function' then
+      local oks, ssi = pcall(Export.LoGetSightingSystemInfo)
+      if oks and type(ssi) == 'table' then
+        if ssi.radar_on ~= nil and count < 400 then
+          f:write('flight.radar.on=', tostring(ssi.radar_on), '\n'); count = count + 1
+        end
+        if type(ssi.PRF) == 'table' and ssi.PRF.current and count < 400 then
+          f:write('flight.radar.prf=', clean(ssi.PRF.current), '\n'); count = count + 1
+        end
+        if finite(ssi.scale) and count < 400 then
+          f:write('flight.radar.scale_m=', string.format('%.0f', ssi.scale), '\n'); count = count + 1
+        end
+        if type(ssi.ScanZone) == 'table' then
+          if finite(ssi.ScanZone.azimuth) and count < 400 then
+            f:write('flight.radar.scan_az_deg=', string.format('%.1f', ssi.ScanZone.azimuth * 57.2957795), '\n'); count = count + 1
+          end
+          if finite(ssi.ScanZone.elevation) and count < 400 then
+            f:write('flight.radar.scan_elev_deg=', string.format('%.1f', ssi.ScanZone.elevation * 57.2957795), '\n'); count = count + 1
+          end
+        end
+        if type(ssi.TDC) == 'table' and finite(ssi.TDC.x) and finite(ssi.TDC.y) and count < 400 then
+          f:write('flight.radar.tdc=', string.format('%.3f,%.3f', ssi.TDC.x, ssi.TDC.y), '\n'); count = count + 1
+        end
+        if ssi.LaunchAuthorized ~= nil and count < 400 then
+          f:write('flight.radar.launch_auth=', tostring(ssi.LaunchAuthorized), '\n'); count = count + 1
+        end
+      end
+    end
+    if type(Export.LoGetLockedTargetInformation) == 'function' then
+      local okl, locked = pcall(Export.LoGetLockedTargetInformation)
+      if okl and type(locked) == 'table' then
+        local lc = 0
+        for _, t in ipairs(locked) do
+          if type(t) == 'table' then
+            lc = lc + 1
+            if lc <= 4 and count < 400 then
+              local dist_nm = finite(t.distance) and (t.distance / 1852.0) or 0.0
+              local fim = finite(t.fim) and (t.fim * 57.2957795) or 0.0
+              local fin = finite(t.fin) and (t.fin * 57.2957795) or 0.0
+              local spd = 0
+              if type(t.velocity) == 'table' and finite(t.velocity.x) and finite(t.velocity.z) then
+                spd = math.floor(math.sqrt(t.velocity.x * t.velocity.x + t.velocity.z * t.velocity.z) * 1.9438445 + 0.5)
+              end
+              local fl = type(t.flags) == 'number' and tostring(t.flags) or ''
+              f:write('flight.radar.locked.', lc, '=',
+                string.format('%s|%.1f|%.1f|%.1f|%d|%s',
+                  clean_pipe(tostring(t.ID or '')), dist_nm, fim, fin, spd, fl), '\n')
+              count = count + 1
+            end
+          end
+        end
+        if count < 400 then
+          f:write('flight.radar.locked_count=', lc, '\n'); count = count + 1
+        end
+      end
+    end
+    if type(Export.LoGetTargetInformation) == 'function' then
+      local okt, trks = pcall(Export.LoGetTargetInformation)
+      if okt and type(trks) == 'table' and count < 400 then
+        local tc = 0
+        for _, _ in ipairs(trks) do tc = tc + 1 end
+        f:write('flight.radar.track_count=', tc, '\n'); count = count + 1
+      end
+    end
+  end
+  if count < 400 then
+    local okrad, radios = pcall(scan_cockpit_radios)
+    if okrad and type(radios) == 'table' then
+      for idx, r in ipairs(radios) do
+        if count < 400 then
+          f:write('flight.radios.', idx, '=',
+            string.format('%d|%.3f|%s|%s', r.dev_id, r.freq_mhz, r.mod, tostring(r.on)), '\n')
+          count = count + 1
+        end
+      end
+    end
+  end
+  if #radio_messages > 0 and count < 400 then
+    local emitted = 0
+    for idx = #radio_messages, 1, -1 do
+      if emitted >= 3 or count >= 400 then break end
+      local m = radio_messages[idx]
+      emitted = emitted + 1
+      f:write('flight.radio_msg.', emitted, '=',
+        string.format('%.1f|%s|%s', m.t, m.src, clean_pipe(m.text):sub(1, 140)), '\n')
+      count = count + 1
+    end
+  end
+  local ok_af, airfield = pcall(nearest_airfield, self_data)
+  local af_val = ok_af and airfield or nil
+  if count < 400 then
+    local okwx, wx, rwy_hdg, rwy_name = pcall(read_weather, self_data, af_val)
+    if okwx and type(wx) == 'table' then
+      if finite(wx.qnh_inhg) and count < 400 then
+        f:write('flight.weather.qnh_inhg=', string.format('%.2f', wx.qnh_inhg), '\n')
+        count = count + 1
+      end
+      if finite(wx.qnh_hpa) and count < 400 then
+        f:write('flight.weather.qnh_hpa=', string.format('%.1f', wx.qnh_hpa), '\n')
+        count = count + 1
+      end
+      if finite(wx.wind_dir_deg) and count < 400 then
+        f:write('flight.weather.wind_dir_deg=', string.format('%.0f', wx.wind_dir_deg), '\n')
+        count = count + 1
+      end
+      if finite(wx.wind_kt) and count < 400 then
+        f:write('flight.weather.wind_kt=', string.format('%.1f', wx.wind_kt), '\n')
+        count = count + 1
+      end
+      if finite(rwy_hdg) and count < 400 then
+        f:write('flight.weather.runway_hdg_deg=', string.format('%.0f', rwy_hdg), '\n')
+        count = count + 1
+      end
+      if type(rwy_name) == 'string' and rwy_name ~= '' and count < 400 then
+        f:write('flight.weather.runway_name=', rwy_name, '\n')
+        count = count + 1
+      end
     end
   end
   if agl_m == nil or agl_m <= 3000 then
@@ -894,8 +1545,7 @@ local function write_flight(f)
       end
     end
   end
-  local ok, airfield = pcall(nearest_airfield, self_data)
-  if ok then flatten('nearest_airfield', airfield, 0) end
+  if ok_af then flatten('nearest_airfield', airfield, 0) end
   if type(Export.LoGetSnares) == 'function' then
     local oks, sn = pcall(Export.LoGetSnares)
     if oks and type(sn) == 'table' then
@@ -1524,10 +2174,112 @@ local function poll()
   end
 end
 
+local function refresh_indicators_file()
+  if state.phase ~= "simulation" or not Export or type(Export.LoIsOwnshipExportAllowed) ~= "function" then
+    return
+  end
+  local oka, allowed = pcall(Export.LoIsOwnshipExportAllowed)
+  if not oka or not allowed then return end
+  local out_parts = {}
+  local total = 0
+  if net and type(net.dostring_in) == "function" then
+    local script = [[
+      local function compact_ind(raw)
+        local out = {}
+        local last_key = nil
+        for ln in raw:gmatch('[^\r\n]+') do
+          local s = ln:match('^%s*(.-)%s*$')
+          if s ~= '' and not s:match('^%-+$') and s ~= 'children are {' and s ~= '}' then
+            if last_key == nil then
+              last_key = s
+            elseif s:find('_', 1, true) or s:find('Placeholder', 1, true) or s:find('Origin', 1, true) then
+              last_key = s
+            else
+              out[#out + 1] = last_key .. '=' .. s
+              last_key = nil
+            end
+          end
+        end
+        return table.concat(out, '\n')
+      end
+      local res = {}
+      if type(list_indication) == 'function' then
+        for id = 0, 10 do
+          local ok, txt = pcall(list_indication, id)
+          if ok and type(txt) == 'string' and #txt > 0 then
+            local c = compact_ind(txt)
+            if #c > 0 then
+              res[#res + 1] = '[IND ' .. tostring(id) .. ']\n' .. c:sub(1, 3500)
+            end
+          end
+        end
+      end
+      if type(list_cockpit_params) == 'function' then
+        local okp, ptxt = pcall(list_cockpit_params)
+        if okp and type(ptxt) == 'string' and #ptxt > 0 then
+          local keep = {}
+          for ln in ptxt:gmatch('[^\r\n]+') do
+            local low = ln:lower()
+            if low:find('radar', 1, true) or low:find('elev', 1, true)
+                or low:find('tws', 1, true) or low:find('rws', 1, true)
+                or low:find('stt', 1, true) or low:find('lock', 1, true)
+                or low:find('tdc', 1, true) or low:find('wcs', 1, true)
+                or low:find('fcr', 1, true) or low:find('wpn', 1, true)
+                or low:find('weap', 1, true) or low:find('hmd', 1, true)
+                or low:find('master', 1, true) or low:find('range', 1, true)
+                or low:find('td_box', 1, true) or low:find('td_alt', 1, true) then
+              keep[#keep + 1] = ln:sub(1, 140)
+              if #keep >= 64 then break end
+            end
+          end
+          if #keep > 0 then
+            res[#res + 1] = '[PARAMS]\n' .. table.concat(keep, '\n')
+          end
+        end
+      end
+      return table.concat(res, '\n')
+    ]]
+    local ok, body = pcall(net.dostring_in, "export", script)
+    if ok and type(body) == "string" and #body > 0 then
+      out_parts[#out_parts + 1] = body:sub(1, 22000)
+      total = #out_parts[1]
+    end
+  end
+  if total == 0 and type(Export.list_indication) == "function" then
+    for id = 0, 10 do
+      local oki, txt = pcall(Export.list_indication, id)
+      if oki and type(txt) == "string" and #txt > 0 and total < 14000 then
+        local seg = "[IND " .. tostring(id) .. "]\n" .. txt:sub(1, 2000)
+        out_parts[#out_parts + 1] = seg
+        total = total + #seg
+      end
+    end
+  end
+  local tmp = indicators_path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return end
+  f:write("session=", clean(state.session), "\n")
+  f:write("aircraft=", clean(state.aircraft), "\n")
+  f:write("model_time=", tostring(api.getModelTime()), "\n")
+  if #out_parts > 0 then
+    f:write(table.concat(out_parts, "\n"), "\n")
+  end
+  f:close()
+  os.remove(indicators_path)
+  os.rename(tmp, indicators_path)
+end
+
 local function reset_session_state(clear_step, phase)
   binding_catalogues, releases, missile_tracks = {}, {}, {}
+  gaze_tracks = {}
   radio_queue, eject_queue, carrier_track, airfield_cache = nil, nil, nil, nil
+  radio_scan_cache, weather_cache = nil, nil
+  radio_messages = {}
+  last_cam_udp = -1
+  cam_fov_failed = false
+  if cam_udp_sock == nil then cam_udp_init_tried = false end
   next_tac_poll = 0
+  next_ind_poll = 0
   if clear_step then flight_step = nil end
   clear_active_highlight()
   generation = generation + 1
@@ -1543,6 +2295,10 @@ end
 local cb = {}
 function cb.onSimulationFrame()
   local now = api.getRealTime()
+  if state.phase == "simulation" and (now < last_cam_udp or (now - last_cam_udp) >= 0.016) then
+    last_cam_udp = now
+    pcall(emit_camera_udp, now)
+  end
   if state.phase == "simulation" and now >= next_ac_check then
     next_ac_check = now + 0.25
     local ok, data = false, nil
@@ -1566,6 +2322,10 @@ function cb.onSimulationFrame()
     next_tac_poll = now + 0.5
     pcall(refresh_tactical_file)
   end
+  if state.phase == "simulation" and not api.getPause() and now >= next_ind_poll then
+    next_ind_poll = now + 0.25
+    pcall(refresh_indicators_file)
+  end
   if now < next_poll then return end
   next_poll = now + 0.25
   local ok, err = pcall(poll)
@@ -1573,6 +2333,7 @@ function cb.onSimulationFrame()
   pcall(write_status)
 end
 function cb.onMissionLoadBegin()
+  menu_open = true
   reset_session_state(true, "loading")
   next_poll = 0
   pcall(write_status)
@@ -1580,13 +2341,64 @@ end
 function cb.onMissionLoadEnd() state.phase = "loaded"; state.mission = api.getMissionName(); pcall(write_status) end
 function cb.onSimulationStart()
   state.phase = "simulation"
+  menu_open = false
+  last_cam_udp = -1
+  cam_fov_failed = false
+  if cam_udp_sock == nil then cam_udp_init_tried = false end
   next_ac_check = 0
   next_tac_poll = 0
+  next_ind_poll = 0
   pcall(write_status)
 end
 function cb.onSimulationStop()
+  menu_open = true
   reset_session_state(true, "menu")
   pcall(write_status)
+end
+local function flush_menu_state()
+  pcall(write_status)
+  local okr, rt = pcall(api.getRealTime)
+  pcall(emit_camera_udp, okr and finite(rt) and rt or 0)
+end
+function cb.onSimulationPause()
+  flush_menu_state()
+end
+function cb.onSimulationResume()
+  menu_open = false
+  flush_menu_state()
+end
+function cb.onShowGameMenu(show)
+  if type(show) == "boolean" then
+    menu_open = show
+  else
+    menu_open = true
+  end
+  flush_menu_state()
+end
+function cb.onShowBriefing(show)
+  if type(show) == "boolean" then
+    menu_open = show
+  else
+    menu_open = true
+  end
+  flush_menu_state()
+end
+function cb.onShowPool(show)
+  if type(show) == "boolean" then
+    menu_open = show
+  else
+    menu_open = true
+  end
+  flush_menu_state()
+end
+function cb.onRadioMessage(msg, _duration, subtitles, _sub_duration)
+  pcall(record_radio_message, "radio", msg, subtitles)
+end
+function cb.onTriggerMessage(msg, _duration, _clear_view)
+  pcall(record_radio_message, "trigger", msg, nil)
+end
+function cb.onChatMessage(msg, _from_id)
+  pcall(record_radio_message, "chat", msg, nil)
 end
 api.setUserCallbacks(cb)
 pcall(write_status)

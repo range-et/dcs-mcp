@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "parse_indicators_radar_state",
+  "intent": "Parse compact cross-module DCS cockpit indicators.txt text into normalized radar power, mode, range scale, visibility, lock, weapon, and master arm fields.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=44 lines total (compact expressions, no verbose comments!), ZERO imports in body (Any is already in scope). Signature: def parse_indicators_radar_state(text: str) -> dict[str, Any]:. out: dict[str, Any] = {}; if not text.strip(): return out. Parse `kv: dict[str, str] = {}` by splitting each non-empty line on `'='` (or `':'` if `'='` not in line and not starting with `'['`), ignoring `'session'`, `'aircraft'`, `'model_time'`. (1) `op = kv.get('Radar_operating_condition', '').upper()`: if op in ('OPR', 'STBY', 'OFF'): out['power'] = op.lower(); out['radar_page_visible'] = True. (2) `rm = kv.get('Radar_mode', '').upper()`: if rm: out['mode'] = rm; out['radar_page_visible'] = True; (if rm in ('STT', 'PDSTT', 'PSTT'): out['locked'] = True). (3) `rscale = kv.get('RadarRange_VS_scaleMax', '')`: if rscale.isdigit() and int(rscale) in (5, 10, 20, 25, 40, 50, 80, 100, 160, 200, 400): out['range_scale_nm'] = int(rscale); out['radar_page_visible'] = True. (4) `ma = kv.get('Master_Arm_Status', '').upper()`: if ma in ('ARM', 'SAFE', 'SIM'): out['master_arm'] = ma. (5) If `kv.get('HMD_IN_AA_Aim9Locked', '').startswith('1')` or `kv.get('HMD_IN_WINDOW_8_TARGET_DESIGNATED', '').startswith('1')`: out['locked'] = True. If `kv.get('HMD_IN_FCR_AA_AIM120_ACT', '').startswith('1')`: out['active_weapon'] = 'AIM-120'. Elif `kv.get('HMD_IN_AIM7_SEEKER_SHOW', '').startswith('1')`: out['active_weapon'] = 'AIM-7'. Elif `kv.get('HMD_IN_AA_Aim9Locked', '').startswith('1')`: out['active_weapon'] = 'AIM-9'. Parse float `kv.get('HMD_IN_AA_TD_ALTITUDE', '')` in try/except ValueError: if `val > 1.0`: out['locked_alt_ft'] = round(val). (6) If `'mode'` not in out: for k, v in kv.items(): vu = v.upper(); kl = k.lower(); if ('fcr' in kl or 'rdr' in kl or 'radar' in kl) and vu in ('TWS', 'RWS', 'ACM', 'STT', 'NO RAD'): out['mode'] = 'NO_RAD' if vu == 'NO RAD' else vu; out['radar_page_visible'] = True; break. Return out.",
+  "check": [
+    "def test_parse_indicators_radar_state():",
+    "    sample = '[IND 3]\\nRadarRange_VS_scaleMax=80\\nRadar_mode=RWS\\nRadar_operating_condition=OPR\\n[IND 2]\\nMaster_Arm_Status=ARM\\n[PARAMS]\\nHMD_IN_FCR_AA_AIM120_ACT:1.000000\\nHMD_IN_AA_TD_ALTITUDE:15200.0\\n'",
+    "    r = parse_indicators_radar_state(sample)",
+    "    assert r['power'] == 'opr' and r['mode'] == 'RWS' and r['range_scale_nm'] == 80",
+    "    assert r['radar_page_visible'] is True and r['master_arm'] == 'ARM'",
+    "    assert r['active_weapon'] == 'AIM-120' and r['locked_alt_ft'] == 15200",
+    "    assert parse_indicators_radar_state('') == {}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/parse_indicators_radar_state",
+    "state": "passed",
+    "timestamp": 1798622982795,
+    "sourceHash": "sha256:b3172520d15d20b406fcad667ea8aa82384d750740eb519e6405548effeb86e5",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "parse_indicators_radar_state.py",
+  "codeHash": "sha256:b3172520d15d20b406fcad667ea8aa82384d750740eb519e6405548effeb86e5"
+}

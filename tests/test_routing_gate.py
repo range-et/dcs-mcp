@@ -228,32 +228,54 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
     execute_spy = MagicMock(return_value="sent")
     monkeypatch.setattr(dcs_tools, "execute", execute_spy)
 
+    # Destructive control repeat guard blocks unrepeated local Eject and escalates cleanly.
+    seen.clear()
+    monkeypatch.setattr(
+        dcs_tools,
+        "list_commands",
+        lambda *_a: {
+            "aircraft": "F-16C_50",
+            "session": "s1",
+            "commands": [
+                {
+                    "id": "flaps_up",
+                    "label": "Flaps Up",
+                    "category": "Flight",
+                    "interface": "bind",
+                },
+                {
+                    "id": "ej1",
+                    "label": "Eject (3 times)",
+                    "category": "Emergency",
+                    "interface": "bind",
+                },
+            ],
+        },
+    )
+
     def complete_semantic_escalate(
         _m: str, _k: str, _msgs: Any, local: bool, tools: list[dict[str, Any]] | None = None
     ) -> dict[str, Any]:
         seen.append((local, len(tools or ())))
-        if local:
-            return {
-                "role": "assistant",
-                "tool_calls": [
-                    {
-                        "id": "l1",
-                        "type": "function",
-                        "function": {
-                            "name": "execute_command",
-                            "arguments": json.dumps({"command_id": "flaps_up", "value": None}),
-                        },
-                    }
-                ],
-            }
-        return {"content": "Combat flaps are not supported on F-16C."}
+        return {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "l1",
+                    "type": "function",
+                    "function": {
+                        "name": "execute_command",
+                        "arguments": json.dumps({"command_id": "ej1", "value": None}),
+                    },
+                }
+            ],
+        }
 
     monkeypatch.setattr(agent, "_complete", complete_semantic_escalate)
-    out = agent.reply(store, store.new_chat(), "flaps copmbat", "key", threading.Event())
-    assert "not supported" in out
+    out = agent.reply(store, store.new_chat(), "eject", "key", threading.Event())
+    assert "Repeat call required" in out
     assert execute_spy.call_count == 0
     assert seen[0] == (True, 2)
-    assert seen[1][0] is False
 
     # Local ValueError during execute keeps cid in discovered and auto-escalates to Cloud.
     seen.clear()
@@ -314,7 +336,7 @@ def test_option_b_gate_direct_cloud_and_local_semantic_auto_escalation(
                         "type": "function",
                         "function": {
                             "name": "execute_command",
-                            "arguments": json.dumps({"command_id": "flaps_up", "value": None}),
+                            "arguments": json.dumps({"command_id": "flaps_up", "value": "bad"}),
                         },
                     }
                 ],

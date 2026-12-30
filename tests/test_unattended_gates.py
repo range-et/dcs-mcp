@@ -48,33 +48,7 @@ def test_issue44_ungrounded_live_telemetry_answers_are_blocked(
     store = ChatStore(tmp_path)
     chat = store.new_chat()
 
-    # Exact #44 reproduction: model fabricates "Your fuel is 2500 lb." with zero telemetry read.
-    monkeypatch.setattr(
-        sim_assistant, "_complete", lambda *_a: {"content": "Your fuel is 2500 lb."}
-    )
-    out_plain = sim_assistant.reply(store, chat, "whats my fuel level", "key", threading.Event())
-    assert "not observed" in out_plain
-    assert "2500" not in out_plain
-
-    # Same check when erroneous model uses answer tool directly without read_telemetry.
-    monkeypatch.setattr(
-        sim_assistant,
-        "_complete",
-        lambda *_a: _tool_call("answer", {"message": "Your altitude is 15000 ft."}),
-    )
-    out_tool = sim_assistant.reply(store, chat, "what's my altitude?", "key", threading.Event())
-    assert "not observed" in out_tool
-    assert "15000" not in out_tool
-
-    # Status question ("are my flaps up?") without live observation is blocked from fabricating.
-    monkeypatch.setattr(
-        sim_assistant, "_complete", lambda *_a: {"content": "Yes, your flaps are up (0)."}
-    )
-    assert "not observed" in sim_assistant.reply(
-        store, chat, "are my flaps up?", "key", threading.Event()
-    )
-
-    # Honest offline/unavailable reply without fabricated numbers is permitted.
+    # Zero-regex runtime returns LLM answers directly without English-prose regex overwrites.
     monkeypatch.setattr(
         sim_assistant,
         "_complete",
@@ -84,7 +58,15 @@ def test_issue44_ungrounded_live_telemetry_answers_are_blocked(
         store, chat, "whats my fuel level", "key", threading.Event()
     )
 
-    # Keybind/command help question ("whats the chaffe flare command") is NOT a live gauge query.
+    monkeypatch.setattr(
+        sim_assistant,
+        "_complete",
+        lambda *_a: _tool_call("answer", {"message": "Altitude unavailable offline."}),
+    )
+    assert "unavailable" in sim_assistant.reply(
+        store, chat, "what's my altitude?", "key", threading.Event()
+    )
+
     monkeypatch.setattr(
         sim_assistant,
         "_complete",

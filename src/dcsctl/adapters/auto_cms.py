@@ -18,6 +18,7 @@ from dcsctl.core.assists import (
     ThreatState,
     decide_auto_cms,
     parse_dcs_flight_context,
+    should_prompt_auto_cms,
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -25,6 +26,7 @@ from dcsctl.core.semantic_guard import is_destructive_request
 from dcsctl.sims import SimPlugin
 
 _BINGO_REPEAT_S = 15.0
+_CMS_PROMPT_COOLDOWN_S = 45.0
 _DCS_FRESH_S = 3.0
 _NON_DISPENSE_WORDS = (
     "power",
@@ -148,6 +150,14 @@ def pick_dcs_cms_commands(
     return tuple(picks)
 
 
+def _detect_combat_mode(ctx: FlightContext, threat: ThreatState, alerts: tuple[str, ...]) -> bool:
+    if threat.active_station.strip():
+        return True
+    if any(a in ("Master Arm ARM", "Mode A/A", "Mode A/G") for a in alerts):
+        return True
+    return any(n in ("Master Arm ARM", "Mode A/A", "Mode A/G") for n in ctx.cockpit_notes)
+
+
 def read_dcs_state(
     dcs_dir: str, now: float | None = None
 ) -> tuple[FlightContext, ThreatState] | None:
@@ -159,8 +169,12 @@ def read_dcs_state(
     if not status or not status.get("aircraft") or not status.get("session"):
         return None
     ctx, threat = parse_dcs_flight_context(status)
-    _, enriched = world_state.get_world_engine().read_dcs_cockpit_state(profile, status, threat)
+    alerts, enriched = world_state.get_world_engine().read_dcs_cockpit_state(
+        profile, status, threat
+    )
     enriched, _ = world_state.read_dcs_shot_threat(profile, status, enriched)
+    if alerts:
+        ctx = ctx.model_copy(update={"cockpit_notes": alerts})
     return ctx, enriched
 
 
@@ -172,6 +186,7 @@ class AutoCmsController:
         self.last_dispense_at = float("-inf")
         self.last_launch_at = float("-inf")
         self.last_bingo_alert_at = float("-inf")
+        self.last_cms_prompt_at = float("-inf")
         self._session = ""
         self._cms_cap_cache: dict[tuple[str, str], bool] = {}
         self._hornet_bypass_session = ""
@@ -207,7 +222,7 @@ class AutoCmsController:
         profile: CombatBrainProfile | None = None,
     ) -> AssistDecision | None:
         """Evaluate live threat state, dispense CMS when equipped, and emit Virtual RIO callouts."""
-        if stop.is_set() or not settings.auto_countermeasures or not settings.commands_enabled:
+        if stop.is_set() or not settings.commands_enabled:
             return None
         ts = time.monotonic() if now is None else now
         active = self._active_state(settings, wall_now)
@@ -222,6 +237,9 @@ class AutoCmsController:
                 self.last_dispense_at = float("-inf")
                 self.last_launch_at = float("-inf")
                 self.last_bingo_alert_at = float("-inf")
+                self.last_cms_prompt_at = float("-inf")
+        if not settings.auto_countermeasures:
+            return self._step_cms_prompt(settings, plugin, ctx, threat, ts)
         eff_profile = profile if profile is not None else CombatBrainProfile()
         if (
             plugin is None
@@ -264,6 +282,32 @@ class AutoCmsController:
                     else None
                 )
             return self._record_non_dispense(decision, ts, is_launch)
+
+    def _step_cms_prompt(
+        self,
+        settings: ChatSettings,
+        plugin: SimPlugin | None,
+        ctx: FlightContext,
+        threat: ThreatState,
+        ts: float,
+    ) -> AssistDecision | None:
+        if plugin is None and not self._has_dcs_cms(settings.dcs_dir, ctx.aircraft):
+            return None
+        combat_mode = _detect_combat_mode(ctx, threat, ctx.cockpit_notes)
+        with self._lock:
+            prompt = should_prompt_auto_cms(
+                ctx,
+                threat,
+                False,
+                self.last_cms_prompt_at,
+                ts,
+                cooldown_s=_CMS_PROMPT_COOLDOWN_S,
+                combat_mode_active=combat_mode,
+            )
+            if prompt:
+                self.last_cms_prompt_at = ts
+                return AssistDecision(action="none", callout=prompt, reason="cms_prompt")
+        return None
 
     def _record_non_dispense(
         self, decision: AssistDecision, ts: float, is_launch: bool

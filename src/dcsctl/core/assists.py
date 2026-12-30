@@ -419,3 +419,30 @@ def parse_dcs_threat_state(status: dict[str, str]) -> ThreatState:
         chaff_count=int(nums['flight.snares.chaff']) if 'flight.snares.chaff' in nums else None,
         flare_count=int(nums['flight.snares.flare']) if 'flight.snares.flare' in nums else None
     )
+
+
+# slate: nodes/dcsctl/core/assists/should_prompt_auto_cms
+# intent: Decide whether Joker should proactively ask the pilot to enable Auto-CMS when Auto-CMS is currently disabled and the pilot is spiked, under missile launch, or enters combat mode.
+# contract: Keep <= 26 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def should_prompt_auto_cms(context: FlightContext, threat: ThreatState, auto_cms_enabled: bool, last_prompt_at: float, now: float, cooldown_s: float = 45.0, combat_mode_active: bool = False) -> str:. If auto_cms_enabled or context.paused or context.multiplayer or not context.airborne: return ''. If now - last_prompt_at < cooldown_s: return ''. If threat.chaff_count == 0 and threat.flare_count == 0: return ''. If threat.missile_launch or threat.ir_threat: return 'Missile launch — Auto-CMS is off. Want me to enable Auto-CMS?'. If threat.radar_lock: return 'Spiked — Auto-CMS is off. Want me to enable Auto-CMS?'. If combat_mode_active: return 'Combat mode active — want me to enable Auto-CMS?'. Return ''.
+def should_prompt_auto_cms(
+    context: FlightContext,
+    threat: ThreatState,
+    auto_cms_enabled: bool,
+    last_prompt_at: float,
+    now: float,
+    cooldown_s: float = 45.0,
+    combat_mode_active: bool = False,
+) -> str:
+    if auto_cms_enabled or context.paused or context.multiplayer or not context.airborne:
+        return ''
+    if now - last_prompt_at < cooldown_s:
+        return ''
+    if threat.chaff_count == 0 and threat.flare_count == 0:
+        return ''
+    if threat.missile_launch or threat.ir_threat:
+        return 'Missile launch — Auto-CMS is off. Want me to enable Auto-CMS?'
+    if threat.radar_lock:
+        return 'Spiked — Auto-CMS is off. Want me to enable Auto-CMS?'
+    if combat_mode_active:
+        return 'Combat mode active — want me to enable Auto-CMS?'
+    return ''

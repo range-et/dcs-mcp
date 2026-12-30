@@ -1,0 +1,60 @@
+{
+  "slate": 3,
+  "name": "_resolve_model_files",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Locate tokens.txt and encoder/decoder/joiner ONNX files (preferring INT8 weights) inside the configured or default Sherpa-ONNX model directory.",
+  "contract": "<= 28 lines, ZERO imports (os, sys, Path in scope). base = self._model_dir; if base is None: env_dir = os.environ.get('DCSCTL_SHERPA_MODEL_DIR', '').strip(); base = Path(env_dir) if env_dir else (Path.home() / 'AppData' / 'Local' / 'dcsctl' / 'models' / 'stt' if sys.platform == 'win32' else Path.home() / '.local' / 'share' / 'dcsctl' / 'models' / 'stt'). sub = base / model_name; search = sub if sub.is_dir() else base. If not search.is_dir(): return None. tokens = search / 'tokens.txt'; if not tokens.is_file(): return None. Helper pick(prefix): candidates = sorted(search.glob(f'{prefix}*.onnx'), key=lambda p: (0 if 'int8' in p.name.lower() else 1, p.name)); return candidates[0] if candidates else None. Find encoder, decoder, joiner; if any is None: return None. Return (str(tokens), str(encoder), str(decoder), str(joiner)).",
+  "check": [
+    "def test__resolve_model_files(monkeypatch):",
+    "    from pathlib import Path",
+    "    import tempfile",
+    "    import os",
+    "    import sys",
+    "",
+    "    # Mock model directory structure",
+    "    with tempfile.TemporaryDirectory() as tmpdir:",
+    "        base = Path(tmpdir)",
+    "        model_dir = base / 'test_model'",
+    "        model_dir.mkdir()",
+    "        (model_dir / 'tokens.txt').write_text('a b c\\n')",
+    "        (model_dir / 'encoder_int8.onnx').write_bytes(b'')",
+    "        (model_dir / 'decoder_int8.onnx').write_bytes(b'')",
+    "        (model_dir / 'joiner_int8.onnx').write_bytes(b'')",
+    "",
+    "        # Mock _model_dir",
+    "        class MockTranscriber:",
+    "            def __init__(self):",
+    "                self._model_dir = base",
+    "            _resolve_model_files =SherpaOnnxTranscriber._resolve_model_files.__get__(None, SherpaOnnxTranscriber)",
+    "",
+    "        obj = MockTranscriber()",
+    "        result = obj._resolve_model_files('test_model')",
+    "        assert result is not None",
+    "        tokens, enc, dec, join = result",
+    "        assert 'tokens.txt' in tokens",
+    "        assert 'encoder_int8.onnx' in enc",
+    "        assert 'decoder_int8.onnx' in dec",
+    "        assert 'joiner_int8.onnx' in join"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/_resolve_model_files",
+    "state": "passed",
+    "timestamp": 1798596041635,
+    "sourceHash": "sha256:54b54df6ed35ceb78c82edf62762689f43bd025b2e0ac8db0f80e73a6a526b0f",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import os",
+    "from pathlib import Path",
+    "import sys"
+  ],
+  "codeFile": "_resolve_model_files.py",
+  "codeHash": "sha256:54b54df6ed35ceb78c82edf62762689f43bd025b2e0ac8db0f80e73a6a526b0f"
+}

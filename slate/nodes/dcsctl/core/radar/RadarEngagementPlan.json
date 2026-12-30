@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "RadarEngagementPlan",
+  "kind": "class",
+  "intent": "State-delta radar engagement plan comparing live RadarState against desired target geometry, weapon class, mode, range scale, and elevation.",
+  "contract": "Immutable StrictModel for RadarEngagementPlan.",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarTargetSpec"
+  ],
+  "codeFile": "RadarEngagementPlan.py",
+  "codeHash": "sha256:5dc6e97ed82a527644165e0b2a34335891ab749d8d3103a5eeac18db2a5e99ca"
+}

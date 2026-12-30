@@ -39,6 +39,12 @@
     },
     {
       "code": "assert check_action_grounding('why we locked onto a friendly target', 'Your radar locked onto a friendly F-14.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('stop chaffing', 'Auto countermeasures are off; manual chaff and flare release stopped.', False).startswith('No cockpit command')"
+    },
+    {
+      "code": "assert check_action_grounding('stop auto CMSing', 'Master Arm is OFF.', False).startswith('No cockpit command')"
     }
   ],
   "check": [
@@ -50,8 +56,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_action_grounding",
     "state": "passed",
-    "timestamp": 1798521355616,
-    "sourceHash": "sha256:c2b63cc3edbaaf1a6cf715840b0343c6436a18ef97991566c2e9678a834f4cae",
+    "timestamp": 1798593953347,
+    "sourceHash": "sha256:ec285f9218a775ea119ce3a3ca47cc94088f0c03ca1d3ed92d52d81f879f6ee9",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -65,5 +71,5 @@
     "import re"
   ],
   "codeFile": "check_action_grounding.py",
-  "codeHash": "sha256:c2b63cc3edbaaf1a6cf715840b0343c6436a18ef97991566c2e9678a834f4cae"
+  "codeHash": "sha256:ec285f9218a775ea119ce3a3ca47cc94088f0c03ca1d3ed92d52d81f879f6ee9"
 }

@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "RadarState",
+  "kind": "class",
+  "intent": "Uniform cross-module aircraft radar and sensor state synthesized from Export.lua, cockpit indicators, and DCS-BIOS.",
+  "contract": "Immutable StrictModel for RadarState.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "RadarState.py",
+  "codeHash": "sha256:07753799021fa59d4f7f03c34dd39b07ae088a55cbe3389ad0ff8b7efdbca147"
+}

@@ -1,7 +1,7 @@
 def _classify_guarded_kind(user_text: str, control_label: str = '', control_value: Any = None) -> tuple[str, str, str]:
     u = user_text.lower().strip()
     u = re.sub(r'\bfox[\s-]*(?:one|1)\b', 'fox1', u)
-    u = re.sub(r'\bfox[\s-]*(?:two|to|too|2)\b', 'fox2', u)
+    u = re.sub(r'\bfox[\s-]*(?:two|2)\b', 'fox2', u)
     u = re.sub(r'\bfox[\s-]*(?:three|3)\b', 'fox3', u)
     lbl = control_label.lower().strip()
     is_zero = control_value in (0, 0.0, '0', False)

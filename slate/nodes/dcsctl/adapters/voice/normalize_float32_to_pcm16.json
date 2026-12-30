@@ -1,0 +1,45 @@
+{
+  "slate": 3,
+  "name": "normalize_float32_to_pcm16",
+  "intent": "Apply quiet-mic peak normalization to mono float32 samples and pack into little-endian 16-bit PCM bytes.",
+  "contract": "Pure deterministic helper, <= 18 lines, ZERO imports (Sequence and struct are in imports). If not samples: return b''. peak = max(abs(float(v)) for v in samples). gain = min(max_gain, target_peak / peak) if 0.002 < peak < 0.25 else 1.0. Convert each sample v: scaled = max(-1.0, min(1.0, float(v) * gain)), i16 = max(-32768, min(32767, round(scaled * 32767.0))). Return struct.pack(f'<{len(samples)}h', *ints).",
+  "cases": [
+    "normalize_float32_to_pcm16([]) == b''",
+    "len(normalize_float32_to_pcm16([0.0, 0.5, -0.5])) == 6",
+    "normalize_float32_to_pcm16([0.0, 0.0]) == b'\\x00\\x00\\x00\\x00'"
+  ],
+  "check": [
+    "def test_normalize_float32_to_pcm16():",
+    "    import sys",
+    "    # Case 1",
+    "    assert normalize_float32_to_pcm16([]) == b''",
+    "    # Case 2",
+    "    result = normalize_float32_to_pcm16([0.0, 0.5, -0.5])",
+    "    assert len(result) == 6",
+    "    # Case 3",
+    "    assert normalize_float32_to_pcm16([0.0, 0.0]) == b'\\x00\\x00\\x00\\x00'",
+    "    # Additional verification",
+    "    result = normalize_float32_to_pcm16([0.5, -0.5])",
+    "    assert struct.unpack('<2h', result) == (16384, -16384)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/normalize_float32_to_pcm16",
+    "state": "passed",
+    "timestamp": 1798594557273,
+    "sourceHash": "sha256:b131b1ac7c10d9dde21c587392d78c4a2e38aca351cef30ceafc7db504d1e3ae",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections.abc import Sequence",
+    "import struct"
+  ],
+  "codeFile": "normalize_float32_to_pcm16.py",
+  "codeHash": "sha256:b131b1ac7c10d9dde21c587392d78c4a2e38aca351cef30ceafc7db504d1e3ae"
+}

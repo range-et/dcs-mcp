@@ -9,6 +9,8 @@
     "    assert match_wake_word(\"hey joker what's my fuel\") == \"what's my fuel\"",
     "    assert match_wake_word('Okay, Joker gear down') == 'gear down'",
     "    assert match_wake_word('Joker.') == ''",
+    "    assert match_wake_word('Choker, flaps up') is None",
+    "    assert match_wake_word('Yoker, gear down') is None",
     "    assert match_wake_word('lock up the joker') is None",
     "    assert match_wake_word('Jokerman, go') is None",
     "    assert match_wake_word('') is None"
@@ -16,15 +18,14 @@
   "verification": {
     "nodeId": "dcsctl/core/voice/match_wake_word",
     "state": "passed",
-    "timestamp": 1798259790134,
+    "timestamp": 1798594554611,
     "sourceHash": "sha256:d69750515f08091d8e30a4efdfb69fb018a1afc2deb77888fd407b7f95a5ad80",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,

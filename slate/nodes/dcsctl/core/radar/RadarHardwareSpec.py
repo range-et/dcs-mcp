@@ -1,0 +1,24 @@
+class RadarHardwareSpec(StrictModel):
+    aircraft_family: str = "generic"
+    radar_name: str = "Generic A/A Radar"
+    gimbal_az_deg: float = 60.0
+    gimbal_el_up_deg: float = 60.0
+    gimbal_el_down_deg: float = 60.0
+    max_bvr_nm: float = 80.0
+    max_rear_nm: float = 45.0
+    range_scales_nm: tuple[int, ...] = (10, 20, 40, 80, 160)
+    has_tws: bool = True
+    tws_max_tracks: int = 10
+    tws_az_bar_pairs: tuple[tuple[int, int], ...] = ((80, 2), (40, 4))
+    has_hmd: bool = False
+    hacq_range_nm: float = 0.0
+    lhacq_range_nm: float = 0.0
+    acm_max_range_nm: float = 10.0
+    acm_vert_el_min_deg: float = -10.0
+    acm_vert_el_max_deg: float = 50.0
+    acm_vert_range_nm: float = 5.0
+    has_pulse_notch_mode: bool = False
+    pulse_stt_max_nm: float = 0.0
+    discrete_az_zones: bool = False
+    requires_single_prf_for_tws: bool = False
+    wvr_only: bool = False

@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "is_inside_cockpit",
+  "intent": "Check whether the DCS camera eye is inside the cockpit sphere around the pilot seat reference point.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=12 lines, ZERO imports (math is already imported). Use CameraPose and world_to_cockpit_local (in scope). Signature: def is_inside_cockpit(pose: CameraPose, cockpit_local_xyz: tuple[float, float, float], max_dist_m: float = 5.0) -> bool:. Compute local_eye, _, _, _ = world_to_cockpit_local(pose). Return math.hypot(local_eye[0] - cockpit_local_xyz[0], local_eye[1] - cockpit_local_xyz[1], local_eye[2] - cockpit_local_xyz[2]) <= max_dist_m.",
+  "check": [
+    "def test_is_inside_cockpit():",
+    "    assert is_inside_cockpit(CameraPose(px=1.0, py=0.5, pz=0.0), (1.0, 0.5, 0.0)) is True",
+    "    assert is_inside_cockpit(CameraPose(px=2.5, py=0.5, pz=0.0), (1.0, 0.5, 0.0), max_dist_m=1.5) is True",
+    "    assert is_inside_cockpit(CameraPose(px=10.0, py=0.5, pz=0.0), (1.0, 0.5, 0.0), max_dist_m=1.5) is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/is_inside_cockpit",
+    "state": "passed",
+    "timestamp": 1798608666358,
+    "sourceHash": "sha256:b88bf4e54b497f68dcc24e1ada109b307b3f400ee5b8b41b1b88029a603b3130",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/gaze/CameraPose",
+    "dcsctl/core/gaze/world_to_cockpit_local"
+  ],
+  "codeFile": "is_inside_cockpit.py",
+  "codeHash": "sha256:b88bf4e54b497f68dcc24e1ada109b307b3f400ee5b8b41b1b88029a603b3130"
+}

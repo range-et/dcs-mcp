@@ -27,8 +27,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_complete",
     "state": "passed",
-    "timestamp": 1798344587505,
-    "sourceHash": "sha256:f734358bb37ccb702ea7fe7e55ea9dd180c8dc3006c4aa2b70f346abd89f219b",
+    "timestamp": 1798621327572,
+    "sourceHash": "sha256:69f6e5c9d2090dedd9d3928a103f58c951696cdb29884f40e54afc69feefeb91",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -40,6 +40,7 @@
   "locked": false,
   "imports": [
     "import json",
+    "import os",
     "import threading",
     "import urllib.request",
     "from typing import Any",
@@ -49,5 +50,5 @@
     "dcsctl/adapters/sim_assistant/_prelude"
   ],
   "codeFile": "_complete.py",
-  "codeHash": "sha256:f734358bb37ccb702ea7fe7e55ea9dd180c8dc3006c4aa2b70f346abd89f219b"
+  "codeHash": "sha256:69f6e5c9d2090dedd9d3928a103f58c951696cdb29884f40e54afc69feefeb91"
 }

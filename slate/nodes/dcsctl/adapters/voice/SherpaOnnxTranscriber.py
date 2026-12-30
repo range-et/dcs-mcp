@@ -1,0 +1,2 @@
+class SherpaOnnxTranscriber:
+    pass

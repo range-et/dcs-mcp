@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Optical helmet halo visual state types and non-green RGB palette constants.",
+  "contract": "Deterministic typed prelude for dcsctl/core/helmet_ui.",
+  "locked": false,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:92284f03ac775c55eabbc141675e084ef652ce4fb485118cbee01389bd302bf7"
+}

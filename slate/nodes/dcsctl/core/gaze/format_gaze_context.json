@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "format_gaze_context",
+  "intent": "Format live 3D gaze world targets and gazed cockpit switch into a concise single-line context summary.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=32 lines, <=3 returns, ZERO imports. Use WorldGazeCandidate and SwitchGazeTarget (in scope). Signature: def format_gaze_context(world_hits: tuple[WorldGazeCandidate, ...], switch_hit: SwitchGazeTarget | None = None) -> str:. If not world_hits and switch_hit is None: return ''. Format up to 3 world_hits: label = hit.unit_type.strip() or hit.name.strip() or 'contact'; details = [hit.coalition, f'{hit.range_nm:.1f} NM', f'{hit.look_deg:.1f} deg off gaze']; if hit.alt_ft is not None: details.append(f'{round(hit.alt_ft):,} ft'); if hit.aspect and hit.speed_kt is not None: details.append(f'{hit.aspect} {round(hit.speed_kt)} kt'); elif hit.aspect: details.append(hit.aspect); elif hit.speed_kt is not None: details.append(f'{round(hit.speed_kt)} kt'); entry = f\"{label} ({', '.join(details)})\". If switch_hit is not None: sw_label = switch_hit.hint.strip() or switch_hit.connector; sw_text = f'Cockpit switch: {sw_label} ({switch_hit.look_deg:.1f} deg off gaze)'. If both world entries and sw_text: return f\"Looking at: {'; '.join(world_entries)}. {sw_text}\". If only world entries: return f\"Looking at: {'; '.join(world_entries)}\". Otherwise return f'Looking at: {sw_text}'.",
+  "check": [
+    "def test_format_gaze_context():",
+    "    assert format_gaze_context(()) == ''",
+    "    w = WorldGazeCandidate(name='Aerial-1', unit_type='MiG-23MLD', coalition='hostile', range_nm=8.4, look_deg=2.1, alt_ft=22000.0, aspect='HOT', speed_kt=460.0)",
+    "    s = SwitchGazeTarget(connector='SW_MA', device_id=1, command_id=3001, hint='Master Arm Switch', look_deg=1.4)",
+    "    assert format_gaze_context((w,)) == 'Looking at: MiG-23MLD (hostile, 8.4 NM, 2.1 deg off gaze, 22,000 ft, HOT 460 kt)'",
+    "    assert format_gaze_context((), s) == 'Looking at: Cockpit switch: Master Arm Switch (1.4 deg off gaze)'",
+    "    both = format_gaze_context((w,), s)",
+    "    assert both.startswith('Looking at: MiG-23MLD') and 'Cockpit switch: Master Arm Switch (1.4 deg off gaze)' in both"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/format_gaze_context",
+    "state": "passed",
+    "timestamp": 1798594218397,
+    "sourceHash": "sha256:3032777e5457de955eec09a496c19130568f1a04468eb5fdb1bed4ff3acf285b",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 11,
+  "uses": [
+    "dcsctl/core/gaze/WorldGazeCandidate",
+    "dcsctl/core/gaze/SwitchGazeTarget"
+  ],
+  "codeFile": "format_gaze_context.py",
+  "codeHash": "sha256:3032777e5457de955eec09a496c19130568f1a04468eb5fdb1bed4ff3acf285b"
+}
