@@ -25,3 +25,5 @@ greptile-mutations.json
 !.env.example
 HANDOVER.md
 
+
+.DS_Store
