@@ -1105,7 +1105,7 @@ def test_adversarial_comms_tune_poll_and_voice_hardening(
 ) -> None:
     import threading  # noqa: PLC0415
 
-    from dcsctl.adapters import native_commands as nc  # noqa: PLC0415
+    from dcsctl.assists import auto_radio as ar  # noqa: PLC0415
 
     # P1 #6 & #8: Structured station selection + AM/FM modulation match
     status = {
@@ -1113,18 +1113,18 @@ def test_adversarial_comms_tune_poll_and_voice_hardening(
         "flight.stations.2": "Batumi|AIRFIELD|131.000|AM|",
         "flight.stations.3": "Wizard11|AWACS|264.000|AM|",
     }
-    af_hit = nc._pick_station_target(status, "atc", "airfield", None)
+    af_hit = ar._pick_station_target(status, "atc", "airfield", None)
     assert af_hit is not None
     assert "Batumi" in af_hit[2]
-    cv_hit = nc._pick_station_target(status, "atc", "carrier", None)
+    cv_hit = ar._pick_station_target(status, "atc", "carrier", None)
     assert cv_hit is not None
     assert "STN" in cv_hit[2]
-    fm_hit = nc._pick_station_target(status, "tune", "", 40.5)
+    fm_hit = ar._pick_station_target(status, "tune", "", 40.5)
     assert fm_hit is not None
     assert fm_hit[1] == "FM"
-    assert nc._freq_matches((265.0, "AM", True), 265.0, "AM") is True
-    assert nc._freq_matches((265.0, "FM", True), 265.0, "AM") is False
-    assert nc._freq_matches((265.0, "AM", False), 265.0, "AM") is False
+    assert ar._freq_matches((265.0, "AM", True), 265.0, "AM") is True
+    assert ar._freq_matches((265.0, "FM", True), 265.0, "AM") is False
+    assert ar._freq_matches((265.0, "AM", False), 265.0, "AM") is False
 
     # P0 #3: _poll_radio_reply waits past Player: TX until Marshal replies
     tsv = tmp_path / "dcsctl" / "radio-messages.tsv"
@@ -1150,7 +1150,7 @@ def test_adversarial_comms_tune_poll_and_voice_hardening(
         return False
 
     monkeypatch.setattr(stop, "wait", fake_wait)
-    replies = nc._poll_radio_reply(tmp_path, "sess1", 0, stop)
+    replies = ar._poll_radio_reply(tmp_path, "sess1", 0, stop)
     assert any("Marshal, BRC 310" in line for line in replies)
 
     # P1 #15/#16/#18: Loud mic attenuation, no sample-0 click, close on start fail, warm()

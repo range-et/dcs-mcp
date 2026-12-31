@@ -13,7 +13,7 @@ def send_radio(
     ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps)
     profile = Path(settings.dcs_dir)
     state = dcs_tools.identity(profile)
-    return native_commands.execute_smart_radio(
+    return auto_radio.execute_smart_radio(
         settings, steps, ids, stop,
         expected_session=state['session'],
         aircraft=state['aircraft'],

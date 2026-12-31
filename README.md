@@ -35,6 +35,7 @@ Joker 2 splits simulator integration cleanly from decision logic:
    - Routes natural-language requests through an LLM (OpenRouter cloud model, optional local LFM server, or no LLM at all if you only use `/slash` commands and HOTAS assists) into typed cockpit tools.
    - Runs optional co-pilot assists (`src/dcsctl/assists/`):
      - **Smart Radar Lock:** Triggered by voice (`"lock that guy"`, `"lock them all up"`, `"next bandit"`, `"drop lock"`) or directly by a dedicated HOTAS button polled from Windows. Uses your helmet gaze, live radar state, and stores to pick a target/weapon/mode and send normal aircraft HOTAS/MFD presses.
+     - **Smart Radio & ATC Comms (`auto_radio.py`):** Reads live cockpit radio frequencies and mission stations (carrier, airfield, AWACS, tanker), tunes COMM1/COMM2 directly when Realistic Comms requires it, keys the aircraft's radio-specific PTT, and reads back ATC/Marshal replies.
      - **Auto-CMS:** Opt-in background loop (5 Hz) that watches RWR lock and missile-launch telemetry, dispenses chaff/flares with cooldowns, and calls out break/notch directions.
      - **Flight Engineer & Power Modes:** One-phrase power presets (`"combat power"`, `"climb"`, `"cruise"`, `"approach"`, `"radiators auto"`) plus optional background alerts for warbird overheating, high AoA/low speed, and bingo fuel.
      - **Winchester Weapon Switch:** Automatically selects the next onboard air-to-air missile (or gun) when the current weapon type runs out.

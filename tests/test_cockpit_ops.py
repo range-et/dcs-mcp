@@ -1253,7 +1253,9 @@ def test_smart_radio_auto_tune_ptt_and_readback(
         ptt_calls.append("COMM1")
         return True
 
-    monkeypatch.setattr(native_commands, "_try_open_radio_ptt", _fake_ptt)
+    from dcsctl.assists import auto_radio  # noqa: PLC0415
+
+    monkeypatch.setattr(auto_radio, "_try_open_radio_ptt", _fake_ptt)
     settings_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
     stop = threading.Event()
     # Tune-only never sends ATC menu steps

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, world_state, highlight, sim_registry
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
+from dcsctl.assists import auto_radio
 from dcsctl.adapters.dcs_tools import random_scenario_flow
 from dcsctl.core.semantic_guard import is_destructive_request
 from dcsctl.core.assists import SimId
@@ -28,8 +29,8 @@ _AWACS_MODES = frozenset({"picture", "bogey_dope", "declare", "bullseye", "diver
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/send_radio
-# intent: Validate permissions and live DCS session, parse radio menu steps/presets (or tune-only), and dispatch smart radio tuning + PTT + ATC readback via native_commands.execute_smart_radio.
-# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event, station: str = '', frequency_mhz: float | None = None, radio: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps). profile = Path(settings.dcs_dir). state = dcs_tools.identity(profile). Return native_commands.execute_smart_radio(settings, steps, ids, stop, expected_session=state['session'], aircraft=state['aircraft'], station=station, frequency_mhz=frequency_mhz, radio=radio).
+# intent: Validate permissions and live DCS session, parse radio menu steps/presets (or tune-only), and dispatch smart radio tuning + PTT + ATC readback via assists.auto_radio.execute_smart_radio.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event, station: str = '', frequency_mhz: float | None = None, radio: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps). profile = Path(settings.dcs_dir). state = dcs_tools.identity(profile). Return auto_radio.execute_smart_radio(settings, steps, ids, stop, expected_session=state['session'], aircraft=state['aircraft'], station=station, frequency_mhz=frequency_mhz, radio=radio).
 def send_radio(
     settings: ChatSettings,
     steps: str,
@@ -45,7 +46,7 @@ def send_radio(
     ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps)
     profile = Path(settings.dcs_dir)
     state = dcs_tools.identity(profile)
-    return native_commands.execute_smart_radio(
+    return auto_radio.execute_smart_radio(
         settings, steps, ids, stop,
         expected_session=state['session'],
         aircraft=state['aircraft'],

@@ -39,6 +39,7 @@
     "src/dcsctl/assists/__init__.py",
     "src/dcsctl/assists/auto_cms.py",
     "src/dcsctl/assists/auto_radar.py",
+    "src/dcsctl/assists/auto_radio.py",
     "src/dcsctl/assists/checklist_runner.py",
     "src/dcsctl/assists/combat_profiles.py",
     "src/dcsctl/assists/flight_engineer.py",
