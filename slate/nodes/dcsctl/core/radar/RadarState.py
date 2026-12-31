@@ -6,6 +6,7 @@ class RadarState(StrictModel):
     elev_band_ft: tuple[int, int] | None = None
     elev_axis_pct: float | None = None
     locked: bool = False
+    locked_friendly: bool = False
     go_stt: bool = False
     shoot_cue: bool = False
     locked_target_id: str = ""

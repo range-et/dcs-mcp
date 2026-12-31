@@ -849,7 +849,7 @@ def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
     out_tws = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="all_tws", stop=stop
     )
-    assert "Tracking 2 bandits in TWS" in out_tws
+    assert "TWS searching for Su-24M" in out_tws
     assert "Right MDI PB 5" in executed
     assert "Right MDI PB 13" in executed
     assert "Right MDI PB 12" in executed
@@ -1419,7 +1419,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
     out_tws = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="all_tws", stop=stop
     )
-    assert "Tracking 2 bandits in TWS" in out_tws
+    assert "TWS searching for MiG-29A" in out_tws
     assert "Sparrows" in out_tws
     assert "Right MDI PB 5" in executed
     assert "Right MDI PB 13" in executed
@@ -1624,3 +1624,42 @@ def test_hornet_gostt_upgrade_and_wez_readback(
     assert rs.locked_rmax_nm == pytest.approx(2.1, abs=0.05)
     assert rs.locked_range_nm == pytest.approx(4.0, abs=0.1)
     assert rs.locked_alt_ft is None
+
+
+def test_cross_module_indicator_parsers_and_gaze_pin() -> None:
+    # avSimpleRadar (F-5E-3_FC): 0=off, 1=RWS, 2=ACQ (never TWS!), 3=STT
+    assert parse_indicators_radar_state("[PARAMS]\nRADAR_MODE:0.000000\n")["power"] == "off"
+    r_acq = parse_indicators_radar_state("[PARAMS]\nRADAR_MODE:2.000000\n")
+    assert r_acq["power"] == "opr"
+    assert r_acq["mode"] == "ACQ"
+    assert "locked" not in r_acq
+    r_stt = parse_indicators_radar_state(
+        "[PARAMS]\nRADAR_MODE:3.000000\nRADAR_STT_FRIENDLY:1.000000\n"
+    )
+    assert r_stt["mode"] == "STT"
+    assert r_stt["locked"] is True
+    assert r_stt["locked_friendly"] is True
+
+    # F-14B TID_tgt_1..24 counted as radar tracks, 25+ static symbols excluded
+    r_f14 = parse_indicators_radar_state(
+        "[IND 4]\nTID_tgt_1=a\nTID_tgt_2=b\nTID_tgt_25=c\nTID_tgt_26=d\nTID_RADEXT_UPPER=31\n"
+    )
+    assert r_f14["track_count"] == 2
+    assert r_f14["power"] == "opr"
+
+    # F-16C [IND 4] FCR range preserved before [IND 5] HSD; 4 MRM -> A/A; F042.1 -> locked
+    r_f16 = parse_indicators_radar_state(
+        "[IND 1]\nHUD_Window8_MasterMode=4 MRM\nHUD_Window10_SlantRange=F042.1\n"
+        "[IND 4]\nRange_Scale_Value_Outlined=80\nRange_Scale_Value=80\nTWS Table. Root=TWS\n"
+        "[IND 5]\nRange_Scale_Value=60\n"
+    )
+    assert r_f16["master_mode"] == "A/A"
+    assert r_f16["mode"] == "TWS"
+    assert r_f16["range_scale_nm"] == 80
+    assert r_f16["locked"] is True
+    assert r_f16["locked_range_nm"] == pytest.approx(42.1)
+
+    # WorldEngine PTT-onset gaze snapshot pin
+    eng = world_state.WorldEngine()
+    eng.pin_gaze_snapshot(ttl_s=5.0)
+    assert eng.pinned_hostile_gaze() == ()

@@ -37,8 +37,17 @@ def _ops_tool(store: ChatStore, settings: Any, name: str, arguments: dict[str, A
         if not ddir and not any(s != 'dcs' for s in getattr(settings, 'enabled_sims', ('dcs',))):
             raise ValueError('DCS Saved Games folder is not configured.')
         out = cockpit_ops.highlight_switch(Path(ddir) if ddir else Path('.'), q, enabled_sims=getattr(settings, 'enabled_sims', ('dcs',)), allow_send=bool(getattr(settings, 'commands_enabled', False)))
+    elif name == 'send_radio_menu':
+        v = arguments.get('steps')
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError('send_radio_menu requires a steps string.')
+        raw_st, raw_rd, rf = arguments.get("station"), arguments.get("radio"), arguments.get("frequency_mhz")
+        st = raw_st if isinstance(raw_st, str) else ""
+        rd = raw_rd if isinstance(raw_rd, str) else ""
+        fm = float(rf) if isinstance(rf, (int, float)) and not isinstance(rf, bool) else None
+        out = cockpit_ops.send_radio(settings, v, stop, station=st, frequency_mhz=fm, radio=rd) if (st or rd or fm is not None) else cockpit_ops.send_radio(settings, v, stop)
     else:
-        k, fn = {'set_power_mode': ('mode', flight_engineer.execute_power_mode), 'send_radio_menu': ('steps', cockpit_ops.send_radio), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]
+        k, fn = {'set_power_mode': ('mode', flight_engineer.execute_power_mode), 'trigger_view': ('name', cockpit_ops.send_view), 'command_jester': ('action', cockpit_ops.send_jester)}[name]
         v = arguments.get(k)
         if not isinstance(v, str) or not v.strip():
             raise ValueError(f'{name} requires a {k} string.')

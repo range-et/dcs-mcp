@@ -581,8 +581,16 @@ def _parse_dcs_hostile_gaze(status: dict[str, str]) -> tuple[WorldGazeCandidate,
 
 
 _BIOS_RADAR_MODES: tuple[tuple[str, str], ...] = (
+    ("RIO_DDD_LIGHT_PDSTT_1", "PDSTT"),
+    ("RIO_DDD_LIGHT_PDSTT_2", "PDSTT"),
+    ("RIO_DDD_LIGHT_PSTT_1", "PSTT"),
+    ("RIO_DDD_LIGHT_PSTT_2", "PSTT"),
     ("RIO_RADAR_PDSTT", "PDSTT"),
     ("RIO_RADAR_PSTT", "PSTT"),
+    ("RIO_DDD_LIGHT_TWS_AUTO_1", "TWS_AUTO"),
+    ("RIO_DDD_LIGHT_TWS_AUTO_2", "TWS_AUTO"),
+    ("RIO_DDD_LIGHT_TWS_MAN_1", "TWS_MAN"),
+    ("RIO_DDD_LIGHT_TWS_MAN_2", "TWS_MAN"),
     ("RIO_RADAR_TWSAUTO", "TWS_AUTO"),
     ("RIO_RADAR_TWSMAN", "TWS_MAN"),
     ("RIO_RADAR_RWS", "RWS"),
@@ -602,6 +610,10 @@ _BIOS_LOCK_FIELDS: tuple[str, ...] = (
     "LS_LOCK",
     "PLT_SEAM_LOCK",
     "RIO_TID_TRACKHOLD_LIGHT",
+    "RIO_DDD_LIGHT_PDSTT_1",
+    "RIO_DDD_LIGHT_PDSTT_2",
+    "RIO_DDD_LIGHT_PSTT_1",
+    "RIO_DDD_LIGHT_PSTT_2",
     "RIO_RADAR_PDSTT",
     "RIO_RADAR_PSTT",
     "RAD_PSIC",
@@ -621,12 +633,26 @@ def _read_bios_radar_power(catalog: BiosCatalog, memory: Any) -> str:
     if fcr_sw == 1 and rf_sw == 2:
         return "opr"
     wcs_pw = _read_int_field(catalog, memory, "RIO_HCS_WCS_PW_L")
-    if wcs_pw is not None:
-        return "opr" if wcs_pw >= 1 else "stby"
+    if wcs_pw is not None and wcs_pw >= 1:
+        return "opr"
     return ""
 
 
-def _read_bios_radar_fields(catalog: BiosCatalog, memory: Any) -> dict[str, Any]:
+def _read_bios_master_arm(catalog: BiosCatalog, memory: Any, aircraft: str) -> str:
+    ma = _read_int_field(catalog, memory, "MASTER_ARM_SW")
+    if ma is not None:
+        if aircraft.startswith("F-16"):
+            return "ARM" if ma == 2 else ("SAFE" if ma == 1 else "SIM")
+        return "ARM" if ma >= 1 else "SAFE"
+    plt_ma = _read_int_field(catalog, memory, "PLT_MASTER_ARM_SW")
+    if plt_ma is not None:
+        return "ARM" if plt_ma == 0 else ("SAFE" if plt_ma == 1 else "SIM")
+    return ""
+
+
+def _read_bios_radar_fields(
+    catalog: BiosCatalog, memory: Any, aircraft: str = ""
+) -> dict[str, Any]:
     """Data-driven DCS-BIOS radar/sensor reader across all installed DCS-BIOS modules."""
     out: dict[str, Any] = {}
     pwr = _read_bios_radar_power(catalog, memory)
@@ -653,12 +679,9 @@ def _read_bios_radar_fields(catalog: BiosCatalog, memory: Any) -> dict[str, Any]
         out["master_mode"] = "A/A"
     elif _read_int_field(catalog, memory, "MASTER_MODE_AG_LT") == 1:
         out["master_mode"] = "A/G"
-    ma = _read_int_field(catalog, memory, "MASTER_ARM_SW")
-    plt_ma = _read_int_field(catalog, memory, "PLT_MASTER_ARM_SW")
-    if ma is not None:
-        out["master_arm"] = "ARM" if ma >= 1 else "SAFE"
-    elif plt_ma is not None:
-        out["master_arm"] = "ARM" if plt_ma == 0 else ("SAFE" if plt_ma == 1 else "SIM")
+    ma_lbl = _read_bios_master_arm(catalog, memory, aircraft)
+    if ma_lbl:
+        out["master_arm"] = ma_lbl
     hmd = _read_int_field(catalog, memory, "HMD_OFF_BRT")
     if hmd is not None:
         out["hmd_on"] = hmd > 0
@@ -667,11 +690,22 @@ def _read_bios_radar_fields(catalog: BiosCatalog, memory: Any) -> dict[str, Any]
 
 def _read_indicators_file(profile: Path, session: str) -> dict[str, Any]:
     ind_path = profile / "dcsctl" / "indicators.txt"
-    if not ind_path.is_file():
-        return {}
-    try:
-        raw = ind_path.read_bytes()[:32768].decode("utf-8", errors="replace")
-    except OSError:
+    raw = ""
+    for attempt in range(3):
+        try:
+            if not ind_path.is_file():
+                if attempt < 2:
+                    time.sleep(0.02)
+                    continue
+                return {}
+            raw = ind_path.read_bytes()[:32768].decode("utf-8", errors="replace")
+            break
+        except OSError:
+            if attempt < 2:
+                time.sleep(0.02)
+                continue
+            return {}
+    if not raw:
         return {}
     first_lines = raw.splitlines()[:4]
     file_sess = ""
@@ -682,6 +716,31 @@ def _read_indicators_file(profile: Path, session: str) -> dict[str, Any]:
     if session and file_sess and file_sess != session:
         return {}
     return parse_indicators_radar_state(raw)
+
+
+def _parse_export_tracks_and_lock(status: dict[str, str], out: dict[str, Any]) -> None:
+    tracks: list[tuple[str, float, str]] = []
+    for idx in range(1, 7):
+        tp = status.get(f"flight.radar.tracks.{idx}", "").strip().split("|")
+        trng = _parse_float(tp[1]) if len(tp) > 1 else None
+        if trng is not None and trng > 0.05:
+            tracks.append((tp[0].strip(), round(trng, 1), tp[5].strip() if len(tp) > 5 else ""))
+    lc = _parse_float(status.get("flight.radar.locked_count", ""))
+    if lc is not None and lc >= 1:
+        out["locked"] = True
+        lp = status.get("flight.radar.locked.1", "").strip().split("|")
+        if lp and lp[0]:
+            out["locked_target_id"] = lp[0]
+        if len(lp) > 1 and (lr := _parse_float(lp[1])) is not None and lr > 0.05:
+            out["locked_range_nm"] = round(lr, 1)
+        elif tracks:
+            hit = next((t for t in tracks if t[2] in ("8", "12", "24")), tracks[0])
+            if not out.get("locked_target_id") and hit[0]:
+                out["locked_target_id"] = hit[0]
+            out["locked_range_nm"] = hit[1]
+    tc = _parse_float(status.get("flight.radar.track_count", ""))
+    if tc is not None and tc > 0:
+        out["track_count"] = int(tc)
 
 
 def _parse_export_radar_fields(status: dict[str, str]) -> dict[str, Any]:
@@ -697,6 +756,8 @@ def _parse_export_radar_fields(status: dict[str, str]) -> dict[str, Any]:
         out["master_mode"] = "A/A"
     elif master == "A2G":
         out["master_mode"] = "A/G"
+    elif master == "NAV" or submode in ("ARRIVAL", "ROUTE", "ENROUTE", "RETURN", "LANDING", "ILS"):
+        out["master_mode"] = "NAV"
     scale_m = _parse_float(status.get("flight.radar.scale_m", ""))
     if scale_m is not None and scale_m > 0:
         out["range_scale_nm"] = round(scale_m / 1852.0)
@@ -705,17 +766,7 @@ def _parse_export_radar_fields(status: dict[str, str]) -> dict[str, Any]:
         out["elev_deg"] = round(scan_elev, 1)
     if status.get("flight.radar.launch_auth", "").strip().lower() == "true":
         out["shoot_cue"] = True
-    lc = _parse_float(status.get("flight.radar.locked_count", ""))
-    if lc is not None and lc >= 1:
-        out["locked"] = True
-        lp = status.get("flight.radar.locked.1", "").strip().split("|")
-        if lp and lp[0]:
-            out["locked_target_id"] = lp[0]
-        if len(lp) > 1 and (lr := _parse_float(lp[1])) is not None:
-            out["locked_range_nm"] = round(lr, 1)
-    tc = _parse_float(status.get("flight.radar.track_count", ""))
-    if tc is not None and tc > 0:
-        out["track_count"] = int(tc)
+    _parse_export_tracks_and_lock(status, out)
     return out
 
 
@@ -752,6 +803,7 @@ def _parse_dcs_radar_state(
         elev_band_ft=merged.get("elev_band_ft"),
         elev_axis_pct=merged.get("elev_axis_pct"),
         locked=bool(merged.get("locked", False)),
+        locked_friendly=bool(merged.get("locked_friendly", False)),
         go_stt=bool(merged.get("go_stt", False)),
         shoot_cue=bool(merged.get("shoot_cue", False)),
         locked_target_id=str(merged.get("locked_target_id", "")),
@@ -768,7 +820,47 @@ def _parse_dcs_radar_state(
     )
 
 
+_AIRCRAFT_RADIO_LABELS: dict[str, dict[int, str]] = {
+    "FA-18C_hornet": {38: "COMM1", 39: "COMM2"},
+    "F-16C_50": {36: "COM1 UHF", 38: "COM2 VHF"},
+    "F-14B": {3: "UHF1 ARC-159", 4: "UHF2 ARC-182"},
+    "F-14A-135-GR": {3: "UHF1 ARC-159", 4: "UHF2 ARC-182"},
+    "F-14BU": {3: "UHF1 ARC-159", 4: "UHF2 ARC-182"},
+    "A-10C_2": {55: "ARC-210", 54: "UHF", 56: "VHF FM"},
+    "AV8BNA": {2: "COMM1", 3: "COMM2"},
+    "A-4E-C": {5: "UHF"},
+    "P-51D": {24: "VHF"},
+    "TF-51D": {24: "VHF"},
+}
+
+
+def _parse_dcs_stations(status: dict[str, str]) -> list[tuple[str, str, float, str, str]]:
+    out: list[tuple[str, str, float, str, str]] = []
+    for idx in range(1, 7):
+        raw = status.get(f"flight.stations.{idx}", "").strip()
+        if not raw:
+            continue
+        parts = raw.split("|")
+        if len(parts) >= 4:
+            fm = _parse_float(parts[2])
+            if fm is not None:
+                tac = parts[4].strip() if len(parts) > 4 else ""
+                out.append(
+                    (
+                        parts[0].strip(),
+                        parts[1].strip().upper(),
+                        fm,
+                        parts[3].strip().upper() or "AM",
+                        tac,
+                    )
+                )
+    return out
+
+
 def _parse_dcs_radios(status: dict[str, str], srs_snap: SrsRadioSnapshot | None = None) -> str:
+    ac = status.get("aircraft", "").strip()
+    labels = _AIRCRAFT_RADIO_LABELS.get(ac, {})
+    stations = _parse_dcs_stations(status)
     entries: list[str] = []
     for idx in (1, 2, 3, 4):
         raw = status.get(f"flight.radios.{idx}", "").strip()
@@ -776,13 +868,31 @@ def _parse_dcs_radios(status: dict[str, str], srs_snap: SrsRadioSnapshot | None 
             continue
         parts = raw.split("|")
         if len(parts) >= 4:
+            did_s = parts[0].strip()
+            did_i = int(did_s) if did_s.isdigit() else -1
+            lbl = labels.get(did_i, f"dev {did_s}")
+            fm = _parse_float(parts[1])
             state = "ON" if parts[3].strip().lower() in ("true", "1", "on") else "OFF"
-            entries.append(
-                f"dev {parts[0].strip()} {parts[1].strip()} MHz {parts[2].strip()} ({state})"
-            )
+            matched = ""
+            if fm is not None:
+                hit = next((s for s in stations if abs(s[2] - fm) <= 0.015), None)
+                if hit is not None:
+                    matched = f" [{hit[0]} {hit[1]}]"
+            entries.append(f"{lbl} {parts[1].strip()} MHz {parts[2].strip()} ({state}){matched}")
     if not entries and srs_snap is not None:
         return format_srs_summary(srs_snap)
-    return "; ".join(entries)
+    summary = "; ".join(entries)
+    easy_raw = status.get("flight.radios.easy_comms", "").strip().lower()
+    if easy_raw == "false" and summary:
+        summary += " [Realistic Comms]"
+    if stations:
+        st_strs = [
+            f"{nm} ({role}) {fm:.3f} {mod}" + (f" TCN {tac}" if tac else "")
+            for nm, role, fm, mod, tac in stations[:5]
+        ]
+        station_part = "Stations: " + "; ".join(st_strs)
+        summary = f"{summary} | {station_part}" if summary else station_part
+    return summary
 
 
 def _parse_dcs_radio_messages(profile: Path, status: dict[str, str]) -> tuple[str, ...]:
@@ -859,6 +969,51 @@ class WorldEngine:
         self._latest: WorldSnapshot | None = None
         self._gazed_switch: SwitchGazeTarget | None = None
         self._srs_snapshot: SrsRadioSnapshot | None = None
+        self._pinned_gaze: tuple[WorldGazeCandidate, ...] = ()
+        self._pinned_gaze_until = 0.0
+        self._pinned_gaze_key: tuple[str, str] = ("", "")
+
+    def pin_gaze_snapshot(self, ttl_s: float = 8.0) -> None:
+        with self._lock:
+            snap = self._latest
+            if snap is not None and snap.hostile_gaze:
+                self._pinned_gaze = snap.hostile_gaze
+                self._pinned_gaze_until = time.monotonic() + max(0.5, float(ttl_s))
+                self._pinned_gaze_key = (snap.session, snap.aircraft)
+            else:
+                self._pinned_gaze = ()
+                self._pinned_gaze_until = 0.0
+                self._pinned_gaze_key = ("", "")
+
+    def clear_pinned_gaze(self) -> None:
+        with self._lock:
+            self._pinned_gaze = ()
+            self._pinned_gaze_until = 0.0
+            self._pinned_gaze_key = ("", "")
+
+    def pinned_hostile_gaze(self) -> tuple[WorldGazeCandidate, ...]:
+        with self._lock:
+            if self._pinned_gaze and time.monotonic() <= self._pinned_gaze_until:
+                return self._pinned_gaze
+            self._pinned_gaze = ()
+            return ()
+
+    def consume_pinned_hostile_gaze(
+        self, session: str = "", aircraft: str = ""
+    ) -> tuple[WorldGazeCandidate, ...]:
+        with self._lock:
+            if (
+                self._pinned_gaze
+                and time.monotonic() <= self._pinned_gaze_until
+                and (not session or self._pinned_gaze_key[0] == session)
+                and (not aircraft or self._pinned_gaze_key[1] == aircraft)
+            ):
+                out = self._pinned_gaze
+                self._pinned_gaze = ()
+                self._pinned_gaze_until = 0.0
+                return out
+            self._pinned_gaze = ()
+            return ()
 
     def set_window_s(self, window_s: float) -> None:
         with self._lock:
@@ -946,7 +1101,7 @@ class WorldEngine:
         actual = memory.string(ACFT_NAME)
         if actual and actual != aircraft and not (is_f14 and actual.startswith("F-14")):
             return {}
-        return _read_bios_radar_fields(catalog, memory)
+        return _read_bios_radar_fields(catalog, memory, aircraft)
 
     def read_dcs_bios_values(
         self,

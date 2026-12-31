@@ -1,22 +1,30 @@
 {
   "slate": 3,
   "name": "parse_indicators_radar_state",
-  "intent": "Parse compact cross-module DCS cockpit indicators.txt text into normalized radar power, mode, range scale, visibility, lock, weapon, and master arm fields.",
-  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=44 lines total (compact expressions, no verbose comments!), ZERO imports in body (Any is already in scope). Signature: def parse_indicators_radar_state(text: str) -> dict[str, Any]:. out: dict[str, Any] = {}; if not text.strip(): return out. Parse `kv: dict[str, str] = {}` by splitting each non-empty line on `'='` (or `':'` if `'='` not in line and not starting with `'['`), ignoring `'session'`, `'aircraft'`, `'model_time'`. (1) `op = kv.get('Radar_operating_condition', '').upper()`: if op in ('OPR', 'STBY', 'OFF'): out['power'] = op.lower(); out['radar_page_visible'] = True. (2) `rm = kv.get('Radar_mode', '').upper()`: if rm: out['mode'] = rm; out['radar_page_visible'] = True; (if rm in ('STT', 'PDSTT', 'PSTT'): out['locked'] = True). (3) `rscale = kv.get('RadarRange_VS_scaleMax', '')`: if rscale.isdigit() and int(rscale) in (5, 10, 20, 25, 40, 50, 80, 100, 160, 200, 400): out['range_scale_nm'] = int(rscale); out['radar_page_visible'] = True. (4) `ma = kv.get('Master_Arm_Status', '').upper()`: if ma in ('ARM', 'SAFE', 'SIM'): out['master_arm'] = ma. (5) If `kv.get('HMD_IN_AA_Aim9Locked', '').startswith('1')` or `kv.get('HMD_IN_WINDOW_8_TARGET_DESIGNATED', '').startswith('1')`: out['locked'] = True. If `kv.get('HMD_IN_FCR_AA_AIM120_ACT', '').startswith('1')`: out['active_weapon'] = 'AIM-120'. Elif `kv.get('HMD_IN_AIM7_SEEKER_SHOW', '').startswith('1')`: out['active_weapon'] = 'AIM-7'. Elif `kv.get('HMD_IN_AA_Aim9Locked', '').startswith('1')`: out['active_weapon'] = 'AIM-9'. Parse float `kv.get('HMD_IN_AA_TD_ALTITUDE', '')` in try/except ValueError: if `val > 1.0`: out['locked_alt_ft'] = round(val). (6) If `'mode'` not in out: for k, v in kv.items(): vu = v.upper(); kl = k.lower(); if ('fcr' in kl or 'rdr' in kl or 'radar' in kl) and vu in ('TWS', 'RWS', 'ACM', 'STT', 'NO RAD'): out['mode'] = 'NO_RAD' if vu == 'NO RAD' else vu; out['radar_page_visible'] = True; break. Return out.",
+  "intent": "Parse cross-module DCS cockpit indicators.txt text (FA-18C, F-16C FCR, F-14B TID, avSimpleRadar, HMD params) into normalized radar power, mode, range scale, elevation band, track count, lock, friendly IFF, weapon, master mode, and master arm fields.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=48 lines (use compact tuple assignments, no verbose helpers), ZERO imports in body (Any is already in scope). Signature: def parse_indicators_radar_state(text: str) -> dict[str, Any]:. out: dict[str, Any] = {}; if not text.strip(): return out. kv, tid_tgts = _parse_indicator_kv(text). (1) op, rm = kv.get('Radar_operating_condition', '').upper(), kv.get('Radar_mode', '').upper(). If op in ('OPR', 'STBY', 'OFF'): out['power'], out['radar_page_visible'] = op.lower(), True. If rm: out['mode'], out['radar_page_visible'] = rm, True. If rm in ('STT', 'PDSTT', 'PSTT') or 'STT' in kv.get('Range_caret_line2', '').upper(): out['locked'] = True. If 'GOSTT' in kv.get('HUD_AA_TD_box_GO_STT_cue', '').upper(): out['go_stt'] = True. (2) rscale = kv.get('RadarRange_VS_scaleMax') or kv.get('Range_Scale_Value_Outlined') or kv.get('Range_Scale_Value', ''). If rscale.isdigit() and int(rscale) in (5, 10, 20, 25, 40, 50, 80, 100, 160, 200, 400): out['range_scale_nm'], out['radar_page_visible'] = int(rscale), True. (3) ma = (kv.get('Master_Arm_Status') or kv.get('HUD_Window3_Arm_Status', '')).upper(). If ma in ('ARM', 'SAFE', 'SIM', 'OFF'): out['master_arm'] = ma. (4) cw = (kv.get('Current_AA_Weapon') or kv.get('AA_Weapon_type', '')).upper(). If cw: c0 = cw.split()[0]; for toks, wpn in ((('GUN',), 'GUN'), (('120', 'AB', 'AC'), 'AIM-120'), (('7M', '7F', '7P', '7E', 'AIM7', 'SPARROW'), 'AIM-7'), (('9M', '9X', '9L', '9P', 'AIM9', 'SIDEWINDER'), 'AIM-9')): if any((c0 == t if t in ('AB', 'AC') else t in cw) for t in toks): out['active_weapon'] = wpn; break. (5) For k, fld, is_rng in (('STT_RNG_Val', 'locked_range_nm', True), ('STT_RMAX_Val', 'locked_rmax_nm', False), ('HMD_IN_AA_TD_ALTITUDE', 'locked_alt_ft', None)): try fv = float((kv.get(k, '').split() or [''])[0]) except ValueError: continue; if is_rng is True and fv > 200.0: out[fld], out['locked'] = round(fv / 6076.12, 1), True; elif is_rng is True and 0.05 < fv < 99.0: out[fld], out['locked'] = round(fv, 1), True; elif is_rng is False and 0.05 < fv < 200.0: out[fld] = round(fv, 1); elif is_rng is None and fv > 1.0: out[fld] = round(fv). (6) If kv.get('HMD_IN_AA_Aim9Locked', '').startswith('1') or kv.get('HMD_IN_WINDOW_8_TARGET_DESIGNATED', '').startswith('1'): out['locked'] = True. If 'active_weapon' not in out: for key, wpn in (('HMD_IN_FCR_AA_AIM120_ACT', 'AIM-120'), ('HMD_IN_AIM7_SEEKER_SHOW', 'AIM-7'), ('HMD_IN_AA_Aim9Locked', 'AIM-9')): if kv.get(key, '').startswith('1'): out['active_weapon'] = wpn; break. (7) _parse_fcr_tid_indicators(kv, tid_tgts, out). Return out.",
   "check": [
     "def test_parse_indicators_radar_state():",
-    "    sample = '[IND 3]\\nRadarRange_VS_scaleMax=80\\nRadar_mode=RWS\\nRadar_operating_condition=OPR\\n[IND 2]\\nMaster_Arm_Status=ARM\\n[PARAMS]\\nHMD_IN_FCR_AA_AIM120_ACT:1.000000\\nHMD_IN_AA_TD_ALTITUDE:15200.0\\n'",
+    "    sample = '[IND 1]\\nHUD_AA_targetRange_FLOOD=17.9RNG\\nHUD_AA_TD_box_FRIEND_cue=FRIEND\\nAA_Weapon_type=AB\\n[IND 3]\\nRadarRange_VS_scaleMax=80\\nRadar_mode=TWS\\nRadar_operating_condition=OPR\\n[IND 2]\\nMaster_Arm_Status=ARM\\n[PARAMS]\\nHMD_IN_FCR_AA_AIM120_ACT:1.000000\\nHMD_IN_AA_TD_ALTITUDE:15200.0\\n'",
     "    r = parse_indicators_radar_state(sample)",
-    "    assert r['power'] == 'opr' and r['mode'] == 'RWS' and r['range_scale_nm'] == 80",
-    "    assert r['radar_page_visible'] is True and r['master_arm'] == 'ARM'",
+    "    assert r['power'] == 'opr' and r['mode'] == 'TWS' and r['range_scale_nm'] == 80",
+    "    assert r['locked'] is True and r['locked_range_nm'] == 17.9 and r['locked_friendly'] is True",
     "    assert r['active_weapon'] == 'AIM-120' and r['locked_alt_ft'] == 15200",
+    "    f16 = '[IND 1]\\nHUD_Window3_Arm_Status=ARM\\nHUD_Window8_MasterMode=NAV\\nHUD_Window10_SlantRange=012.3\\n[IND 4]\\nRange_Scale_Value_Outlined=40\\nRange_Scale_Value=40\\nMax_Search_Altitude=26\\nMin_Search_Altitude=03\\nRWS Table. Root. Unic ID: _id:14. Text=RWS\\n[IND 5]\\nRange_Scale_Value=60\\n'",
+    "    rf = parse_indicators_radar_state(f16)",
+    "    assert rf['mode'] == 'RWS' and rf['power'] == 'opr' and rf['range_scale_nm'] == 40",
+    "    assert rf['master_mode'] == 'NAV' and rf['master_arm'] == 'ARM' and rf['elev_band_ft'] == (3000, 26000)",
+    "    assert 'locked' not in rf",
+    "    f14 = '[IND 4]\\nTID_tgt_1={a}\\nTID_tgt_2={b}\\nTID_RADEXT_UPPER=31\\nTID_RADEXT_LOWER=0\\n'",
+    "    r14 = parse_indicators_radar_state(f14)",
+    "    assert r14['track_count'] == 2 and r14['elev_band_ft'] == (0, 31000)",
     "    assert parse_indicators_radar_state('') == {}"
   ],
   "verification": {
     "nodeId": "dcsctl/core/radar/parse_indicators_radar_state",
     "state": "passed",
-    "timestamp": 1798622982795,
-    "sourceHash": "sha256:b3172520d15d20b406fcad667ea8aa82384d750740eb519e6405548effeb86e5",
+    "timestamp": 1798708700532,
+    "sourceHash": "sha256:a81d84ca138b46da29526295d4053450bd32b9154cdf18678fe0fb779ca32bf6",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -28,8 +36,10 @@
   "locked": false,
   "order": 4,
   "uses": [
-    "dcsctl/core/radar/_prelude"
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/_parse_indicator_kv",
+    "dcsctl/core/radar/_parse_fcr_tid_indicators"
   ],
   "codeFile": "parse_indicators_radar_state.py",
-  "codeHash": "sha256:b3172520d15d20b406fcad667ea8aa82384d750740eb519e6405548effeb86e5"
+  "codeHash": "sha256:a81d84ca138b46da29526295d4053450bd32b9154cdf18678fe0fb779ca32bf6"
 }

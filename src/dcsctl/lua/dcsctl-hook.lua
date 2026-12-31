@@ -29,6 +29,7 @@ local cam_udp_sock = nil
 local cam_udp_init_tried = false
 local cam_fov_failed = false
 local radio_scan_cache = nil
+local station_scan_cache = nil
 local weather_cache = nil
 local gaze_tracks = {}
 local radio_messages = {}
@@ -121,9 +122,10 @@ local allowed_views = {
   [360]=true, [816]=true, [1587]=true,
 }
 local allowed_radio = {
-  [179]=true, [966]=true, [967]=true, [968]=true, [969]=true, [970]=true,
+  [120]=true, [179]=true, [238]=true, [267]=true, [268]=true, [269]=true, [270]=true,
+  [966]=true, [967]=true, [968]=true, [969]=true, [970]=true,
   [971]=true, [972]=true, [973]=true, [974]=true, [975]=true, [976]=true,
-  [977]=true, [979]=true,
+  [977]=true, [979]=true, [980]=true,
 }
 local function step_radio_queue()
   if not radio_queue or api.getRealTime() < radio_queue.next_at then return end
@@ -174,7 +176,7 @@ local f14_safe_categories = {
   ['Radio']=true, ['TACAN']=true, ['HSD']=true, ['ILS']=true, ['RWR']=true,
   ['VDI']=true, ['Navigation']=true, ['Electrical']=true, ['Engine Control Panel']=true,
   ['Fuelsystem Control Panel']=true, ['Cockpit Mechanics']=true, ['Spoilers']=true,
-  ['Supercarrier']=true,
+  ['Supercarrier']=true, ['Communications']=true,
 }
 local fa18_safe_categories = {
   ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Sensors']=true,
@@ -184,7 +186,7 @@ local fa18_safe_categories = {
   ['AMPCD']=true, ['UFC']=true, ['Lights']=true, ['Exterior Lights']=true,
   ['Interior Lights']=true, ['Landing Gear']=true, ['Flaps']=true,
   ['Flight Control']=true, ['Autopilot']=true, ['Weapons']=true,
-  ['Countermeasures']=true,
+  ['Countermeasures']=true, ['Communications']=true,
 }
 local f16_safe_categories = {
   ['HOTAS']=true, ['Stick']=true, ['Throttle Grip']=true, ['Throttle Quadrant']=true,
@@ -201,7 +203,7 @@ local f16_safe_categories = {
   ['THREAT WARNING AUX Panel']=true, ['SNSR PWR Control Panel']=true,
   ['IFF Control Panel']=true, ['ANT SEL Panel']=true, ['AUDIO 1 Control Panel']=true,
   ['AUDIO 2 Control Panel']=true, ['UHF Backup Control Panel']=true,
-  ['TEST Switch Panel']=true, ['Systems']=true,
+  ['TEST Switch Panel']=true, ['Systems']=true, ['Communications']=true,
 }
 local a4e_safe_categories = {
   ['AFCS Control Panel']=true, ['AN/APG-53A Radar']=true,
@@ -473,6 +475,9 @@ local function binding_hold_seconds(c, aircraft)
       or low:find('weapon release', 1, true)) then
     return 1.15
   end
+  if low:find('target designator', 1, true) then
+    return 0.35
+  end
   return 0.2
 end
 local function release_busy(hash)
@@ -622,6 +627,7 @@ local function nearest_airfield(self_data)
   end
   local out = nearest and {id=identifier, name=nearest.names and nearest.names.en,
     reference_point=nearest.reference_point, distance_m=math.sqrt(distance),
+    frequency=nearest.frequency,
     runways=terrain.getRunwayList(nearest.roadnet)} or nil
   airfield_cache = {session=state.session, expires=now + 5.0, value=out}
   return out
@@ -1219,6 +1225,169 @@ local function scan_cockpit_radios()
   return top
 end
 
+local function extract_freq_mhz(raw)
+  if finite(raw) and raw > 0 then
+    return raw >= 10000 and (raw / 1000000.0) or raw
+  end
+  if type(raw) == 'table' then
+    for _, v in pairs(raw) do
+      local f = extract_freq_mhz(v)
+      if f and f >= 20.0 and f <= 500.0 then return f end
+    end
+  end
+  return nil
+end
+
+local function find_group_tacan(grp)
+  local pts = type(grp) == 'table' and type(grp.route) == 'table' and grp.route.points
+  if type(pts) ~= 'table' then return '' end
+  local function walk_tasks(tbl, depth)
+    if type(tbl) ~= 'table' or depth > 6 then return '' end
+    if tbl.id == 'ActivateBeacon' and type(tbl.params) == 'table' then
+      local ch = tbl.params.channel
+      if finite(ch) and ch >= 1 and ch <= 126 then
+        local mode = tostring(tbl.params.modeChannel or 'X'):upper()
+        if mode ~= 'Y' then mode = 'X' end
+        return tostring(math.floor(ch)) .. mode
+      end
+    end
+    for _, child in pairs(tbl) do
+      if type(child) == 'table' then
+        local found = walk_tasks(child, depth + 1)
+        if found ~= '' then return found end
+      end
+    end
+    return ''
+  end
+  for _, pt in pairs(pts) do
+    local found = walk_tasks(pt.task, 0)
+    if found ~= '' then return found end
+  end
+  return ''
+end
+
+local function scan_mission_stations(own_coalition_id, airfield)
+  local mp = api and type(api.isMultiplayer) == 'function' and api.isMultiplayer()
+  local valid_coal = (own_coalition_id == 1 or own_coalition_id == 2)
+  local ckey = tostring(state.session) .. '|' .. tostring(own_coalition_id or 0)
+  if not station_scan_cache or station_scan_cache.key ~= ckey then
+    local easy_comms = nil
+    local stations = {}
+    local seen = {}
+    local function add_station(name, role, freq_mhz, mod_str, tacan)
+      if not finite(freq_mhz) or freq_mhz < 20.0 or freq_mhz > 500.0 then return end
+      local lbl = clean_pipe(tostring(name or role)):sub(1, 32)
+      local key = role .. '|' .. string.format('%.3f', freq_mhz) .. '|' .. lbl:lower()
+      if seen[key] then return end
+      seen[key] = true
+      stations[#stations + 1] = {
+        name = lbl,
+        role = role,
+        freq_mhz = freq_mhz,
+        mod = (mod_str == 'FM') and 'FM' or 'AM',
+        tacan = clean_pipe(tostring(tacan or '')):sub(1, 8),
+      }
+    end
+    if api and type(api.getMissionOptions) == 'function' then
+      local oko, opts = pcall(api.getMissionOptions)
+      if oko and type(opts) == 'table' and type(opts.difficulty) == 'table'
+          and type(opts.difficulty.easyCommunication) == 'boolean' then
+        easy_comms = opts.difficulty.easyCommunication
+      end
+    end
+    local mission = nil
+    if not mp and api and type(api.getCurrentMission) == 'function' then
+      local okm, cur = pcall(api.getCurrentMission)
+      if okm and type(cur) == 'table' then
+        mission = type(cur.mission) == 'table' and cur.mission or cur
+      end
+    end
+    if type(mission) == 'table' then
+      if type(mission.forcedOptions) == 'table'
+          and type(mission.forcedOptions.easyCommunication) == 'boolean' then
+        easy_comms = mission.forcedOptions.easyCommunication
+      end
+      local cname = valid_coal and ((own_coalition_id == 1) and 'red' or 'blue') or nil
+      local ctbl = cname and type(mission.coalition) == 'table' and mission.coalition[cname] or nil
+      if type(ctbl) == 'table' and type(ctbl.country) == 'table' then
+        for _, country in pairs(ctbl.country) do
+          if type(country) == 'table' then
+            local ships = type(country.ship) == 'table' and country.ship.group or nil
+            if type(ships) == 'table' then
+              for _, grp in pairs(ships) do
+                if type(grp) == 'table' and type(grp.units) == 'table' then
+                  local tac = find_group_tacan(grp)
+                  for _, u in pairs(grp.units) do
+                    if type(u) == 'table' then
+                      local ut = tostring(u.type or ''):lower()
+                      local is_cv = ut:find('stennis', 1, true) or ut:find('cvn', 1, true)
+                        or ut:find('kuznecow', 1, true) or ut:find('forrestal', 1, true)
+                        or ut:find('tarawa', 1, true) or ut:find('invincible', 1, true)
+                        or ut:find('hermes', 1, true) or ut:find('cv_1143', 1, true)
+                      if is_cv then
+                        local fm = extract_freq_mhz(u.frequency or grp.frequency)
+                        local ms = (u.modulation == 1 or grp.modulation == 1) and 'FM' or 'AM'
+                        add_station(u.name or u.type or 'Carrier', 'CARRIER', fm, ms, tac)
+                      end
+                    end
+                  end
+                end
+              end
+            end
+            local planes = type(country.plane) == 'table' and country.plane.group or nil
+            if type(planes) == 'table' then
+              for _, grp in pairs(planes) do
+                if type(grp) == 'table' then
+                  local tsk = tostring(grp.task or '')
+                  local role = (tsk == 'AWACS') and 'AWACS'
+                    or ((tsk == 'Refueling') and 'TANKER' or nil)
+                  if role then
+                    local fm = extract_freq_mhz(grp.frequency)
+                    local ms = (grp.modulation == 1) and 'FM' or 'AM'
+                    local tac = (role == 'TANKER') and find_group_tacan(grp) or ''
+                    local nm = grp.name
+                    if type(grp.units) == 'table' and type(grp.units[1]) == 'table' then
+                      local cs = grp.units[1].callsign
+                      if type(cs) == 'table' and type(cs.name) == 'string' and cs.name ~= '' then
+                        nm = cs.name
+                      elseif type(grp.units[1].name) == 'string' and grp.units[1].name ~= '' then
+                        nm = grp.units[1].name
+                      end
+                    end
+                    add_station(nm or role, role, fm, ms, tac)
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    if valid_coal or mp then
+      station_scan_cache = {key = ckey, session = state.session, easy_comms = easy_comms, stations = stations}
+    else
+      station_scan_cache = {key = '', session = state.session, easy_comms = easy_comms, stations = stations}
+    end
+  end
+  local out = {}
+  for _, st_item in ipairs(station_scan_cache.stations or {}) do
+    if #out < 5 then out[#out + 1] = st_item end
+  end
+  if type(airfield) == 'table' and airfield.name then
+    local af_freq = extract_freq_mhz(airfield.frequency)
+    if af_freq and #out < 6 then
+      out[#out + 1] = {
+        name = clean_pipe(tostring(airfield.name)):sub(1, 32),
+        role = 'AIRFIELD',
+        freq_mhz = af_freq,
+        mod = 'AM',
+        tacan = '',
+      }
+    end
+  end
+  return station_scan_cache.easy_comms, out
+end
+
 local function write_radio_messages_file()
   local rf = io.open(radio_msg_path .. '.tmp', 'w')
   if not rf then return end
@@ -1263,8 +1432,18 @@ local function read_weather(self_data, airfield)
     end
     if Export and type(Export.LoGetWindAtPoint) == 'function'
         and type(self_data) == 'table' and valid_vec3(self_data.Position) then
-      local p = self_data.Position
-      local okw, r1, r2, r3 = pcall(Export.LoGetWindAtPoint, p.x, p.y, p.z, false)
+      local wx_p = self_data.Position
+      if type(airfield) == 'table' and type(airfield.reference_point) == 'table'
+          and finite(airfield.reference_point.x) and finite(airfield.reference_point.y) then
+        local ay = 10.0
+        local okt, terrain = pcall(require, 'terrain')
+        if okt and type(terrain) == 'table' and type(terrain.GetHeight) == 'function' then
+          local okh, h = pcall(terrain.GetHeight, airfield.reference_point.x, airfield.reference_point.y)
+          if okh and finite(h) then ay = h + 10.0 end
+        end
+        wx_p = {x = airfield.reference_point.x, y = ay, z = airfield.reference_point.y}
+      end
+      local okw, r1, r2, r3 = pcall(Export.LoGetWindAtPoint, wx_p.x, wx_p.y, wx_p.z, false)
       local wx, wz = nil, nil
       if okw then
         if type(r1) == 'table' then
@@ -1296,10 +1475,19 @@ local function read_weather(self_data, airfield)
       if finite(rw.edge1x) and finite(rw.edge1y) and finite(rw.edge2x) and finite(rw.edge2y) then
         rwy_hdg = (math.atan2(rw.edge2y - rw.edge1y, rw.edge2x - rw.edge1x) * 57.2957795) % 360
       elseif finite(rw.course) then
-        rwy_hdg = (rw.course * 57.2957795) % 360
+        rwy_hdg = (-rw.course * 57.2957795) % 360
       end
       if type(rw.edge1name) == 'string' and rw.edge1name ~= '' then
         rwy_name = clean(rw.edge1name):sub(1, 16)
+      end
+      if finite(rwy_hdg) and type(out) == 'table' and finite(out.wind_dir_deg)
+          and finite(out.wind_kt) and out.wind_kt >= 1.0
+          and type(rw.edge2name) == 'string' and rw.edge2name ~= '' then
+        local diff = math.abs(((out.wind_dir_deg - rwy_hdg + 540.0) % 360.0) - 180.0)
+        if diff > 90.0 then
+          rwy_hdg = (rwy_hdg + 180.0) % 360.0
+          rwy_name = clean(rw.edge2name):sub(1, 16)
+        end
       end
     end
   end
@@ -1351,6 +1539,15 @@ local function write_flight(f)
     if oks then
       if type(sd) == 'table' then self_data = sd end
       flatten(self_src[1], sd, 0)
+    end
+  end
+  if count < 400 and type(self_data) == 'table' and finite(self_data.Heading)
+      and type(Export.LoGetMagneticYaw) == 'function' then
+    local okmy, myaw = pcall(Export.LoGetMagneticYaw)
+    if okmy and finite(myaw) then
+      local mv = (((self_data.Heading - myaw) * 57.2957795) + 540.0) % 360.0 - 180.0
+      f:write('flight.self.mag_var_deg=', string.format('%.2f', mv), '\n')
+      count = count + 1
     end
   end
   local own_coal = type(self_data) == 'table' and self_data.CoalitionID or nil
@@ -1474,8 +1671,28 @@ local function write_flight(f)
       local okt, trks = pcall(Export.LoGetTargetInformation)
       if okt and type(trks) == 'table' and count < 400 then
         local tc = 0
-        for _, _ in ipairs(trks) do tc = tc + 1 end
-        f:write('flight.radar.track_count=', tc, '\n'); count = count + 1
+        for _, t in ipairs(trks) do
+          if type(t) == 'table' then
+            tc = tc + 1
+            if tc <= 6 and count < 400 then
+              local dist_nm = finite(t.distance) and (t.distance / 1852.0) or 0.0
+              local fim = finite(t.fim) and (t.fim * 57.2957795) or 0.0
+              local fin = finite(t.fin) and (t.fin * 57.2957795) or 0.0
+              local spd = 0
+              if type(t.velocity) == 'table' and finite(t.velocity.x) and finite(t.velocity.z) then
+                spd = math.floor(math.sqrt(t.velocity.x * t.velocity.x + t.velocity.z * t.velocity.z) * 1.9438445 + 0.5)
+              end
+              local fl = type(t.flags) == 'number' and tostring(t.flags) or ''
+              f:write('flight.radar.tracks.', tc, '=',
+                string.format('%s|%.1f|%.1f|%.1f|%d|%s',
+                  clean_pipe(tostring(t.ID or '')), dist_nm, fim, fin, spd, fl), '\n')
+              count = count + 1
+            end
+          end
+        end
+        if count < 400 then
+          f:write('flight.radar.track_count=', tc, '\n'); count = count + 1
+        end
       end
     end
   end
@@ -1504,6 +1721,24 @@ local function write_flight(f)
   end
   local ok_af, airfield = pcall(nearest_airfield, self_data)
   local af_val = ok_af and airfield or nil
+  if count < 400 then
+    local okst, easy_c, stations = pcall(scan_mission_stations, own_coal, af_val)
+    if okst then
+      if type(easy_c) == 'boolean' and count < 400 then
+        f:write('flight.radios.easy_comms=', tostring(easy_c), '\n')
+        count = count + 1
+      end
+      if type(stations) == 'table' then
+        for idx, s in ipairs(stations) do
+          if count < 400 then
+            f:write('flight.stations.', idx, '=',
+              string.format('%s|%s|%.3f|%s|%s', s.name, s.role, s.freq_mhz, s.mod, s.tacan), '\n')
+            count = count + 1
+          end
+        end
+      end
+    end
+  end
   if count < 400 then
     local okwx, wx, rwy_hdg, rwy_name = pcall(read_weather, self_data, af_val)
     if okwx and type(wx) == 'table' then
@@ -1825,6 +2060,46 @@ local function refresh_tactical_file()
               end
             end)
           end
+          local fr_list = {}
+          local p_nm = ""
+          local px, pz = 0, 0
+          if player and player.getName then
+            local okpn, v = pcall(function() return player:getName() end)
+            if okpn and type(v) == "string" then p_nm = v end
+          end
+          if player and player.getPoint then
+            local okpp, pp = pcall(function() return player:getPoint() end)
+            if okpp and type(pp) == "table" then px, pz = pp.x or 0, pp.z or 0 end
+          end
+          for _, grp in ipairs((okg and groups) or {}) do
+            pcall(function()
+              local gcat = grp and grp.getCategory and grp:getCategory()
+              if gcat == 0 or gcat == 1 then
+                for _, u in ipairs((grp.getUnits and grp:getUnits()) or {}) do
+                  if u and u.isExist and u:isExist() and u.inAir and u:inAir() and u.getName then
+                    local nm = u:getName()
+                    if nm and nm ~= "" and nm ~= p_nm and not seen[nm] then
+                      seen[nm] = true
+                      local p = u.getPoint and u:getPoint() or {x=0,y=0,z=0}
+                      local v = u.getVelocity and u:getVelocity() or {x=0,y=0,z=0}
+                      local tn = u.getTypeName and u:getTypeName() or ""
+                      local dx, dz = (p.x or 0) - px, (p.z or 0) - pz
+                      fr_list[#fr_list + 1] = {d2 = dx*dx + dz*dz, nm = nm, tn = tn, p = p, v = v}
+                    end
+                  end
+                end
+              end
+            end)
+          end
+          table.sort(fr_list, function(a, b) return a.d2 < b.d2 end)
+          local function sc_fr(s) return tostring(s or ""):gsub("[\t\r\n]+", " ") end
+          local limit = #fr_list
+          if limit > 16 then limit = 16 end
+          for idx = 1, limit do
+            local it = fr_list[idx]
+            lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
+              sc_fr(it.nm), sc_fr(it.tn), side, it.p.x or 0, it.p.y or 0, it.p.z or 0, it.v.x or 0, it.v.y or 0, it.v.z or 0)
+          end
         end
         if world and world.getAirbases then
           local oka, airbases = pcall(world.getAirbases)
@@ -2059,6 +2334,69 @@ local function poll()
       end
       state.last = "radio " .. arg .. " sent"
     end
+  elseif cmd == "tune" then
+    local dev_s, hz_s, mod_s = arg:match("^(%d+),(%d+),(%d+)$")
+    local dev_id, freq_hz, mod_i = tonumber(dev_s), tonumber(hz_s), tonumber(mod_s)
+    if state.phase ~= "simulation" or api.isMultiplayer() or api.getPause()
+        or not dev_id or dev_id < 1 or dev_id > 120
+        or not freq_hz or freq_hz < 1000000 or freq_hz > 1500000000
+        or (mod_i ~= 0 and mod_i ~= 1)
+        or not Export or type(Export.GetDevice) ~= "function"
+        or not Export.LoIsOwnshipExportAllowed then
+      state.last = "rejected: tune unavailable"
+    else
+      local oka, allowed = pcall(Export.LoIsOwnshipExportAllowed)
+      if not oka or not allowed then
+        state.last = "rejected: tune export blocked"
+      else
+        local okd, dev = pcall(Export.GetDevice, dev_id)
+        local okf, has_sf = pcall(function() return dev ~= nil and type(dev.set_frequency) == "function" end)
+        if not okd or not okf or not has_sf then
+          state.last = "rejected: radio device unavailable"
+        else
+          local in_range = true
+          local okr, has_ir = pcall(function() return type(dev.is_frequency_in_range) == "function" end)
+          if okr and has_ir then
+            local okir, rv = pcall(function() return dev:is_frequency_in_range(freq_hz) end)
+            if okir and rv == false then in_range = false end
+          end
+          if not in_range then
+            state.last = "rejected: frequency out of range"
+          else
+            local radio_on = true
+            local okon, on_v = pcall(function()
+              if type(dev.is_on) == "function" then return dev:is_on() end
+              return true
+            end)
+            if okon and on_v == false then radio_on = false end
+            if not radio_on then
+              state.last = "rejected: radio is off"
+            else
+              local ok_set = pcall(function() dev:set_frequency(freq_hz) end)
+              pcall(function()
+                if type(dev.set_modulation) == "function" then dev:set_modulation(mod_i) end
+              end)
+              radio_scan_cache = nil
+              local want_mhz = freq_hz / 1000000.0
+              local readback = want_mhz
+              local okg, cur_f = pcall(function()
+                return type(dev.get_frequency) == "function" and dev:get_frequency() or nil
+              end)
+              if okg and finite(cur_f) and cur_f > 0 then
+                readback = cur_f >= 10000 and (cur_f / 1000000.0) or cur_f
+              end
+              if not ok_set then
+                state.last = "rejected: tune failed"
+              elseif math.abs(readback - want_mhz) > 0.025 then
+                state.last = string.format("tune %d unchanged %.3f %s", dev_id, readback, mod_i == 1 and "FM" or "AM")
+              else
+                state.last = string.format("tune %d %.3f %s", dev_id, readback, mod_i == 1 and "FM" or "AM")
+              end
+            end
+          end
+        end
+      end
+    end
   elseif cmd == "highlight" then
     local hid, elem = arg:match("^(%d+)_([A-Za-z0-9_%-]+)$")
     hid = tonumber(hid)
@@ -2095,16 +2433,22 @@ local function poll()
     local _, tmsg = refresh_tactical_file()
     state.last = tmsg
   elseif cmd == "spawn" then
-    -- One passive AI aircraft ahead of the player, same heading, for lock practice.
-    local typ, side, dist = arg:match("^([%w_%.%-]+),(%a+),(%d+)$")
+    -- One passive AI aircraft ahead of the player (co-heading default or optional ,hot head-on).
+    local typ, side, dist, aspect = arg:match("^([%w_%.%-]+),(%a+),(%d+),(%a+)$")
+    if not typ then
+      typ, side, dist = arg:match("^([%w_%.%-]+),(%a+),(%d+)$")
+      aspect = ""
+    end
     dist = tonumber(dist)
+    local is_hot = (aspect == "hot")
     if state.phase ~= "simulation" or api.isMultiplayer() or not net or not net.dostring_in
         or not typ or #typ > 40 or (side ~= "hostile" and side ~= "friendly")
-        or not dist or dist < 500 or dist > 40000 then
+        or (aspect ~= "" and aspect ~= "hot" and aspect ~= "cold")
+        or not dist or dist < 500 or dist > 115000 then
       state.last = "rejected: spawn unavailable"
     else
       local script = string.format([[
-        local typ, hostile, dist = %q, %s, %d
+        local typ, hostile, dist, is_hot = %q, %s, %d, %s
         if not world or not coalition or not coalition.addGroup then return "" end
         local player = world.getPlayer and world.getPlayer()
         local okex, pex = pcall(function() return player and (not player.isExist or player:isExist()) end)
@@ -2136,7 +2480,8 @@ local function poll()
         if not cid then return "nocountry" end
         _G._dcsctl_spawn_n = (_G._dcsctl_spawn_n or 0) + 1
         local name = "Joker-" .. typ .. "-" .. tostring(_G._dcsctl_spawn_n)
-        local hdg = math.atan2(fz, fx)
+        local dfx, dfz = is_hot and -fx or fx, is_hot and -fz or fz
+        local hdg = math.atan2(dfz, dfx)
         if hdg < 0 then hdg = hdg + 2 * math.pi end
         local function wp(px, pz)
           return {x = px, y = pz, alt = alt, alt_type = "BARO", speed = speed,
@@ -2144,7 +2489,7 @@ local function poll()
         end
         local ok = pcall(coalition.addGroup, cid, Group.Category.AIRPLANE, {
           name = name, task = "CAP",
-          route = {points = {wp(x, z), wp(x + fx * 200000, z + fz * 200000)}},
+          route = {points = {wp(x, z), wp(x + dfx * 200000, z + dfz * 200000)}},
           units = {{name = name, type = typ, x = x, y = z, alt = alt, alt_type = "BARO",
             speed = speed, heading = hdg, skill = "Average",
             payload = {pylons = {}, fuel = 3000, flare = 0, chaff = 0, gun = 100}}},
@@ -2158,7 +2503,7 @@ local function poll()
             AI.Option.Air.val.REACTION_ON_THREAT.NO_REACTION)
         end
         return "spawned " .. name
-      ]], typ, side == "hostile" and "true" or "false", dist)
+      ]], typ, side == "hostile" and "true" or "false", dist, is_hot and "true" or "false")
       local ok, out = pcall(net.dostring_in, "mission", script)
       if not ok or type(out) ~= "string" or out == "" then
         ok, out = pcall(net.dostring_in, "server", script)
@@ -2203,6 +2548,40 @@ local function refresh_indicators_file()
         return table.concat(out, '\n')
       end
       local res = {}
+      if type(list_cockpit_params) == 'function' then
+        local okp, ptxt = pcall(list_cockpit_params)
+        if okp and type(ptxt) == 'string' and #ptxt > 0 then
+          local prio = {}
+          local keep = {}
+          local ckeep = {}
+          for ln in ptxt:gmatch('[^\r\n]+') do
+            local low = ln:lower()
+            if low:find('radar_contact_', 1, true) then
+              if #ckeep < 24 then ckeep[#ckeep + 1] = ln:sub(1, 140) end
+            elseif low:find('radar_mode', 1, true) or low:find('radar_stt_', 1, true)
+                or low:find('radar_tdc_', 1, true) then
+              if #prio < 24 then prio[#prio + 1] = ln:sub(1, 140) end
+            elseif low:find('radar', 1, true) or low:find('elev', 1, true)
+                or low:find('tws', 1, true) or low:find('rws', 1, true)
+                or low:find('stt', 1, true) or low:find('lock', 1, true)
+                or low:find('tdc', 1, true) or low:find('wcs', 1, true)
+                or low:find('fcr', 1, true) or low:find('wpn', 1, true)
+                or low:find('weap', 1, true) or low:find('hmd', 1, true)
+                or low:find('master', 1, true) or low:find('range', 1, true)
+                or low:find('td_box', 1, true) or low:find('td_alt', 1, true)
+                or low:find('scan_zone', 1, true) or low:find('iff', 1, true)
+                or low:find('acqusition', 1, true) or low:find('acquisition', 1, true)
+                or low:find('friendly', 1, true) then
+              if #keep < 64 then keep[#keep + 1] = ln:sub(1, 140) end
+            end
+          end
+          for _, kl in ipairs(keep) do prio[#prio + 1] = kl end
+          for _, cl in ipairs(ckeep) do prio[#prio + 1] = cl end
+          if #prio > 0 then
+            res[#res + 1] = '[PARAMS]\n' .. table.concat(prio, '\n')
+          end
+        end
+      end
       if type(list_indication) == 'function' then
         for id = 0, 10 do
           local ok, txt = pcall(list_indication, id)
@@ -2211,29 +2590,6 @@ local function refresh_indicators_file()
             if #c > 0 then
               res[#res + 1] = '[IND ' .. tostring(id) .. ']\n' .. c:sub(1, 3500)
             end
-          end
-        end
-      end
-      if type(list_cockpit_params) == 'function' then
-        local okp, ptxt = pcall(list_cockpit_params)
-        if okp and type(ptxt) == 'string' and #ptxt > 0 then
-          local keep = {}
-          for ln in ptxt:gmatch('[^\r\n]+') do
-            local low = ln:lower()
-            if low:find('radar', 1, true) or low:find('elev', 1, true)
-                or low:find('tws', 1, true) or low:find('rws', 1, true)
-                or low:find('stt', 1, true) or low:find('lock', 1, true)
-                or low:find('tdc', 1, true) or low:find('wcs', 1, true)
-                or low:find('fcr', 1, true) or low:find('wpn', 1, true)
-                or low:find('weap', 1, true) or low:find('hmd', 1, true)
-                or low:find('master', 1, true) or low:find('range', 1, true)
-                or low:find('td_box', 1, true) or low:find('td_alt', 1, true) then
-              keep[#keep + 1] = ln:sub(1, 140)
-              if #keep >= 64 then break end
-            end
-          end
-          if #keep > 0 then
-            res[#res + 1] = '[PARAMS]\n' .. table.concat(keep, '\n')
           end
         end
       end
@@ -2273,7 +2629,7 @@ local function reset_session_state(clear_step, phase)
   binding_catalogues, releases, missile_tracks = {}, {}, {}
   gaze_tracks = {}
   radio_queue, eject_queue, carrier_track, airfield_cache = nil, nil, nil, nil
-  radio_scan_cache, weather_cache = nil, nil
+  radio_scan_cache, station_scan_cache, weather_cache = nil, nil, nil
   radio_messages = {}
   last_cam_udp = -1
   cam_fov_failed = false

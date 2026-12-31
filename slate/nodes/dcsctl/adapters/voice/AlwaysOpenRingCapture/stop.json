@@ -2,8 +2,8 @@
   "slate": 3,
   "name": "stop",
   "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
-  "intent": "Finish active PTT recording without closing the persistent stream, compute 20-slice RMS profile, and return peak-normalized PCM16 bytes.",
-  "contract": "<= 14 lines, ZERO imports (compute_rms_profile, normalize_float32_to_pcm16, RMS_PROFILE_SLICES in scope). Under self._lock: self._capturing = False; chunks = self._recording; self._recording = []; self._recorded_samples = 0. samples = [v for chunk in chunks for v in chunk]. self.last_rms_slices = compute_rms_profile(samples, RMS_PROFILE_SLICES). Return normalize_float32_to_pcm16(samples).",
+  "intent": "Finish active PTT recording after brief post-release tail without closing the persistent stream, clear preroll, compute 20-slice RMS profile, and return normalized PCM16 bytes.",
+  "contract": "<= 18 lines, ZERO imports (time, PTT_POST_RELEASE_TAIL_S, compute_rms_profile, normalize_float32_to_pcm16, RMS_PROFILE_SLICES in scope). If self._stream is not None and self._capturing and PTT_POST_RELEASE_TAIL_S > 0: time.sleep(PTT_POST_RELEASE_TAIL_S). Under self._lock: self._capturing = False; chunks = self._recording; self._recording = []; self._recorded_samples = 0; self._preroll.clear(). Compute last_rms_slices and return normalize_float32_to_pcm16(samples).",
   "context": [
     "dcsctl/adapters/voice/_prelude",
     "dcsctl/adapters/voice/compute_rms_profile",
@@ -20,8 +20,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/stop",
     "state": "passed",
-    "timestamp": 1798594560783,
-    "sourceHash": "sha256:4d8046936aa035d402ba117a602654273965ed82c0db12a5fa13c8a487fd6e06",
+    "timestamp": 1798708704533,
+    "sourceHash": "sha256:40741b54ef05a2f714c7ea0fe109d75ad0382a65c5d172a3ffcf9851be91371c",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -31,6 +31,14 @@
   },
   "describedBy": "human",
   "locked": false,
+  "imports": [
+    "import time"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/compute_rms_profile",
+    "dcsctl/adapters/voice/normalize_float32_to_pcm16"
+  ],
   "codeFile": "stop.py",
-  "codeHash": "sha256:4d8046936aa035d402ba117a602654273965ed82c0db12a5fa13c8a487fd6e06"
+  "codeHash": "sha256:40741b54ef05a2f714c7ea0fe109d75ad0382a65c5d172a3ffcf9851be91371c"
 }

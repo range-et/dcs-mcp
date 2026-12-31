@@ -3,7 +3,7 @@
   "name": "__init__",
   "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
   "intent": "Initialize Sherpa-ONNX CPU transducer transcriber settings, hotwords state, and lazy recognizer cache.",
-  "contract": "<= 12 lines, ZERO imports (Path, threading, Any, SHERPA_HOTWORDS_SCORE in scope). Set self._lock = threading.Lock(), self._model_dir: Path | None = Path(model_dir) if model_dir is not None else None, self._num_threads = max(1, num_threads), self._hotwords_score = float(hotwords_score), self._hotwords: tuple[str, ...] = (), self._loaded_name: str | None = None, self._recognizer: Any = None.",
+  "contract": "<= 16 lines, ZERO imports (os, Path, threading, Any in scope). Set self._lock = threading.Lock(), self._model_dir: Path | None = Path(model_dir) if model_dir is not None else None, self._num_threads = max(1, num_threads) if num_threads > 0 else max(2, min(4, (os.cpu_count() or 4) // 2)), self._hotwords_score = float(hotwords_score), self._hotwords: tuple[str, ...] = (), self._upper_vocab: bool = False, self._valid_chars: frozenset[str] | None = None, self._loaded_name: str | None = None, self._recognizer: Any = None.",
   "context": [
     "dcsctl/adapters/voice/_prelude"
   ],
@@ -15,8 +15,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/__init__",
     "state": "passed",
-    "timestamp": 1798594562137,
-    "sourceHash": "sha256:a6a2666e8308a4beceb1969848a8bda688dc38dc16e574aa3d0d175f43fb21d4",
+    "timestamp": 1798708707245,
+    "sourceHash": "sha256:b7df309c504c81bccfd9347b34a94223382e00e05f71470cd13a5b324964437a",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -27,10 +27,11 @@
   "describedBy": "human",
   "locked": false,
   "imports": [
+    "import os",
     "from pathlib import Path",
     "import threading",
     "from typing import Any"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:a6a2666e8308a4beceb1969848a8bda688dc38dc16e574aa3d0d175f43fb21d4"
+  "codeHash": "sha256:b7df309c504c81bccfd9347b34a94223382e00e05f71470cd13a5b324964437a"
 }

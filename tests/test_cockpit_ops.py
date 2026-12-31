@@ -1216,3 +1216,57 @@ def test_c1_eager_destructive_guard_and_h4_offline_confirm(
         "c",
     )
     assert out_f2_2x == "Eject: executed."
+
+
+def test_smart_radio_auto_tune_ptt_and_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "dcsctl"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "status.txt").write_text(
+        "seq=1\nphase=simulation\nprotocol=1\nsession=s-a5\nrequest_seq=0\n"
+        "mission=Hornet 1989-Alert 5\naircraft=FA-18C_hornet\nlast=started\n"
+        "multiplayer=false\npaused=false\nmodel_time=10.0\nreal_time=10.0\n"
+        "flight.radios.easy_comms=false\n"
+        "flight.radios.1=38|305.000|AM|true\n"
+        "flight.radios.2=39|305.000|AM|true\n"
+        "flight.stations.1=STN|CARRIER|265.000|AM|74X\n",
+        encoding="utf-8",
+    )
+    (root / "radio-messages.tsv").write_text("1\ts-a5\n", encoding="utf-8")
+    sent_wires: list[str] = []
+
+    def fake_send(dcs_dir: Path, wire: str, *, expected_session: str) -> int:
+        sent_wires.append(wire)
+        if wire.startswith("radio "):
+            (dcs_dir / "dcsctl" / "radio-messages.tsv").write_text(
+                "1\ts-a5\n12.0\tradio\tMarshal: 101, Marshal, BRC 060, report see me at 10\n",
+                encoding="utf-8",
+            )
+        return len(sent_wires)
+
+    monkeypatch.setattr(native_commands, "send_request", fake_send)
+    monkeypatch.setattr(native_commands, "_wait", lambda _d, _s, _q, pfx, _st: pfx + "ok")
+    ptt_calls: list[str] = []
+
+    def _fake_ptt(*_a: Any, **_kw: Any) -> bool:
+        ptt_calls.append("COMM1")
+        return True
+
+    monkeypatch.setattr(native_commands, "_try_open_radio_ptt", _fake_ptt)
+    settings_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    stop = threading.Event()
+    # Tune-only never sends ATC menu steps
+    res_tune = cockpit_ops.send_radio(settings_on, "tune", stop, station="carrier")
+    assert "Tuned COMM1 to 265.000 MHz AM (STN (CARRIER))" in res_tune
+    assert sent_wires == ["tune 38,265000000,0"]
+    assert not ptt_calls
+    # Explicit frequency_mhz does not duplicate "(265.000 MHz)"
+    res_freq = cockpit_ops.send_radio(settings_on, "tune", stop, frequency_mhz=265.0, radio="comm1")
+    assert "(265.000 MHz)" not in res_freq
+    # Full ATC call auto-tunes, opens COMM1 PTT, sends remaining F-keys, and reads Marshal reply
+    res_atc = cockpit_ops.send_radio(settings_on, "atc,1,1", stop, station="carrier")
+    assert "Transmitted on COMM1 (3 menu steps)" in res_atc
+    assert "Heard: Marshal: 101, Marshal, BRC 060" in res_atc
+    assert ptt_calls == ["COMM1"]
+    assert any(w.startswith("radio 970,966,966") for w in sent_wires)

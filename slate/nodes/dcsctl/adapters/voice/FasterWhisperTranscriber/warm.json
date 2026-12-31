@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "warm",
+  "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
+  "intent": "Preload the configured CPU int8 WhisperModel in the background so the first PTT utterance has zero cold-start delay.",
+  "contract": "Multi-line PEP-8, <=8 lines, ZERO blank lines, ZERO imports (VoiceModel in scope). Signature: def warm(self, model: VoiceModel = 'base.en') -> None:. Compute eff_model: VoiceModel = 'base.en' if model.startswith('sherpa-') else model. Call self._get_model(eff_model).",
+  "check": [
+    "def test_fw_warm(monkeypatch):",
+    "    seen = []",
+    "    tr = FasterWhisperTranscriber()",
+    "    monkeypatch.setattr(tr, '_get_model', lambda m: seen.append(m))",
+    "    tr.warm('sherpa-parakeet')",
+    "    tr.warm('small.en')",
+    "    assert seen == ['base.en', 'small.en']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/warm",
+    "state": "passed",
+    "timestamp": 1798707318719,
+    "sourceHash": "sha256:56c26e8d2c6077c078128b5f7524610f281562f4a6f8b8a06144451b6a0f9a62",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "uses": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "codeFile": "warm.py",
+  "codeHash": "sha256:56c26e8d2c6077c078128b5f7524610f281562f4a6f8b8a06144451b6a0f9a62"
+}

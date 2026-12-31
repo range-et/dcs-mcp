@@ -214,10 +214,16 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
         return fake_np
 
     monkeypatch.setattr(importlib, "import_module", fake_import)
+    transcriber.set_hotwords(["Joker", "Stennis"])
+    transcriber.warm("base.en")
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "tiny.en") == "gear down"
-    assert loads == [("base.en", "cpu", "int8", 2), ("tiny.en", "cpu", "int8", 2)]
+    expected_threads = transcriber._cpu_threads
+    assert loads == [
+        ("base.en", "cpu", "int8", expected_threads),
+        ("tiny.en", "cpu", "int8", expected_threads),
+    ]
 
 
 def test_windows_key_poller(monkeypatch: pytest.MonkeyPatch) -> None:

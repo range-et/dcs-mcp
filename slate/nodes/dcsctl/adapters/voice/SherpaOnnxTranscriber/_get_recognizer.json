@@ -2,8 +2,8 @@
   "slate": 3,
   "name": "_get_recognizer",
   "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
-  "intent": "Lazy-load CPU INT8 Sherpa-ONNX transducer recognizer with num_threads=2, hotwords_score=1.5, and run a silent 0.5 s warm-up decode.",
-  "contract": "<= 32 lines, ZERO imports (importlib, Any, DcsctlError, SHERPA_INSTALL_HINT, SAMPLE_RATE_HZ in scope). Hold self._lock across cache check and load. If self._recognizer is not None and self._loaded_name == model_name: return self._recognizer. Try sherpa_onnx = importlib.import_module('sherpa_onnx') except ImportError as exc: raise DcsctlError(SHERPA_INSTALL_HINT) from exc. files = self._resolve_model_files(model_name); if files is None: raise DcsctlError(f'Sherpa-ONNX model files not found for {model_name}.'). tokens, encoder, decoder, joiner = files. model_type = 'nemo_transducer' if 'parakeet' in model_name.lower() or 'parakeet' in encoder.lower() else ''. recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(tokens=tokens, encoder=encoder, decoder=decoder, joiner=joiner, num_threads=self._num_threads, sample_rate=SAMPLE_RATE_HZ, feature_dim=80, decoding_method='modified_beam_search', provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type). Warm up with 0.5 s silence: warmup = recognizer.create_stream(); warmup.accept_waveform(SAMPLE_RATE_HZ, [0.0] * (SAMPLE_RATE_HZ // 2)); recognizer.decode_stream(warmup). self._recognizer = recognizer; self._loaded_name = model_name; return recognizer.",
+  "intent": "Lazy-load CPU INT8 Sherpa-ONNX transducer recognizer with auto-generated bpe.vocab, vocab charset/case inspection for safe hotwords, and a 0.5 s warm-up decode.",
+  "contract": "<= 56 lines, ZERO imports. Hold self._lock across cache check and load; inspect tokens.txt for _upper_vocab and _valid_chars, auto-generate missing bpe.vocab, load OfflineRecognizer.from_transducer(..., decoding_method='modified_beam_search', provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type, **extra), run 0.5s silent warmup.",
   "context": [
     "dcsctl/adapters/voice/_prelude",
     "dcsctl/core/errors/DcsctlError",
@@ -30,8 +30,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer",
     "state": "passed",
-    "timestamp": 1798596042310,
-    "sourceHash": "sha256:133fb6a287e8ada3f1c14b238427999ffd02bd9065e2260da8de0aae430a09fa",
+    "timestamp": 1798708707948,
+    "sourceHash": "sha256:64d39d5f5d699b73bc8a953af5c79ed970f34ad716eed14e1fd093b3d6e230af",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -42,9 +42,14 @@
   "describedBy": "human",
   "locked": false,
   "imports": [
+    "import contextlib",
     "import importlib",
     "from typing import Any"
   ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError"
+  ],
   "codeFile": "_get_recognizer.py",
-  "codeHash": "sha256:133fb6a287e8ada3f1c14b238427999ffd02bd9065e2260da8de0aae430a09fa"
+  "codeHash": "sha256:64d39d5f5d699b73bc8a953af5c79ed970f34ad716eed14e1fd093b3d6e230af"
 }

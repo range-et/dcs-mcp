@@ -102,20 +102,27 @@ _SILENCE_TOKENS = frozenset(
 CORE_AVIATION_HOTWORDS: tuple[str, ...] = (
     "Joker",
     "Auto CMS",
+    "Countermeasures",
     "Chaff",
     "Flare",
     "Master Arm",
     "BVR",
     "ACM",
+    "TWS",
+    "STT",
     "Fox One",
     "Fox Two",
     "Fox Three",
+    "Sparrow",
+    "Sidewinder",
+    "AMRAAM",
     "Rifle",
     "Magnum",
     "Winchester",
     "RTB",
     "Speedbrake",
     "Airbrake",
+    "Pop the Boards",
     "Tailhook",
     "Landing Gear",
     "Flaps",
@@ -124,10 +131,22 @@ CORE_AVIATION_HOTWORDS: tuple[str, ...] = (
     "AWACS",
     "Jester",
     "HMCS",
+    "Lock",
+    "Bandit",
+    "Switch Target",
+    "Drop Lock",
     "Break Lock",
+    "Fuel State",
+    "Hornet Ball",
+    "Clara",
+    "Marshal",
+    "Inbound",
+    "Carrier",
+    "Salute",
     "Bogey Dope",
     "Declare",
     "Picture",
+    "Vector",
 )
 
 
@@ -311,7 +330,7 @@ def build_live_hotwords(aircraft: str, airfields: tuple[str, ...] = (), callsign
 
 # slate: nodes/dcsctl/core/voice/is_steady_noise_filler
 # intent: Reject short steady-noise ASR hallucinations whose 20-slice RMS profile lacks speech dynamic range (max < min_peak_ratio * p25).
-# contract: Pure deterministic function, <= 16 lines, ZERO imports. words = transcript.strip().split(). If not words or len(words) > 3 or len(rms_slices) < 4: return False. ordered = sorted(max(0.0, float(v)) for v in rms_slices). p25 = ordered[len(ordered) // 4]. peak = ordered[-1]. If p25 <= 0.0: return peak <= 0.0. Return peak < min_peak_ratio * p25.
+# contract: Pure deterministic function, <= 16 lines, ZERO imports. words = transcript.strip().split(). If not words or len(words) > 3 or len(rms_slices) < 4: return False. ordered = sorted(max(0.0, float(v)) for v in rms_slices). p25 = ordered[len(ordered) // 4]. peak = ordered[-1]. If p25 <= 0.0015: return peak < 0.004. Return peak < min_peak_ratio * p25.
 def is_steady_noise_filler(transcript: str, rms_slices: tuple[float, ...], min_peak_ratio: float = 3.0) -> bool:
     words = transcript.strip().split()
     if not words or len(words) > 3 or len(rms_slices) < 4:
@@ -319,6 +338,6 @@ def is_steady_noise_filler(transcript: str, rms_slices: tuple[float, ...], min_p
     ordered = sorted(max(0.0, float(v)) for v in rms_slices)
     p25 = ordered[len(ordered) // 4]
     peak = ordered[-1]
-    if p25 <= 0.0:
-        return peak <= 0.0
+    if p25 <= 0.0015:
+        return peak < 0.004
     return peak < min_peak_ratio * p25

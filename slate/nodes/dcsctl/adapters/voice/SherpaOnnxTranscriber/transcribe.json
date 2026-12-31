@@ -2,10 +2,11 @@
   "slate": 3,
   "name": "transcribe",
   "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
-  "intent": "Transcribe PCM16 audio via Sherpa-ONNX CPU transducer using current dynamic hotwords on the stream.",
-  "contract": "<= 18 lines, ZERO imports (struct, VoiceModel, SAMPLE_RATE_HZ, SAMPLE_WIDTH_BYTES in scope). recognizer = self._get_recognizer(model). usable = len(pcm16) - (len(pcm16) % SAMPLE_WIDTH_BYTES). If usable == 0: return ''. samples = [s / 32768.0 for (s,) in struct.iter_unpack('<h', pcm16[:usable])]. Under self._lock: hotwords = self._hotwords. stream = recognizer.create_stream(hotwords='\\n'.join(hotwords)) if hotwords else recognizer.create_stream(). stream.accept_waveform(SAMPLE_RATE_HZ, samples). recognizer.decode_stream(stream). result = getattr(stream, 'result', None). Return str(getattr(result, 'text', '')).strip().",
+  "intent": "Transcribe PCM16 audio via Sherpa-ONNX CPU transducer using sanitized '/'-joined dynamic hotwords on the stream.",
+  "contract": "<= 22 lines, ZERO imports. Format hotwords via _format_sherpa_hotwords(hotwords, upper_vocab=self._upper_vocab, valid_chars=self._valid_chars) so OOV chars never drop the hotword list; pass hotwords=hw_str when non-empty.",
   "context": [
     "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/_format_sherpa_hotwords",
     "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer"
   ],
   "check": [
@@ -27,8 +28,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/transcribe",
     "state": "passed",
-    "timestamp": 1798596042991,
-    "sourceHash": "sha256:ac4fd305d02fdee47b5a60520aa78c17704a3bec00753b13ec0599e49b2e0d7b",
+    "timestamp": 1798708708629,
+    "sourceHash": "sha256:00e2c8f6e9d67423bb835e303056fee3e32543a57f3275e77bec63c2e8038547",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -41,6 +42,10 @@
   "imports": [
     "import struct"
   ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/_format_sherpa_hotwords"
+  ],
   "codeFile": "transcribe.py",
-  "codeHash": "sha256:ac4fd305d02fdee47b5a60520aa78c17704a3bec00753b13ec0599e49b2e0d7b"
+  "codeHash": "sha256:00e2c8f6e9d67423bb835e303056fee3e32543a57f3275e77bec63c2e8038547"
 }

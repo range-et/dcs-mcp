@@ -371,7 +371,14 @@ def _collect_radar_targets(
     prefer_gaze: bool = True,
 ) -> tuple[RadarTargetSpec, ...]:
     own_alt_ft, own_spd_kt, own_hdg = _status_own_kinematics(status)
-    gaze_air = list(world_state._parse_dcs_hostile_gaze(status)) if prefer_gaze else []
+    pinned = (
+        world_state.get_world_engine().consume_pinned_hostile_gaze(
+            status.get("session", ""), status.get("aircraft", "")
+        )
+        if prefer_gaze
+        else ()
+    )
+    gaze_air = list(pinned or world_state._parse_dcs_hostile_gaze(status)) if prefer_gaze else []
     used_gaze: set[int] = set()
     specs: list[RadarTargetSpec] = []
     loaded = world_state._load_fresh_tactical_snapshot(profile, status)
@@ -628,6 +635,15 @@ def _maybe_enter_tws(rc: _RadarExecCtx, cur: RadarState) -> tuple[str, RadarStat
                 rc.settings, rc.aircraft, rc.session, "Right MDI PB 13", rc.stop
             )
             cur = _refresh_live_radar(rc, cur)
+        elif rc.cprof.aircraft_family == "F-16C_50":
+            for _ in range(3):
+                if cur.mode.upper().startswith("TWS"):
+                    break
+                if not combat_profiles._execute_profile_query(
+                    rc.settings, rc.aircraft, rc.session, rc.cprof.tws_mode_query, rc.stop
+                ):
+                    break
+                cur = _refresh_live_radar(rc, cur)
         return "TWS", cur
     return "", cur
 
@@ -651,9 +667,22 @@ def _maybe_select_weapon(rc: _RadarExecCtx, cur: RadarState) -> tuple[str, Radar
 
 def _prepare_radar_state_delta(rc: _RadarExecCtx) -> list[str]:
     notes: list[str] = []
-    if rc.before.power in ("off", "stby") and (
-        rc.cprof.power_opr_query or rc.cprof.power_opr_bios[0]
+    cur = rc.before
+    fc3_family = rc.cprof.aircraft_family in ("F-15C", "Su-27", "F-5E-3_FC")
+    need_aa_mode = (
+        (rc.plan.desired_mode not in ("HACQ", "ACM") or rc.cprof.aircraft_family == "F-5E-3_FC")
+        and rc.cprof.aa_mode_query
+        and (
+            (cur.master_mode and cur.master_mode != "A/A")
+            or (not cur.master_mode and (fc3_family or rc.cprof.aircraft_family == "F-16C_50"))
+        )
+    )
+    if need_aa_mode and combat_profiles._execute_profile_query(
+        rc.settings, rc.aircraft, rc.session, rc.cprof.aa_mode_query, rc.stop
     ):
+        notes.append("Mode A/A")
+        cur = _refresh_live_radar(rc, cur)
+    if cur.power in ("off", "stby") and (rc.cprof.power_opr_query or rc.cprof.power_opr_bios[0]):
         bf, bv = rc.cprof.power_opr_bios
         if combat_profiles._execute_bios_or_query(
             rc.settings,
@@ -665,20 +694,14 @@ def _prepare_radar_state_delta(rc: _RadarExecCtx) -> list[str]:
             bios_value=bv if bf else None,
         ):
             notes.append("Radar OPR")
-    if (
-        rc.before.master_mode
-        and rc.before.master_mode != "A/A"
-        and rc.cprof.aa_mode_query
-        and combat_profiles._execute_profile_query(
-            rc.settings, rc.aircraft, rc.session, rc.cprof.aa_mode_query, rc.stop
-        )
-    ):
-        notes.append("Mode A/A")
+            if rc.is_live:
+                rc.stop.wait(0.65 if fc3_family else 0.35)
+            cur = _refresh_live_radar(rc, cur)
     if arm_note := _maybe_auto_arm_master(rc):
         notes.append(arm_note)
     if (
         rc.plan.desired_mode == "HACQ"
-        and rc.before.hmd_on is False
+        and cur.hmd_on is False
         and rc.cprof.hmd_bios_field
         and combat_profiles._execute_bios_or_query(
             rc.settings,
@@ -691,14 +714,13 @@ def _prepare_radar_state_delta(rc: _RadarExecCtx) -> list[str]:
         )
     ):
         notes.append("HMD ON")
-    cur = rc.before
     for step_fn in (_maybe_exit_acm_for_bvr, _maybe_select_weapon, _maybe_enter_tws):
         step_note, cur = step_fn(rc, cur)
         if step_note:
             notes.append(step_note)
-    if rng_note := _apply_range_delta(rc, cur):
-        notes.append(rng_note)
     if rc.plan.desired_mode not in ("HACQ", "ACM"):
+        if rng_note := _apply_range_delta(rc, cur):
+            notes.append(rng_note)
         if az_note := _apply_az_zone_delta(rc):
             notes.append(az_note)
         if elev_note := _apply_state_aware_elev(rc):
@@ -736,7 +758,12 @@ def _wvr_submode_sequences(rc: _RadarExecCtx) -> tuple[tuple[tuple[str, ...], st
             if sub == "DG"
             else ((cp.acm_vert_seq, "DM Missile Lock"), (cp.stt_lock_seq, "MSL ACQ"))
         )
-    elif rc.plan.desired_mode == "HACQ" or sub in ("HACQ", "HMS", "BORE"):
+    elif (rc.plan.desired_mode == "HACQ" or sub in ("HACQ", "HMS", "BORE")) and (
+        rc.plan.target is None
+        or rc.plan.target.from_gaze
+        or abs(rc.plan.target.rel_deg) > 8.0
+        or sub == "BORE"
+    ):
         allow_vert = rc.plan.target is None or rc.plan.target.range_nm <= (
             rc.spec.acm_vert_range_nm + 0.5
         )
@@ -766,15 +793,22 @@ def _wvr_submode_sequences(rc: _RadarExecCtx) -> tuple[tuple[tuple[str, ...], st
         allow_vert = rc.plan.target is None or rc.plan.target.range_nm <= (
             rc.spec.acm_vert_range_nm + 0.5
         )
-        res = (
-            (
+        dead_ahead_ru = (
+            cp.aircraft_family == "Su-27"
+            and rc.plan.target is not None
+            and not rc.plan.target.from_gaze
+            and abs(rc.plan.target.rel_deg) <= 8.0
+        )
+        if dead_ahead_ru:
+            res = ((cp.acm_vert_seq, "Vertical ACM"), (cp.acm_wide_seq, "Wide ACM"))
+        elif allow_vert:
+            res = (
                 (cp.acm_vert_seq, sub or "Vertical ACM"),
                 (cp.acm_wide_seq, "Wide ACM"),
                 (cp.acm_helmet_seq, "Helmet ACM"),
             )
-            if allow_vert
-            else ((cp.acm_wide_seq, "Wide ACM"), (cp.acm_helmet_seq, "Helmet ACM"))
-        )
+        else:
+            res = ((cp.acm_wide_seq, "Wide ACM"), (cp.acm_helmet_seq, "Helmet ACM"))
     return res
 
 
@@ -795,8 +829,13 @@ def _acquire_wvr_with_plan(rc: _RadarExecCtx, coach_stub: CoachSession) -> list[
     for seq, lbl in _wvr_submode_sequences(rc):
         if not seq or lbl in tried:
             continue
+        wait_s = (
+            2.6
+            if rc.cprof.aircraft_family == "F-14B"
+            else (1.7 if rc.cprof.aircraft_family in ("Su-27", "F-5E-3_FC") else 0.95)
+        )
         combat_profiles._run_profile_seq(
-            rc.settings, coach_stub, seq, rc.stop, is_live=rc.is_live, final_wait=0.85
+            rc.settings, coach_stub, seq, rc.stop, is_live=rc.is_live, final_wait=wait_s
         )
         tried.append(lbl)
         if not rc.is_live:
@@ -827,12 +866,54 @@ def _acquire_wvr_with_plan(rc: _RadarExecCtx, coach_stub: CoachSession) -> list[
     return tried
 
 
+def _fc3_bvr_tdc_sweep(rc: _RadarExecCtx, coach_stub: CoachSession) -> list[str]:
+    if not rc.is_live or rc.cprof.aircraft_family not in ("F-15C", "Su-27", "F-5E-3_FC"):
+        return []
+    if world_state.read_live_radar_state(rc.profile).locked or rc.plan.target is None:
+        return []
+    notes: list[str] = []
+    if rc.plan.target.range_nm >= 28.0 and rc.cprof.range_inc_query:
+        combat_profiles._execute_profile_query(
+            rc.settings, rc.aircraft, rc.session, rc.cprof.range_inc_query, rc.stop
+        )
+        rc.stop.wait(0.35)
+        notes.append("Range Zoom Out")
+    slew_dirs = (
+        ("Target Designator Up", "Target Designator Up", "Target Designator Up")
+        if rc.plan.target.range_nm >= 22.0
+        else ("Target Designator Down", "Target Designator Up", "Target Designator Up")
+    )
+    for slew_q in slew_dirs:
+        if rc.stop.is_set():
+            break
+        if not combat_profiles._execute_profile_query(
+            rc.settings, rc.aircraft, rc.session, slew_q, rc.stop
+        ):
+            break
+        rc.stop.wait(0.45)
+        combat_profiles._run_profile_seq(
+            rc.settings, coach_stub, ("Target Lock",), rc.stop, is_live=True, final_wait=0.45
+        )
+        if world_state.read_live_radar_state(rc.profile).locked:
+            notes.append("TDC Lock")
+            break
+    return notes
+
+
+def _run_tws_acquire_seq(rc: _RadarExecCtx, coach_stub: CoachSession, seq: tuple[str, ...]) -> None:
+    if rc.is_live and rc.cprof.aircraft_family == "F-16C_50":
+        rc.stop.wait(1.8)
+    combat_profiles._run_profile_seq(
+        rc.settings, coach_stub, seq, rc.stop, is_live=rc.is_live, final_wait=0.5
+    )
+
+
 def _acquire_with_plan(rc: _RadarExecCtx) -> list[str]:
     if rc.plan.target is None or not rc.plan.has_solution:
         return []
     needs_stt_upgrade = (
         rc.before.go_stt and rc.plan.desired_weapon_class == "fox1" and rc.plan.intent != "all_tws"
-    )
+    ) or (rc.plan.desired_mode == "STT" and rc.before.mode.upper().startswith("TWS"))
     if rc.plan.already_on_target and rc.plan.intent != "all_tws" and not needs_stt_upgrade:
         return ["Already locked on target"]
     coach_stub = CoachSession(
@@ -861,13 +942,14 @@ def _acquire_with_plan(rc: _RadarExecCtx) -> list[str]:
             and seq
             and seq[0] != rc.cprof.tws_mode_query
         ):
-            combat_profiles._run_profile_seq(
-                rc.settings, coach_stub, seq, rc.stop, is_live=rc.is_live, final_wait=0.5
-            )
+            _run_tws_acquire_seq(rc, coach_stub, seq)
             lbl = "STT Lock" if needs_hard_lock else "TWS Multi-Track"
+            tws_notes = [lbl, *_fc3_bvr_tdc_sweep(rc, coach_stub)]
         else:
-            lbl = "TWS Multi-Track" if rc.cprof.aircraft_family == "FA-18C_hornet" else "TWS Active"
-        return [lbl]
+            tws_notes = [
+                "TWS Multi-Track" if rc.cprof.aircraft_family == "FA-18C_hornet" else "TWS Active"
+            ]
+        return tws_notes
     if rc.plan.desired_mode in ("HACQ", "ACM"):
         return _acquire_wvr_with_plan(rc, coach_stub)
     if rc.before.locked and not rc.plan.already_on_target and rc.cprof.unlock_query:
@@ -881,11 +963,24 @@ def _acquire_with_plan(rc: _RadarExecCtx) -> list[str]:
         if (rc.plan.desired_mode == "P-STT" and rc.cprof.aircraft_family == "F-14B")
         else (rc.cprof.stt_lock_seq or rc.cprof.tws_lock_seq)
     )
+    notes: list[str] = []
     if seq:
         combat_profiles._run_profile_seq(
             rc.settings, coach_stub, seq, rc.stop, is_live=rc.is_live, final_wait=0.5
         )
-    return [f"Acquire {rc.plan.desired_mode}"] if seq else []
+        notes.append(f"Acquire {rc.plan.desired_mode}")
+        if rc.is_live and rc.cprof.aircraft_family == "F-14B":
+            rc.stop.wait(2.5)
+            cur_f14 = world_state.read_live_radar_state(rc.profile)
+            if not cur_f14.locked:
+                fb_q = "jester:radar_track_1" if cur_f14.track_count > 0 else "jester:stt_ahead"
+                combat_profiles._execute_profile_query(
+                    rc.settings, rc.aircraft, rc.session, fb_q, rc.stop
+                )
+                rc.stop.wait(2.5)
+                notes.append("Jester Track #1" if cur_f14.track_count > 0 else "Jester STT Ahead")
+        notes.extend(_fc3_bvr_tdc_sweep(rc, coach_stub))
+    return notes
 
 
 def _cycle_with_plan(rc: _RadarExecCtx, *, prefer_gaze: bool) -> list[str]:
@@ -967,7 +1062,30 @@ def _drop_radar_lock(
     profile = Path(settings.dcs_dir)
     before = world_state.read_live_radar_state(profile)
     is_live = dcs_runtime.fresh_bridge_status(profile, 3.0) is not None
-    if (
+    if is_live and cprof is not None and cprof.aircraft_family == "FA-18C_hornet":
+        if (
+            before.mode.upper().startswith("TWS")
+            and before.radar_page_visible is True
+            and cprof.tws_mode_query
+        ):
+            combat_profiles._execute_profile_query(
+                settings, aircraft, session, cprof.tws_mode_query, stop
+            )
+            stop.wait(0.28)
+        if before.radar_page_visible is True:
+            combat_profiles._execute_profile_query(
+                settings, aircraft, session, "Right MDI PB 14", stop
+            )
+            stop.wait(0.35)
+            after_reset = world_state.read_live_radar_state(profile)
+            if not after_reset.locked:
+                with combat_profiles._power_lock:
+                    combat_profiles._last_radar_target.pop((aircraft, session), None)
+                    combat_profiles._radar_est_elev_deg.pop((aircraft, session), None)
+                    combat_profiles._radar_in_acm.discard((aircraft, session))
+                mode_txt = f" ({after_reset.mode})" if after_reset.mode else ""
+                return f"Lock dropped{mode_txt}."
+    elif (
         cprof is not None
         and cprof.aircraft_family == "FA-18C_hornet"
         and before.mode.upper().startswith("TWS")
@@ -977,8 +1095,6 @@ def _drop_radar_lock(
         combat_profiles._execute_profile_query(
             settings, aircraft, session, cprof.tws_mode_query, stop
         )
-        if is_live:
-            stop.wait(0.28)
     queries = (
         (cprof.unlock_query,)
         if (cprof is not None and cprof.unlock_query)
@@ -992,6 +1108,16 @@ def _drop_radar_lock(
         ),
         "",
     )
+    if is_live and cprof is not None and cprof.aircraft_family == "F-16C_50":
+        stop.wait(0.25)
+        if world_state.read_live_radar_state(profile).locked and cprof.unlock_query:
+            combat_profiles._execute_profile_query(
+                settings, aircraft, session, cprof.unlock_query, stop
+            )
+        if before.mode.upper() in (_ACM_MODE_LABELS | {"NO_RAD", "20", "60", "BORE", "SLEW"}):
+            combat_profiles._execute_profile_query(
+                settings, aircraft, session, "DOGFIGHT/Missile Override Switch - CENTER", stop
+            )
     with combat_profiles._power_lock:
         combat_profiles._last_radar_target.pop((aircraft, session), None)
         combat_profiles._radar_est_elev_deg.pop((aircraft, session), None)
@@ -1056,6 +1182,16 @@ def _format_locked_outcome(  # noqa: PLR0913 - structured lock readback formatte
 ) -> str:
     soft_tws = after.go_stt and plan.desired_weapon_class == "fox1" and not after.shoot_cue
     cue = "Shoot cue! Locked" if after.shoot_cue else ("TWS tracking" if soft_tws else "Locked")
+    if after.locked_friendly:
+        rng_s = (
+            f"{after.locked_range_nm:.1f} miles"
+            if after.locked_range_nm is not None
+            else "unknown range"
+        )
+        return (
+            f"WARNING — radar IFF shows FRIENDLY locked at {rng_s}! "
+            f"Say 'switch target' or 'drop lock' to undesignate.{arm_txt}"
+        )
     has_live_metrics = after.locked_range_nm is not None or after.locked_alt_ft is not None
     if not (has_live_metrics and all_air_contacts):
         wez = _locked_wez_suffix(plan, after, tgt.range_nm)
@@ -1122,13 +1258,20 @@ def _format_targeting_outcome(
     if plan.desired_mode == "TWS" and (
         plan.desired_weapon_class == "fox3" or plan.intent == "all_tws"
     ):
-        cnt = max(after.track_count, len(plan.cone_targets))
         if plan.desired_weapon_class != "fox3":
-            return (
-                f"Tracking {cnt} bandits in TWS — Sparrows onboard need hard lock "
+            msg = (
+                f"Tracking {after.track_count} tracks in TWS — Sparrows onboard need hard lock "
                 f"inside 20 miles.{arm_txt}"
+                if after.track_count > 0
+                else f"TWS searching for {head} — Sparrows need hard lock inside 20 miles.{arm_txt}"
             )
-        return f"Tracking {cnt} bandits in TWS, primary {head}.{arm_txt}"
+        else:
+            msg = (
+                f"Tracking {after.track_count} tracks in TWS, primary {head}.{arm_txt}"
+                if after.track_count > 0
+                else f"TWS searching for {head} — no radar tracks yet.{arm_txt}"
+            )
+        return msg
     return f"Searching {head} — no lock yet.{arm_txt}"
 
 
@@ -1142,34 +1285,61 @@ def _is_airborne_status(st: dict[str, str]) -> bool:
     return True
 
 
-def _wait_settled_radar_state(
+def _wait_settled_radar_state(  # noqa: PLR0913 - live radar polling helper
     profile: Path,
     is_live: bool,
     action: str,
     stop: threading.Event,
     *,
     want_stt: bool = False,
+    aircraft: str = "",
 ) -> RadarState:
     after = world_state.read_live_radar_state(profile)
+    polls = 10 if aircraft.startswith("F-14") else 6
+    wait_s = 0.35 if aircraft.startswith("F-14") else 0.25
     if is_live and action == "acquire" and (not after.locked or (want_stt and after.go_stt)):
-        for _ in range(3):
-            stop.wait(0.25)
+        for _ in range(polls):
+            stop.wait(wait_s)
             after = world_state.read_live_radar_state(profile)
             if after.locked and (not want_stt or not after.go_stt):
                 break
     return after
 
 
-def execute_radar_targeting(  # noqa: PLR0913 - public cross-module targeting API
-    settings: ChatSettings,
-    *,
-    action: Literal["acquire", "cycle", "drop"],
-    intent: RadarIntent = "gaze",
-    mode: str = "auto",
-    prefer_gaze: bool = True,
-    stop: threading.Event,
-) -> str:
-    """Chuck's Guide state-aware per-module auto-radar targeting executor."""
+def _is_locked_friendly(after: RadarState, all_air: tuple[dict[str, Any], ...]) -> bool:
+    if after.locked_friendly:
+        return True
+    matched = _match_locked_contact(after, all_air)
+    return bool(matched is not None and matched.get("is_friendly"))
+
+
+def _step_off_friendly_lock(
+    rc: _RadarExecCtx, after: RadarState, all_air: tuple[dict[str, Any], ...]
+) -> RadarState:
+    if not (rc.is_live and after.locked and _is_locked_friendly(after, all_air)):
+        return after
+    can_cycle = (
+        bool(rc.cprof.cycle_ls_query) and rc.cprof.cycle_ls_query not in rc.cprof.stt_lock_seq
+    )
+    query = rc.cprof.cycle_ls_query if can_cycle else rc.cprof.unlock_query
+    if not query:
+        return after
+    cur = after
+    for _ in range(3 if can_cycle else 1):
+        if not combat_profiles._execute_profile_query(
+            rc.settings, rc.aircraft, rc.session, query, rc.stop
+        ):
+            break
+        rc.stop.wait(0.45)
+        cur = world_state.read_live_radar_state(rc.profile)
+        if not cur.locked or not _is_locked_friendly(cur, all_air):
+            break
+    return cur
+
+
+def _validate_live_radar_session(
+    settings: ChatSettings, stop: threading.Event
+) -> tuple[Path, dict[str, str], str, str] | str:
     if stop.is_set():
         raise InterruptedError("Command cancelled.")
     if not settings.commands_enabled:
@@ -1184,6 +1354,23 @@ def execute_radar_targeting(  # noqa: PLR0913 - public cross-module targeting AP
     aircraft, session = st["aircraft"].strip(), st["session"].strip()
     if capabilities_for_aircraft(aircraft).aa_radar == "none":
         return f"{aircraft} has no air-to-air radar; use optical gunsight or visual callouts."
+    return (profile, st, aircraft, session)
+
+
+def execute_radar_targeting(  # noqa: PLR0913 - public cross-module targeting API
+    settings: ChatSettings,
+    *,
+    action: Literal["acquire", "cycle", "drop"],
+    intent: RadarIntent = "gaze",
+    mode: str = "auto",
+    prefer_gaze: bool = True,
+    stop: threading.Event,
+) -> str:
+    """Chuck's Guide state-aware per-module auto-radar targeting executor."""
+    validated = _validate_live_radar_session(settings, stop)
+    if isinstance(validated, str):
+        return validated
+    profile, st, aircraft, session = validated
     cprof = combat_profiles.combat_profile_for(aircraft)
     if action == "drop":
         return _drop_radar_lock(
@@ -1244,13 +1431,16 @@ def execute_radar_targeting(  # noqa: PLR0913 - public cross-module targeting AP
         action,
         stop,
         want_stt=(plan.desired_weapon_class == "fox1" and plan.intent != "all_tws"),
+        aircraft=aircraft,
     )
+    fresh_st = dcs_runtime.fresh_bridge_status(profile, 5.0) or st
+    all_air = _collect_all_air_contacts(profile, fresh_st)
+    if action == "acquire":
+        after = _step_off_friendly_lock(rc, after, all_air)
     with combat_profiles._power_lock:
         if len(combat_profiles._last_radar_target) >= 64:
             combat_profiles._last_radar_target.clear()
         combat_profiles._last_radar_target[(aircraft, session)] = plan.target.name
-    fresh_st = dcs_runtime.fresh_bridge_status(profile, 5.0) or st
-    all_air = _collect_all_air_contacts(profile, fresh_st)
     return _format_targeting_outcome(action, plan, after, notes, all_air)
 
 

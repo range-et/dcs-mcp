@@ -1,0 +1,41 @@
+{
+  "slate": 3,
+  "name": "_parse_fcr_tid_indicators",
+  "intent": "Enrich parsed indicator radar state with F-16C FCR/HUD, Hornet FLOOD/FRIEND, F-14B TID tracks/altitude band, and avSimpleRadar fields.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=58 lines total, ZERO imports in body (Any is already in scope). Signature: def _parse_fcr_tid_indicators(kv: dict[str, str], tid_tgts: int, out: dict[str, Any]) -> None:. (1) mm = kv.get('HUD_Window8_MasterMode', '').upper(): substring match MRM/DGFT/MSL/A-A/A/A (or ==AA)->A/A, NAV->NAV, A/G/CCIP/CCRP/DTOS (or ==AG)->A/G. (2) FRIEND in HUD_AA_TD_box_FRIEND_cue or RADAR_STT_FRIENDLY startswith '1' -> locked_friendly=True. (3) Non-empty HUD_AA_DLZ_TgtClosureRate -> locked=True. (4) Hornet HUD_AA_targetRange_FLOOD (strip RNG) and F-16C HUD_Window10_SlantRange (ONLY if starts with 'F' or HUD_AA_DLZ_TgtClosureRate non-empty and no 'X'): float 0.05<fv<99.0 -> locked_range_nm, locked=True. (5) avSimpleRadar RADAR_MODE: 0->power='off', 1->opr/RWS, 2->opr/ACQ (never TWS), 3->opr/STT+locked=True; string RWS/TWS/ACQ/STT also supported. (6) F-16C FCR / generic mode fallback if 'mode' not in out. (7) Elevation band from Min/Max_Search_Altitude or TID_RADEXT_LOWER/UPPER. (8) If tid_tgts>0 or TID_RADEXT_UPPER in kv: setdefault power='opr'; if tid_tgts>0: track_count=tid_tgts.",
+  "check": [
+    "def test__parse_fcr_tid_indicators():",
+    "    out = {}",
+    "    _parse_fcr_tid_indicators({'HUD_Window8_MasterMode': 'NAV', 'HUD_Window10_SlantRange': '012.3', 'Min_Search_Altitude': '03', 'Max_Search_Altitude': '26', 'RWS Table. Root': 'RWS'}, 0, out)",
+    "    assert out == {'master_mode': 'NAV', 'mode': 'RWS', 'radar_page_visible': True, 'power': 'opr', 'elev_band_ft': (3000, 26000)}",
+    "    out2 = {}",
+    "    _parse_fcr_tid_indicators({'HUD_AA_targetRange_FLOOD': '17.9RNG', 'HUD_AA_TD_box_FRIEND_cue': 'FRIEND', 'TID_RADEXT_LOWER': '0', 'TID_RADEXT_UPPER': '31'}, 3, out2)",
+    "    assert out2['locked'] is True and out2['locked_range_nm'] == 17.9 and out2['locked_friendly'] is True and out2['track_count'] == 3 and out2['elev_band_ft'] == (0, 31000)",
+    "    out3 = {}",
+    "    _parse_fcr_tid_indicators({'HUD_Window10_SlantRange': 'F014.2', 'RADAR_MODE': '3'}, 0, out3)",
+    "    assert out3['locked'] is True and out3['locked_range_nm'] == 14.2 and out3['mode'] == 'STT'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/_parse_fcr_tid_indicators",
+    "state": "passed",
+    "timestamp": 1798708701192,
+    "sourceHash": "sha256:9ae8dfc5dab637fb8029ccbe92b9d4ee92f75541dd8974be30fb63a53ca6c6a9",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "_parse_fcr_tid_indicators.py",
+  "codeHash": "sha256:9ae8dfc5dab637fb8029ccbe92b9d4ee92f75541dd8974be30fb63a53ca6c6a9"
+}

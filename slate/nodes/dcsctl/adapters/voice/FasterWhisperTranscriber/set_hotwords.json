@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "set_hotwords",
+  "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
+  "intent": "Store deduplicated dynamic aviation/cockpit hotwords thread-safely for native Faster-Whisper hotwords biasing.",
+  "contract": "Multi-line PEP-8, <=14 lines, ZERO blank lines, ZERO imports (Sequence already in scope). Signature: def set_hotwords(self, words: Sequence[str]) -> None:. Deduplicate stripped non-empty strings case-insensitively preserving order; store as tuple in self._hotwords under self._lock.",
+  "check": [
+    "def test_fw_set_hotwords():",
+    "    tr = FasterWhisperTranscriber()",
+    "    tr.set_hotwords([' Joker ', 'joker', '', 'Stennis'])",
+    "    assert tr._hotwords == ('Joker', 'Stennis')"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/set_hotwords",
+    "state": "passed",
+    "timestamp": 1798707318765,
+    "sourceHash": "sha256:ada27d1922a5305aa15898288a35553b924bf4c8af43dbaade7cc6201a594816",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from collections.abc import Sequence"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "codeFile": "set_hotwords.py",
+  "codeHash": "sha256:ada27d1922a5305aa15898288a35553b924bf4c8af43dbaade7cc6201a594816"
+}

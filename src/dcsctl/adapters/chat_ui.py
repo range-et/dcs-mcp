@@ -363,6 +363,9 @@ class ChatWindow:
         self.speech.set_muted(not init_settings.voice_tts_enabled)
         if init_settings.voice_tts_enabled:
             self.tts_pool.submit(self.speech.warm)
+        warm_stt = getattr(self.voice.transcriber, "warm", None)
+        if callable(warm_stt) and voice is None:
+            self.pool.submit(warm_stt, init_settings.voice_model)
         self.auto_cms = auto_cms or AutoCmsController()
         self.cms_job: Future[AssistDecision | None] | None = None
         self._cms_alerts: deque[AssistDecision] = deque(maxlen=8)
@@ -883,6 +886,7 @@ class ChatWindow:
         if settings.voice_tts_mic_click:
             sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
         self.voice_label.set("Listening…")
+        world_state.get_world_engine().pin_gaze_snapshot(ttl_s=8.0)
         self.status.set("Listening… release PTT to transcribe.")
         self._publish_status("listening", "LISTENING")
         self._publish_hud("listening", "JOKER · MIC LIVE", "Listening... release PTT.", ttl=30)
@@ -1060,6 +1064,7 @@ class ChatWindow:
     def _run_smart_lock(
         self, settings: ChatSettings, action: Literal["acquire", "drop"]
     ) -> tuple[str, str]:
+        world_state.get_world_engine().clear_pinned_gaze()
         try:
             if action == "acquire":
                 text = auto_radar.execute_radar_targeting(
@@ -1508,7 +1513,23 @@ class ChatWindow:
             return
         gaze_names = (snap.gazed_switch.hint,) if snap.gazed_switch is not None else ()
         stores = (snap.context.stores,) if snap.context.stores else ()
-        words = build_live_hotwords(snap.aircraft, stores=stores, gaze_names=gaze_names)
+        airfields: list[str] = []
+        callsigns: list[str] = []
+        if snap.context.carrier_deck:
+            airfields.append(snap.context.carrier_deck)
+        if "Stations:" in snap.radios_summary:
+            tail = snap.radios_summary.split("Stations:", 1)[1]
+            for chunk in tail.split(";"):
+                st_nm = chunk.strip().split("(", 1)[0].strip()
+                if st_nm:
+                    callsigns.append(st_nm)
+        words = build_live_hotwords(
+            snap.aircraft,
+            airfields=tuple(airfields),
+            callsigns=tuple(callsigns),
+            stores=stores,
+            gaze_names=gaze_names,
+        )
         set_hw(words)
 
     def _step_helmet_runtime(self, now: float | None = None) -> None:
@@ -2168,6 +2189,9 @@ class ChatWindow:
             if updated.voice_stt_backend != prev.voice_stt_backend:
                 self.voice.transcriber = create_transcriber(updated.voice_stt_backend)
                 self.wake.transcriber = self.voice.transcriber
+                warm_stt = getattr(self.voice.transcriber, "warm", None)
+                if callable(warm_stt):
+                    self.pool.submit(warm_stt, updated.voice_model)
             world_state.get_world_engine().set_window_s(updated.world_ring_window_s)
             self.speech.set_muted(not updated.voice_tts_enabled)
             self._sync_toggle_labels(updated)

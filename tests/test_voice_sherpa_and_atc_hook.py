@@ -66,7 +66,7 @@ def hook_lua() -> Any:
       }
       io.open = function(path, mode)
         if mode == 'r' and not files[path] then return nil end
-        if mode == 'w' then files[path] = '' end
+        if mode == 'w' or mode == 'wb' then files[path] = '' end
         return {
           read = function(self, n) return files[path]:sub(1, n) end,
           write = function(self, ...)
@@ -392,20 +392,20 @@ def test_hook_early_camera_gaze_radios_messages_and_weather_before_cap(hook_lua:
     assert gaze_parsed[2].coalition == "friendly"
     assert gaze_parsed[2].category == "ship"
     wx_parsed = _ws._parse_dcs_weather(parsed_status)
-    assert "RWY 13 (135)" in wx_parsed
+    assert "RWY 31 (315)" in wx_parsed
 
     # Dynamic cockpit radios (powered-on first, then off)
     assert "flight.radios.1=38|251.000|AM|true" in status
     assert "flight.radios.2=39|131.500|FM|true" in status
     assert "flight.radios.3=40|121.500|AM|false" in status
 
-    # Weather (760 mmHg -> 29.92 inHg / 1013.3 hPa; wind from West 270 deg at 19.4 kt; rwy 135 deg)
+    # Weather: 760 mmHg -> 29.92 inHg / 1013.3 hPa; wind 270/19.4 kt -> headwind RWY 31 (315 deg)
     assert "flight.weather.qnh_inhg=29.92" in status
     assert "flight.weather.qnh_hpa=1013.3" in status
     assert "flight.weather.wind_dir_deg=270" in status
     assert "flight.weather.wind_kt=19.4" in status
-    assert "flight.weather.runway_hdg_deg=135" in status
-    assert "flight.weather.runway_name=13" in status
+    assert "flight.weather.runway_hdg_deg=315" in status
+    assert "flight.weather.runway_name=31" in status
 
     # Top-3 most recent messages in status.txt (newest first)
     assert "flight.radio_msg.1=112.0|chat|Wingman: Tally two" in status
@@ -981,14 +981,17 @@ def test_sherpa_onnx_transcribe_warmup_hotwords_and_factory(
 
     tr.set_hotwords(["  Joker ", "joker", "", "Auto CMS"])
     assert tr.transcribe(pcm, "sherpa-parakeet") == "Fox Two"
-    assert stream_calls[-1] == {"hotwords": "Joker / Auto CMS"}
+    assert stream_calls[-1] == {"hotwords": "Joker/Auto CMS"}
 
-    # Zipformer model loads with empty model_type
+    # Zipformer model loads with empty model_type and auto-generates bpe.vocab
     zip_dir = tmp_path / "models" / "sherpa-zipformer"
     _make_sherpa_weights(zip_dir, with_int8=False)
+    (zip_dir / "tokens.txt").write_text("<blk> 0\nA 1\nB 2\nC 3\n", encoding="utf-8")
     assert tr.transcribe(pcm, "sherpa-zipformer") == "Fox Two"
+    assert (zip_dir / "bpe.vocab").is_file()
     assert len(loads) == 2
     assert loads[1]["model_type"] == ""
+    assert loads[1]["modeling_unit"] == "bpe"
 
     # create_transcriber factory: faster_whisper, sherpa, auto (available vs fallback)
     assert isinstance(create_transcriber("faster_whisper"), FasterWhisperTranscriber)
@@ -997,3 +1000,258 @@ def test_sherpa_onnx_transcribe_warmup_hotwords_and_factory(
     assert isinstance(
         create_transcriber("auto", str(tmp_path / "missing")), FasterWhisperTranscriber
     )
+
+
+def test_hpf_rms_agc_and_wasapi_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    hum_voice = [
+        0.05 + 0.02 * math.sin(2.0 * math.pi * 440.0 * i / SAMPLE_RATE_HZ) for i in range(640)
+    ]
+    hpf_pcm = normalize_float32_to_pcm16(hum_voice)
+    assert len(hpf_pcm) == 640 * 2
+    unpacked = struct.unpack(f"<{640}h", hpf_pcm)
+    assert abs(sum(unpacked[320:]) / 320.0) < 1000.0
+    assert max(abs(x) for x in unpacked[320:]) > 3000
+
+    seen_dev: list[Any] = []
+
+    class _Stream:
+        def __init__(self, **kw: Any) -> None:
+            seen_dev.append(kw.get("device"))
+            if kw.get("device") == 7:
+                raise RuntimeError("wasapi busy")
+
+        def start(self) -> None:
+            pass
+
+    fake_sd = types.SimpleNamespace(
+        InputStream=_Stream,
+        query_hostapis=lambda: [{"name": "Windows WASAPI", "default_input_device": 7}],
+    )
+    monkeypatch.setattr(importlib, "import_module", lambda _n: fake_sd)
+    cap = AlwaysOpenRingCapture()
+    cap.open()
+    assert seen_dev == [7, None]
+
+
+def test_adversarial_radar_bios_fc3_and_pinned_gaze(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dcsctl.adapters import world_state as ws  # noqa: PLC0415
+    from dcsctl.assists import combat_profiles as cp  # noqa: PLC0415
+    from dcsctl.core.radar import parse_indicators_radar_state  # noqa: PLC0415
+
+    # P0 #1: F-16C MASTER_ARM_SW (0=SIM, 1=SAFE, 2=ARM) vs Hornet (0=SAFE, 1=ARM)
+    vals: dict[str, int] = {"MASTER_ARM_SW": 1}
+    monkeypatch.setattr(ws, "_read_int_field", lambda _c, _m, k: vals.get(k))
+    assert ws._read_bios_master_arm(None, None, "F-16C_50") == "SAFE"  # type: ignore[arg-type]
+    assert ws._read_bios_master_arm(None, None, "FA-18C_hornet") == "ARM"  # type: ignore[arg-type]
+    vals["MASTER_ARM_SW"] = 2
+    assert ws._read_bios_master_arm(None, None, "F-16C_50") == "ARM"  # type: ignore[arg-type]
+    vals["MASTER_ARM_SW"] = 0
+    assert ws._read_bios_master_arm(None, None, "F-16C_50") == "SIM"  # type: ignore[arg-type]
+    assert ws._read_bios_master_arm(None, None, "FA-18C_hornet") == "SAFE"  # type: ignore[arg-type]
+
+    # P0 #2: FC3 Display Zoom Out increases range scale, Zoom In decreases range scale
+    for ac in ("F-15C", "Su-27", "Su-33", "MiG-29S", "F-5E-3_FC"):
+        prof = cp.combat_profile_for(ac)
+        assert prof is not None
+        assert prof.range_inc_query == "Radar | Display Zoom Out"
+        assert prof.range_dec_query == "Radar | Display Zoom In"
+
+    # P0 #4 + P1 #12 + P1 #13: Indicators radar parser fixes
+    f5 = parse_indicators_radar_state("[PARAMS]\nRADAR_MODE:2.000000\n")
+    assert f5["mode"] == "ACQ"
+    assert f5["power"] == "opr"
+    f16_nav = parse_indicators_radar_state(
+        "[IND 1]\nHUD_Window10_SlantRange=012.3\n[IND 4]\nRange_Scale_Value=40\n"
+    )
+    assert f16_nav["range_scale_nm"] == 40
+    assert "locked" not in f16_nav
+    f16_lock = parse_indicators_radar_state("[IND 1]\nHUD_Window10_SlantRange=F012.3\n")
+    assert f16_lock["locked"] is True
+    assert f16_lock["locked_range_nm"] == 12.3
+    f14 = parse_indicators_radar_state("[IND 4]\nTID_tgt_1={a}\nTID_tgt_25={static}\n")
+    assert f14["track_count"] == 1
+
+    # P1 #14: One-shot session/aircraft-scoped pinned gaze
+    from dcsctl.core.gaze import WorldGazeCandidate  # noqa: PLC0415
+
+    eng = ws.WorldEngine()
+    gaze = WorldGazeCandidate(
+        name="Bandit-1",
+        unit_type="MiG-29S",
+        category="air",
+        coalition="hostile",
+        range_nm=12.0,
+        look_deg=2.0,
+        alt_ft=15000.0,
+        speed_kt=450.0,
+    )
+    eng._latest = ws.WorldSnapshot(session="s1", aircraft="FA-18C_hornet", hostile_gaze=(gaze,))
+    eng.pin_gaze_snapshot()
+    assert eng.consume_pinned_hostile_gaze("s2", "FA-18C_hornet") == ()
+    eng.pin_gaze_snapshot()
+    assert eng.consume_pinned_hostile_gaze("s1", "F-16C_50") == ()
+    eng.pin_gaze_snapshot()
+    assert eng.consume_pinned_hostile_gaze("s1", "FA-18C_hornet") == (gaze,)
+    assert eng.consume_pinned_hostile_gaze("s1", "FA-18C_hornet") == ()
+    eng.pin_gaze_snapshot()
+    eng.clear_pinned_gaze()
+    assert eng.pinned_hostile_gaze() == ()
+
+
+def test_adversarial_comms_tune_poll_and_voice_hardening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading  # noqa: PLC0415
+
+    from dcsctl.adapters import native_commands as nc  # noqa: PLC0415
+
+    # P1 #6 & #8: Structured station selection + AM/FM modulation match
+    status = {
+        "flight.stations.1": "STN|CARRIER|265.000|AM|74X",
+        "flight.stations.2": "Batumi|AIRFIELD|131.000|AM|",
+        "flight.stations.3": "Wizard11|AWACS|264.000|AM|",
+    }
+    af_hit = nc._pick_station_target(status, "atc", "airfield", None)
+    assert af_hit is not None
+    assert "Batumi" in af_hit[2]
+    cv_hit = nc._pick_station_target(status, "atc", "carrier", None)
+    assert cv_hit is not None
+    assert "STN" in cv_hit[2]
+    fm_hit = nc._pick_station_target(status, "tune", "", 40.5)
+    assert fm_hit is not None
+    assert fm_hit[1] == "FM"
+    assert nc._freq_matches((265.0, "AM", True), 265.0, "AM") is True
+    assert nc._freq_matches((265.0, "FM", True), 265.0, "AM") is False
+    assert nc._freq_matches((265.0, "AM", False), 265.0, "AM") is False
+
+    # P0 #3: _poll_radio_reply waits past Player: TX until Marshal replies
+    tsv = tmp_path / "dcsctl" / "radio-messages.tsv"
+    tsv.parent.mkdir(parents=True)
+    tsv.write_text("1\tsess1\n", encoding="utf-8")
+    stop = threading.Event()
+    calls = {"n": 0}
+
+    def fake_wait(_s: float) -> bool:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            tsv.write_text(
+                "1\tsess1\n10.0\tradio\tPlayer: Marshal, -101, Inbound\n",
+                encoding="utf-8",
+            )
+        elif calls["n"] == 3:
+            tsv.write_text(
+                "1\tsess1\n"
+                "10.0\tradio\tPlayer: Marshal, -101, Inbound\n"
+                "12.0\tradio\t101, Marshal, BRC 310, case 1 recovery\n",
+                encoding="utf-8",
+            )
+        return False
+
+    monkeypatch.setattr(stop, "wait", fake_wait)
+    replies = nc._poll_radio_reply(tmp_path, "sess1", 0, stop)
+    assert any("Marshal, BRC 310" in line for line in replies)
+
+    # P1 #15/#16/#18: Loud mic attenuation, no sample-0 click, close on start fail, warm()
+    loud = [0.95 * math.sin(2.0 * math.pi * 440.0 * i / SAMPLE_RATE_HZ) for i in range(640)]
+    loud_pcm = normalize_float32_to_pcm16(loud)
+    loud_u = struct.unpack(f"<{640}h", loud_pcm)
+    assert max(abs(x) for x in loud_u) < 28000
+    dc_step = [0.5] * 64
+    dc_u = struct.unpack("<64h", normalize_float32_to_pcm16(dc_step))
+    assert abs(dc_u[0]) == 0
+
+    closed: list[int] = []
+
+    class _FailStartStream:
+        def __init__(self, **kw: Any) -> None:
+            self.dev = kw.get("device")
+
+        def start(self) -> None:
+            if self.dev == 5:
+                raise RuntimeError("exclusive")
+
+        def close(self) -> None:
+            closed.append(int(self.dev or -1))
+
+    fake_sd = types.SimpleNamespace(
+        InputStream=_FailStartStream,
+        query_hostapis=lambda: [{"name": "Windows WASAPI", "default_input_device": 5}],
+    )
+    monkeypatch.setattr(importlib, "import_module", lambda _n: fake_sd)
+    AlwaysOpenRingCapture().open()
+    assert closed == [5]
+
+    warmed: list[str] = []
+    sherpa = SherpaOnnxTranscriber()
+    monkeypatch.setattr(sherpa, "_get_recognizer", warmed.append)
+    sherpa.warm("sherpa-parakeet")
+    assert warmed == ["sherpa-parakeet"]
+
+
+def test_hook_tune_off_unchanged_and_params_priority(hook_lua: Any) -> None:
+    hook_lua.execute(r"""
+      radio_on = false
+      radio_freq = 305000000
+      Export.GetDevice = function(id)
+        if id == 38 then
+          return {
+            is_on = function() return radio_on end,
+            get_frequency = function() return radio_freq end,
+            get_modulation = function() return 0 end,
+            set_frequency = function(_self, hz)
+              if radio_on and hz == 265000000 then radio_freq = hz end
+            end,
+            set_modulation = function() end,
+          }
+        end
+        return nil
+      end
+      net = {
+        dostring_in = function(env, code)
+          if env ~= 'export' then return '' end
+          local chunk = assert(loadstring(code))
+          setfenv(chunk, {
+            pcall = pcall,
+            type = type,
+            tostring = tostring,
+            ipairs = ipairs,
+            string = string,
+            table = table,
+            list_cockpit_params = function()
+              return 'FRICTION:0.5\nRADAR_MODE:2.0\nRADAR_TDC_RANGE:10.0\n'
+            end,
+            list_indication = function(idx)
+              if idx == 0 then
+                return '-------------------------\nRadar_mode\nRWS\n'
+              end
+              return ''
+            end,
+          })
+          return chunk()
+        end,
+      }
+      local function req(line)
+        files['test/dcsctl\\request.txt'] = line
+        now = now + 0.25
+        callbacks.onSimulationFrame()
+        return files['test/dcsctl\\status.txt'] or ''
+      end
+      callbacks.onSimulationStart()
+      res_off = req('1 1234-10000-0 1 10 tune 38,265000000,0\n')
+      radio_on = true
+      res_unch = req('1 1234-10000-0 2 10 tune 38,251000000,0\n')
+      res_ok = req('1 1234-10000-0 3 10 tune 38,265000000,0\n')
+      now = now + 2.0
+      callbacks.onSimulationFrame()
+    """)
+    assert "rejected: radio is off" in hook_lua.globals().res_off
+    assert "tune 38 unchanged 305.000" in hook_lua.globals().res_unch
+    assert "tune 38 265.000 AM" in hook_lua.globals().res_ok
+    ind = hook_lua.globals().files["test/dcsctl\\indicators.txt"]
+    assert "[PARAMS]" in ind
+    assert "[IND 0]" in ind
+    assert ind.index("[PARAMS]") < ind.index("[IND 0]")
+    assert "RADAR_MODE:2.0" in ind
+    assert "FRICTION" not in ind

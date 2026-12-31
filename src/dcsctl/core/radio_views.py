@@ -14,6 +14,13 @@ RADIO_MENU_IDS: dict[str, int] = {
     "menu": 179,
     "comms": 179,
     "switch": 979,
+    "common": 980,
+    "hookup": 120,
+    "salute": 238,
+    "awacs_home": 267,
+    "awacs_tanker": 268,
+    "awacs_bogey": 269,
+    "awacs_picture": 270,
     "f1": 966,
     "f2": 967,
     "f3": 968,
@@ -32,11 +39,11 @@ RADIO_MENU_IDS: dict[str, int] = {
 }
 
 RADIO_PRESETS: dict[str, tuple[str, ...]] = {
-    "wingman": ("open", "f1"),
-    "flight": ("open", "f2"),
+    "flight": ("open", "f1"),
+    "wingman": ("open", "f2"),
     "atc": ("open", "f5"),
-    "awacs": ("open", "f6"),
-    "tanker": ("open", "f7"),
+    "tanker": ("open", "f6"),
+    "awacs": ("open", "f7"),
     "ground_crew": ("open", "f8"),
     "f10_other": ("open", "f10"),
 }

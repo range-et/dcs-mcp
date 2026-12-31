@@ -2,7 +2,7 @@
   "slate": 3,
   "name": "is_steady_noise_filler",
   "intent": "Reject short steady-noise ASR hallucinations whose 20-slice RMS profile lacks speech dynamic range (max < min_peak_ratio * p25).",
-  "contract": "Pure deterministic function, <= 16 lines, ZERO imports. words = transcript.strip().split(). If not words or len(words) > 3 or len(rms_slices) < 4: return False. ordered = sorted(max(0.0, float(v)) for v in rms_slices). p25 = ordered[len(ordered) // 4]. peak = ordered[-1]. If p25 <= 0.0: return peak <= 0.0. Return peak < min_peak_ratio * p25.",
+  "contract": "Pure deterministic function, <= 16 lines, ZERO imports. words = transcript.strip().split(). If not words or len(words) > 3 or len(rms_slices) < 4: return False. ordered = sorted(max(0.0, float(v)) for v in rms_slices). p25 = ordered[len(ordered) // 4]. peak = ordered[-1]. If p25 <= 0.0015: return peak < 0.004. Return peak < min_peak_ratio * p25.",
   "cases": [
     "is_steady_noise_filler('thank you', (100.0, 110.0, 105.0, 120.0, 115.0)) is True",
     "is_steady_noise_filler('gear down', (20.0, 25.0, 30.0, 450.0, 300.0)) is False",
@@ -41,8 +41,8 @@
   "verification": {
     "nodeId": "dcsctl/core/voice/is_steady_noise_filler",
     "state": "passed",
-    "timestamp": 1798594555929,
-    "sourceHash": "sha256:16da7e1719be8c3b57424466ec3117326422286460e45e1240f4b6b9d6098441",
+    "timestamp": 1798708702482,
+    "sourceHash": "sha256:e4d4f3ce3321e61f1afbd194b7340996b008a62d506b998977fcf6182993d326",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -53,5 +53,5 @@
   "describedBy": "human",
   "locked": false,
   "codeFile": "is_steady_noise_filler.py",
-  "codeHash": "sha256:16da7e1719be8c3b57424466ec3117326422286460e45e1240f4b6b9d6098441"
+  "codeHash": "sha256:e4d4f3ce3321e61f1afbd194b7340996b008a62d506b998977fcf6182993d326"
 }
