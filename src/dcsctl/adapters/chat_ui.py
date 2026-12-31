@@ -23,7 +23,6 @@ from dcsctl.adapters import (
     command_completion,
     credentials,
     dcs_runtime,
-    flight_engineer as flight_engineer_mod,
     hud_overlay,
     sapi_worker,
     sim_registry,
@@ -31,13 +30,12 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.app_icon import apply_dark_titlebar, prepare_taskbar, set_window_icon
-from dcsctl.adapters.auto_cms import AutoCmsController
 from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.adapters.flight_engineer import (
-    FlightEngineerController,
-    check_winchester_weapon_switch,
-)
+from dcsctl.assists import auto_radar
+from dcsctl.assists.auto_cms import AutoCmsController
+from dcsctl.assists.flight_engineer import FlightEngineerController
+from dcsctl.assists.winchester import check_winchester_weapon_switch
 from dcsctl.adapters.head_aim_cursor import (
     CameraUdpListener,
     HeadAimConfig,
@@ -1064,13 +1062,11 @@ class ChatWindow:
     ) -> tuple[str, str]:
         try:
             if action == "acquire":
-                text = flight_engineer_mod.execute_radar_targeting(
+                text = auto_radar.execute_radar_targeting(
                     settings, action="acquire", intent="gaze", stop=self.stop
                 )
             else:
-                text = flight_engineer_mod.execute_radar_targeting(
-                    settings, action="drop", stop=self.stop
-                )
+                text = auto_radar.execute_radar_targeting(settings, action="drop", stop=self.stop)
         except InterruptedError:
             return action, ""
         except Exception as exc:  # UI boundary: HOTAS button press must never break Tk loop.

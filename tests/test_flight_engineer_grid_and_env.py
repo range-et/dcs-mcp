@@ -16,10 +16,8 @@ import pytest
 
 from dcsctl import flight_engineer_flow, grid_matrix_flow
 from dcsctl.adapters import (
-    auto_cms,
     chat_ui,
     dcs_tools,
-    flight_engineer,
     launcher,
     mcp_server,
     sim_assistant,
@@ -29,6 +27,7 @@ from dcsctl.adapters import (
 )
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms, flight_engineer
 from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft
 from dcsctl.core.assists import FlightContext, format_flight_context, parse_dcs_flight_state
 from dcsctl.core.chat import ChatSettings

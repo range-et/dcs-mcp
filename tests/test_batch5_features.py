@@ -17,7 +17,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from dcsctl.adapters import (
-    auto_cms,
     bios_mirror,
     chat_ui,
     dcs_runtime,
@@ -31,6 +30,7 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
 from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_flight_state
 from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosOutput
 from dcsctl.core.command_tree import (

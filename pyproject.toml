@@ -40,7 +40,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-exclude = ["site", "plugins/**/bin", "plugins/**/obj"]
+exclude = ["site", "plugins/**/bin", "plugins/**/obj", "**/node_modules", "references"]
 
 [dependency-groups]
 dev = [
@@ -168,6 +168,7 @@ ban-relative-imports = "all"
 "src/dcsctl/core/scenario_builder.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S311"]
 "src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/core/version_check.py" = ["I001", "E501", "PLR0911"]
+"src/dcsctl/assists/**" = ["TID251"]
 "src/dcsctl/sims/**" = ["TID251"]
 "src/dcsctl/cli.py" = ["TID251"]
 "src/dcsctl/__main__.py" = ["TID251"]

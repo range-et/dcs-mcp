@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
-from dcsctl.adapters import auto_cms, cockpit_ops, dcs_tools, sim_assistant, world_state
+from dcsctl.adapters import cockpit_ops, dcs_tools, sim_assistant, world_state
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
 from dcsctl.core.assists import FlightContext, ThreatState, should_prompt_auto_cms
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.control_index import expand_query_tokens

@@ -16,7 +16,6 @@ import pytest
 
 import dcsctl
 from dcsctl.adapters import (
-    auto_cms,
     bios_mirror,
     coach,
     cockpit_ops,
@@ -31,10 +30,11 @@ from dcsctl.adapters import (
     sim_registry,
     slash_commands,
 )
-from dcsctl.adapters import flight_engineer as fe_adapter
 from dcsctl.adapters import tts as tts_adapter
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
+from dcsctl.assists import flight_engineer as fe_adapter
 from dcsctl.core import (
     aircraft_modules,
     clickable,

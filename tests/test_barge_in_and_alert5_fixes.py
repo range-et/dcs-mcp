@@ -17,7 +17,6 @@ import pytest
 from dcsctl.adapters import (
     chat_ui,
     dcs_runtime,
-    flight_engineer,
     hud_overlay,
     sapi_worker,
     sim_assistant,
@@ -25,6 +24,7 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_radar, checklist_runner, combat_profiles
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.guided_coach import CoachSession, CoachStep
 from dcsctl.core.semantic_guard import check_action_grounding
@@ -236,17 +236,17 @@ def test_radar_lock_procedures_never_skip_acquire_and_grounding_allows_info_ques
             ),
         ),
     )
-    assert flight_engineer._precheck_step(coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
+    assert checklist_runner._precheck_step(coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
 
     aa_coach = coach.model_copy(update={"procedure_id": "aa_lock"})
-    assert flight_engineer._precheck_step(aa_coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
+    assert checklist_runner._precheck_step(aa_coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
     assert (
-        flight_engineer._precheck_step(aa_coach, coach.steps[1], {"MASTER_ARM_SW": 1}, None)
+        checklist_runner._precheck_step(aa_coach, coach.steps[1], {"MASTER_ARM_SW": 1}, None)
         == "Master Arm ON (ok)"
     )
 
     bfm_coach = coach.model_copy(update={"procedure_id": "bfm_dogfight"})
-    assert flight_engineer._precheck_step(bfm_coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
+    assert checklist_runner._precheck_step(bfm_coach, coach.steps[0], {"LS_LOCK": 1}, None) is None
 
     assert (
         check_action_grounding("what have we locked on?", "Locked onto MiG-29A at 12 nm.", False)
@@ -303,7 +303,7 @@ def test_compute_radar_plan_prefers_in_gimbal_bandit_over_closer_behind_bandit()
 def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cprof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    cprof = combat_profiles.combat_profile_for("FA-18C_hornet")
     assert cprof is not None
     settings = ChatSettings(dcs_dir=str(tmp_path))
     stop = threading.Event()
@@ -314,9 +314,9 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
         return True
 
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: None)
-    monkeypatch.setattr(flight_engineer, "_execute_profile_query", _record_query)
+    monkeypatch.setattr(combat_profiles, "_execute_profile_query", _record_query)
     monkeypatch.setattr(
-        flight_engineer,
+        combat_profiles,
         "_ensure_bvr_scope",
         lambda *_a, **_k: None,
     )
@@ -344,9 +344,9 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
         session="s1",
         steps=(),
     )
-    monkeypatch.setattr(flight_engineer, "read_aircraft_lock_state", lambda *_a: True)
-    monkeypatch.setattr(flight_engineer, "_read_live_stores", lambda *_a: "AIM-9M x2")
-    label, _ = flight_engineer._run_closed_loop_radar_lock(
+    monkeypatch.setattr(combat_profiles, "read_aircraft_lock_state", lambda *_a: True)
+    monkeypatch.setattr(combat_profiles, "_read_live_stores", lambda *_a: "AIM-9M x2")
+    label, _ = auto_radar._run_closed_loop_radar_lock(
         settings, aa_coach, tmp_path, cprof, stop, initial_plan=plan_wvr
     )
     assert calls[0] == cprof.unlock_query
@@ -356,16 +356,16 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
     #    - With AMRAAM (TWS F&F): stays in TWS ("TWS L&S Stepped")
     next_coach = aa_coach.model_copy(update={"procedure_id": "lock_next_target"})
     calls.clear()
-    monkeypatch.setattr(flight_engineer, "_read_live_stores", lambda *_a: "AIM-120B x2")
-    label_tws, _ = flight_engineer._run_closed_loop_radar_lock(
+    monkeypatch.setattr(combat_profiles, "_read_live_stores", lambda *_a: "AIM-120B x2")
+    label_tws, _ = auto_radar._run_closed_loop_radar_lock(
         settings, next_coach, tmp_path, cprof, stop, initial_plan=plan_bvr
     )
     assert label_tws == "TWS L&S Stepped"
     assert calls == []
 
     #    - With Sparrow only (no TWS F&F) at BVR range: promotes L&S to STT
-    monkeypatch.setattr(flight_engineer, "_read_live_stores", lambda *_a: "AIM-7M x4")
-    label_stt, _ = flight_engineer._run_closed_loop_radar_lock(
+    monkeypatch.setattr(combat_profiles, "_read_live_stores", lambda *_a: "AIM-7M x4")
+    label_stt, _ = auto_radar._run_closed_loop_radar_lock(
         settings, next_coach, tmp_path, cprof, stop, initial_plan=plan_bvr
     )
     assert label_stt == "TWS L&S Stepped -> STT"
@@ -373,8 +373,8 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
 
     # 3. lock_next_target when Undesignate dropped LS_LOCK to 0 -> runs closed-loop acquisition
     calls.clear()
-    monkeypatch.setattr(flight_engineer, "read_aircraft_lock_state", lambda *_a: False)
-    label_reacq, _ = flight_engineer._run_closed_loop_radar_lock(
+    monkeypatch.setattr(combat_profiles, "read_aircraft_lock_state", lambda *_a: False)
+    label_reacq, _ = auto_radar._run_closed_loop_radar_lock(
         settings, next_coach, tmp_path, cprof, stop, initial_plan=plan_wvr
     )
     assert label_reacq == "Vertical VACQ Lock"
@@ -383,7 +383,7 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
     # 4. WVR ACM cell cycling: VACQ->WACQ->HACQ (<=5.5 NM) and WACQ->VACQ->HACQ (>5.5 NM)
     action_acm: dict[str, object] = {"mode": "ACM", "elev_pulses": 0}
     lbls_close = [
-        flight_engineer._execute_radar_cell(
+        auto_radar._execute_radar_cell(
             settings,
             aa_coach,
             cprof,
@@ -399,7 +399,7 @@ def test_closed_loop_radar_lock_breaks_stale_lock_and_handles_next_target_step(
     assert lbls_close == ["Vertical VACQ Lock", "Wide WACQ 10 NM Lock", "Helmet HACQ"]
 
     lbls_mid = [
-        flight_engineer._execute_radar_cell(
+        auto_radar._execute_radar_cell(
             settings,
             aa_coach,
             cprof,
@@ -832,13 +832,13 @@ def test_t6_smart_lock_guards_and_errors(tmp_path: Path, monkeypatch: pytest.Mon
         assert win._can_run_smart_lock(store.settings()) is True
 
         monkeypatch.setattr(
-            flight_engineer,
+            auto_radar,
             "execute_radar_targeting",
             lambda *_a, **_k: (_ for _ in ()).throw(InterruptedError("stop")),
         )
         assert win._run_smart_lock(store.settings(), "acquire") == ("acquire", "")
         monkeypatch.setattr(
-            flight_engineer,
+            auto_radar,
             "execute_radar_targeting",
             lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("boom")),
         )
@@ -892,7 +892,7 @@ def test_t6_smart_lock_and_unlock_hotas_bypass(
             return "Locked Su-24M, 12 o'clock, 4.0 miles, 200 ft, hot. AIM-9 ready."
         return "Lock dropped (RWS)."
 
-    monkeypatch.setattr(flight_engineer, "execute_radar_targeting", _fake_targeting)
+    monkeypatch.setattr(auto_radar, "execute_radar_targeting", _fake_targeting)
     eng = world_state.get_world_engine()
     try:
         eng._latest = WorldSnapshot(

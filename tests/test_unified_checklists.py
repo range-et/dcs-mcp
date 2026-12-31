@@ -15,11 +15,11 @@ from dcsctl.adapters import (
     cockpit_ops,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     highlight,
     sim_registry,
     world_state,
 )
+from dcsctl.assists import auto_radar, checklist_runner, combat_profiles, winchester
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -233,14 +233,14 @@ def test_execute_checklist_auto_radar_slew_jester_and_bms(
     stop = threading.Event()
 
     # Auto lock_next_target: runs TWS L&S step on Hornet at 20 NM and steps to Bandit #1, then #2!
-    out1 = flight_engineer.handle_checklist_tool(
+    out1 = checklist_runner.handle_checklist_tool(
         settings, {"action": "start", "procedure": "lock_next_target", "coach_mode": "auto"}, stop
     )
     assert "Executed checklist Hornet TWS Multi-Track" in out1
     assert any(tok in out1 for tok in ("TWS ", "BVR AACQ Lock", "TWS L&S Stepped"))
     assert "Bandit #1/2 MiG-29A" in out1
 
-    out2 = flight_engineer.handle_checklist_tool(
+    out2 = checklist_runner.handle_checklist_tool(
         settings, {"action": "start", "procedure": "lock_next_target", "coach_mode": "auto"}, stop
     )
     assert "Bandit #2/2 Su-27" in out2
@@ -248,9 +248,9 @@ def test_execute_checklist_auto_radar_slew_jester_and_bms(
 
     # Coach -> "do_it" override executes remaining steps automatically!
     world_state.get_coach_controller().start(tmp_path, "FA-18C_hornet", "lock_next_target", "s1")
-    out_do = flight_engineer.handle_checklist_tool(settings, {"action": "do_it"}, stop)
+    out_do = checklist_runner.handle_checklist_tool(settings, {"action": "do_it"}, stop)
     assert "Executed checklist" in out_do
-    assert "No active guided coaching" in flight_engineer.handle_checklist_tool(
+    assert "No active guided coaching" in checklist_runner.handle_checklist_tool(
         settings, {"action": "do_it"}, stop
     )
 
@@ -269,7 +269,7 @@ def test_checklist_auto_bms_and_world_state_branches(
     coach = build_coach_session("FA-18C_hornet", "aa_lock", "s1", "auto")
     assert coach is not None
     with pytest.raises(ValueError, match="Enable cockpit commands"):
-        flight_engineer.execute_checklist_auto(off_settings, coach, stop)
+        checklist_runner.execute_checklist_auto(off_settings, coach, stop)
 
     # Missing procedure or unknown aircraft in auto start.
     on_settings = ChatSettings(
@@ -278,10 +278,10 @@ def test_checklist_auto_bms_and_world_state_branches(
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: None)
     monkeypatch.setattr(sim_registry, "active_optional_sim", lambda *_a, **_k: None)
     with pytest.raises(ValueError, match="requires a procedure"):
-        flight_engineer.handle_checklist_tool(
+        checklist_runner.handle_checklist_tool(
             on_settings, {"action": "start", "coach_mode": "auto"}, stop
         )
-    assert "No executable checklist" in flight_engineer.handle_checklist_tool(
+    assert "No executable checklist" in checklist_runner.handle_checklist_tool(
         on_settings,
         {"action": "start", "procedure": "aa_lock", "aircraft": "UnknownJet", "coach_mode": "auto"},
         stop,
@@ -305,7 +305,7 @@ def test_checklist_auto_bms_and_world_state_branches(
         ),
     )
     monkeypatch.setattr(sim_registry, "execute_sim_control", _rec_bms)
-    bms_out = flight_engineer.handle_checklist_tool(
+    bms_out = checklist_runner.handle_checklist_tool(
         on_settings,
         {"action": "start", "procedure": "lock_next_target", "coach_mode": "auto"},
         stop,
@@ -407,14 +407,14 @@ def test_checklist_auto_jester_slew_and_error_paths(
     (tmp_path / "dcsctl" / "tactical.tsv").write_text(
         "1\ts1\t10.0\nPLAYER\t2\tP\n", encoding="utf-8"
     )
-    out_c = flight_engineer.execute_checklist_auto(on_settings, custom, stop)
+    out_c = checklist_runner.execute_checklist_auto(on_settings, custom, stop)
     assert "Already (ok)" in out_c
     assert "Jester" in out_c
     assert jester_calls == ["wcs_on"]
 
     # Optional failure skipped, required failure raised, missing elev tool, set_state int value.
     with pytest.raises(DcsctlError, match="radar elevation"):
-        flight_engineer._execute_elev_slew(on_settings, custom, custom.steps[2], 2, stop)
+        checklist_runner._execute_elev_slew(on_settings, custom, custom.steps[2], 2, stop)
     monkeypatch.setattr(
         cockpit_ops, "send_jester", lambda *_a: (_ for _ in ()).throw(DcsctlError("boom"))
     )
@@ -434,7 +434,7 @@ def test_checklist_auto_jester_slew_and_error_paths(
             ),
         ),
     )
-    assert "no controls required" in flight_engineer.execute_checklist_auto(
+    assert "no controls required" in checklist_runner.execute_checklist_auto(
         on_settings, opt_fail, stop
     )
     req_fail = CoachSession(
@@ -454,13 +454,13 @@ def test_checklist_auto_jester_slew_and_error_paths(
         ),
     )
     with pytest.raises(DcsctlError, match="boom"):
-        flight_engineer.execute_checklist_auto(on_settings, req_fail, stop)
+        checklist_runner.execute_checklist_auto(on_settings, req_fail, stop)
 
     # Read radar plan with no tactical file or no bridge status returns None.
     (tmp_path / "dcsctl" / "tactical.tsv").unlink()
-    assert flight_engineer._read_dcs_radar_plan(tmp_path, 0) is None
+    assert combat_profiles._read_dcs_radar_plan(tmp_path, 0) is None
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: None)
-    assert flight_engineer._read_dcs_radar_plan(tmp_path, 0) is None
+    assert combat_profiles._read_dcs_radar_plan(tmp_path, 0) is None
     world_state.reset_coach_controller()
     world_state.reset_world_engine()
 
@@ -518,7 +518,7 @@ def test_checklist_step_bios_and_fc3_gear_selection(
     hornet_coach = CoachSession(
         procedure_id="aa_lock", title="H", aircraft="FA-18C_hornet", session="s1", mode="auto"
     )
-    flight_engineer._execute_checklist_step(
+    checklist_runner._execute_checklist_step(
         on_settings,
         hornet_coach,
         CoachStep(
@@ -531,7 +531,7 @@ def test_checklist_step_bios_and_fc3_gear_selection(
         None,
         stop,
     )
-    flight_engineer._execute_checklist_step(
+    checklist_runner._execute_checklist_step(
         on_settings,
         hornet_coach,
         CoachStep(
@@ -545,7 +545,7 @@ def test_checklist_step_bios_and_fc3_gear_selection(
         None,
         stop,
     )
-    flight_engineer._execute_checklist_step(
+    checklist_runner._execute_checklist_step(
         on_settings,
         hornet_coach,
         CoachStep(
@@ -559,7 +559,7 @@ def test_checklist_step_bios_and_fc3_gear_selection(
     )
     assert seen_ss == [("id:HMD_OFF_BRT", 45000), ("id:FLAP_SW", 0), ("id:GEAR_DN", None)]
     monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: [fc3_gear])
-    f15_tool, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "F-15C", "Landing Gear Down")
+    f15_tool, _ = combat_profiles._pick_dcs_step_tool(tmp_path, "F-15C", "Landing Gear Down")
     assert f15_tool is fc3_gear
     world_state.reset_coach_controller()
     world_state.reset_world_engine()
@@ -584,7 +584,7 @@ def test_hornet_tws_fallback_stores_and_winchester_switch(
     )
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: None)
     assert (
-        flight_engineer._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
+        checklist_runner._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
         == "Select Sidewinder"
     )
     monkeypatch.setattr(
@@ -597,18 +597,18 @@ def test_hornet_tws_fallback_stores_and_winchester_switch(
         },
     )
     assert (
-        flight_engineer._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
+        checklist_runner._resolve_weapon_step_query(tmp_path, "FA-18C_hornet", "Select AMRAAM")
         == "Select Gun"
     )
-    f14_prof = flight_engineer.combat_profile_for("F-14A-135-GR")
+    f14_prof = combat_profiles.combat_profile_for("F-14A-135-GR")
     assert f14_prof is not None
     assert (
-        flight_engineer.select_best_weapon_query(f14_prof, "2xAIM-9L", 4.0)
+        combat_profiles.select_best_weapon_query(f14_prof, "2xAIM-9L", 4.0)
         == "Weapon Selector Sidewinder Missiles"
     )
-    f15_prof = flight_engineer.combat_profile_for("Su-27")
+    f15_prof = combat_profiles.combat_profile_for("Su-27")
     assert f15_prof is not None
-    assert flight_engineer.select_best_weapon_query(f15_prof, "none", 10.0) == "Cannon"
+    assert combat_profiles.select_best_weapon_query(f15_prof, "none", 10.0) == "Cannon"
 
     # 3) Universal closed-loop step_radar_grid_search drives Hornet BVR -> WACQ fallback + aspect.
     fake_tools = [
@@ -650,7 +650,7 @@ def test_hornet_tws_fallback_stores_and_winchester_switch(
     )
     lock_checks = iter([False, False, False, False, False, True])
     monkeypatch.setattr(
-        flight_engineer, "read_aircraft_lock_state", lambda *_a: next(lock_checks, True)
+        combat_profiles, "read_aircraft_lock_state", lambda *_a: next(lock_checks, True)
     )
     fast_stop = MagicMock(spec=threading.Event)
     fast_stop.is_set.return_value = False
@@ -658,10 +658,10 @@ def test_hornet_tws_fallback_stores_and_winchester_switch(
     coach = CoachSession(
         procedure_id="aa_lock", title="AA", aircraft="FA-18C_hornet", session="s-tws", mode="auto"
     )
-    hornet_prof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    hornet_prof = combat_profiles.combat_profile_for("FA-18C_hornet")
     assert hornet_prof is not None
-    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
-    lbl_mid, diag_mid = flight_engineer._run_closed_loop_radar_lock(
+    monkeypatch.setattr(combat_profiles, "_read_dcs_radar_plan", lambda *_a: None)
+    lbl_mid, diag_mid = auto_radar._run_closed_loop_radar_lock(
         settings,
         coach,
         tmp_path,
@@ -708,25 +708,25 @@ def test_multi_aircraft_winchester_auto_weapon_switch(
     settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
 
     # Multi-aircraft Winchester auto weapon switcher (Hornet + F-16C!).
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     cur_status = {
         "aircraft": "FA-18C_hornet",
         "session": "s-win",
         "flight.payload.stores": "1xAIM-120C, 2xAIM-7M, 2xAIM-9X",
     }
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a, **_k: cur_status)
-    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
-    assert flight_engineer.check_winchester_weapon_switch(settings, fast_stop) is None
+    monkeypatch.setattr(combat_profiles, "_read_dcs_radar_plan", lambda *_a: None)
+    assert winchester.check_winchester_weapon_switch(settings, fast_stop) is None
     assert executed == []
     cur_status["flight.payload.stores"] = "2xAIM-7M, 2xAIM-9X"
     assert (
-        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        winchester.check_winchester_weapon_switch(settings, fast_stop)
         == "Winchester AMRAAM — switched to Sparrow."
     )
     assert executed == ["Select Sparrow"]
     cur_status["flight.payload.stores"] = "none"
     assert (
-        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        winchester.check_winchester_weapon_switch(settings, fast_stop)
         == "Winchester missiles — Guns selected."
     )
     assert executed == ["Select Sparrow", "Select Gun"]
@@ -735,14 +735,14 @@ def test_multi_aircraft_winchester_auto_weapon_switch(
     cur_status["aircraft"] = "F-16C_50"
     cur_status["session"] = "s-viper"
     cur_status["flight.payload.stores"] = "2xAIM-120C, 2xAIM-9X"
-    assert flight_engineer.check_winchester_weapon_switch(settings, fast_stop) is None
+    assert winchester.check_winchester_weapon_switch(settings, fast_stop) is None
     cur_status["flight.payload.stores"] = "2xAIM-9X"
     assert (
-        flight_engineer.check_winchester_weapon_switch(settings, fast_stop)
+        winchester.check_winchester_weapon_switch(settings, fast_stop)
         == "Winchester AMRAAM — switched to Sidewinder."
     )
     assert executed == ["MSL STEP Button"]
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     world_state.reset_coach_controller()
     world_state.reset_world_engine()
 
@@ -822,18 +822,18 @@ def test_universal_radar_solver_modes_and_world_carrier_details(
             "flight.payload.stores": "2xAIM-120C, 2xAIM-9X",
         },
     )
-    monkeypatch.setattr(flight_engineer, "read_aircraft_lock_state", lambda *_a: False)
-    monkeypatch.setattr(flight_engineer, "_read_dcs_radar_plan", lambda *_a: None)
+    monkeypatch.setattr(combat_profiles, "read_aircraft_lock_state", lambda *_a: False)
+    monkeypatch.setattr(combat_profiles, "_read_dcs_radar_plan", lambda *_a: None)
     fast_stop = MagicMock(spec=threading.Event)
     fast_stop.is_set.return_value = False
     settings = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
-    h_prof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    h_prof = combat_profiles.combat_profile_for("FA-18C_hornet")
     assert h_prof is not None
     coach = CoachSession(
         procedure_id="aa_lock", title="AA", aircraft="FA-18C_hornet", session="s-solv", mode="auto"
     )
     # Close ACM -> Step 0 tries VACQ, escalates to Helmet HACQ if unlocked across grid cells.
-    lbl_acm, diag_acm = flight_engineer._run_closed_loop_radar_lock(
+    lbl_acm, diag_acm = auto_radar._run_closed_loop_radar_lock(
         settings,
         coach,
         tmp_path,
@@ -852,7 +852,7 @@ def test_universal_radar_solver_modes_and_world_carrier_details(
     assert lbl_acm == "Helmet HACQ"
     assert "ACM:10:0" in diag_acm
     # Close gimbal -> Helmet HACQ; far gimbal -> heading turn callout
-    lbl_hacq, _ = flight_engineer._run_closed_loop_radar_lock(
+    lbl_hacq, _ = auto_radar._run_closed_loop_radar_lock(
         settings,
         coach,
         tmp_path,
@@ -865,7 +865,7 @@ def test_universal_radar_solver_modes_and_world_carrier_details(
         },
     )
     assert lbl_hacq == "Helmet HACQ"
-    lbl_far, _ = flight_engineer._run_closed_loop_radar_lock(
+    lbl_far, _ = auto_radar._run_closed_loop_radar_lock(
         settings,
         coach,
         tmp_path,
@@ -879,12 +879,12 @@ def test_universal_radar_solver_modes_and_world_carrier_details(
     )
     assert lbl_far == "Turn right 090"
     # Search sweep when 0 hostiles
-    lbl_sw, _ = flight_engineer._run_closed_loop_radar_lock(
+    lbl_sw, _ = auto_radar._run_closed_loop_radar_lock(
         settings, coach, tmp_path, h_prof, fast_stop, initial_plan={"count": 0}
     )
     assert lbl_sw == "Radar Search Sweep"
     # BVR TWS AUTO multi-track with elevation pulse through BIOS axis
-    lbl_tws, _ = flight_engineer._run_closed_loop_radar_lock(
+    lbl_tws, _ = auto_radar._run_closed_loop_radar_lock(
         settings,
         coach,
         tmp_path,
@@ -902,9 +902,9 @@ def test_universal_radar_solver_modes_and_world_carrier_details(
     assert lbl_tws == "TWS AUTO Multi-Track (L&S + DT2)"
     assert ("THROTTLE_RADAR_ELEV", "65535") in bios_sent
     # Discrete elevation slew on F-15C
-    f15_prof = flight_engineer.combat_profile_for("F-15C")
+    f15_prof = combat_profiles.combat_profile_for("F-15C")
     assert f15_prof is not None
-    flight_engineer._apply_solver_elev(
+    combat_profiles._apply_solver_elev(
         settings,
         CoachSession(procedure_id="aa_lock", title="AA", aircraft="F-15C", session="s1"),
         f15_prof,

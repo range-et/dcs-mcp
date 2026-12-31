@@ -429,7 +429,8 @@ def test_option_b_cloud_value_error_and_executed_local_only_branch(
 def test_multisim_highlight_power_and_adversarial_regression_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dcsctl.adapters import cockpit_ops, flight_engineer, sim_registry  # noqa: PLC0415
+    from dcsctl.adapters import cockpit_ops, sim_registry  # noqa: PLC0415
+    from dcsctl.assists import flight_engineer  # noqa: PLC0415
     from dcsctl.core.assists import FlightContext, ThreatState  # noqa: PLC0415
     from dcsctl.core.errors import DcsctlError, InvalidInputError  # noqa: PLC0415
     from dcsctl.core.semantic_guard import is_destructive_request  # noqa: PLC0415

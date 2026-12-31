@@ -14,12 +14,12 @@ from dcsctl.adapters import (
     cockpit_ops,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     native_commands,
     sim_assistant,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_radar, combat_profiles
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError
 from dcsctl.core.radar import (
@@ -610,17 +610,17 @@ def test_send_jester_bind_and_proxy_actions(
 def test_execute_radar_targeting_hornet_tomcat_and_ops_tool(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = threading.Event()
     s_off = ChatSettings(cockpit_commands=False, dcs_dir=str(tmp_path))
     with pytest.raises(InvalidInputError):
-        flight_engineer.execute_radar_targeting(s_off, action="acquire", stop=stop)
+        auto_radar.execute_radar_targeting(s_off, action="acquire", stop=stop)
 
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     ev_set = threading.Event()
     ev_set.set()
     with pytest.raises(InterruptedError):
-        flight_engineer.execute_radar_targeting(s_on, action="acquire", stop=ev_set)
+        auto_radar.execute_radar_targeting(s_on, action="acquire", stop=ev_set)
 
     # Warbird honest no-radar response
     monkeypatch.setattr(
@@ -628,7 +628,7 @@ def test_execute_radar_targeting_hornet_tomcat_and_ops_tool(
         "fresh_bridge_status",
         lambda *_a: {"aircraft": "P-51D", "session": "s1"},
     )
-    assert "no air-to-air radar" in flight_engineer.execute_radar_targeting(
+    assert "no air-to-air radar" in auto_radar.execute_radar_targeting(
         s_on, action="acquire", stop=stop
     )
 
@@ -723,9 +723,7 @@ def test_execute_radar_targeting_hornet_tomcat_and_ops_tool(
             power="opr", mode="RWS", range_scale_nm=80, radar_page_visible=True
         ),
     )
-    out_no = flight_engineer.execute_radar_targeting(
-        s_on, action="acquire", intent="nearest", stop=stop
-    )
+    out_no = auto_radar.execute_radar_targeting(s_on, action="acquire", intent="nearest", stop=stop)
     assert "NO SOLUTION (AN/APG-73)" in out_no
     assert executed == []
 
@@ -749,9 +747,7 @@ def test_execute_radar_targeting_hornet_tomcat_and_ops_tool(
     monkeypatch.setattr(
         world_state, "read_live_radar_state", lambda *_a, **_k: next(states_wvr, wvr_locked)
     )
-    out_wvr = flight_engineer.execute_radar_targeting(
-        s_on, action="acquire", intent="gaze", stop=stop
-    )
+    out_wvr = auto_radar.execute_radar_targeting(s_on, action="acquire", intent="gaze", stop=stop)
     assert "Shoot cue! Locked MiG-29A" in out_wvr
     assert "HMD_OFF_BRT:45000" in executed
     assert "Select Sidewinder" in executed
@@ -761,7 +757,7 @@ def test_execute_radar_targeting_hornet_tomcat_and_ops_tool(
 def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = threading.Event()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
@@ -850,7 +846,7 @@ def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
             active_weapon="AIM-120",
         ),
     )
-    out_tws = flight_engineer.execute_radar_targeting(
+    out_tws = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="all_tws", stop=stop
     )
     assert "Tracking 2 bandits in TWS" in out_tws
@@ -901,9 +897,7 @@ def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
         ]
     )
     monkeypatch.setattr(world_state, "read_live_radar_state", lambda *_a, **_k: next(cyc_states))
-    out_cyc = flight_engineer.execute_radar_targeting(
-        s_on, action="cycle", prefer_gaze=True, stop=stop
-    )
+    out_cyc = auto_radar.execute_radar_targeting(s_on, action="cycle", prefer_gaze=True, stop=stop)
     assert "Locked Su-24M" in out_cyc
     assert "Undesignate/Nose Wheel Steer Switch" in executed
     assert "Right MDI PB 5" not in executed
@@ -916,7 +910,7 @@ def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
         "read_live_radar_state",
         lambda *_a, **_k: RadarState(power="opr", mode="RWS", locked=False),
     )
-    out_drop = flight_engineer.execute_radar_targeting(s_on, action="drop", stop=stop)
+    out_drop = auto_radar.execute_radar_targeting(s_on, action="drop", stop=stop)
     assert "Lock dropped (RWS)" in out_drop
     assert executed == ["Undesignate/Nose Wheel Steer Switch"]
 
@@ -924,7 +918,7 @@ def test_execute_radar_targeting_tws_tomcat_and_ops_tool(
 def test_execute_radar_targeting_tomcat_and_ops_tool(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = threading.Event()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
@@ -980,7 +974,7 @@ def test_execute_radar_targeting_tomcat_and_ops_tool(
         "read_live_radar_state",
         lambda *_a, **_k: RadarState(power="stby", mode="RWS", range_scale_nm=100),
     )
-    out_f14 = flight_engineer.execute_radar_targeting(
+    out_f14 = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="nearest", mode="P-STT", stop=stop
     )
     assert "MiG-23MLD" in out_f14
@@ -989,7 +983,7 @@ def test_execute_radar_targeting_tomcat_and_ops_tool(
     assert "jester:toggle_pd_pstt" in executed
 
     executed.clear()
-    out_f14_cyc = flight_engineer.execute_radar_targeting(
+    out_f14_cyc = auto_radar.execute_radar_targeting(
         s_on, action="cycle", prefer_gaze=False, stop=stop
     )
     assert any(c.startswith("jester:radar_track_") for c in executed)
@@ -1074,7 +1068,7 @@ def _install_hornet_mock(monkeypatch: pytest.MonkeyPatch, executed: list[str]) -
 
 
 def test_hornet_acm_exit_and_wvr_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = _FastStop()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
@@ -1113,7 +1107,7 @@ def test_hornet_acm_exit_and_wvr_fallback(monkeypatch: pytest.MonkeyPatch, tmp_p
             locked=False,
         ),
     )
-    flight_engineer.execute_radar_targeting(s_on, action="acquire", intent="nearest", stop=stop)
+    auto_radar.execute_radar_targeting(s_on, action="acquire", intent="nearest", stop=stop)
     assert "Master Arm Switch - ARM" in executed
     assert "Sensor Control Switch - Left" in executed
     assert "Sensor Control Switch - Aft" not in executed
@@ -1122,8 +1116,8 @@ def test_hornet_acm_exit_and_wvr_fallback(monkeypatch: pytest.MonkeyPatch, tmp_p
 
     # Hornet left in 10 NM ACM exits ACM (Undesignate) before BVR range-up (Right MDI PB 11).
     executed.clear()
-    with flight_engineer._power_lock:
-        flight_engineer._radar_in_acm.add(("FA-18C_hornet", "s-acm"))
+    with combat_profiles._power_lock:
+        combat_profiles._radar_in_acm.add(("FA-18C_hornet", "s-acm"))
     snap_bvr = TacticalSnapshot(
         session="s-acm",
         model_time_s=20.0,
@@ -1156,7 +1150,7 @@ def test_hornet_acm_exit_and_wvr_fallback(monkeypatch: pytest.MonkeyPatch, tmp_p
     monkeypatch.setattr(
         world_state, "read_live_radar_state", lambda *_a, **_k: next(bvr_states, st_locked40)
     )
-    out_bvr = flight_engineer.execute_radar_targeting(
+    out_bvr = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="nearest", stop=stop
     )
     assert "Locked MiG-29A" in out_bvr
@@ -1164,7 +1158,7 @@ def test_hornet_acm_exit_and_wvr_fallback(monkeypatch: pytest.MonkeyPatch, tmp_p
 
 
 def test_hornet_continuous_elev_tracking(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = _FastStop()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
@@ -1194,7 +1188,7 @@ def test_hornet_continuous_elev_tracking(monkeypatch: pytest.MonkeyPatch, tmp_pa
         monkeypatch.setattr(
             world_state, "_load_fresh_tactical_snapshot", lambda _p, _st: (snap, 0.0, 0.0, 0.0)
         )
-        flight_engineer.execute_radar_targeting(s_on, action="acquire", intent="nearest", stop=stop)
+        auto_radar.execute_radar_targeting(s_on, action="acquire", intent="nearest", stop=stop)
 
     # 25 NM low (~ -4.2 deg) -> 1 pulse DOWN (est -6 deg); 22 NM (~ -4.8 deg) -> zero drift.
     _run_at("SuLow", "Su-24M", 46300.0, 250.0)
@@ -1357,7 +1351,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
         has_fox1=True,
         spec=spec,
     )
-    out_fr = flight_engineer._format_targeting_outcome(
+    out_fr = auto_radar._format_targeting_outcome(
         "acquire",
         plan_mig,
         RadarState(locked=True, locked_range_nm=14.2, locked_alt_ft=18000),
@@ -1366,7 +1360,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
     )
     assert "WARNING" in out_fr
     assert "friendly F-14B" in out_fr
-    out_swap = flight_engineer._format_targeting_outcome(
+    out_swap = auto_radar._format_targeting_outcome(
         "acquire",
         plan_mig,
         RadarState(locked=True, locked_range_nm=4.6, locked_alt_ft=500),
@@ -1375,7 +1369,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
     )
     assert "Locked Su-24M" in out_swap
     assert "instead of MiG-29A" in out_swap
-    out_unk = flight_engineer._format_targeting_outcome(
+    out_unk = auto_radar._format_targeting_outcome(
         "acquire",
         plan_mig,
         RadarState(locked=True, locked_range_nm=11.0, locked_alt_ft=9000),
@@ -1386,7 +1380,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
     assert "11.0 miles" in out_unk
 
     # 2) all_tws with Fox-1 Sparrows stays in TWS AUTO without mashing single-target AACQ
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = _FastStop()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
@@ -1422,7 +1416,7 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
     monkeypatch.setattr(
         world_state, "_load_fresh_tactical_snapshot", lambda _p, _st: (snap_tws, 0.0, 0.0, 0.0)
     )
-    out_tws = flight_engineer.execute_radar_targeting(
+    out_tws = auto_radar.execute_radar_targeting(
         s_on, action="acquire", intent="all_tws", stop=stop
     )
     assert "Tracking 2 bandits in TWS" in out_tws
@@ -1474,13 +1468,13 @@ def test_truthful_lock_readback_all_tws_time_accel_and_prompt_layout(
 def test_hornet_gostt_upgrade_and_wez_readback(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    flight_engineer.reset_winchester_state()
+    combat_profiles.reset_winchester_state()
     stop = _FastStop()
     s_on = ChatSettings(cockpit_commands=True, dcs_dir=str(tmp_path))
     executed: list[str] = []
     _install_hornet_mock(monkeypatch, executed)
     spec = radar_spec_for_aircraft("FA-18C_hornet")
-    cprof = flight_engineer.combat_profile_for("FA-18C_hornet")
+    cprof = combat_profiles.combat_profile_for("FA-18C_hornet")
     assert cprof is not None
 
     # 1) Live Hornet soft TWS track (GOSTT) with AIM-7 upgrades to hard STT via AACQ
@@ -1513,7 +1507,7 @@ def test_hornet_gostt_upgrade_and_wez_readback(
         (t_bvr,), st_soft, intent="nearest", has_fox3=False, has_fox1=True, spec=spec
     )
     assert plan_soft.already_on_target is True
-    rc_already = flight_engineer._RadarExecCtx(
+    rc_already = auto_radar._RadarExecCtx(
         settings=s_on,
         profile=tmp_path,
         aircraft="FA-18C_hornet",
@@ -1526,12 +1520,12 @@ def test_hornet_gostt_upgrade_and_wez_readback(
         stop=stop,
         is_live=False,
     )
-    assert flight_engineer._acquire_with_plan(rc_already) == ["STT Upgrade"]
+    assert auto_radar._acquire_with_plan(rc_already) == ["STT Upgrade"]
     assert "Sensor Control Switch - Right" in executed
 
     # Non-already_on_target TWS soft track with Fox-1 also triggers AACQ hard lock
     executed.clear()
-    rc_tws = flight_engineer._RadarExecCtx(
+    rc_tws = auto_radar._RadarExecCtx(
         settings=s_on,
         profile=tmp_path,
         aircraft="FA-18C_hornet",
@@ -1544,16 +1538,14 @@ def test_hornet_gostt_upgrade_and_wez_readback(
         stop=stop,
         is_live=False,
     )
-    assert flight_engineer._acquire_with_plan(rc_tws) == ["STT Lock"]
+    assert auto_radar._acquire_with_plan(rc_tws) == ["STT Lock"]
     assert "Sensor Control Switch - Right" in executed
 
     # 2) _wait_settled_radar_state polls until go_stt clears when want_stt=True
     st_hard = st_soft.model_copy(update={"go_stt": False, "shoot_cue": True})
     seq = iter([st_soft, st_hard])
     monkeypatch.setattr(world_state, "read_live_radar_state", lambda _p: next(seq, st_hard))
-    settled = flight_engineer._wait_settled_radar_state(
-        tmp_path, True, "acquire", stop, want_stt=True
-    )
+    settled = auto_radar._wait_settled_radar_state(tmp_path, True, "acquire", stop, want_stt=True)
     assert settled.go_stt is False
     assert settled.shoot_cue is True
 
@@ -1570,7 +1562,7 @@ def test_hornet_gostt_upgrade_and_wez_readback(
             "speed_kt": 580,
         },
     )
-    out_soft = flight_engineer._format_targeting_outcome(
+    out_soft = auto_radar._format_targeting_outcome(
         "acquire",
         plan_soft,
         RadarState(
@@ -1586,7 +1578,7 @@ def test_hornet_gostt_upgrade_and_wez_readback(
     assert out_soft.startswith("TWS tracking Su-24M")
     assert "AIM-7 ready; TWS soft track — needs STT for Sparrow." in out_soft
 
-    out_rmax = flight_engineer._format_targeting_outcome(
+    out_rmax = auto_radar._format_targeting_outcome(
         "acquire",
         plan_soft,
         RadarState(
@@ -1602,7 +1594,7 @@ def test_hornet_gostt_upgrade_and_wez_readback(
     assert out_rmax.startswith("Locked Su-24M")
     assert "AIM-7 ready; outside 2.1 mi RMAX — close in." in out_rmax
 
-    out_shoot = flight_engineer._format_targeting_outcome(
+    out_shoot = auto_radar._format_targeting_outcome(
         "acquire",
         plan_soft,
         RadarState(

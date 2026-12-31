@@ -14,7 +14,6 @@ from dcsctl.adapters import (
     cockpit_ops,
     credentials,
     dcs_tools,
-    flight_engineer,
     mission_tools,
     sim_registry,
     slash_commands,
@@ -22,6 +21,7 @@ from dcsctl.adapters import (
     trace_store,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.assists import checklist_runner, flight_engineer
 from dcsctl.core.assists import SimId
 from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import InvalidInputError
@@ -399,7 +399,7 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         aircraft: str = "",
     ) -> str:
         """Run or control unified executable cockpit checklists in 'coach' or 'auto' mode."""
-        return flight_engineer.handle_checklist_tool(
+        return checklist_runner.handle_checklist_tool(
             store.settings(),
             {
                 "action": action,

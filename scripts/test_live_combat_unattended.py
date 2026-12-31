@@ -25,7 +25,6 @@ from typing import Any
 import numpy as np
 
 from dcsctl.adapters import (  # noqa: TID251
-    auto_cms,
     chat_backend,
     cockpit_ops,
     credentials,
@@ -38,6 +37,7 @@ from dcsctl.adapters import (  # noqa: TID251
     voice,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home  # noqa: TID251
+from dcsctl.assists import auto_cms
 from dcsctl.core.voice import SAMPLE_RATE_HZ, match_wake_word
 
 

@@ -10,9 +10,10 @@ from unittest.mock import MagicMock
 import pytest
 
 import dcsctl
-from dcsctl.adapters import auto_cms, cockpit_ops, dcs_runtime, dcs_tools, slash_commands
+from dcsctl.adapters import cockpit_ops, dcs_runtime, dcs_tools, slash_commands
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
 from dcsctl.core import assists, clickable, lua_data, scenario_builder
 from dcsctl.core.assists import CombatBrainProfile, FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings

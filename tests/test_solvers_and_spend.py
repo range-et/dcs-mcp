@@ -12,21 +12,19 @@ from typing import Any
 import pytest
 
 from dcsctl.adapters import (
-    auto_cms,
     chat_backend,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     mcp_server,
     sim_assistant,
     sim_registry,
     slash_commands,
-    solver_runner,
     tactical,
     trace_store,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms, checklist_runner, combat_profiles, solver_runner
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -474,7 +472,7 @@ def test_solver_runner_radar_grid_audit_and_optional_sims(
             ),
         ),
     )
-    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Executed")
+    monkeypatch.setattr(checklist_runner, "handle_checklist_tool", lambda *_a: "Executed")
     r_res = solver_runner.run_dcs_radar_grid_lock(
         settings, "FA-18C_hornet", "s1", stop, max_attempts=3
     )
@@ -572,18 +570,18 @@ def test_pick_dcs_step_tool_guards_and_local_vector_fast_return(
     monkeypatch.setattr(dcs_tools, "rank_commands", lambda pool, _q: list(pool))
 
     # Empty / stopword-only query returns None cleanly
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "") == (None, False)
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "on off mode") == (None, False)
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "") == (None, False)
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "on off mode") == (None, False)
     # Su-33 Radar On/Off resolves to exact 'Radar' bind
-    picked, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Radar On/Off")
+    picked, _ = combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Radar On/Off")
     assert picked is t_rad
     # Query with zero meaningful token overlap does NOT pick Kneeboard ON/OFF
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Laser Ranger On/Off") == (
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Laser Ranger On/Off") == (
         None,
         False,
     )
     # Query with meaningful token overlap picks ranked match
-    picked_aa, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Master Mode")
+    picked_aa, _ = combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Master Mode")
     assert picked_aa is t_aa
 
     # Local LFM get_vector returns crisp summary directly without turn-2 escalation

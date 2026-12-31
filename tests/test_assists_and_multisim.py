@@ -21,7 +21,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from dcsctl.adapters import (
-    auto_cms,
     chat_backend,
     chat_cli,
     chat_store,
@@ -42,6 +41,7 @@ from dcsctl.adapters import sim_assistant as agent
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
 from dcsctl.adapters.voice import ContinuousCapture, VoiceController, WakeListener
+from dcsctl.assists import auto_cms
 from dcsctl.core.assists import (
     AssistDecision,
     CombatBrainProfile,

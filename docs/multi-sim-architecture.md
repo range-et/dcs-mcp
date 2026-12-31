@@ -10,8 +10,10 @@ modular so users only install and enable the simulators they fly.
    - `FlightContext`, `ThreatState`, `AssistDecision`, `decide_auto_cms()`, and
      `format_flight_context()` are completely simulator-neutral.
    - Voice wake-word (`core/voice.py`), female neural TTS (`adapters/tts.py`), LLM routing
-     (`adapters/sim_assistant.py`), deterministic Auto Countermeasures (`adapters/auto_cms.py`),
-     and MCP jack-in (`adapters/mcp_server.py`) operate over these shared contracts.
+     (`adapters/sim_assistant.py`), co-pilot assists (`assists/auto_cms.py`,
+     `assists/auto_radar.py`, `assists/flight_engineer.py`, `assists/winchester.py`,
+     `assists/checklist_runner.py`, `assists/solver_runner.py`), and MCP jack-in
+     (`adapters/mcp_server.py`) operate over these shared contracts.
 2. **Lazy Optional Sim Plugins (`src/dcsctl/sims/` + `src/dcsctl/adapters/sim_registry.py`):**
    - `dcsctl.sims.SimPlugin` defines the minimal adapter protocol:
      `detect_install()`, `is_running()`, `read_state()`, `list_controls()`, `execute_control()`,

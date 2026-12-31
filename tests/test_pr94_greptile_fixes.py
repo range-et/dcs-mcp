@@ -22,18 +22,17 @@ from dcsctl.adapters import (
     chat_ui,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     highlight,
     hud_overlay,
     sapi_worker,
     sim_assistant,
     sim_registry,
-    solver_runner,
     trace_store,
     tts,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import checklist_runner, solver_runner
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -515,7 +514,7 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
         ),
     )
     with pytest.raises(DcsctlError, match="Could not find installed control"):
-        flight_engineer.execute_checklist_auto(settings, req_coach, stop)
+        checklist_runner.execute_checklist_auto(settings, req_coach, stop)
 
     # #15 & #16: Live context refreshes mid-checklist AND completed steps persist on retry.
     tools_ok = [
@@ -550,7 +549,7 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
             ),
         ]
     )
-    monkeypatch.setattr(flight_engineer, "_resolve_checklist_context", lambda *_a: next(ctxs))
+    monkeypatch.setattr(checklist_runner, "_resolve_checklist_context", lambda *_a: next(ctxs))
     ctrl = world_state.get_coach_controller()
     sess_2 = CoachSession(
         procedure_id="takeoff",
@@ -573,11 +572,11 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
     )
     ctrl._session = sess_2
     with pytest.raises(DcsctlError, match="temporary busy"):
-        flight_engineer.execute_checklist_auto(settings, sess_2, stop, clear_coach=True)
+        checklist_runner.execute_checklist_auto(settings, sess_2, stop, clear_coach=True)
     resumed = ctrl.active()
     assert resumed is not None
     assert resumed.current_index == 1
-    out_retry = flight_engineer.execute_checklist_auto(settings, resumed, stop, clear_coach=True)
+    out_retry = checklist_runner.execute_checklist_auto(settings, resumed, stop, clear_coach=True)
     assert "Gear Up" in out_retry
     assert exec_calls == ["id:Step One Switch", "id:Landing Gear Up"]
     ctrl.advance_to(sess_2, 1)
