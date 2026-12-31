@@ -15,7 +15,7 @@ import struct
 import sys
 import zlib
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -275,7 +275,7 @@ class _Win32LayeredBackend:  # pragma: no cover - Windows HWND / GDI API
         from ctypes import wintypes  # noqa: PLC0415
 
         self._wintypes = wintypes
-        win_dll = ctypes.WinDLL
+        win_dll: Any = getattr(ctypes, "WinDLL")  # noqa: B009 - Windows-only ctypes attr
         self._user32 = win_dll("user32", use_last_error=True)
         self._gdi32 = win_dll("gdi32", use_last_error=True)
         self._kernel32 = win_dll("kernel32", use_last_error=True)
@@ -380,7 +380,8 @@ class _Win32LayeredBackend:  # pragma: no cover - Windows HWND / GDI API
         hinst = int(self._kernel32.GetModuleHandleW(None) or 0)
         if _Win32LayeredBackend._class_registered:
             return hinst
-        wndproc_t = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+        win_functype: Any = getattr(ctypes, "WINFUNCTYPE")  # noqa: B009 - Windows-only attr
+        wndproc_t = win_functype(ctypes.c_ssize_t, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 
         class _WndClassExW(ctypes.Structure):
             _fields_ = [

@@ -127,14 +127,19 @@ MUTATIONS = [
     (
         "dcs-tools-empty-user-text-guard",
         DCS_TOOLS,
-        "\n    elif not eager:",
-        "\n    elif False:",
+        "\n    if not eager:\n"
+        "        ctrl_st, ctrl_cue = evaluate_repeat_guard('', tool.label, value)",
+        "\n    if False:\n        ctrl_st, ctrl_cue = evaluate_repeat_guard('', tool.label, value)",
     ),
     (
-        "sim-assistant-ops-tool-guarded-bypass",
+        "sim-assistant-ops-tool-stale-settings",
         SIM_ASSISTANT,
-        "\n    if mut and rep != 'none':",
-        "\n    if False:",
+        "\n    if _settings_stale(store, settings):\n"
+        "        raise ValueError("
+        "'Settings changed during interpretation. Repeat the request.')",
+        "\n    if False:\n"
+        "        raise ValueError("
+        "'Settings changed during interpretation. Repeat the request.')",
     ),
     (
         "no-chaff-zero-no-flare",

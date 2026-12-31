@@ -473,9 +473,7 @@ def normalize_virtual_desktop_coords(  # noqa: PLR0913, PLR0917
 def _load_user32(user32: Any | None = None) -> Any | None:
     if user32 is not None:
         return user32
-    if sys.platform != "win32":
-        return None
-    win_dll = getattr(ctypes, "WinDLL", None)
+    win_dll = getattr(ctypes, "WinDLL", None) if sys.platform == "win32" else None
     if win_dll is None:
         return None
     dll = win_dll("user32", use_last_error=True)

@@ -478,6 +478,7 @@ source = { editable = "." }
 dependencies = [
     { name = "hidapi", marker = "sys_platform == 'win32'" },
     { name = "mcp" },
+    { name = "numpy" },
     { name = "pydantic" },
 ]
 
@@ -513,6 +514,7 @@ requires-dist = [
     { name = "hidapi", marker = "sys_platform == 'win32'", specifier = ">=0.15,<0.16" },
     { name = "kokoro-onnx", marker = "extra == 'tts-kokoro'", specifier = ">=0.7,<0.8" },
     { name = "mcp", specifier = ">=1.26,<2" },
+    { name = "numpy", specifier = ">=2,<3" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "sherpa-onnx", marker = "extra == 'voice-sherpa'", specifier = ">=1.12" },
     { name = "sounddevice", marker = "extra == 'tts-kokoro'", specifier = ">=0.5,<1" },

@@ -1014,12 +1014,11 @@ local function track_gaze_kinematics(id, obj, cam_p)
   local mt = api.getModelTime()
   if finite(mt) and id ~= nil and type(obj.Position) == 'table' then
     local prev = gaze_tracks[id]
-    local vx, vz = nil, nil
     if prev and prev.session == state.session then
       local dt = mt - prev.t
       if dt >= 0.35 and dt <= 8.0 then
-        vx = (obj.Position.x - prev.x) / dt
-        vz = (obj.Position.z - prev.z) / dt
+        local vx = (obj.Position.x - prev.x) / dt
+        local vz = (obj.Position.z - prev.z) / dt
         local spd_mps = math.sqrt(vx * vx + vz * vz)
         if spd_kt == 0 then spd_kt = math.floor(spd_mps * 1.9438445 + 0.5) end
         if spd_mps >= 15.0 then
@@ -1418,7 +1417,7 @@ end
 
 local function read_weather(self_data, airfield)
   local now = api.getRealTime()
-  local out = nil
+  local out
   if weather_cache and weather_cache.session == state.session and now < weather_cache.expires then
     out = weather_cache.value
   else
@@ -1625,10 +1624,12 @@ local function write_flight(f)
         end
         if type(ssi.ScanZone) == 'table' then
           if finite(ssi.ScanZone.azimuth) and count < 400 then
-            f:write('flight.radar.scan_az_deg=', string.format('%.1f', ssi.ScanZone.azimuth * 57.2957795), '\n'); count = count + 1
+            local az_deg = string.format('%.1f', ssi.ScanZone.azimuth * 57.2957795)
+            f:write('flight.radar.scan_az_deg=', az_deg, '\n'); count = count + 1
           end
           if finite(ssi.ScanZone.elevation) and count < 400 then
-            f:write('flight.radar.scan_elev_deg=', string.format('%.1f', ssi.ScanZone.elevation * 57.2957795), '\n'); count = count + 1
+            local el_deg = string.format('%.1f', ssi.ScanZone.elevation * 57.2957795)
+            f:write('flight.radar.scan_elev_deg=', el_deg, '\n'); count = count + 1
           end
         end
         if type(ssi.TDC) == 'table' and finite(ssi.TDC.x) and finite(ssi.TDC.y) and count < 400 then
@@ -2097,8 +2098,11 @@ local function refresh_tactical_file()
           if limit > 16 then limit = 16 end
           for idx = 1, limit do
             local it = fr_list[idx]
-            lines[#lines+1] = string.format("CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
-              sc_fr(it.nm), sc_fr(it.tn), side, it.p.x or 0, it.p.y or 0, it.p.z or 0, it.v.x or 0, it.v.y or 0, it.v.z or 0)
+            lines[#lines+1] = string.format(
+              "CONTACT\t%s\t%s\t%d\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f",
+              sc_fr(it.nm), sc_fr(it.tn), side,
+              it.p.x or 0, it.p.y or 0, it.p.z or 0,
+              it.v.x or 0, it.v.y or 0, it.v.z or 0)
           end
         end
         if world and world.getAirbases then

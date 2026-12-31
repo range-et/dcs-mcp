@@ -664,3 +664,11 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
         agent.reply(store, chat, "master arm on", "key", threading.Event())
         == "Master arm set and checked."
     )
+
+
+def test_ops_tool_rejects_stale_settings(tmp_path: Path) -> None:
+    store = ChatStore(tmp_path)
+    initial = store.settings()
+    store.save_settings(initial.model_copy(update={"cockpit_commands": True}))
+    with pytest.raises(ValueError, match="Settings changed"):
+        agent._ops_tool(store, initial, "set_auto_cms", {"enabled": False}, threading.Event())
