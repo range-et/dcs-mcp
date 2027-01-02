@@ -1,0 +1,51 @@
+{
+  "slate": 3,
+  "name": "transcribe",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Transcribe PCM16 audio via Sherpa-ONNX CPU transducer using sanitized '/'-joined dynamic hotwords on the stream.",
+  "contract": "<= 22 lines, ZERO imports. Format hotwords via _format_sherpa_hotwords(hotwords, upper_vocab=self._upper_vocab, valid_chars=self._valid_chars) so OOV chars never drop the hotword list; pass hotwords=hw_str when non-empty.",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/_format_sherpa_hotwords",
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer"
+  ],
+  "check": [
+    "def test_transcribe(monkeypatch):",
+    "    import types",
+    "    seen = []",
+    "    class St:",
+    "        result = types.SimpleNamespace(text='  fox two  ')",
+    "        def accept_waveform(self, sr, buf): seen.append((sr, len(buf)))",
+    "    class Rec:",
+    "        def create_stream(self, **kw): seen.append(kw); return St()",
+    "        def decode_stream(self, _s): pass",
+    "    tr = SherpaOnnxTranscriber()",
+    "    tr.set_hotwords(['Fox Two'])",
+    "    monkeypatch.setattr(tr, '_get_recognizer', lambda _m: Rec())",
+    "    assert tr.transcribe(b'\\x00\\x00\\x10\\x00', 'base.en') == 'fox two'",
+    "    assert seen[0] == {'hotwords': 'Fox Two'}"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/transcribe",
+    "state": "passed",
+    "timestamp": 1798708708629,
+    "sourceHash": "sha256:00e2c8f6e9d67423bb835e303056fee3e32543a57f3275e77bec63c2e8038547",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import struct"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/adapters/voice/_format_sherpa_hotwords"
+  ],
+  "codeFile": "transcribe.py",
+  "codeHash": "sha256:00e2c8f6e9d67423bb835e303056fee3e32543a57f3275e77bec63c2e8038547"
+}

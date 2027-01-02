@@ -1,0 +1,31 @@
+{
+  "slate": 3,
+  "name": "_parse_indicator_kv",
+  "intent": "Parse DCS indicators.txt lines into a flat key-value map (preserving the first Range_Scale_Value so F-16C FCR precedes HSD) and F-14B TID radar track count (1..24).",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, <=24 lines, ZERO imports. Signature: def _parse_indicator_kv(text: str) -> tuple[dict[str, str], int]:. Build kv: dict[str, str] = {} and tid_tgts = 0 over text.splitlines(). Strip each raw_line; skip if empty, starts with '[', or lacks '=' and ':'. Split on '=' if '=' in line else ':' (maxsplit=1) into k, v (stripped). Skip if k in ('session', 'aircraft', 'model_time'). If k.startswith('TID_tgt_') and k[8:].isdigit() and 1 <= int(k[8:]) <= 24: tid_tgts += 1. If k != 'Range_Scale_Value' or k not in kv: kv[k] = v. Return (kv, tid_tgts).",
+  "check": [
+    "def test__parse_indicator_kv():",
+    "    kv, n = _parse_indicator_kv('session=1\\n[IND 4]\\nRange_Scale_Value=40\\nTID_tgt_1=a\\n[IND 5]\\nRange_Scale_Value=60\\nHMD:1\\n')",
+    "    assert kv == {'Range_Scale_Value': '40', 'TID_tgt_1': 'a', 'HMD': '1'} and n == 1"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/_parse_indicator_kv",
+    "state": "passed",
+    "timestamp": 1798708701836,
+    "sourceHash": "sha256:2719717d0e7e4b810a453f356c94cb84049050f0850e57168d8eb305ad218f60",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "_parse_indicator_kv.py",
+  "codeHash": "sha256:2719717d0e7e4b810a453f356c94cb84049050f0850e57168d8eb305ad218f60"
+}

@@ -18,6 +18,7 @@ from dcsctl.core.assists import (
     ThreatState,
     decide_auto_cms,
     parse_dcs_flight_context,
+    should_prompt_auto_cms,
 )
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -25,6 +26,7 @@ from dcsctl.core.semantic_guard import is_destructive_request
 from dcsctl.sims import SimPlugin
 
 _BINGO_REPEAT_S = 15.0
+_CMS_PROMPT_COOLDOWN_S = 45.0
 _DCS_FRESH_S = 3.0
 _NON_DISPENSE_WORDS = (
     "power",
@@ -98,6 +100,7 @@ def _eligible_cms_tools(profile: Path, aircraft: str) -> list[Tool]:
         and not t.value_schema
         and not is_destructive_request("", t.label)
         and not _is_non_dispense_label(t.label)
+        and not (aircraft == "FA-18C_hornet" and "dispense button" in t.label.lower())
     ]
 
 
@@ -147,6 +150,14 @@ def pick_dcs_cms_commands(
     return tuple(picks)
 
 
+def _detect_combat_mode(ctx: FlightContext, threat: ThreatState, alerts: tuple[str, ...]) -> bool:
+    if threat.active_station.strip():
+        return True
+    if any(a in ("Master Arm ARM", "Mode A/A", "Mode A/G") for a in alerts):
+        return True
+    return any(n in ("Master Arm ARM", "Mode A/A", "Mode A/G") for n in ctx.cockpit_notes)
+
+
 def read_dcs_state(
     dcs_dir: str, now: float | None = None
 ) -> tuple[FlightContext, ThreatState] | None:
@@ -158,8 +169,12 @@ def read_dcs_state(
     if not status or not status.get("aircraft") or not status.get("session"):
         return None
     ctx, threat = parse_dcs_flight_context(status)
-    _, enriched = world_state.get_world_engine().read_dcs_cockpit_state(profile, status, threat)
+    alerts, enriched = world_state.get_world_engine().read_dcs_cockpit_state(
+        profile, status, threat
+    )
     enriched, _ = world_state.read_dcs_shot_threat(profile, status, enriched)
+    if alerts:
+        ctx = ctx.model_copy(update={"cockpit_notes": alerts})
     return ctx, enriched
 
 
@@ -171,8 +186,10 @@ class AutoCmsController:
         self.last_dispense_at = float("-inf")
         self.last_launch_at = float("-inf")
         self.last_bingo_alert_at = float("-inf")
+        self.last_cms_prompt_at = float("-inf")
         self._session = ""
         self._cms_cap_cache: dict[tuple[str, str], bool] = {}
+        self._hornet_bypass_session = ""
 
     def _has_dcs_cms(self, dcs_dir: str, aircraft: str) -> bool:
         key = (dcs_dir, aircraft)
@@ -205,7 +222,7 @@ class AutoCmsController:
         profile: CombatBrainProfile | None = None,
     ) -> AssistDecision | None:
         """Evaluate live threat state, dispense CMS when equipped, and emit Virtual RIO callouts."""
-        if stop.is_set() or not settings.auto_countermeasures or not settings.commands_enabled:
+        if stop.is_set() or not settings.commands_enabled:
             return None
         ts = time.monotonic() if now is None else now
         active = self._active_state(settings, wall_now)
@@ -216,9 +233,13 @@ class AutoCmsController:
             if ctx.session != self._session:
                 self._session = ctx.session
                 self._cms_cap_cache.clear()
+                self._hornet_bypass_session = ""
                 self.last_dispense_at = float("-inf")
                 self.last_launch_at = float("-inf")
                 self.last_bingo_alert_at = float("-inf")
+                self.last_cms_prompt_at = float("-inf")
+        if not settings.auto_countermeasures:
+            return self._step_cms_prompt(settings, plugin, ctx, threat, ts)
         eff_profile = profile if profile is not None else CombatBrainProfile()
         if (
             plugin is None
@@ -262,6 +283,32 @@ class AutoCmsController:
                 )
             return self._record_non_dispense(decision, ts, is_launch)
 
+    def _step_cms_prompt(
+        self,
+        settings: ChatSettings,
+        plugin: SimPlugin | None,
+        ctx: FlightContext,
+        threat: ThreatState,
+        ts: float,
+    ) -> AssistDecision | None:
+        if plugin is None and not self._has_dcs_cms(settings.dcs_dir, ctx.aircraft):
+            return None
+        combat_mode = _detect_combat_mode(ctx, threat, ctx.cockpit_notes)
+        with self._lock:
+            prompt = should_prompt_auto_cms(
+                ctx,
+                threat,
+                False,
+                self.last_cms_prompt_at,
+                ts,
+                cooldown_s=_CMS_PROMPT_COOLDOWN_S,
+                combat_mode_active=combat_mode,
+            )
+            if prompt:
+                self.last_cms_prompt_at = ts
+                return AssistDecision(action="none", callout=prompt, reason="cms_prompt")
+        return None
+
     def _record_non_dispense(
         self, decision: AssistDecision, ts: float, is_launch: bool
     ) -> AssistDecision | None:
@@ -280,6 +327,30 @@ class AutoCmsController:
                 self.last_bingo_alert_at = ts
         return decision
 
+    def _ensure_hornet_bypass(
+        self, settings: ChatSettings, ctx: FlightContext, stop: threading.Event
+    ) -> None:
+        if ctx.aircraft != "FA-18C_hornet" or self._hornet_bypass_session == ctx.session:
+            return
+        profile = Path(settings.dcs_dir)
+        vals = world_state.get_world_engine().read_dcs_bios_values(
+            profile, ctx.aircraft, ctx.session, ("CMSD_DISPENSE_SW",)
+        )
+        if vals.get("CMSD_DISPENSE_SW") == 2:
+            self._hornet_bypass_session = ctx.session
+            return
+        for tool in dcs_tools.commands(profile, ctx.aircraft):
+            if (
+                not tool.unavailable
+                and tool.identifier == "CMSD_DISPENSE_SW"
+                and tool.interface == "set_state"
+            ):
+                dcs_tools.execute(
+                    settings, dcs_tools.command_id(tool), 2, ctx.aircraft, ctx.session, stop
+                )
+                self._hornet_bypass_session = ctx.session
+                return
+
     def _dispatch(  # noqa: PLR0913, PLR0917
         self,
         settings: ChatSettings,
@@ -294,6 +365,7 @@ class AutoCmsController:
             if plugin is not None:
                 plugin.dispense_cms(action, threat)
                 return True
+            self._ensure_hornet_bypass(settings, ctx, stop)
             picks = pick_dcs_cms_commands(Path(settings.dcs_dir), ctx.aircraft, action, threat)
             if not picks:
                 return False

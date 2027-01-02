@@ -1,0 +1,22 @@
+class RadarState(StrictModel):
+    power: RadarPower = "unknown"
+    mode: str = ""
+    range_scale_nm: int | None = None
+    elev_deg: float | None = None
+    elev_band_ft: tuple[int, int] | None = None
+    elev_axis_pct: float | None = None
+    locked: bool = False
+    locked_friendly: bool = False
+    go_stt: bool = False
+    shoot_cue: bool = False
+    locked_target_id: str = ""
+    locked_range_nm: float | None = None
+    locked_rmax_nm: float | None = None
+    locked_alt_ft: int | None = None
+    track_count: int = 0
+    master_mode: str = ""
+    master_arm: str = ""
+    hmd_on: bool | None = None
+    active_weapon: str = ""
+    radar_page_visible: bool | None = None
+    source: str = ""

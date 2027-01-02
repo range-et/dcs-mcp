@@ -187,3 +187,21 @@ lazy-loaded simulator plugins (`enabled_sims` in Settings), plus optional determ
 "training wheel" co-pilot assists (starting with **Auto Countermeasures**) and optional local
 neural female TTS (`[tts-kokoro]`). No user is required to install or enable optional simulators
 or neural TTS weights. See [multi-sim architecture](multi-sim-architecture.md).
+
+## Overnight & Aircraft Acceptance Gate (2026-12-28)
+
+Owner direction, 2026-12-28:
+
+1. **ZERO Regex for Speech / Natural-Language Routing:** Never use regexes, keyword
+   phrase dictionaries, or Whisper homophone lists to interpret, classify, or route
+   pilot speech. LLMs (local LLM with real multi-tool dispatch + clean `escalate` to
+   frontier/cloud LLM) own natural-language understanding; deterministic code owns
+   only structured simulator state/metadata, physics/BRAA math, bounded control
+   workflows, and execution safety invariants.
+2. **Pre-Built Mission End-to-End Requirement:** To test an aircraft and count Joker as
+   passing for that aircraft (including overnight test runs), pick one of the aircraft's
+   **pre-built missions** and **fly it fully end-to-end through Joker** to its real
+   mission exit criteria. Mocks, unit suites, partial telemetry probes, or single-command
+   readback checks are diagnostic gates only and never count as an aircraft pass.
+3. **Small Incremental Changes:** Deliver and live-verify small, focused increments
+   between playtest sessions rather than long multi-hour unverified batches.

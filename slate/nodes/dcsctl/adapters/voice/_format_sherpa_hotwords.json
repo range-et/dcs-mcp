@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "_format_sherpa_hotwords",
+  "intent": "Sanitize and format dynamic hotwords for Sherpa-ONNX transducer streams so OOV punctuation/digits never trigger C++ EncodeHotwords <unk> drops.",
+  "contract": "Multi-line PEP-8, <=24 lines, ZERO blank lines, ZERO imports (Sequence in scope). Signature: def _format_sherpa_hotwords(words: Sequence[str], upper_vocab: bool = False, valid_chars: frozenset[str] | None = None) -> str:. _DIG = {'0':'zero','1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine'}. For w in words: raw = ''.join((' ' if c in '-_/.,:' else (f' {_DIG[c]} ' if c in _DIG else c)) for c in w); cleaned = ' '.join(raw.split()). If not cleaned: continue. If upper_vocab: cleaned = cleaned.upper(). If valid_chars is not None and any(ch != ' ' and ch not in valid_chars for ch in cleaned): continue. Deduplicate case-insensitively preserving order (seen: set[str]). Return '/'.join(out).",
+  "check": [
+    "def test__format_sherpa_hotwords():",
+    "    assert _format_sherpa_hotwords(['Joker', 'Auto CMS']) == 'Joker/Auto CMS'",
+    "    assert _format_sherpa_hotwords(['FA-18C', 'Stennis'], upper_vocab=True, valid_chars=frozenset('ABCDEFGHIJKLMNOPQRSTUVWXYZ')) == 'FA ONE EIGHT C/STENNIS'",
+    "    assert _format_sherpa_hotwords(['bad#tok', 'Good'], valid_chars=frozenset('Goodbadtok')) == 'Good'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/_format_sherpa_hotwords",
+    "state": "passed",
+    "timestamp": 1798707504109,
+    "sourceHash": "sha256:4a51eb5d70e8cdfc6cc74a2fcd4d425fc0bb767083dbf3bc0f0cdf0093883de2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "from collections.abc import Sequence"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "codeFile": "_format_sherpa_hotwords.py",
+  "codeHash": "sha256:4a51eb5d70e8cdfc6cc74a2fcd4d425fc0bb767083dbf3bc0f0cdf0093883de2"
+}

@@ -22,18 +22,17 @@ from dcsctl.adapters import (
     chat_ui,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     highlight,
     hud_overlay,
     sapi_worker,
     sim_assistant,
     sim_registry,
-    solver_runner,
     trace_store,
     tts,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import checklist_runner, solver_runner
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
@@ -353,6 +352,29 @@ def test_greptile_sim_assistant_chat_backend_and_highlight(
         return next(call_iter)
 
     monkeypatch.setattr(sim_assistant, "_complete", _fake_complete)
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    monkeypatch.setattr(
+        sim_assistant,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=(
+                d := RouteDecision(
+                    target="local",
+                    local_mode="vector",
+                    reason="forced_local_vec",
+                    shortcut_hint="wp9",
+                    allowed_tools=("get_vector", "escalate"),
+                )
+            ),
+            local_system="Vector local prompt",
+            local_tools=filter_tools_for_route(d, ts),
+        ),
+    )
     ans = sim_assistant.reply(store, chat, "vector to wp 9", "sk-test", threading.Event())
     assert "WP1" in ans
     assert cloud_msgs
@@ -492,7 +514,7 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
         ),
     )
     with pytest.raises(DcsctlError, match="Could not find installed control"):
-        flight_engineer.execute_checklist_auto(settings, req_coach, stop)
+        checklist_runner.execute_checklist_auto(settings, req_coach, stop)
 
     # #15 & #16: Live context refreshes mid-checklist AND completed steps persist on retry.
     tools_ok = [
@@ -527,7 +549,7 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
             ),
         ]
     )
-    monkeypatch.setattr(flight_engineer, "_resolve_checklist_context", lambda *_a: next(ctxs))
+    monkeypatch.setattr(checklist_runner, "_resolve_checklist_context", lambda *_a: next(ctxs))
     ctrl = world_state.get_coach_controller()
     sess_2 = CoachSession(
         procedure_id="takeoff",
@@ -550,11 +572,11 @@ def test_greptile_flight_engineer_world_state_and_solver_runner(
     )
     ctrl._session = sess_2
     with pytest.raises(DcsctlError, match="temporary busy"):
-        flight_engineer.execute_checklist_auto(settings, sess_2, stop, clear_coach=True)
+        checklist_runner.execute_checklist_auto(settings, sess_2, stop, clear_coach=True)
     resumed = ctrl.active()
     assert resumed is not None
     assert resumed.current_index == 1
-    out_retry = flight_engineer.execute_checklist_auto(settings, resumed, stop, clear_coach=True)
+    out_retry = checklist_runner.execute_checklist_auto(settings, resumed, stop, clear_coach=True)
     assert "Gear Up" in out_retry
     assert exec_calls == ["id:Step One Switch", "id:Landing Gear Up"]
     ctrl.advance_to(sess_2, 1)
@@ -762,12 +784,20 @@ def test_greptile_chat_ui_voice_queue_and_native_hud_detection(
     submitted: list[tuple[str, str]] = []
     win._submit = lambda cid, txt, *_a: submitted.append((cid, txt))  # type: ignore[method-assign]
 
-    # #33: 3rd queued command reports dropped oldest instead of silent eviction
-    win._deliver_transcript("cmd one")
-    win._deliver_transcript("cmd two")
-    win._deliver_transcript("cmd three")
+    # #33: explicit 'queue ...' commands queue up to 2; plain commands preempt immediately
+    win._deliver_transcript("queue cmd one")
+    win._deliver_transcript("queue cmd two")
+    win._deliver_transcript("queue cmd three")
     assert "dropped 'cmd one'" in win.status.set.call_args.args[0]
     assert list(win._queued_voice) == [(c1, "cmd two"), (c1, "cmd three")]
+
+    # Non-queued command preempts immediately (clears queue & submits without waiting)
+    win._cancelled_jobs = set()
+    win._job_cancels = {}
+    win._deliver_transcript("switch to sidewinder")
+    assert not win._queued_voice
+    assert submitted[-1] == (c1, "switch to sidewinder")
+    submitted.clear()
 
     # #20: switching to c2 still drains queued command to c1; deleted chat entry is dropped
     win.active = c2

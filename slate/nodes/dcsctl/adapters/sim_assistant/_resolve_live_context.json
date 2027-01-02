@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_resolve_live_context",
     "state": "passed",
-    "timestamp": 1798356127836,
-    "sourceHash": "sha256:89ff579ad2cc82ec1a3f16a9c28caad3fe5b9a966fb724556209b775c18d3ff6",
+    "timestamp": 1798616526650,
+    "sourceHash": "sha256:c1b3dc0afbc28aedada795ea051c7c3db41bceb278c4c144c8b64c45b62de691",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -26,12 +26,11 @@
     "from pathlib import Path",
     "from typing import Any",
     "from dcsctl.adapters import cockpit_ops, dcs_tools, sim_registry",
-    "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.semantic_guard import evaluate_repeat_guard"
+    "from dcsctl.core.errors import DcsctlError"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude"
   ],
   "codeFile": "_resolve_live_context.py",
-  "codeHash": "sha256:89ff579ad2cc82ec1a3f16a9c28caad3fe5b9a966fb724556209b775c18d3ff6"
+  "codeHash": "sha256:c1b3dc0afbc28aedada795ea051c7c3db41bceb278c4c144c8b64c45b62de691"
 }

@@ -267,26 +267,24 @@ def test_all_17_situations_capability_pruning_and_prompt_branches(
         "turn on Avadice and lights and check status",
         discovered,
     )
-    assert "d1" not in discovered
-    assert "Electric Power Switch" not in sys_prompt
     assert "d2" in discovered
+    assert "Navigation lights" in sys_prompt
 
-    # Pre-filtering in sim_assistant._request_context excludes cross-guarded controls
-    # (Hornet Fire Warning/Extinguisher, Eject) on weapon release ('fox 2, fox 2').
+    # Structural filtering keeps valid bind controls discoverable without speech-regex pruning.
     hornet_found = {
         "aircraft": "FA-18C_hornet",
         "session": "s2",
         "commands": [
             {
                 "id": "f1",
-                "label": "Left Engine/AMAD Fire Warning/Extinguisher Light Switch - RELEASE",
-                "category": "Systems",
-                "interface": "bind",
+                "label": "Press Stick Gun Trigger, SECOND DETENT",
+                "category": "HOTAS",
+                "interface": "press",
             },
             {
                 "id": "f2",
-                "label": "Eject (3 times)",
-                "category": "Emergency",
+                "label": "Flaps - HALF else AUTO",
+                "category": "Flight",
                 "interface": "bind",
             },
             {
@@ -315,8 +313,7 @@ def test_all_17_situations_capability_pruning_and_prompt_branches(
     )
     assert "f1" not in hornet_disc
     assert "f2" not in hornet_disc
-    assert "Fire Warning/Extinguisher" not in hornet_sys
-    assert "Eject (3 times)" not in hornet_sys
+    assert "Gun Trigger - SECOND DETENT" in hornet_sys
     assert "f3" in hornet_disc
 
     # Cover ALL_SITUATIONS exhaustive match against build_multisim_scenarios('dcs')

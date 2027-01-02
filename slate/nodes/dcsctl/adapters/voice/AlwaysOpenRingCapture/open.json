@@ -1,0 +1,48 @@
+{
+  "slate": 3,
+  "name": "open",
+  "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
+  "intent": "Open and start the persistent shared-mode 16 kHz mono float32 sounddevice.InputStream preferring Windows WASAPI with safe default-device fallback and cleanup on failed start.",
+  "contract": "<= 48 lines, ZERO imports (importlib, contextlib, Any, DcsctlError, VOICE_INSTALL_HINT, SAMPLE_RATE_HZ, CHANNELS, FRAME_SAMPLES in scope). Prefer Windows WASAPI default_input_device when query_hostapis is available; always close stream if stream.start() raises before falling back to default device or re-raising.",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "check": [
+    "def test_open(monkeypatch):",
+    "    import types",
+    "    started = []",
+    "    class S:",
+    "        def __init__(self, **kw): self.kw = kw",
+    "        def start(self): started.append(self.kw['dtype'])",
+    "    monkeypatch.setattr(importlib, 'import_module', lambda _n: types.SimpleNamespace(InputStream=S))",
+    "    cap = AlwaysOpenRingCapture()",
+    "    cap.open()",
+    "    cap.open()",
+    "    assert started == ['float32']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/open",
+    "state": "passed",
+    "timestamp": 1798708703854,
+    "sourceHash": "sha256:fe7d0901ddc3fc6ba0c9966c0d7456d95f7dfd90ad2cc1875ac2953326669d5d",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import contextlib",
+    "import importlib"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "codeFile": "open.py",
+  "codeHash": "sha256:fe7d0901ddc3fc6ba0c9966c0d7456d95f7dfd90ad2cc1875ac2953326669d5d"
+}

@@ -12,14 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from dcsctl.adapters import (
-    auto_cms,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     sim_registry,
     tactical,
     world_state,
 )
+from dcsctl.assists import auto_cms, checklist_runner, combat_profiles
 from dcsctl.core.aircraft_modules import capabilities_for_aircraft
 from dcsctl.core.assists import FlightContext, parse_dcs_flight_context
 from dcsctl.core.chat import ChatSettings
@@ -303,14 +302,7 @@ def run_dcs_waypoint_loop(  # noqa: PLR0913 - explicit bounded flight solver loo
 
 
 def _read_dcs_lock_state(profile: Path, aircraft: str, session: str) -> bool:
-    if aircraft != "FA-18C_hornet":
-        return False
-    return (
-        world_state.get_world_engine()
-        .read_dcs_bios_values(profile, aircraft, session, ("LS_LOCK",))
-        .get("LS_LOCK")
-        == 1
-    )
+    return combat_profiles.read_aircraft_lock_state(profile, aircraft, session)
 
 
 def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
@@ -345,7 +337,7 @@ def run_dcs_radar_grid_lock(  # noqa: PLR0913 - explicit radar search loop args
         act = str(action.get("action", ""))
         if act in ("locked", "no_radar", "exhausted", "search_sweep", "turn_to_gimbal"):
             break
-        flight_engineer.handle_checklist_tool(
+        checklist_runner.handle_checklist_tool(
             settings,
             {
                 "action": "start",

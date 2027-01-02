@@ -7,7 +7,7 @@ def format_coach_prompt(coach: CoachSession, boxed_element: str = "") -> str:
     tag = f' [3D boxed: {boxed_element}]' if boxed_element else (
         f' [keybind: {step.keybind}]' if step.keybind else ''
     )
-    tail = ' Click it to continue, or say do it / skip.' if (
+    tail = ' Click it to continue, or say next / skip.' if (
         step.bios_field or step.flight_check
-    ) else ' Say next or do it.'
+    ) else ' Say next or skip.'
     return f'Step {num}/{total} ({step.title}){tag}: {step.instruction}{tail}'

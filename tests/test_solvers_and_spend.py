@@ -12,26 +12,25 @@ from typing import Any
 import pytest
 
 from dcsctl.adapters import (
-    auto_cms,
     chat_backend,
     dcs_runtime,
     dcs_tools,
-    flight_engineer,
     mcp_server,
     sim_assistant,
     sim_registry,
     slash_commands,
-    solver_runner,
     tactical,
     trace_store,
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms, checklist_runner, combat_profiles, solver_runner
 from dcsctl.core.assists import FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.routing_gate import (
     RouteContext,
+    RouteDecision,
     build_local_prompt,
     decide_route,
     match_local_shortcut,
@@ -115,52 +114,48 @@ def test_four_tier_spend_telemetry_and_legacy_migration(tmp_path: Path) -> None:
 
 
 def test_local_checklist_and_vector_routing_offload() -> None:
-    assert match_local_shortcut("") == ("", "")
-    assert match_local_shortcut("where is the closest bandit?") == ("vector", "bandit")
-    assert match_local_shortcut("vector me to home base") == ("vector", "home")
-    assert match_local_shortcut("heading to carrier") == ("vector", "carrier")
-    assert match_local_shortcut("bearing to bullseye") == ("vector", "bullseye")
-    assert match_local_shortcut("vector to IP") == ("vector", "ip")
-    assert match_local_shortcut("walk me through carrier launch") == (
-        "checklist",
-        "start|carrier_launch|coach",
-    )
-    assert match_local_shortcut("lock the next target") == (
-        "checklist",
-        "start|lock_next_target|auto",
-    )
-    assert match_local_shortcut("lock him up") == ("checklist", "start|aa_lock|auto")
-    assert match_local_shortcut("lock him up", no_aa_radar=True) == ("", "")
-    assert match_local_shortcut("next step") == ("checklist", "next||coach")
-    assert match_local_shortcut("skip step") == ("checklist", "skip||coach")
-    assert match_local_shortcut("cancel coach") == ("checklist", "cancel||coach")
-    assert match_local_shortcut("do the checklist") == ("checklist", "do_it||auto")
-    assert match_local_shortcut("prep for landing") == ("checklist", "start|case1_landing|auto")
-    assert match_local_shortcut("dogfight setup") == ("checklist", "start|bfm_dogfight|auto")
-    assert match_local_shortcut("cold start") == ("checklist", "start|cold_start|auto")
-    assert match_local_shortcut("a2g setup") == ("checklist", "start|a2g_strike|auto")
+    # Zero-regex hard rule: match_local_shortcut never regex-parses pilot speech.
+    for phrase in (
+        "",
+        "where is the closest bandit?",
+        "vector me to home base",
+        "heading to carrier",
+        "lock the next target",
+        "lock him up",
+        "cold start",
+    ):
+        assert match_local_shortcut(phrase) == ("", "")
 
     ctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Gear Down [Gear]",))
-    d_chk = decide_route("lock the next target", True, True, ctx)
-    assert d_chk.target == "local"
-    assert d_chk.local_mode == "checklist"
-    assert d_chk.allowed_tools == ("coach_procedure", "escalate")
+    assert decide_route("lock the next target", True, True, ctx).reason == "cloud_direct"
+    assert decide_route("where is the closest bandit?", True, True, ctx).reason == "cloud_direct"
+    assert decide_route("don't lock the next target", True, True, ctx).target == "cloud"
+    p51 = RouteContext(aircraft="P-51D", no_aa_radar=True)
+    assert decide_route("lock him up", True, True, p51).target == "cloud"
+
+    # build_local_prompt still formats explicit checklist/vector local_mode cleanly.
+    d_chk = RouteDecision(
+        target="local",
+        local_mode="checklist",
+        reason="checklist_mode",
+        shortcut_hint="start|lock_next_target|auto",
+        allowed_tools=("coach_procedure", "escalate"),
+    )
     p_chk = build_local_prompt(d_chk, ctx)
     assert "lock_next_target" in p_chk
     assert "FA-18C_hornet" in p_chk
     assert "Aircraft:" not in build_local_prompt(d_chk, RouteContext())
 
-    d_vec = decide_route("where is the closest bandit?", True, True, ctx)
-    assert d_vec.target == "local"
-    assert d_vec.local_mode == "vector"
-    assert d_vec.allowed_tools == ("get_vector", "escalate")
+    d_vec = RouteDecision(
+        target="local",
+        local_mode="vector",
+        reason="vector_mode",
+        shortcut_hint="bandit",
+        allowed_tools=("get_vector", "escalate"),
+    )
     p_vec = build_local_prompt(d_vec, ctx)
     assert "Suggested target: bandit" in p_vec
     assert "Aircraft:" not in build_local_prompt(d_vec, RouteContext())
-
-    assert decide_route("don't lock the next target", True, True, ctx).target == "cloud"
-    p51 = RouteContext(aircraft="P-51D", no_aa_radar=True)
-    assert decide_route("lock him up", True, True, p51).reason == "non_radar_safety"
 
 
 def test_sim_invariant_solvers_pid_dodge_and_radar_grid() -> None:
@@ -477,7 +472,7 @@ def test_solver_runner_radar_grid_audit_and_optional_sims(
             ),
         ),
     )
-    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Executed")
+    monkeypatch.setattr(checklist_runner, "handle_checklist_tool", lambda *_a: "Executed")
     r_res = solver_runner.run_dcs_radar_grid_lock(
         settings, "FA-18C_hornet", "s1", stop, max_attempts=3
     )
@@ -575,18 +570,18 @@ def test_pick_dcs_step_tool_guards_and_local_vector_fast_return(
     monkeypatch.setattr(dcs_tools, "rank_commands", lambda pool, _q: list(pool))
 
     # Empty / stopword-only query returns None cleanly
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "") == (None, False)
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "on off mode") == (None, False)
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "") == (None, False)
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "on off mode") == (None, False)
     # Su-33 Radar On/Off resolves to exact 'Radar' bind
-    picked, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Radar On/Off")
+    picked, _ = combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Radar On/Off")
     assert picked is t_rad
     # Query with zero meaningful token overlap does NOT pick Kneeboard ON/OFF
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Laser Ranger On/Off") == (
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Laser Ranger On/Off") == (
         None,
         False,
     )
     # Query with meaningful token overlap picks ranked match
-    picked_aa, _ = flight_engineer._pick_dcs_step_tool(tmp_path, "Su-33", "Master Mode")
+    picked_aa, _ = combat_profiles._pick_dcs_step_tool(tmp_path, "Su-33", "Master Mode")
     assert picked_aa is t_aa
 
     # Local LFM get_vector returns crisp summary directly without turn-2 escalation

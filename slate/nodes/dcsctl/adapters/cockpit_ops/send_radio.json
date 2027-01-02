@@ -1,19 +1,20 @@
 {
   "slate": 3,
   "name": "send_radio",
-  "intent": "Validate permissions and live DCS session, parse radio menu steps/presets, and dispatch them via native_commands.execute_radio_menu.",
-  "contract": "Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = parse_radio_sequence(steps). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). Return native_commands.execute_radio_menu(profile, ids, True, stop, expected_session=state['session']). ZERO imports! In Unit Check, write ONLY: def test_sr(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, send_radio, ChatSettings(), 'atc', ev)",
+  "intent": "Validate permissions and live DCS session, parse radio menu steps/presets (or tune-only), and dispatch smart radio tuning + PTT + ATC readback via assists.auto_radio.execute_smart_radio.",
+  "contract": "Keep <20 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event, station: str = '', frequency_mhz: float | None = None, radio: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps). profile = Path(settings.dcs_dir). state = dcs_tools.identity(profile). Return auto_radio.execute_smart_radio(settings, steps, ids, stop, expected_session=state['session'], aircraft=state['aircraft'], station=station, frequency_mhz=frequency_mhz, radio=radio).",
   "check": [
     "def test_send_radio():",
     "    ev = threading.Event()",
     "    ev.set()",
-    "    pytest.raises(InterruptedError, send_radio, ChatSettings(), 'atc', ev)"
+    "    pytest.raises(InterruptedError, send_radio, ChatSettings(), 'atc', ev)",
+    "    pytest.raises(InvalidInputError, send_radio, ChatSettings(cockpit_commands=False), 'atc', threading.Event())"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/cockpit_ops/send_radio",
-    "state": "stale",
-    "timestamp": 1798190324561,
-    "sourceHash": "sha256:a137e3be3ecd3b9188e866bac723e0a68bfcfebeb40ffb11c8c55ca49989721b",
+    "state": "passed",
+    "timestamp": 1798731870153,
+    "sourceHash": "sha256:957e2d7ff8d0ca8625dd23fce813c8857df9f980ced764cbfa70132a700d5d86",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -24,9 +25,18 @@
   "describedBy": "human",
   "locked": false,
   "order": 1,
+  "imports": [
+    "import threading",
+    "from pathlib import Path",
+    "from dcsctl.adapters import dcs_tools",
+    "from dcsctl.assists import auto_radio"
+  ],
   "uses": [
-    "dcsctl/adapters/cockpit_ops/_prelude"
+    "dcsctl/adapters/cockpit_ops/_prelude",
+    "dcsctl/core/chat/ChatSettings",
+    "dcsctl/core/errors/InvalidInputError",
+    "dcsctl/core/radio_views/parse_radio_sequence"
   ],
   "codeFile": "send_radio.py",
-  "codeHash": "sha256:33ecd8c67f8687297d75aa8add13d531aca0c585ab25619e275d33f42c03b5bb"
+  "codeHash": "sha256:957e2d7ff8d0ca8625dd23fce813c8857df9f980ced764cbfa70132a700d5d86"
 }

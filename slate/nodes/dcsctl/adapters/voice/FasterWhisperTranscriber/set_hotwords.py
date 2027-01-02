@@ -1,0 +1,10 @@
+def set_hotwords(self, words: Sequence[str]) -> None:
+    seen = set()
+    deduped = []
+    for w in words:
+        s = w.strip()
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            deduped.append(s)
+    with self._lock:
+        self._hotwords = tuple(deduped)

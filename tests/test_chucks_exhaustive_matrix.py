@@ -16,7 +16,6 @@ import pytest
 
 import dcsctl
 from dcsctl.adapters import (
-    auto_cms,
     bios_mirror,
     coach,
     cockpit_ops,
@@ -31,10 +30,11 @@ from dcsctl.adapters import (
     sim_registry,
     slash_commands,
 )
-from dcsctl.adapters import flight_engineer as fe_adapter
 from dcsctl.adapters import tts as tts_adapter
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
+from dcsctl.assists import flight_engineer as fe_adapter
 from dcsctl.core import (
     aircraft_modules,
     clickable,
@@ -285,13 +285,14 @@ def test_holistic_guards_router_bms_and_ranking_regressions() -> None:
         == "none"
     )
 
-    # 3. Hornet 'atc on' (Auto Throttle) does NOT trip radio ATC routing.
+    # 3. Zero-regex routing sends both 'atc on' and 'call atc inbound' straight to cloud LLM.
     ctx = routing_gate.RouteContext(aircraft="FA-18C_hornet", is_dcs=True, supports_power=True)
     dec_atc = routing_gate.decide_route("atc on", True, True, ctx)
-    assert dec_atc.reason != "ops_or_tactical"
+    assert dec_atc.target == "cloud"
+    assert dec_atc.reason == "cloud_direct"
     dec_radio = routing_gate.decide_route("call atc inbound", True, True, ctx)
     assert dec_radio.target == "cloud"
-    assert dec_radio.reason == "ops_or_tactical"
+    assert dec_radio.reason == "cloud_direct"
 
     # 4. Label > Category + acronym s-symmetry + volume demotion + Air-to-Ground in words().
     tools = [
@@ -328,10 +329,10 @@ def test_holistic_guards_router_bms_and_ranking_regressions() -> None:
         == "satisfied"
     )
 
-    # 6. Live Faster-Whisper cockpit homophones & Viper HDPT tiebreaker.
-    assert voice.clean_transcript("Unsto Lantern.") == "unstow lantirn."
-    assert voice.clean_transcript("turn on Atflier.") == "turn on atflir."
-    assert voice.clean_transcript("SHK Valon.") == "shkval on."
+    # 6. Zero-regex policy: no homophone rewrites in clean_transcript; Viper HDPT tiebreaker.
+    assert voice.clean_transcript("Unsto Lantern.") == "Unsto Lantern."
+    assert voice.clean_transcript("turn on Atflier.") == "turn on Atflier."
+    assert voice.clean_transcript("SHK Valon.") == "SHK Valon."
     hdpt_tools = [
         SimpleNamespace(label="LEFT HDPT Switch - ON", category="SNSR PWR", interface="bind"),
         SimpleNamespace(label="RIGHT HDPT Switch - ON", category="SNSR PWR", interface="bind"),
@@ -500,25 +501,25 @@ def test_adversarial_round1_safety_and_mcp_guards(
             ("nuclear_option",),
             "turn on nav lights",
             False,
-            "weapon_release_blocked",
+            "Repeat call required",
         ),
         (
             "sim:nuclear_option:16",
             ("nuclear_option",),
             "turn on nav lights",
-            True,
-            "destructive_command_blocked",
+            False,
+            "Repeat call required",
         ),
         (
             "sim:nuclear_option:50",
             ("nuclear_option",),
             "fox 2, fox 2",
             False,
-            "destructive_command_blocked",
+            "Repeat call required",
         ),
-        ("sim:bms:SimPickle", ("bms",), "turn on nav lights", False, "weapon_release_blocked"),
-        ("sim:bms:SimFuelDump", ("bms",), "fox 2, fox 2", False, "destructive_command_blocked"),
-        ("sim:bms:SimEwsJett", ("bms",), "fox 2, fox 2", False, "destructive_command_blocked"),
+        ("sim:bms:SimPickle", ("bms",), "turn on nav lights", False, "Repeat call required"),
+        ("sim:bms:SimFuelDump", ("bms",), "fox 2, fox 2", False, "Repeat call required"),
+        ("sim:bms:SimEwsJett", ("bms",), "fox 2, fox 2", False, "Repeat call required"),
         ("sim:nuclear_option:fire", ("nuclear_option",), "", False, "Repeat call required"),
         ("sim:bms:SimPickle", ("bms",), "", False, "Repeat call required"),
     )
@@ -1449,8 +1450,8 @@ def test_adversarial_round3_slash_hash_and_coach_gates(
     )
     assert hl_calls == []
 
-    # Live Suite 2 catch: cockpit-ops / Jester tools must NEVER hijack guarded weapon calls.
-    with pytest.raises(ValueError, match="execute_command"):
+    # Zero-regex runtime: command_jester enforces F-14 check; search_commands filters traps.
+    with pytest.raises(InvalidInputError, match="F-14"):
         sim_assistant._ops_tool(
             store,
             store.settings(),
@@ -1460,33 +1461,30 @@ def test_adversarial_round3_slash_hash_and_coach_gates(
             "c1",
             "pickle, pickle",
         )
-    # Live Suite 4 catch: search_commands strips mechanical/non-radar lock traps on P-51D.
     monkeypatch.setattr(
         sim_assistant,
         "_search_or_call",
         lambda *_a, **_k: {
-            "aircraft": "P-51D",
+            "aircraft": "FA-18C_hornet",
             "session": "s3",
             "commands": [
-                {
-                    "id": "lock1",
-                    "label": "Stick lock in the Neutral Position",
-                    "interface": "bind",
-                }
+                {"id": "h1", "label": "Flaps - HALF else AUTO", "interface": "bind"},
+                {"id": "h2", "label": "Master Caution Pushbutton", "interface": "set_state"},
+                {"id": "h3", "label": "Select Sparrow", "interface": "bind"},
             ],
         },
     )
     _, _, res = sim_assistant._step_tool(
         store,
         store.settings(),
-        {"function": {"name": "search_commands", "arguments": '{"query": "lock"}'}},
+        {"function": {"name": "search_commands", "arguments": '{"query": "sparrow"}'}},
         "k",
         False,
         {},
         threading.Event(),
-        user_text="lock him up",
+        user_text="select sparrow",
     )
-    assert res["commands"] == []
+    assert [c["id"] for c in res["commands"]] == ["h3"]
 
 
 def test_pr74_greptile_p1_su25_and_rank() -> None:

@@ -97,9 +97,9 @@ def test_core_voice_helpers_and_settings() -> None:
     assert compute_rms_pcm16(_tone_pcm16(100, 1000)) == pytest.approx(1000.0)
 
     assert clean_transcript("  gear\n  down  ") == "gear down"
-    assert clean_transcript("Hey Joker, brake lock.") == "Hey Joker, break lock."
-    assert clean_transcript("ILLS button") == "ILS button"
-    assert clean_transcript("pop the speed break") == "pop the speedbrake"
+    assert clean_transcript("Hey Joker, brake lock.") == "Hey Joker, brake lock."
+    assert clean_transcript("ILLS button") == "ILLS button"
+    assert clean_transcript("pop the speed break") == "pop the speed break"
     assert clean_transcript("   ") == ""
     assert clean_transcript("[BLANK_AUDIO]") == ""
     assert len(clean_transcript("a" * 9000)) == 8000
@@ -214,10 +214,16 @@ def test_faster_whisper_transcriber_and_caching(monkeypatch: pytest.MonkeyPatch)
         return fake_np
 
     monkeypatch.setattr(importlib, "import_module", fake_import)
+    transcriber.set_hotwords(["Joker", "Stennis"])
+    transcriber.warm("base.en")
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "base.en") == "gear down"
     assert transcriber.transcribe(_tone_pcm16(), "tiny.en") == "gear down"
-    assert loads == [("base.en", "cpu", "int8", 2), ("tiny.en", "cpu", "int8", 2)]
+    expected_threads = transcriber._cpu_threads
+    assert loads == [
+        ("base.en", "cpu", "int8", expected_threads),
+        ("tiny.en", "cpu", "int8", expected_threads),
+    ]
 
 
 def test_windows_key_poller(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -329,7 +335,8 @@ def test_chat_window_voice_auto_send_and_dictate(voice_window: chat_ui.ChatWindo
     pool = MagicMock()
     voice_task: Future[str] = Future()
     chat_task: Future[str] = Future()
-    pool.submit.side_effect = [voice_task, chat_task]
+    preempt_task: Future[str] = Future()
+    pool.submit.side_effect = [voice_task, chat_task, preempt_task]
     voice_window.pool = pool
 
     # Hold global PTT -> starts listening; release -> submits transcription.
@@ -351,9 +358,17 @@ def test_chat_window_voice_auto_send_and_dictate(voice_window: chat_ui.ChatWindo
         {"role": "user", "text": "gear down"}
     ]
 
-    # Busy auto-send queues the rapid voice command so nothing is trapped in the hidden entry box.
+    # Default busy auto-send preempts/cancels the in-flight command (NO silent queueing!).
     voice_window._deliver_transcript("flaps half")
-    assert list(voice_window._queued_voice) == [(voice_window.active, "flaps half")]
+    assert not voice_window._queued_voice
+    assert voice_window.store.messages(voice_window.active)[-1] == {
+        "role": "user",
+        "text": "flaps half",
+    }
+
+    # Explicit 'queue ...' prefix queues the command instead of preempting.
+    voice_window._deliver_transcript("queue check fuel")
+    assert list(voice_window._queued_voice) == [(voice_window.active, "check fuel")]
     voice_window._queued_voice.clear()
 
     # Dictate-only mode inserts into empty entry box and appends to existing draft.
@@ -485,7 +500,7 @@ def test_match_wake_word() -> None:
     assert match_wake_word("Joker, lock up the F-4E.") == "lock up the F-4E."
     assert match_wake_word("Hey Joker what's my fuel") == "what's my fuel"
     assert match_wake_word("okay joker: gear down") == "gear down"
-    assert match_wake_word("Choker, flaps up") == "flaps up"
+    assert match_wake_word("Choker, flaps up") is None
     assert match_wake_word("Joker.") == ""
     assert match_wake_word("lock up the joker") is None
     assert match_wake_word("Jokerman, go") is None
@@ -737,11 +752,10 @@ def test_chat_window_wake_word_shares_the_microphone(
     voice_window: chat_ui.ChatWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     window, cap, streams, _status, submit, pool = _wake_window(voice_window, monkeypatch)
-    # Joker's own spoken reply is never taken as a request.
-    calls = pool.submit.call_count
+    # Joker's spoken reply (no wake word) is ignored while the wake word stays hot.
     window.tts_job = Future()
     _say(window, cap, "unused")
-    assert pool.submit.call_count == calls
+    assert not submit.called
     assert not window.wake_pending
     window.tts_job.set_result("")
 
@@ -813,12 +827,15 @@ def test_chat_window_wake_start_error_and_settings_save(
             "af_heart",
             "F8",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(

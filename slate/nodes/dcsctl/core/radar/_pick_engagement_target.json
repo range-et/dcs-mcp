@@ -1,0 +1,37 @@
+{
+  "slate": 3,
+  "name": "_pick_engagement_target",
+  "intent": "Select primary RadarTargetSpec for gaze-first, smart gaze-aware cycle, all_tws, or nearest intent and determine whether the radar is already locked on that target.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), NO docstring, ZERO blank lines, STRICTLY <=30 lines total, ZERO imports in body (RadarIntent, RadarState, RadarTargetSpec are in scope). Define inner helper `def _same(t: RadarTargetSpec) -> bool:` returning True if `(radar_state.locked_target_id and t.obj_id == radar_state.locked_target_id)` or `(last_target_name and t.name.lower() == last_target_name.lower())` or `(radar_state.locked and radar_state.locked_range_nm is not None and abs(radar_state.locked_range_nm - t.range_nm) <= 2.5 and (radar_state.locked_alt_ft is None or abs(radar_state.locked_alt_ft - t.alt_ft) <= 2500))`. `gazed = next((t for t in ranked if t.from_gaze), None)`. If `intent == 'gaze'` and gazed is not None: `tgt = gazed`. Elif `intent == 'cycle'`: if gazed is not None and not _same(gazed): `tgt = gazed`; else: `pool = cone or ranked`; `tgt = next((t for t in pool if not _same(t)), pool[0])`. Elif `intent == 'all_tws'`: `tgt = cone[0] if cone else ranked[0]`. Else: `tgt = ranked[0]`. Return `(tgt, bool(radar_state.locked and _same(tgt)))`.",
+  "check": [
+    "def test_pick_engagement_target():",
+    "    t1 = score_radar_target('Alpha', 'Su-24M', '1', 18.0, 90, 5, 12, 5000, 5000.0)",
+    "    t2 = score_radar_target('Bravo', 'Su-24M', '2', 19.0, 100, 15, 1, 5000, 5000.0, from_gaze=True)",
+    "    st = RadarState(locked=True, locked_target_id='1')",
+    "    tgt, already = _pick_engagement_target((t2, t1), (t2, t1), st, 'cycle', '')",
+    "    assert tgt.name == 'Bravo' and already is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/radar/_pick_engagement_target",
+    "state": "passed",
+    "timestamp": 1798616531756,
+    "sourceHash": "sha256:9bf6d181e538d83505f86bc3542f4993a0630f57c0d2ddfa3ebd5936b8493339",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 7,
+  "uses": [
+    "dcsctl/core/radar/_prelude",
+    "dcsctl/core/radar/RadarState",
+    "dcsctl/core/radar/RadarTargetSpec",
+    "dcsctl/core/radar/score_radar_target"
+  ],
+  "codeFile": "_pick_engagement_target.py",
+  "codeHash": "sha256:9bf6d181e538d83505f86bc3542f4993a0630f57c0d2ddfa3ebd5936b8493339"
+}

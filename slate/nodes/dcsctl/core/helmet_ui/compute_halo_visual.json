@@ -1,0 +1,53 @@
+{
+  "slate": 3,
+  "name": "compute_halo_visual",
+  "intent": "Compute the deterministic optical helmet halo visual state, non-green RGB color, and clamped opacity from live flight, threat, and voice inputs.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701 single-line if, NO semicolons), <=28 lines, <=5 return statements, ZERO imports in body (math is already imported). Use NEUTRAL_RGB, VOICE_RGB, WARN_RGB, ALERT_RGB, HelmetUiInputs, HaloVisual, is_halo_visible (all in scope). Signature: def compute_halo_visual(inputs: HelmetUiInputs) -> HaloVisual:. All opacities stay at or below 0.20 and pulsing alerts breathe cleanly from 0.0 up to peak. Priority order: (1) If not is_halo_visible(inputs): return HaloVisual(visible=False, state='hidden', rgb=NEUTRAL_RGB, opacity=0.0). (2) Alert if inputs.missile_launch or inputs.radar_lock or inputs.hostile_in_gaze: freq_hz = 1.8 if inputs.missile_launch else 1.0; peak = 0.20 if inputs.missile_launch else 0.18; wave = 0.5 * (1.0 - math.cos(2.0 * math.pi * freq_hz * inputs.now_s)); opacity = max(0.0, min(1.0, peak * wave)); return HaloVisual(visible=True, state='alert', rgb=ALERT_RGB, opacity=opacity). (3) Warn if inputs.caution_warn: wave = 0.5 * (1.0 - math.cos(2.0 * math.pi * 0.6 * inputs.now_s)); opacity = max(0.0, min(1.0, 0.16 * wave)); return HaloVisual(visible=True, state='warn', rgb=WARN_RGB, opacity=opacity). (4) Voice if inputs.voice_active: rms = max(0.0, min(1.0, inputs.voice_rms)); opacity = max(0.0, min(1.0, 0.12 + 0.06 * rms)); return HaloVisual(visible=True, state='voice', rgb=VOICE_RGB, opacity=opacity). (5) Neutral idle: return HaloVisual(visible=True, state='neutral', rgb=NEUTRAL_RGB, opacity=0.12).",
+  "check": [
+    "def test_compute_halo_visual():",
+    "    base = dict(sim_foreground=True, in_simulation=True, in_cockpit=True)",
+    "    hid = compute_halo_visual(HelmetUiInputs())",
+    "    assert hid.visible is False and hid.state == 'hidden' and hid.opacity == 0.0",
+    "    neu = compute_halo_visual(HelmetUiInputs(**base))",
+    "    assert neu.visible is True and neu.state == 'neutral' and neu.rgb == NEUTRAL_RGB and abs(neu.opacity - 0.12) < 1e-6",
+    "    v0 = compute_halo_visual(HelmetUiInputs(**base, voice_active=True, voice_rms=-1.0))",
+    "    v1 = compute_halo_visual(HelmetUiInputs(**base, voice_active=True, voice_rms=2.0))",
+    "    assert v0.state == 'voice' and v0.rgb == VOICE_RGB and abs(v0.opacity - 0.12) < 1e-6 and abs(v1.opacity - 0.18) < 1e-6",
+    "    w0 = compute_halo_visual(HelmetUiInputs(**base, caution_warn=True, voice_active=True, now_s=0.0))",
+    "    w1 = compute_halo_visual(HelmetUiInputs(**base, caution_warn=True, now_s=0.5 / 0.6))",
+    "    assert w0.state == 'warn' and w0.rgb == WARN_RGB and abs(w0.opacity - 0.0) < 1e-6 and abs(w1.opacity - 0.16) < 1e-6",
+    "    a_m = compute_halo_visual(HelmetUiInputs(**base, missile_launch=True, caution_warn=True, now_s=0.5 / 1.8))",
+    "    a_m0 = compute_halo_visual(HelmetUiInputs(**base, missile_launch=True, now_s=0.0))",
+    "    a_r = compute_halo_visual(HelmetUiInputs(**base, radar_lock=True, now_s=0.0))",
+    "    a_h = compute_halo_visual(HelmetUiInputs(**base, hostile_in_gaze=True, now_s=0.5 / 1.0))",
+    "    assert a_m.state == 'alert' and a_m.rgb == ALERT_RGB and abs(a_m.opacity - 0.20) < 1e-6 and abs(a_m0.opacity - 0.0) < 1e-6",
+    "    assert a_r.state == 'alert' and abs(a_r.opacity - 0.0) < 1e-6",
+    "    assert a_h.state == 'alert' and abs(a_h.opacity - 0.18) < 1e-6"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/helmet_ui/compute_halo_visual",
+    "state": "passed",
+    "timestamp": 1798601800709,
+    "sourceHash": "sha256:0ff947dc496681bd0d27494dcfc59e3a32525aa07d42d7b4b2dcd97bb1ffc873",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 4,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/helmet_ui/_prelude",
+    "dcsctl/core/helmet_ui/HelmetUiInputs",
+    "dcsctl/core/helmet_ui/HaloVisual",
+    "dcsctl/core/helmet_ui/is_halo_visible"
+  ],
+  "codeFile": "compute_halo_visual.py",
+  "codeHash": "sha256:0ff947dc496681bd0d27494dcfc59e3a32525aa07d42d7b4b2dcd97bb1ffc873"
+}

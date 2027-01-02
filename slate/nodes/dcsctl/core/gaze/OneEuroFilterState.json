@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "OneEuroFilterState",
+  "kind": "class",
+  "intent": "Immutable scalar state for Casiez 1-Euro adaptive low-pass filter.",
+  "contract": "Immutable StrictModel for OneEuroFilterState.",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "OneEuroFilterState.py",
+  "codeHash": "sha256:bfe33f6ffbeea4c72aefe2921b68815ee9f1d21f630bc636f2faa00760da7b68"
+}

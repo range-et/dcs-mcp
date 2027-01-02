@@ -2,13 +2,16 @@
   "slate": 3,
   "name": "check_action_grounding",
   "intent": "Reject obvious hallucinated cockpit-action completion claims (including Wilco) when acted is False while allowing honest refusals, advisory phrasing, procedure walkthroughs, and status readings.",
-  "contract": "Keep <28 lines. Format EVERY if-return across 2 lines (NO E701!). CRITICAL: First two lines of function body MUST be:\n    if acted:\n        return ''\nNext: ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u_low = user_text.strip().lower(). is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'what is ', \"what's \", 'whats ', 'should the ', 'should my ', 'why ', 'check my ', 'check the ', 'walk me ', 'explain ', 'tell me ')) or any(k in u_low for k in ('walk me through', 'checklist', 'procedure')). advisory = ('should be', 'can be', 'would be'). explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco'). first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip(). If first_line in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. For sent in re.split(r'[.!?]+', ans): s = sent.strip(); (if not s or any(a in s for a in advisory): continue); engaged_claim = (not is_info_q) and bool(re.search(r'\\bengaged\\b', s)); (if engaged_claim or any(c in s for c in explicit_claims) or s in short_claims: return 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'). Return ''. ZERO blank lines, ZERO imports! In Unit Check, write ONLY: def test_cag(): assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command') and check_action_grounding('walk me through carrier launch', 'Once wheel brakes are engaged, spool to full mil.', False) == ''",
+  "contract": "Keep <28 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Start with `if acted:\n    return ''`. ans = ' '.join(answer_text.split()).lower(). If not ans: return ''. honest = ('no cockpit command', 'not confirmed', 'not sent', 'unable', 'cannot', \"can't\", 'use /commands', 'unavailable', 'not available', 'offline', 'not configured', 'clarification', 'please choose', 'blocked', 'enable cockpit'). If any(h in ans for h in honest): return ''. u_low = user_text.strip().lower(). is_info_q = u_low.startswith(('how should ', 'how do ', 'how to ', 'is the ', 'is my ', 'are the ', 'are my ', 'are we ', 'am i ', 'what is ', 'what have ', 'what are ', 'what do ', 'what did ', 'what am ', \"what's \", 'whats ', 'which ', 'who ', 'where ', 'have we ', 'have i ', 'do we ', 'do i ', 'did we ', 'did i ', 'should the ', 'should my ', 'why ', 'check my ', 'check the ', 'walk me ', 'explain ', 'tell me ')) or any(k in u_low for k in ('walk me through', 'checklist', 'procedure')). advisory = ('should be', 'can be', 'would be'). explicit_claims = ('are now on', 'is now on', 'is now off', 'are now off', 'is now in ', 'master arm is on', 'flaps fully extended', 'radar locked', 'turning master arm', 'initiating power-up', 'applying the command', \"i'll apply the command\", 'sequence complete'). short_claims = ('done', 'completed', 'executed', 'confirmed', 'wilco'). err = 'No cockpit command was sent (the model did not execute an installed control). Use /commands or /<control> directly, or enable cloud fallback.'. first_line = answer_text.strip().lower().splitlines()[0].rstrip('.!').strip(). If first_line in short_claims: return err. For sent in re.split(r'[.!?]+', ans): s = sent.strip(); (if not s or any(a in s for a in advisory): continue); engaged_claim = (not is_info_q) and (bool(re.search(r'\\b(?:engaged|locked\\s+(?:bandit|target|bogey|hostile|onto|on|up)|lock\\s+acquired|radar\\s+track\\s+(?:stable|acquired|established)|(?:target|bandit|bogey)\\s+locked)\\b', s)) or any(c in s for c in explicit_claims)); (if engaged_claim or s in short_claims: return err). Return ''. Unit Check ONLY: def test_cag(): assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command')",
   "cases": [
     {
       "code": "assert check_action_grounding('arm', 'Master arm engaged.', True) == ''"
     },
     {
       "code": "assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command')"
+    },
+    {
+      "code": "assert check_action_grounding('I can see bandits, can you lock them up?', 'Lock attempt locked bandit at BRA 036, 6.3 NM, alt 18000 ft; radar track stable. Ready for engagement.', False).startswith('No cockpit command')"
     },
     {
       "code": "assert check_action_grounding('How should I set the parking brake before startup?', 'The parking brake should be engaged before startup. When engaged, it keeps the aircraft from rolling.', False) == ''"
@@ -27,18 +30,34 @@
     },
     {
       "code": "assert check_action_grounding('Check my parking brake', 'The parking brake remains engaged.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('what have we locked on?', 'Locked onto MiG-29A at 12 nm.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('Have we locked the target?', 'Bandit locked at 14 nm.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('why we locked onto a friendly target', 'Your radar locked onto a friendly F-14.', False) == ''"
+    },
+    {
+      "code": "assert check_action_grounding('stop chaffing', 'Auto countermeasures are off; manual chaff and flare release stopped.', False).startswith('No cockpit command')"
+    },
+    {
+      "code": "assert check_action_grounding('stop auto CMSing', 'Master Arm is OFF.', False).startswith('No cockpit command')"
     }
   ],
   "check": [
     "def test_check_action_grounding():",
     "    assert check_action_grounding('Lower the gear', 'Wilco.', False).startswith('No cockpit command')",
-    "    assert check_action_grounding('walk me through carrier launch', 'Once wheel brakes are engaged, spool up.', False) == ''"
+    "    assert check_action_grounding('I can see bandits, can you lock them up?', 'Lock attempt locked bandit at BRA 036, 6.3 NM; radar track stable.', False).startswith('No cockpit command')",
+    "    assert check_action_grounding('walk me through carrier launch', 'Once wheel brakes are engaged, spool to full mil.', False) == ''"
   ],
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/check_action_grounding",
     "state": "passed",
-    "timestamp": 1798371365901,
-    "sourceHash": "sha256:538e147daddd6600f46440314204d1c005b4ce6546f5a489b5f532e74f29e849",
+    "timestamp": 1798593953347,
+    "sourceHash": "sha256:ec285f9218a775ea119ce3a3ca47cc94088f0c03ca1d3ed92d52d81f879f6ee9",
     "pydanticValid": true,
     "testsPassed": 2,
     "testsTotal": 2,
@@ -52,5 +71,5 @@
     "import re"
   ],
   "codeFile": "check_action_grounding.py",
-  "codeHash": "sha256:538e147daddd6600f46440314204d1c005b4ce6546f5a489b5f532e74f29e849"
+  "codeHash": "sha256:ec285f9218a775ea119ce3a3ca47cc94088f0c03ca1d3ed92d52d81f879f6ee9"
 }

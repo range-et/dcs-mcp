@@ -12,8 +12,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_collect_context_candidates",
     "state": "passed",
-    "timestamp": 1798427996938,
-    "sourceHash": "sha256:a36e98fcb36cfc9cba74209e94e2679a786ed76f5257bc9699270062d72c8548",
+    "timestamp": 1798616527402,
+    "sourceHash": "sha256:f5271e76d5071c4d3c76d931d1da67125345216d35f5b51fa4ad49e5488c8cfe",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,5 +35,5 @@
     "dcsctl/adapters/sim_assistant/_skip_candidate"
   ],
   "codeFile": "_collect_context_candidates.py",
-  "codeHash": "sha256:a36e98fcb36cfc9cba74209e94e2679a786ed76f5257bc9699270062d72c8548"
+  "codeHash": "sha256:f5271e76d5071c4d3c76d931d1da67125345216d35f5b51fa4ad49e5488c8cfe"
 }

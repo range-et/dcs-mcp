@@ -220,3 +220,31 @@ def execute_radio_menu(
     if ack.startswith("Cancelled"):
         return ack
     return f"Radio menu sequence ({len(command_ids)} steps): sent."
+
+
+def execute_tune_radio(  # noqa: PLR0913, PLR0917 - explicit radio device & safety boundary
+    dcs_dir: Path,
+    dev_id: int,
+    freq_mhz: float,
+    modulation: str,
+    allow: bool,
+    stop: threading.Event,
+    *,
+    expected_session: str,
+) -> str:
+    """Programmatically tune a DCS cockpit radio transceiver via dcsctl-hook.lua."""
+    if not allow or stop.is_set():
+        raise InvalidInputError("Radio tune commands are disabled or cancelled.")
+    if not (1 <= dev_id <= 120) or not (1.0 <= freq_mhz <= 1500.0):
+        raise InvalidInputError(f"Radio tune out of range: dev={dev_id}, freq={freq_mhz} MHz.")
+    mod_code = 1 if modulation.strip().upper() == "FM" else 0
+    freq_hz = round(freq_mhz * 1_000_000)
+    with _action_lock(dcs_dir, wait_s=1.8):
+        if bridge_status(dcs_dir).get("session") != expected_session or stop.is_set():
+            raise InvalidInputError("Session changed or request cancelled before radio tune.")
+        wire = f"tune {dev_id},{freq_hz},{mod_code}"
+        sequence = send_request(dcs_dir, wire, expected_session=expected_session)
+        ack = _wait(dcs_dir, expected_session, sequence, f"tune {dev_id} ", stop)
+    if ack.startswith("Cancelled"):
+        return ack
+    return f"Tuned radio dev {dev_id} to {freq_mhz:.3f} MHz {'FM' if mod_code else 'AM'} ({ack})."

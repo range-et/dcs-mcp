@@ -1,0 +1,42 @@
+{
+  "slate": 3,
+  "name": "world_to_cockpit_local",
+  "intent": "Transform DCS world camera eye position and basis vectors into ownship cockpit-local coordinates (X forward, Y up, Z right).",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=32 lines, ZERO imports (math is already imported). Signature: def world_to_cockpit_local(pose: CameraPose) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:. Compute aircraft world orthonormal axes for intrinsic DCS Yaw(heading_rad) -> Pitch(pitch_rad) -> Roll(bank_rad) where X=North/Fwd, Y=Up, Z=East/Right: cy, sy = math.cos(pose.heading_rad), math.sin(pose.heading_rad); cp, sp = math.cos(pose.pitch_rad), math.sin(pose.pitch_rad); cb, sb = math.cos(pose.bank_rad), math.sin(pose.bank_rad). ax = (cy * cp, sp, sy * cp); ay = (-cy * sp * cb - sy * sb, cp * cb, -sy * sp * cb + cy * sb); az = (cy * sp * sb - sy * cb, -cp * sb, sy * sp * sb + cy * cb). Helper projection of any world vector (vx, vy, vz) into cockpit-local is (ax[0]*vx + ax[1]*vy + ax[2]*vz, ay[0]*vx + ay[1]*vy + ay[2]*vz, az[0]*vx + az[1]*vy + az[2]*vz). Transform delta=(pose.px - pose.self_x, pose.py - pose.self_y, pose.pz - pose.self_z) into local_eye, (pose.xx, pose.xy, pose.xz) into local_x, (pose.yx, pose.yy, pose.yz) into local_y, and (pose.zx, pose.zy, pose.zz) into local_z. Return (local_eye, local_x, local_y, local_z).",
+  "check": [
+    "def test_world_to_cockpit_local():",
+    "    import math",
+    "    eye, lx, ly, lz = world_to_cockpit_local(CameraPose(px=1.0, py=2.0, pz=3.0))",
+    "    assert eye == (1.0, 2.0, 3.0) and lx == (1.0, 0.0, 0.0) and ly == (0.0, 1.0, 0.0) and lz == (0.0, 0.0, 1.0)",
+    "    p_east = CameraPose(px=10.0, py=5.0, pz=22.0, self_x=10.0, self_y=5.0, self_z=20.0, heading_rad=math.pi / 2.0, xx=0.0, xy=0.0, xz=1.0, yx=0.0, yy=1.0, yz=0.0, zx=-1.0, zy=0.0, zz=0.0)",
+    "    e2, x2, y2, z2 = world_to_cockpit_local(p_east)",
+    "    assert abs(e2[0] - 2.0) < 1e-6 and abs(e2[1]) < 1e-6 and abs(e2[2]) < 1e-6",
+    "    assert abs(x2[0] - 1.0) < 1e-6 and abs(y2[1] - 1.0) < 1e-6 and abs(z2[2] - 1.0) < 1e-6",
+    "    p_bank = CameraPose(py=0.0, pz=1.0, bank_rad=math.pi / 2.0)",
+    "    e3, _, _, _ = world_to_cockpit_local(p_bank)",
+    "    assert abs(e3[0]) < 1e-6 and abs(e3[1] - 1.0) < 1e-6 and abs(e3[2]) < 1e-6"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/world_to_cockpit_local",
+    "state": "passed",
+    "timestamp": 1798594215072,
+    "sourceHash": "sha256:8e71a7f65acda667a2897aa377e794386d8e0955ecd2815b42a7e0345537e8e8",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 6,
+  "imports": [
+    "import math"
+  ],
+  "uses": [
+    "dcsctl/core/gaze/CameraPose"
+  ],
+  "codeFile": "world_to_cockpit_local.py",
+  "codeHash": "sha256:8e71a7f65acda667a2897aa377e794386d8e0955ecd2815b42a7e0345537e8e8"
+}

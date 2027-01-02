@@ -3,7 +3,12 @@ def is_question_or_negated_action(user_text: str) -> str:
     if not text:
         return ''
     clean_lead = re.sub(r'^(?:(?:hey\s+|ok(?:ay)?\s+)?joker[,!.\s]+|(?:try\s+again|one\s+more\s+time|come\s+on|again|please|ok(?:ay)?|now)[,!.\s]+)+', '', text)
-    polite_m = re.match(r'^(?:can|could|would|will)\s+you(?:\s+(?:please\s+|mind\s+)?(.+?))?[?.! ]*$', clean_lead)
+    if '?' in clean_lead and not clean_lead.rstrip().endswith('?'):
+        after_q = clean_lead.rsplit('?', 1)[1].strip()
+        if after_q and not after_q.startswith(('what ', 'whats ', "what's ", 'which ', 'where ', 'how ', 'why ', 'are ', 'is ', 'am i ', 'did i ', 'have i ', 'do i ', 'does ', 'should i ', 'can i ', 'could i ', 'would ')):
+            clean_lead = after_q
+            text = after_q
+    polite_m = re.search(r'(?:^|[,;]\s+)(?:can|could|would|will)\s+you(?:\s+(?:please\s+|mind\s+)?(.+?))?[?.! ]*$', clean_lead)
     polite_action = False
     if polite_m:
         tail = (polite_m.group(1) or '').strip()

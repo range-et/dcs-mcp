@@ -13,8 +13,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_build_turn_messages",
     "state": "passed",
-    "timestamp": 1798278847794,
-    "sourceHash": "sha256:95aefd5c3ca442aeb462a3211bd39f86df85de3150f87add158df74071b6fe59",
+    "timestamp": 1798620870622,
+    "sourceHash": "sha256:db63344ef2161a6f4af1a2d4b68f588f19f14e389d310f716f124183ff829984",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -29,5 +29,5 @@
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "codeFile": "_build_turn_messages.py",
-  "codeHash": "sha256:95aefd5c3ca442aeb462a3211bd39f86df85de3150f87add158df74071b6fe59"
+  "codeHash": "sha256:db63344ef2161a6f4af1a2d4b68f588f19f14e389d310f716f124183ff829984"
 }

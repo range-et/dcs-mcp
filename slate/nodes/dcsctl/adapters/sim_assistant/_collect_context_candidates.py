@@ -15,7 +15,7 @@ def _collect_context_candidates(
     wf_note = ''
     raw_rows = list(found.get('commands', [])[:CONTEXT_CANDIDATES])
     if phase != 'offline':
-        raw_rows.sort(key=lambda r: phase_control_relevance(phase, str(r.get('label', '')), text, under_threat=under_t), reverse=True)
+        raw_rows.sort(key=lambda r: phase_control_relevance(phase, str(r.get('label', '')), '', under_threat=under_t), reverse=True)
     for row in raw_rows:
         lbl = str(row.get('label', ''))
         unav = str(row.get('unavailable') or '')

@@ -133,12 +133,15 @@ def test_settings_key_is_persisted_separately_from_chat(
             "af_heart",
             "F8",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(
@@ -180,12 +183,15 @@ def test_settings_rejects_mistyped_ptt_binding(
             "af_heart",
             "Joy0:btn24",
             "base.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(
@@ -431,12 +437,15 @@ def test_settings_blank_key_preserves_saved_and_clear_removes_it(
             "af_heart",
             "F9",
             "tiny.en",
+            "auto",
             "intercom",
             "1.0",
             "1.2",
             "",
             "18",
             "12",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(
@@ -486,12 +495,15 @@ def test_confirm_mode_toggle_sidebar_and_settings(
                 "af_heart",
                 "F8",
                 "base.en",
+                "auto",
                 "intercom",
                 "1.0",
                 "1.2",
                 "",
                 "18",
                 "12",
+                "Joy0:Btn30",
+                "Joy0:Btn29",
             ]
         )
         monkeypatch.setattr(

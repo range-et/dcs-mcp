@@ -44,7 +44,7 @@ def write_scenario_miz(
             zf.writestr('mission', mission_lua)
             zf.writestr('theatre', 'Caucasus')
             zf.writestr('l10n/DEFAULT/dictionary', dictionary)
-            zf.writestr('options', 'options = {}\n')
+            zf.writestr('options', 'options = { ["difficulty"] = { ["labels"] = 1 } }\n')
             zf.writestr('warehouses', WAREHOUSES_LUA)
         os.replace(tmp_path, target)
     except BaseException:

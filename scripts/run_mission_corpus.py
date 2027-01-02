@@ -36,7 +36,6 @@ from typing import Any
 
 import dcsctl
 from dcsctl.adapters import (  # noqa: TID251
-    auto_cms,
     chat_backend,
     credentials,
     dcs_paths,
@@ -49,6 +48,7 @@ from dcsctl.adapters import (  # noqa: TID251
     voice,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home  # noqa: TID251
+from dcsctl.assists import auto_cms
 from dcsctl.core import lua_data, mission_corpus, scenario_builder
 from dcsctl.core.voice import SAMPLE_RATE_HZ
 

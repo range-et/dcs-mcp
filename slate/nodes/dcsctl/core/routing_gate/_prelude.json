@@ -2,13 +2,12 @@
   "slate": 3,
   "name": "_prelude",
   "kind": "prelude",
-  "intent": "Constants, regex complexity detectors, and compact local-LLM system prompts for Option B routing.",
+  "intent": "Constants and compact fallback system prompts for zero-regex routing.",
   "contract": "Deterministic typed unit for _prelude.",
   "locked": false,
   "imports": [
-    "import re",
     "from typing import Literal"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:fd8aaaba274fd84be2a5a74addee3c333a8efd9ea7c0aa893bef977444f24c76"
+  "codeHash": "sha256:0c7eca0d94cf9f92de27f01fe3d736f205b567c420ce3b1bf80dfffef6e883b9"
 }

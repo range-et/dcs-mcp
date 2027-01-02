@@ -510,7 +510,7 @@ def test_slash_commands_sim_assistant_and_mcp_ops_wiring(
 def _check_assistant_and_mcp_ops_wiring(
     tmp_path: Path, store: ChatStore, stop: threading.Event, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert len(sim_assistant.schemas()) == 24
+    assert len(sim_assistant.schemas()) == 29
     assert sim_assistant.call(tmp_path, "awacs_call", {"mode": "picture"}) == {
         "summary": "Overlord picture"
     }
@@ -560,11 +560,9 @@ def _check_assistant_and_mcp_ops_wiring(
     with pytest.raises(ValueError, match="Settings changed"):
         sim_assistant._ops_tool(store, stale, "trigger_view", {"name": "map"}, stop)
 
-    # Disabled cockpit commands never execute guarded commands (both reply & _step_tool)
+    # Disabled cockpit commands never execute guarded commands (_step_tool execution guard)
     store.save_settings(ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False))
     disabled_settings = store.settings()
-    cid_off_chat = store.new_chat()
-    assert "Enable cockpit commands" in sim_assistant.reply(store, cid_off_chat, "eject", "k", stop)
     disc_off = {"cid_off": ("F-14B", "s1", "Jettison Stores", "bind")}
     msg_off, _, _ = sim_assistant._step_tool(
         store,
@@ -656,11 +654,23 @@ def _check_chat_confirm_and_mcp_ops_wiring(
     )
     assert msg_rep == "Jettison: executed."
 
-    # Zero-latency reply short-circuit refuses single eject/fox calls deterministically
-    chat_fast = store.new_chat()
-    assert "eject, eject, eject" in sim_assistant.reply(store, chat_fast, "eject", "k", stop)
-    assert "fox 2, fox 2" in sim_assistant.reply(store, chat_fast, "fox 2", "k", stop)
-    assert "fox 3, fox 3" in sim_assistant.reply(store, chat_fast, "fox 3", "k", stop)
+    # Execution-time destructive repeat guard refuses single eject/fox calls deterministically
+    for cid_g, lbl_g, ut_g, expect_g in (
+        ("ej_g", "Eject (3 times)", "eject", "eject, eject, eject"),
+        ("f2_g", "Gun Trigger - SECOND DETENT", "fox 2", "fox 2, fox 2"),
+        ("f3_g", "Gun Trigger - SECOND DETENT", "fox 3", "fox 3, fox 3"),
+    ):
+        msg_g, _ = sim_assistant._exec_command(
+            store,
+            settings,
+            {"command_id": cid_g, "value": None},
+            {cid_g: ("FA-18C_hornet", "s1", lbl_g, "bind")},
+            stop,
+            ut_g,
+            "chat_g",
+        )
+        assert msg_g is not None
+        assert expect_g in msg_g
     assert slash_commands.reply(store, "chat_a", "/cancel", stop) == "Cancelled."
 
     # _step_tool dispatch through _ops_tool
@@ -1145,30 +1155,21 @@ def test_c1_eager_destructive_guard_and_h4_offline_confirm(
     eager = ask.model_copy(update={"confirm_destructive": False})
     monkeypatch.setattr(dcs_tools, "execute", lambda *_a, **_kw: "Eject: executed.")
 
-    for mode_settings in (ask, eager):
-        store.save_settings(mode_settings)
-        disc = {"ej": ("F-14B", "s1", "Eject (3 times)", "bind")}
-        for bad_q in ("don't eject", "how do I eject?"):
-            with pytest.raises(ValueError, match="question_or_negated"):
-                sim_assistant._exec_command(
-                    store,
-                    mode_settings,
-                    {"command_id": "ej", "value": None},
-                    disc,
-                    stop,
-                    bad_q,
-                    "c",
-                )
-        with pytest.raises(ValueError, match="destructive_command_blocked"):
-            sim_assistant._exec_command(
-                store,
-                mode_settings,
-                {"command_id": "ej", "value": None},
-                disc,
-                stop,
-                "turn on nav lights",
-                "c",
-            )
+    store.save_settings(ask)
+    disc = {"ej": ("F-14B", "s1", "Eject (3 times)", "bind")}
+    for bad_q in ("don't eject", "how do I eject?", "turn on nav lights"):
+        disc_i = dict(disc)
+        msg_i, _ = sim_assistant._exec_command(
+            store,
+            ask,
+            {"command_id": "ej", "value": None},
+            disc_i,
+            stop,
+            bad_q,
+            "c",
+        )
+        assert msg_i is not None
+        assert "Repeat call required" in msg_i
     store.save_settings(eager)
     out, _ = sim_assistant._exec_command(
         store,
@@ -1215,3 +1216,59 @@ def test_c1_eager_destructive_guard_and_h4_offline_confirm(
         "c",
     )
     assert out_f2_2x == "Eject: executed."
+
+
+def test_smart_radio_auto_tune_ptt_and_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "dcsctl"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "status.txt").write_text(
+        "seq=1\nphase=simulation\nprotocol=1\nsession=s-a5\nrequest_seq=0\n"
+        "mission=Hornet 1989-Alert 5\naircraft=FA-18C_hornet\nlast=started\n"
+        "multiplayer=false\npaused=false\nmodel_time=10.0\nreal_time=10.0\n"
+        "flight.radios.easy_comms=false\n"
+        "flight.radios.1=38|305.000|AM|true\n"
+        "flight.radios.2=39|305.000|AM|true\n"
+        "flight.stations.1=STN|CARRIER|265.000|AM|74X\n",
+        encoding="utf-8",
+    )
+    (root / "radio-messages.tsv").write_text("1\ts-a5\n", encoding="utf-8")
+    sent_wires: list[str] = []
+
+    def fake_send(dcs_dir: Path, wire: str, *, expected_session: str) -> int:
+        sent_wires.append(wire)
+        if wire.startswith("radio "):
+            (dcs_dir / "dcsctl" / "radio-messages.tsv").write_text(
+                "1\ts-a5\n12.0\tradio\tMarshal: 101, Marshal, BRC 060, report see me at 10\n",
+                encoding="utf-8",
+            )
+        return len(sent_wires)
+
+    monkeypatch.setattr(native_commands, "send_request", fake_send)
+    monkeypatch.setattr(native_commands, "_wait", lambda _d, _s, _q, pfx, _st: pfx + "ok")
+    ptt_calls: list[str] = []
+
+    def _fake_ptt(*_a: Any, **_kw: Any) -> bool:
+        ptt_calls.append("COMM1")
+        return True
+
+    from dcsctl.assists import auto_radio  # noqa: PLC0415
+
+    monkeypatch.setattr(auto_radio, "_try_open_radio_ptt", _fake_ptt)
+    settings_on = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
+    stop = threading.Event()
+    # Tune-only never sends ATC menu steps
+    res_tune = cockpit_ops.send_radio(settings_on, "tune", stop, station="carrier")
+    assert "Tuned COMM1 to 265.000 MHz AM (STN (CARRIER))" in res_tune
+    assert sent_wires == ["tune 38,265000000,0"]
+    assert not ptt_calls
+    # Explicit frequency_mhz does not duplicate "(265.000 MHz)"
+    res_freq = cockpit_ops.send_radio(settings_on, "tune", stop, frequency_mhz=265.0, radio="comm1")
+    assert "(265.000 MHz)" not in res_freq
+    # Full ATC call auto-tunes, opens COMM1 PTT, sends remaining F-keys, and reads Marshal reply
+    res_atc = cockpit_ops.send_radio(settings_on, "atc,1,1", stop, station="carrier")
+    assert "Transmitted on COMM1 (3 menu steps)" in res_atc
+    assert "Heard: Marshal: 101, Marshal, BRC 060" in res_atc
+    assert ptt_calls == ["COMM1"]
+    assert any(w.startswith("radio 970,966,966") for w in sent_wires)

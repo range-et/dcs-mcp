@@ -1,4 +1,11 @@
-def compute_radar_plan(snapshot: TacticalSnapshot, own_x: float, own_z: float, own_heading_deg: float, own_alt_ft: float, target_index: int = 0) -> dict[str, object]:
+def compute_radar_plan(
+    snapshot: TacticalSnapshot,
+    own_x: float,
+    own_z: float,
+    own_heading_deg: float,
+    own_alt_ft: float,
+    target_index: int = 0,
+) -> dict[str, object]:
     hostiles = [c for c in snapshot.contacts if snapshot.own_coalition in (1, 2) and c.coalition in (1, 2) and c.coalition != snapshot.own_coalition and not is_ground_threat(c)]
     if not hostiles:
         return {'count': 0, 'target_index': 0, 'targets': [], 'active': None, 'recommended_mode': 'RWS', 'recommended_range_nm': 40, 'elev_deg': 0.0, 'elev_pulses': 0, 'need_turn': '', 'summary': 'No airborne hostiles detected for radar acquisition.'}
@@ -12,7 +19,7 @@ def compute_radar_plan(snapshot: TacticalSnapshot, own_x: float, own_z: float, o
         alt_d = alt_ft - round(own_alt_ft)
         elev = round(max(-60.0, min(60.0, math.degrees(math.atan2(alt_d * 0.3048, max(500.0, rng * 1852.0))))), 1)
         ranked.append({'name': c.name, 'type_name': c.type_name, 'range_nm': rng, 'bearing_deg': brg, 'rel_deg': rel, 'clock': int(bra['clock']), 'alt_ft': alt_ft, 'alt_delta_ft': alt_d, 'elev_deg': elev})
-    ranked.sort(key=lambda t: (float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))))
+    ranked.sort(key=lambda t: (0 if abs(int(str(t['rel_deg']))) <= 55 else 1, float(str(t['range_nm'])), abs(int(str(t['rel_deg'])))))
     idx = target_index % len(ranked)
     active = ranked[idx]
     rng_a = float(str(active['range_nm']))

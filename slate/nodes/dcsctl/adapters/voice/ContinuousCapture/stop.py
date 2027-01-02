@@ -8,3 +8,4 @@ def stop(self) -> None:
             stream.close()
     with self._lock:
         self._frames.clear()
+        self._recent.clear()

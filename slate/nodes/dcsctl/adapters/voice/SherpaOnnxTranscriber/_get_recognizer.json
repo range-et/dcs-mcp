@@ -1,0 +1,55 @@
+{
+  "slate": 3,
+  "name": "_get_recognizer",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Lazy-load CPU INT8 Sherpa-ONNX transducer recognizer with auto-generated bpe.vocab, vocab charset/case inspection for safe hotwords, and a 0.5 s warm-up decode.",
+  "contract": "<= 56 lines, ZERO imports. Hold self._lock across cache check and load; inspect tokens.txt for _upper_vocab and _valid_chars, auto-generate missing bpe.vocab, load OfflineRecognizer.from_transducer(..., decoding_method='modified_beam_search', provider='cpu', hotwords_score=self._hotwords_score, model_type=model_type, **extra), run 0.5s silent warmup.",
+  "context": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError",
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber/_resolve_model_files"
+  ],
+  "check": [
+    "def test_get_recognizer(monkeypatch):",
+    "    import types",
+    "    seen = []",
+    "    class St:",
+    "        def accept_waveform(self, sr, buf): seen.append((sr, len(buf)))",
+    "    class Rec:",
+    "        @classmethod",
+    "        def from_transducer(cls, **kw): seen.append(kw['num_threads']); return cls()",
+    "        def create_stream(self): return St()",
+    "        def decode_stream(self, _s): seen.append('decoded')",
+    "    tr = SherpaOnnxTranscriber()",
+    "    monkeypatch.setattr(tr, '_resolve_model_files', lambda _m: ('t', 'parakeet.onnx', 'd', 'j'))",
+    "    monkeypatch.setattr(importlib, 'import_module', lambda _n: types.SimpleNamespace(OfflineRecognizer=Rec))",
+    "    r1 = tr._get_recognizer('sherpa-parakeet')",
+    "    r2 = tr._get_recognizer('sherpa-parakeet')",
+    "    assert r1 is r2 and seen == [2, (16000, 8000), 'decoded']"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/_get_recognizer",
+    "state": "passed",
+    "timestamp": 1798708707948,
+    "sourceHash": "sha256:64d39d5f5d699b73bc8a953af5c79ed970f34ad716eed14e1fd093b3d6e230af",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import contextlib",
+    "import importlib",
+    "from typing import Any"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude",
+    "dcsctl/core/errors/DcsctlError"
+  ],
+  "codeFile": "_get_recognizer.py",
+  "codeHash": "sha256:64d39d5f5d699b73bc8a953af5c79ed970f34ad716eed14e1fd093b3d6e230af"
+}

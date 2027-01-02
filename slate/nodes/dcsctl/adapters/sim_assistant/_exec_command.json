@@ -16,15 +16,14 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_exec_command",
     "state": "passed",
-    "timestamp": 1798428990503,
-    "sourceHash": "sha256:31d880af4f3281f346044c12bb0103c23ed4d362cb54af85d914f93c4fa10df9",
+    "timestamp": 1798616525230,
+    "sourceHash": "sha256:f3e386d9dcd6b1f4b193e96b428e906ac78e059501beb8f623a60fb19ab6cc4d",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
     "diagnostics": [
       "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
-    ],
-    "retryCount": 1
+    ]
   },
   "describedBy": "human",
   "locked": false,
@@ -34,12 +33,12 @@
     "from dcsctl.adapters import dcs_tools",
     "from dcsctl.adapters.chat_store import ChatStore",
     "from dcsctl.core.errors import DcsctlError",
-    "from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard"
+    "from dcsctl.core.semantic_guard import evaluate_repeat_guard"
   ],
   "uses": [
     "dcsctl/adapters/sim_assistant/_prelude",
     "dcsctl/adapters/sim_assistant/_settings_stale"
   ],
   "codeFile": "_exec_command.py",
-  "codeHash": "sha256:31d880af4f3281f346044c12bb0103c23ed4d362cb54af85d914f93c4fa10df9"
+  "codeHash": "sha256:f3e386d9dcd6b1f4b193e96b428e906ac78e059501beb8f623a60fb19ab6cc4d"
 }

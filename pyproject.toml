@@ -9,6 +9,7 @@ requires-python = ">=3.12"
 dependencies = [
     "hidapi>=0.15,<0.16 ; sys_platform == 'win32'",
     "mcp>=1.26,<2",
+    "numpy>=2,<3",
     "pydantic>=2.11,<3",
 ]
 classifiers = [
@@ -32,6 +33,7 @@ dcs-mcp = "dcsctl.adapters.mcp_server:main"
 
 [project.optional-dependencies]
 voice = ["faster-whisper>=1.1,<2", "sounddevice>=0.5,<1"]
+voice-sherpa = ["sherpa-onnx>=1.12", "sounddevice>=0.5,<1"]
 tts-kokoro = ["kokoro-onnx>=0.7,<0.8", "sounddevice>=0.5,<1"]
 
 [build-system]
@@ -39,7 +41,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-exclude = ["site", "plugins/**/bin", "plugins/**/obj"]
+exclude = ["site", "plugins/**/bin", "plugins/**/obj", "**/node_modules", "references"]
 
 [dependency-groups]
 dev = [
@@ -101,7 +103,9 @@ exclude = [
   "src/dcsctl/core/errors.py",
   "src/dcsctl/core/flight_engineer.py",
   "src/dcsctl/core/flight_phase.py",
+  "src/dcsctl/core/gaze.py",
   "src/dcsctl/core/guided_coach.py",
+  "src/dcsctl/core/helmet_ui.py",
   "src/dcsctl/core/hud_banner.py",
   "src/dcsctl/core/input_export.py",
   "src/dcsctl/core/lifecycle.py",
@@ -111,6 +115,7 @@ exclude = [
   "src/dcsctl/core/mission_corpus.py",
   "src/dcsctl/core/models.py",
   "src/dcsctl/core/natural_commands.py",
+  "src/dcsctl/core/radar.py",
   "src/dcsctl/core/radio_views.py",
   "src/dcsctl/core/routing_gate.py",
   "src/dcsctl/core/scenario_builder.py",
@@ -144,6 +149,7 @@ ban-relative-imports = "all"
 "src/dcsctl/__init__.py" = ["I001", "E501", "SIM108", "PLR0913", "PLR0917"]
 "src/dcsctl/core/**" = ["I001", "E501"]
 "src/dcsctl/core/control_index.py" = ["I001", "E501", "RUF005"]
+"src/dcsctl/core/radar.py" = ["I001", "E501", "PLR0912", "PLR0913", "PLR0917"]
 "src/dcsctl/adapters/**" = ["TID251", "I001", "E501"]
 "src/dcsctl/adapters/catalog_tools.py" = ["TID251", "I001", "E501", "SIM105"]
 "src/dcsctl/adapters/chat_backend.py" = ["TID251", "I001", "E501", "PLR0913"]
@@ -163,6 +169,7 @@ ban-relative-imports = "all"
 "src/dcsctl/core/scenario_builder.py" = ["I001", "E501", "PLR0911", "PLR0912", "PLR0913", "PLR0917", "S311"]
 "src/dcsctl/core/tactical.py" = ["I001", "E501", "PLR0913", "PLR0917"]
 "src/dcsctl/core/version_check.py" = ["I001", "E501", "PLR0911"]
+"src/dcsctl/assists/**" = ["TID251"]
 "src/dcsctl/sims/**" = ["TID251"]
 "src/dcsctl/cli.py" = ["TID251"]
 "src/dcsctl/__main__.py" = ["TID251"]

@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "HaloVisual",
+  "kind": "class",
+  "intent": "Immutable rendered visual specification (visibility, state, RGB tuple, clamped opacity) for the optical helmet halo.",
+  "contract": "Immutable StrictModel for HaloVisual.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/helmet_ui/_prelude"
+  ],
+  "codeFile": "HaloVisual.py",
+  "codeHash": "sha256:c271573f3635873a80c5b4e39d37cc0130da3ecbbd645117fbb785cbeee64c78"
+}

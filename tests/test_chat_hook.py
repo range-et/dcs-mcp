@@ -366,7 +366,7 @@ def test_top_center_hud_banner_polling_ttl_clear_and_non_focus(chat_lua: Any) ->
     assert list(hud_window.bounds.values()) == [500, 46, 920, 84]
     assert not g.locked
 
-    # Persistent status pill reads hud-status.txt without locking input and hides on removal.
+    # Persistent status pill reads hud-status.txt without locking input, hides on removal.
     g.files["test/dcsctl\\chat\\hud-status.txt"] = "listening\n● JOKER LISTENING · FA-18C"
     g.now = 10.3
     g.callbacks.onSimulationFrame()
@@ -779,3 +779,23 @@ def test_top_hud_color_coded_multi_row_roles(chat_lua: Any) -> None:
     assert len(vis_after_huge) >= 4
     assert all("\n" not in r.text for r in vis_after_huge)
     assert vis_after_huge[-1].text.endswith("...")
+
+
+def test_hud_status_heartbeat_staleness_expiry(chat_lua: Any) -> None:
+    import time as _t  # noqa: PLC0415
+
+    g = chat_lua.globals()
+    status_window, status_label = g.widgets[11], g.widgets[12]
+
+    # Fresh 3-line heartbeat shows status pill cleanly.
+    g.files["test/dcsctl\\chat\\hud-status.txt"] = f"ok\n● JOKER READY · FA-18C\n{int(_t.time())}"
+    g.now = 800.0
+    g.callbacks.onSimulationFrame()
+    assert status_window.visible
+    assert status_label.text == "● JOKER READY · FA-18C"
+
+    # Stale 3-line heartbeat (>8s old) auto-hides even if hud-status.txt still exists on disk.
+    g.files["test/dcsctl\\chat\\hud-status.txt"] = "ok\n● JOKER READY · FA-18C\n1000"
+    g.now = 800.5
+    g.callbacks.onSimulationFrame()
+    assert not status_window.visible

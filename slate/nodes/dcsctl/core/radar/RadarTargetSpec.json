@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "RadarTargetSpec",
+  "kind": "class",
+  "intent": "Scored airborne hostile contact with full 3D geometry, kinematics, aspect, and gaze match flag.",
+  "contract": "Immutable StrictModel for RadarTargetSpec.",
+  "locked": false,
+  "order": 4,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "RadarTargetSpec.py",
+  "codeHash": "sha256:8bc4c59a1364c223107c70f44724622e8fb191ceb823e3dc59ce1c275ba396c8"
+}

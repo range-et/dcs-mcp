@@ -20,8 +20,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/dcs_tools/execute",
     "state": "passed",
-    "timestamp": 1798438009143,
-    "sourceHash": "sha256:559af063b9c3bd980b29339699e8dd3f5cf715d50e890c590069626fae975581",
+    "timestamp": 1798616529661,
+    "sourceHash": "sha256:d82f7b3824bfb218bdc6aa5f4b60589c26ca51b545c97a994260cf58bd9a03eb",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -38,8 +38,8 @@
     "from dcsctl.adapters import catalog_tools, highlight, sim_registry",
     "from dcsctl.adapters.actions import set_gear",
     "from dcsctl.core.chat import ChatSettings",
-    "from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard, throttle_percent_to_axis"
+    "from dcsctl.core.semantic_guard import evaluate_repeat_guard, throttle_percent_to_axis"
   ],
   "codeFile": "execute.py",
-  "codeHash": "sha256:559af063b9c3bd980b29339699e8dd3f5cf715d50e890c590069626fae975581"
+  "codeHash": "sha256:d82f7b3824bfb218bdc6aa5f4b60589c26ca51b545c97a994260cf58bd9a03eb"
 }

@@ -17,8 +17,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/voice/ContinuousCapture/_on_audio",
     "state": "passed",
-    "timestamp": 1798259865391,
-    "sourceHash": "sha256:56ed94fe3e13ea3dc21e1d347fe52e21b4609e34ec81ecf69120ec48a778a622",
+    "timestamp": 1798601798556,
+    "sourceHash": "sha256:0cc73d85d6fd4dea0a3d2e2d61a096476034c5316a124c6b07013a916db0fc1b",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -30,8 +30,12 @@
   "locked": false,
   "order": 1,
   "imports": [
+    "import contextlib",
     "from typing import Any"
   ],
+  "uses": [
+    "dcsctl/core/voice/compute_rms_pcm16"
+  ],
   "codeFile": "_on_audio.py",
-  "codeHash": "sha256:56ed94fe3e13ea3dc21e1d347fe52e21b4609e34ec81ecf69120ec48a778a622"
+  "codeHash": "sha256:0cc73d85d6fd4dea0a3d2e2d61a096476034c5316a124c6b07013a916db0fc1b"
 }

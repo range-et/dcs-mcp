@@ -4,15 +4,17 @@ import math
 import threading
 from pathlib import Path
 from typing import Any
-from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, highlight, sim_registry, world_state
+from dcsctl.adapters import dcs_runtime, dcs_tools, flight_observation, native_commands, tactical, world_state, highlight, sim_registry
 from dcsctl.core.scenario_builder import AIRCRAFT_MOD_DIRS
+from dcsctl.assists import auto_radio
 from dcsctl.adapters.dcs_tools import random_scenario_flow
+from dcsctl.core.semantic_guard import is_destructive_request
 from dcsctl.core.assists import SimId
 from dcsctl.core.clickable import find_clickable_switch
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import InvalidInputError, DcsctlError
 from dcsctl.core.radio_views import parse_radio_sequence, resolve_view_command
-from dcsctl.core.crew_ai import resolve_jester_action
+from dcsctl.core.crew_ai import JESTER_BIND_ACTIONS, resolve_jester_action
 from dcsctl.core.tactical import format_awacs_call, normalize_fuel_kg
 from dcsctl.core.scenario_builder import ScenarioSpec, write_scenario_miz
 
@@ -27,18 +29,30 @@ _AWACS_MODES = frozenset({"picture", "bogey_dope", "declare", "bullseye", "diver
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/send_radio
-# intent: Validate permissions and live DCS session, parse radio menu steps/presets, and dispatch them via native_commands.execute_radio_menu.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = parse_radio_sequence(steps). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). Return native_commands.execute_radio_menu(profile, ids, True, stop, expected_session=state['session']). ZERO imports! In Unit Check, write ONLY: def test_sr(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, send_radio, ChatSettings(), 'atc', ev)
-def send_radio(settings: ChatSettings, steps: str, stop: threading.Event) -> str:
+# intent: Validate permissions and live DCS session, parse radio menu steps/presets (or tune-only), and dispatch smart radio tuning + PTT + ATC readback via assists.auto_radio.execute_smart_radio.
+# contract: Keep <20 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 (NO E701!). Signature: def send_radio(settings: ChatSettings, steps: str, stop: threading.Event, station: str = '', frequency_mhz: float | None = None, radio: str = '') -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps). profile = Path(settings.dcs_dir). state = dcs_tools.identity(profile). Return auto_radio.execute_smart_radio(settings, steps, ids, stop, expected_session=state['session'], aircraft=state['aircraft'], station=station, frequency_mhz=frequency_mhz, radio=radio).
+def send_radio(
+    settings: ChatSettings,
+    steps: str,
+    stop: threading.Event,
+    station: str = "",
+    frequency_mhz: float | None = None,
+    radio: str = "",
+) -> str:
     if stop.is_set():
-        raise InterruptedError("Command cancelled.")
+        raise InterruptedError('Command cancelled.')
     if not settings.commands_enabled:
-        raise InvalidInputError("Enable cockpit commands in Settings first.")
-    ids = parse_radio_sequence(steps)
+        raise InvalidInputError('Enable cockpit commands in Settings first.')
+    ids = () if steps.strip().lower() in ('tune', 'tune_only') else parse_radio_sequence(steps)
     profile = Path(settings.dcs_dir)
     state = dcs_tools.identity(profile)
-    return native_commands.execute_radio_menu(
-        profile, ids, True, stop, expected_session=state["session"]
+    return auto_radio.execute_smart_radio(
+        settings, steps, ids, stop,
+        expected_session=state['session'],
+        aircraft=state['aircraft'],
+        station=station,
+        frequency_mhz=frequency_mhz,
+        radio=radio
     )
 
 
@@ -60,7 +74,7 @@ def send_view(settings: ChatSettings, name: str, stop: threading.Event) -> str:
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/send_jester
 # intent: Validate permissions and live F-14A/B/BU session, resolve a semantic Jester/Iceman action, and dispatch via native_commands.execute_jester.
-# contract: Keep <14 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). profile = Path(settings.dcs_dir); state = dcs_tools.identity(profile). cid, value, _label = resolve_jester_action(state['aircraft'], action). Return native_commands.execute_jester(profile, state['aircraft'], cid, value, True, stop, expected_session=state['session']). ZERO imports! In Unit Check, write ONLY: def test_sj(): ev = threading.Event(); ev.set(); pytest.raises(InterruptedError, send_jester, ChatSettings(), 'break_lock', ev)
+# contract: Keep <24 lines. Format EVERY if-return across 2 lines (NO E701!). Signature: def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> str:. Supports both JESTER_BIND_ACTIONS (installed Heatblur F-14 Jester AI device commands via dcs_tools.search/execute) and JESTER_ACTIONS proxy commands via native_commands.execute_jester.
 def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> str:
     if stop.is_set():
         raise InterruptedError("Command cancelled.")
@@ -68,9 +82,19 @@ def send_jester(settings: ChatSettings, action: str, stop: threading.Event) -> s
         raise InvalidInputError("Enable cockpit commands in Settings first.")
     profile = Path(settings.dcs_dir)
     state = dcs_tools.identity(profile)
-    cid, value, _label = resolve_jester_action(state["aircraft"], action)
+    ac = state["aircraft"]
+    key = "_".join(action.strip().lower().replace("-", " ").split())
+    if ac.startswith("F-14") and key in JESTER_BIND_ACTIONS:
+        target_name = JESTER_BIND_ACTIONS[key].lower()
+        match = next(
+            (t for t in dcs_tools.commands(profile, ac) if not t.unavailable and t.label.lower() == target_name),
+            None,
+        )
+        if match is not None:
+            return dcs_tools.execute(settings, dcs_tools.command_id(match), None, ac, state["session"], stop)
+    cid, value, _label = resolve_jester_action(ac, action)
     return native_commands.execute_jester(
-        profile, state["aircraft"], cid, value, True, stop, expected_session=state["session"]
+        profile, ac, cid, value, True, stop, expected_session=state["session"]
     )
 
 
@@ -146,6 +170,46 @@ def build_scenario(
         raise InvalidInputError(str(exc)) from None
     target = write_scenario_miz(spec, profile / "Missions" / "Joker", filename, overwrite=overwrite, installed_aircraft=_installed_aircraft(profile))
     return {"path": str(target), "aircraft": spec.aircraft, "airfield": spec.airfield, "start_mode": spec.start_mode, "time_of_day": spec.time_of_day, "weather": spec.weather, "situation": spec.situation, "use_carrier": spec.use_carrier, "bandit_aircraft": spec.bandit_aircraft, "bandit_count": spec.bandit_count if spec.bandit_aircraft else 0, "include_awacs": spec.include_awacs, "include_tanker": spec.include_tanker}
+
+
+# slate: nodes/dcsctl/adapters/cockpit_ops/actuate_gazed_switch
+# intent: Actuate the cockpit switch currently under the pilot's 3D helmet gaze using the installed DCS command catalogue while enforcing safety and permission checks.
+# contract: Keep <= 36 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Signature: def actuate_gazed_switch(settings: ChatSettings, value: float | None, stop: threading.Event) -> str:. If stop.is_set(): raise InterruptedError('Command cancelled.'). If not settings.commands_enabled: raise InvalidInputError('Enable cockpit commands in Settings first.'). ddir = str(getattr(settings, 'dcs_dir', '')).strip(). If not ddir: raise InvalidInputError('DCS Saved Games folder is not configured.'). snap = world_state.get_world_engine().latest(). gazed = getattr(snap, 'gazed_switch', None) if snap is not None else None. If gazed is None: return 'No cockpit switch is currently under your helmet gaze. Look directly at a switch and try again.'. hint = str(getattr(gazed, 'hint', '') or '').strip(). If not hint: return 'No labeled cockpit switch is currently under your helmet gaze.'. If is_destructive_request('', hint): return f'{hint} is a guarded destructive control; use the explicit repeat call instead of gaze actuation.'. profile = Path(ddir); state = dcs_tools.identity(profile); ac, sess = state['aircraft'], state['session']. found = dcs_tools.list_commands(profile, hint); cmds = [c for c in found.get('commands', []) if not c.get('unavailable')]. If not cmds: return f'Looking at {hint}, but no executable cockpit command matched it in {ac}.'. cid = str(cmds[0]['id']); val = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None. res = dcs_tools.execute(settings, cid, val, ac, sess, stop). Return f'Gazed switch ({hint}): {res}'.
+def actuate_gazed_switch(
+    settings: ChatSettings,
+    value: float | None,
+    stop: threading.Event,
+) -> str:
+    if stop.is_set():
+        raise InterruptedError('Command cancelled.')
+    if not settings.commands_enabled:
+        raise InvalidInputError('Enable cockpit commands in Settings first.')
+    ddir = str(getattr(settings, 'dcs_dir', '')).strip()
+    if not ddir:
+        raise InvalidInputError('DCS Saved Games folder is not configured.')
+    eng = world_state.get_world_engine()
+    gazed = eng.get_gazed_switch() if hasattr(eng, 'get_gazed_switch') else None
+    if gazed is None:
+        snap = eng.latest()
+        gazed = getattr(snap, 'gazed_switch', None) if snap is not None else None
+    if gazed is None:
+        return 'No cockpit switch is currently under your helmet gaze. Look directly at a switch and try again.'
+    hint = str(getattr(gazed, 'hint', '') or '').strip()
+    if not hint:
+        return 'No labeled cockpit switch is currently under your helmet gaze.'
+    if is_destructive_request('', hint):
+        return f'{hint} is a guarded destructive control; use the explicit repeat call instead of gaze actuation.'
+    profile = Path(ddir)
+    state = dcs_tools.identity(profile)
+    ac, sess = state['aircraft'], state['session']
+    found = dcs_tools.list_commands(profile, hint)
+    cmds = [c for c in found.get('commands', []) if not c.get('unavailable')]
+    if not cmds:
+        return f'Looking at {hint}, but no executable cockpit command matched it in {ac}.'
+    cid = str(cmds[0]['id'])
+    val = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    res = dcs_tools.execute(settings, cid, val, ac, sess, stop)
+    return f'Gazed switch ({hint}): {res}'
 
 
 # slate: nodes/dcsctl/adapters/cockpit_ops/highlight_switch

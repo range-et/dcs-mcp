@@ -1,0 +1,11 @@
+{
+  "slate": 3,
+  "name": "SherpaOnnxTranscriber",
+  "kind": "class",
+  "intent": "Optional CPU INT8 Sherpa-ONNX Parakeet-TDT / Zipformer transducer transcriber with dynamic hotwords and silent 0.5 s warm-up decode.",
+  "contract": "Deterministic typed adapter class SherpaOnnxTranscriber implementing SpeechTranscriber.",
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "SherpaOnnxTranscriber.py",
+  "codeHash": "sha256:f0236e7f3e0ff63cb7b4afce92b1ee273733097f07e2aae46706a1f587467645"
+}

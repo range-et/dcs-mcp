@@ -1,0 +1,30 @@
+{
+  "slate": 3,
+  "name": "recent_pcm",
+  "classOwner": "dcsctl/adapters/voice/ContinuousCapture",
+  "intent": "Return the rolling ~1.5 s raw PCM16 tail captured by ContinuousCapture for low-latency barge-in detection independent of noise-floor gating.",
+  "contract": "Keep <=6 lines, NO docstring, ZERO blank lines, ZERO imports. Signature: def recent_pcm(self) -> bytes:. Under `with self._lock:` return `b''.join(self._recent)`.",
+  "check": [
+    "def test_recent_pcm():",
+    "    cap = ContinuousCapture()",
+    "    cap._recent.extend([b'aa', b'bb'])",
+    "    assert cap.recent_pcm() == b'aabb'"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/ContinuousCapture/recent_pcm",
+    "state": "passed",
+    "timestamp": 1798601793298,
+    "sourceHash": "sha256:1af13820d2ba940488183b56ef810e61a301801ae789c0f57ac92bcf927f86d2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 5,
+  "codeFile": "recent_pcm.py",
+  "codeHash": "sha256:1af13820d2ba940488183b56ef810e61a301801ae789c0f57ac92bcf927f86d2"
+}

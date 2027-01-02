@@ -1,0 +1,46 @@
+{
+  "slate": 3,
+  "name": "normalize_float32_to_pcm16",
+  "intent": "Apply 80 Hz HPF + RMS-targeted soft-limited AGC on real voice captures (>=32 samples) or peak normalization on short buffers, then pack to little-endian PCM16.",
+  "contract": "Pure deterministic helper, <=28 lines, ZERO imports (Sequence, math, struct in imports). If not samples: return b''. vals = [float(v) for v in samples]. For len(vals) >= 32: 1st-order 80 Hz HPF initialized at prev_x=vals[0], prev_y=0.0 (alpha=0.9695), then RMS AGC target 0.12 (only if rms > 0.0045, clamped to max_gain) with math.tanh(v * gain) whenever gain != 1.0. For len(vals) < 32: peak-normalize when 0.002 < peak < 0.25. Pack clamped int16.",
+  "cases": [
+    "normalize_float32_to_pcm16([]) == b''",
+    "len(normalize_float32_to_pcm16([0.0, 0.5, -0.5])) == 6",
+    "normalize_float32_to_pcm16([0.0, 0.0]) == b'\\x00\\x00\\x00\\x00'"
+  ],
+  "check": [
+    "def test_normalize_float32_to_pcm16():",
+    "    import sys",
+    "    # Case 1",
+    "    assert normalize_float32_to_pcm16([]) == b''",
+    "    # Case 2",
+    "    result = normalize_float32_to_pcm16([0.0, 0.5, -0.5])",
+    "    assert len(result) == 6",
+    "    # Case 3",
+    "    assert normalize_float32_to_pcm16([0.0, 0.0]) == b'\\x00\\x00\\x00\\x00'",
+    "    # Additional verification",
+    "    result = normalize_float32_to_pcm16([0.5, -0.5])",
+    "    assert struct.unpack('<2h', result) == (16384, -16384)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/normalize_float32_to_pcm16",
+    "state": "passed",
+    "timestamp": 1798708703160,
+    "sourceHash": "sha256:58ea171ee0bc20a473bcb1cec1414955cf487c5ddf18835a2535ffe1aa5951bc",
+    "pydanticValid": true,
+    "testsPassed": 2,
+    "testsTotal": 2,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "from collections.abc import Sequence",
+    "import math",
+    "import struct"
+  ],
+  "codeFile": "normalize_float32_to_pcm16.py",
+  "codeHash": "sha256:58ea171ee0bc20a473bcb1cec1414955cf487c5ddf18835a2535ffe1aa5951bc"
+}

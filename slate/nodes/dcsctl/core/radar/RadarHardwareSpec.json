@@ -1,0 +1,16 @@
+{
+  "slate": 3,
+  "name": "RadarHardwareSpec",
+  "kind": "class",
+  "intent": "Chuck's Guide / DCS manual grounded per-aircraft radar hardware envelope and scan capability specification.",
+  "contract": "Immutable Pydantic StrictModel capturing exact radar name, 3D azimuth/elevation gimbal limits, front/rear detection range, range scales, TWS track/scan limits, ACM/helmet envelopes, and special radar traits (notch pulse mode, discrete azimuth zones, PRF rules).",
+  "describedBy": "human",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/radar/_prelude"
+  ],
+  "codeFile": "RadarHardwareSpec.py",
+  "codeHash": "sha256:8ff93c6a5cbbe2a5abc5035b0e71ee157e160a70b432e32e4ed41d3ae80e688a"
+}

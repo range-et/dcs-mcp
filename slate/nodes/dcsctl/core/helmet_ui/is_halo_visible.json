@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "is_halo_visible",
+  "intent": "Determine whether the optical helmet halo should be displayed in the current simulator and cockpit state.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=6 lines, ZERO imports. Signature: def is_halo_visible(inputs: HelmetUiInputs) -> bool:. Return True ONLY when inputs.enabled and inputs.sim_foreground and inputs.in_simulation and inputs.in_cockpit and not inputs.menu_open.",
+  "check": [
+    "def test_is_halo_visible():",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=True, in_simulation=True, in_cockpit=True)) is True",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=True, in_simulation=True, in_cockpit=True, menu_open=True)) is False",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=True, in_simulation=True, in_cockpit=False)) is False",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=False, in_simulation=True, in_cockpit=True)) is False",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=True, in_simulation=False, in_cockpit=True)) is False",
+    "    assert is_halo_visible(HelmetUiInputs(sim_foreground=True, in_simulation=True, in_cockpit=True, enabled=False)) is False"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/helmet_ui/is_halo_visible",
+    "state": "passed",
+    "timestamp": 1798594213024,
+    "sourceHash": "sha256:58e5db6959b50234e673cf3c73b912b64588993bf7102ef6eead9b484364125e",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "uses": [
+    "dcsctl/core/helmet_ui/HelmetUiInputs"
+  ],
+  "codeFile": "is_halo_visible.py",
+  "codeHash": "sha256:58e5db6959b50234e673cf3c73b912b64588993bf7102ef6eead9b484364125e"
+}

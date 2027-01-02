@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "HelmetUiInputs",
+  "kind": "class",
+  "intent": "Immutable simulator, threat, caution, and voice telemetry inputs for helmet halo state computation.",
+  "contract": "Immutable StrictModel for HelmetUiInputs.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "HelmetUiInputs.py",
+  "codeHash": "sha256:aede41c995e41684d990c329f3e4210a00bacb19c36f6d37b61dfd8e96f133ec"
+}

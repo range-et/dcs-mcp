@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Cross-module universal radar state literal types, standard range scales, and threat-class token tables.",
+  "contract": "Deterministic typed prelude for dcsctl/core/radar.",
+  "locked": false,
+  "imports": [
+    "from typing import Any, Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:6c943284f71b6dbc02d0a2047e740332aa4049005c353ff67da4c6cb9bd90891"
+}

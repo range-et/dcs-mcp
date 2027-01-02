@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import atexit
 import contextlib
+import re
 import sqlite3
 import threading
 import time
@@ -13,11 +15,14 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
+from typing import Literal
 
 from dcsctl import reply_presentation_flow
 from dcsctl.adapters import (
+    cockpit_geometry,
     command_completion,
     credentials,
+    dcs_runtime,
     hud_overlay,
     sapi_worker,
     sim_registry,
@@ -25,34 +30,78 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.app_icon import apply_dark_titlebar, prepare_taskbar, set_window_icon
-from dcsctl.adapters.auto_cms import AutoCmsController
 from dcsctl.adapters.chat_backend import NativeMailbox, detected_module, respond
 from dcsctl.adapters.chat_store import ChatStore
-from dcsctl.adapters.flight_engineer import FlightEngineerController
+from dcsctl.assists import auto_radar
+from dcsctl.assists.auto_cms import AutoCmsController
+from dcsctl.assists.flight_engineer import FlightEngineerController
+from dcsctl.assists.winchester import check_winchester_weapon_switch
+from dcsctl.adapters.head_aim_cursor import (
+    CameraUdpListener,
+    HeadAimConfig,
+    HeadAimCursorController,
+    make_win32_platform,
+)
+from dcsctl.adapters.helmet_overlay import HelmetOverlay
 from dcsctl.adapters.hud_overlay import HudOverlay
+from dcsctl.adapters.srs_telemetry import SrsTelemetryListener
 from dcsctl.adapters.tts import TTS_VOICES, SpeechQueue, create_speech_backend
 from dcsctl.adapters.ui_tokens import FONT, THEMES
-from dcsctl.adapters.voice import VoiceController, WakeListener
+from dcsctl.adapters.voice import (
+    AlwaysOpenRingCapture,
+    ContinuousCapture,
+    PttEdgeTracker,
+    VoiceController,
+    WakeListener,
+    create_transcriber,
+)
 from dcsctl.adapters.world_state import WorldSnapshot
 from dcsctl.core.aircraft_modules import MODULES
 from dcsctl.core.assists import AssistDecision
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.errors import DcsctlError
 from dcsctl.core.flight_engineer import EngineAssistDecision
+from dcsctl.core.gaze import is_inside_cockpit, world_to_cockpit_local
+from dcsctl.core.helmet_ui import (
+    HaloTransitionState,
+    HelmetUiInputs,
+    compute_halo_visual,
+    step_halo_transition,
+)
 from dcsctl.core.hud_banner import HudTone, infer_hud_tone
 from dcsctl.core.tts import SpeechPriority
 from dcsctl.core.voice import (
     FOLLOW_UP_SECONDS,
     JOY_PTT_PRESETS,
+    MIN_RECORD_BYTES,
     PTT_KEYS,
+    SILENCE_RMS_THRESHOLD,
+    STT_BACKENDS,
     VOICE_MODELS,
-    UtteranceSegmenter,
+    VoiceModel,
+    build_live_hotwords,
+    clean_transcript,
+    compute_rms_pcm16,
     parse_joy_ptt,
 )
 
 WAKE_READY_STATUS = "Always listening: say 'Joker' then your command."
 TTS_ECHO_COOLDOWN_S = 0.25
-WORLD_POLL_INTERVAL_S = 1.0
+BARGE_PEEK_INTERVAL_S = 0.15
+BARGE_PEEK_TAIL_BYTES = int(16_000 * 2 * 1.6)
+_BARGE_WAKE_RE = re.compile(
+    r"(?:^|[\s,.!?;:-])(?:(?:hey|ok|okay)[\s,]+)?joker(?![\w'\u2019])[\s,.:;!?-]*",
+    re.IGNORECASE,
+)
+_BARGE_INTERRUPT_RE = re.compile(
+    r"\b(?:shut\s+up|stop|quiet|cancel|hold\s+on)\b",
+    re.IGNORECASE,
+)
+HELMET_POLL_INTERVAL_S = 1.0 / 30.0
+_MONOTONIC = time.monotonic
+WORLD_POLL_INTERVAL_S = 0.5
+AUTO_CMS_POLL_INTERVAL_S = 0.20
+HUD_STATUS_HEARTBEAT_S = 2.0
 POLL_INTERVAL_MS = 150
 TTS_PROFILES: tuple[str, ...] = ("intercom", "clean", "vhf")
 TTS_SPEEDS: tuple[str, ...] = ("0.85", "1.0", "1.1", "1.2", "1.3")
@@ -68,6 +117,66 @@ CONFIRM_MODE_LABELS = {
     True: "Repeat-call guard (eject x3; fox 2/3, pickle, jettison x2)",
     False: "Single-call eager (execute destructive & weapon release on 1 call)",
 }
+
+
+class _JobStopEvent(threading.Event):
+    """Per-job cancel event that also observes app-wide shutdown."""
+
+    def __init__(self, app_stop: threading.Event) -> None:
+        super().__init__()
+        self._app_stop = app_stop
+
+    def is_set(self) -> bool:
+        return super().is_set() or self._app_stop.is_set()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        if self.is_set():
+            return True
+        if timeout is None:
+            while not self.is_set():
+                super().wait(0.05)
+            return True
+        deadline = time.monotonic() + max(0.0, timeout)
+        while not self.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            super().wait(min(0.05, remaining))
+        return True
+
+
+def _extract_explicit_queue_cmd(text: str) -> str | None:
+    """Return inner command only when pilot explicitly prefixed with 'queue' / 'queued'."""
+    stripped = text.strip()
+    low = stripped.lower()
+    for prefix in ("queued ", "queued,", "queued:", "queue ", "queue,", "queue:"):
+        if low.startswith(prefix):
+            rest = stripped[len(prefix) :].lstrip(" ,:.-")
+            return rest or None
+    return None
+
+
+def _extract_barge_wake(text: str) -> str | None:
+    """Extract command text after the last 'Joker' wake word (handles leading TTS echo)."""
+    last_match: re.Match[str] | None = None
+    for match in _BARGE_WAKE_RE.finditer(text):
+        last_match = match
+    if last_match is None:
+        return None
+    return text[last_match.end() :].strip()
+
+
+def _is_barge_interrupt(heard: str, last_spoken: str = "") -> bool:
+    """Return True when heard audio contains 'Joker' or an echo-safe stop/shut-up command."""
+    if not heard:
+        return False
+    if _extract_barge_wake(heard) is not None:
+        return True
+    match = _BARGE_INTERRUPT_RE.search(heard)
+    if match is None:
+        return False
+    word = " ".join(match.group(0).lower().split())
+    return word == "shut up" or word not in last_spoken.lower()
 
 
 def _reply_hud_title(text: str) -> str:
@@ -106,10 +215,18 @@ def _style_window_chrome(window: tk.Tk | tk.Toplevel, colors: dict[str, str]) ->
     )
 
 
-def _write_hud_wire(mailbox: NativeMailbox | None, wire: str) -> None:
-    if not mailbox:
-        return
-    hud_overlay.write_hud_files((mailbox.folder,), banner_wire=wire)
+def _validate_hotas_binding(label: str, raw: str, *, allow_blank: bool = False) -> str:
+    val = raw.strip()
+    if not val and allow_blank:
+        return ""
+    if val not in PTT_KEYS and parse_joy_ptt(val) is None:
+        hint = (
+            "Leave blank or use a preset key / Joy0..15:Btn1..32."
+            if allow_blank
+            else "Use a preset key or Joy0..15:Btn1..32."
+        )
+        raise ValueError(f"Unsupported {label} binding '{val}'. {hint}")
+    return val
 
 
 def _make_scrollable_settings(window: tk.Toplevel, bg: str) -> tuple[ttk.Frame, ttk.Frame]:
@@ -200,12 +317,14 @@ class ChatWindow:
         self.root.geometry("760x540")
         self.root.minsize(540, 350)
         self.api_key = credentials.load(store.path.parent)
-        self.pool = ThreadPoolExecutor(max_workers=3)
+        self.pool = ThreadPoolExecutor(max_workers=6)
         self.tts_pool = ThreadPoolExecutor(max_workers=1)
-        self.assist_pool = ThreadPoolExecutor(max_workers=2)
+        self.assist_pool = ThreadPoolExecutor(max_workers=3)
         self.stop = threading.Event()
         self.jobs: list[tuple[Future[str], str, str | None]] = []
         self._job_mailboxes: dict[Future[str], NativeMailbox | None] = {}
+        self._job_cancels: dict[Future[str], _JobStopEvent] = {}
+        self._cancelled_jobs: set[Future[str]] = set()
         self._queued_voice: deque[tuple[str, str]] = deque()
         self.progress_message = ""
         self.completion_job: Future[str] | None = None
@@ -214,21 +333,65 @@ class ChatWindow:
         self.completion_source = ""
         self.suggestions: tuple[str, ...] = ()
         init_settings = store.settings()
-        self.voice = voice or VoiceController()
+        self._voice_rms = 0.0
+        self._voice_rms_at = 0.0
+        self.voice = voice or VoiceController(
+            capture=AlwaysOpenRingCapture(on_rms=self._on_voice_rms),
+            transcriber=create_transcriber(init_settings.voice_stt_backend),
+        )
+        self._lock_btn_tracker = PttEdgeTracker(self.voice.ptt.poller)
+        self._unlock_btn_tracker = PttEdgeTracker(self.voice.ptt.poller)
+        self._smart_lock_job: Future[tuple[str, str]] | None = None
+        self.helmet_overlay = HelmetOverlay(enabled=init_settings.helmet_halo_enabled)
+        self.camera_udp = CameraUdpListener()
+        self.head_aim = HeadAimCursorController(
+            make_win32_platform(clock=_MONOTONIC),
+            config=HeadAimConfig(enabled_on_start=init_settings.helmet_head_aim_enabled),
+        )
+        self.srs_listener = SrsTelemetryListener()
+        self._helmet_lock = threading.Lock()
+        self._helmet_aircraft = ""
+        self._helmet_seat = "pilot"
+        self._helmet_seat_eyes: dict[str, tuple[float, float, float]] = {}
+        self._helmet_geom: cockpit_geometry.CockpitGeometryMap | None = None
+        self._halo_transition = HaloTransitionState()
+        self._halo_last_ts: float | None = None
+        self._helmet_thread = threading.Thread(
+            target=self._run_helmet_loop, name="joker-helmet-loop", daemon=True
+        )
         self.speech = speech or _backend_from_settings(init_settings)
         self.speech.set_muted(not init_settings.voice_tts_enabled)
         if init_settings.voice_tts_enabled:
             self.tts_pool.submit(self.speech.warm)
+        warm_stt = getattr(self.voice.transcriber, "warm", None)
+        if callable(warm_stt) and voice is None:
+            self.pool.submit(warm_stt, init_settings.voice_model)
         self.auto_cms = auto_cms or AutoCmsController()
         self.cms_job: Future[AssistDecision | None] | None = None
+        self._cms_alerts: deque[AssistDecision] = deque(maxlen=8)
+        self._winchester_alerts: deque[str] = deque(maxlen=4)
+        self._cms_thread = threading.Thread(
+            target=self._run_auto_cms_loop, name="joker-auto-cms", daemon=True
+        )
         self.flight_engineer = flight_engineer or FlightEngineerController()
         self.eng_job: Future[EngineAssistDecision | None] | None = None
         self.world_job: Future[tuple[WorldSnapshot | None, str]] | None = None
         self._next_world_sample_at = 0.0
         self.voice_job: Future[str] | None = None
-        self.wake = wake or WakeListener(transcriber=self.voice.transcriber)
+        self.wake = wake or WakeListener(
+            capture=ContinuousCapture(on_rms=self._on_voice_rms),
+            transcriber=self.voice.transcriber,
+        )
         self.wake_job: Future[tuple[str, str | None]] | None = None
-        self.wake_pending: deque[tuple[bytes, float]] = deque(maxlen=2)
+        self._barge_job: Future[str] | None = None
+        self._barge_job_started_at = 0.0
+        self._last_barge_peek_at = 0.0
+        self._last_submit_at = 0.0
+        self._barge_cut_pending = False
+        self._barge_cut_at = 0.0
+        self._tts_mute_until = 0.0
+        self._last_spoken_text = ""
+        self.wake_pending: deque[tuple[bytes, float, bool]] = deque(maxlen=2)
         self.wake_paused = False
         self.follow_up_since = 0.0
         self.follow_up_until = 0.0
@@ -236,10 +399,14 @@ class ChatWindow:
         self._tts_was_speaking = False
         self._tts_echo_until = 0.0
         self._last_status_wire = ""
+        self._last_status_write_at = 0.0
+        self._last_status_state: tuple[HudTone, str] = ("ok", "READY")
+        self._last_sim_id = ""
         self._last_sim_session = ""
         self.voice_label = tk.StringVar(value="Mic")
         self.tts_label = tk.StringVar()
         self.confirm_label = tk.StringVar()
+        self.teaching_label = tk.StringVar()
         self._sync_toggle_labels(init_settings)
         profile = dcs_dir or (Path(store.settings().dcs_dir) if store.settings().dcs_dir else None)
         self.mailbox = NativeMailbox(profile) if profile else None
@@ -260,6 +427,9 @@ class ChatWindow:
         self._render()
         self._sync_wake()
         self._publish_status("ok", "READY")
+        atexit.register(self._cleanup_hud_files)
+        self._cms_thread.start()
+        self._helmet_thread.start()
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         self.root.bind("<Escape>", lambda _event: self.root.iconify())
         self.root.after(POLL_INTERVAL_MS, self._poll)
@@ -276,6 +446,9 @@ class ChatWindow:
         ttk.Button(
             sidebar, textvariable=self.confirm_label, command=self._toggle_confirm_mode
         ).pack(fill="x", pady=(6, 0))
+        ttk.Button(
+            sidebar, textvariable=self.teaching_label, command=self._toggle_teaching_mode
+        ).pack(fill="x", pady=(6, 0))
         ttk.Button(sidebar, text="Settings", command=self._settings).pack(fill="x", pady=6)
         main = ttk.Frame(self.root, padding=8)
         main.pack(side="right", fill="both", expand=True)
@@ -288,6 +461,14 @@ class ChatWindow:
         self.transcript = scrolledtext.ScrolledText(
             main, wrap="word", state="disabled", font=(FONT, 10), padx=12, pady=12
         )
+        with contextlib.suppress(AttributeError, tk.TclError):
+            vbar = ttk.Scrollbar(
+                self.transcript.frame, orient="vertical", command=self.transcript.yview
+            )
+            vbar.pack(side="right", fill="y", before=self.transcript.vbar)
+            self.transcript.configure(yscrollcommand=vbar.set)
+            self.transcript.vbar.destroy()
+            self.transcript.vbar = vbar
         init_s = self.store.settings()
         self.aircraft_status = tk.StringVar(
             value=detected_module(init_s.dcs_dir, init_s.enabled_sims)
@@ -409,6 +590,13 @@ class ChatWindow:
             darkcolor=colors["strata-layer-01"],
             arrowcolor=colors["strata-text-secondary"],
         )
+        style.map(
+            "Vertical.TScrollbar",
+            background=[
+                ("active", colors["strata-text-secondary"]),
+                ("pressed", colors["strata-info"]),
+            ],
+        )
         self.transcript.configure(
             background=colors["strata-bg"],
             foreground=colors["strata-text-primary"],
@@ -422,13 +610,7 @@ class ChatWindow:
             highlightcolor=colors["strata-info"],
         )
         with contextlib.suppress(AttributeError, tk.TclError):
-            self.transcript.vbar.configure(
-                background=colors["strata-layer-01"],
-                troughcolor=colors["strata-bg"],
-                activebackground=colors["strata-text-secondary"],
-                borderwidth=0,
-                highlightthickness=0,
-            )
+            self.transcript.frame.configure(background=colors["strata-bg"])
         self.completion_label.configure(foreground=colors["strata-text-secondary"])
         self.history.configure(
             background=colors["strata-layer-01"],
@@ -521,21 +703,38 @@ class ChatWindow:
     def _set_progress(self, message: str) -> None:
         self.progress_message = message
 
+    def _clear_barge_buffer(self) -> None:
+        wake = getattr(self, "wake", None)
+        clear_fn = getattr(getattr(wake, "capture", None), "clear_recent", None)
+        if callable(clear_fn):
+            clear_fn()
+        barge_job = getattr(self, "_barge_job", None)
+        if barge_job is not None:
+            barge_job.cancel()
+        self._barge_job = None
+        self._barge_job_started_at = 0.0
+
     def _submit(self, chat: str, text: str, native_id: str | None = None) -> None:
-        self._barge_in()
+        self._barge_in(cancel_jobs=False)
+        self._last_submit_at = time.monotonic()
+        self._clear_barge_buffer()
         self.store.append(chat, "user", text)
         self.progress_message = ""
+        job_stop = _JobStopEvent(self.stop)
         future = self.pool.submit(
             respond,
             self.store,
             chat,
             text,
-            self.stop,
+            job_stop,
             self.api_key,
             on_progress=self._set_progress,
         )
         self.jobs.append((future, chat, native_id))
         self._job_mailboxes[future] = self.mailbox
+        cancels = getattr(self, "_job_cancels", None)
+        if cancels is not None:
+            cancels[future] = job_stop
         self.status.set("Pending · processing local command or chat…")
         self._publish_status("thinking", "THINKING")
         self._refresh()
@@ -559,11 +758,16 @@ class ChatWindow:
         self._hud_seq += 1
         return f"{int(time.time())}-{self._hud_seq}"
 
-    def _hud_folders(self) -> tuple[Path, ...]:
+    def _hud_folders(self, *, all_sims: bool = False) -> tuple[Path, ...]:
         folders: list[Path] = []
-        if self.mailbox is not None:
+        snap = None if all_sims else world_state.get_world_engine().latest()
+        active_sim = snap.sim if (snap is not None and snap.session) else ""
+        if self.mailbox is not None and active_sim in ("", "dcs"):
             folders.append(self.mailbox.folder)
-        if "nuclear_option" in self.store.settings().enabled_sims:
+        if "nuclear_option" in self.store.settings().enabled_sims and active_sim in (
+            "",
+            "nuclear_option",
+        ):
             folders.append(hud_overlay.nuclear_option_hud_dir())
         return tuple(folders)
 
@@ -579,6 +783,8 @@ class ChatWindow:
         if coach is not None and not coach.completed and coach.steps:
             step_num = min(coach.current_index + 1, len(coach.steps))
             base += f" · CHECKLIST {step_num}/{len(coach.steps)}"
+        elif self.store.settings().teaching_mode:
+            base += " · TEACHING"
         return base
 
     def _native_hud_active(self) -> bool:
@@ -599,16 +805,26 @@ class ChatWindow:
         want = self.store.settings().hud_overlay_enabled and not self._native_hud_active()
         self.hud_overlay.set_enabled(want)
 
+    def _cleanup_hud_files(self) -> None:
+        with contextlib.suppress(Exception):
+            hud_overlay.clear_hud_files(self._hud_folders(all_sims=True), self._next_hud_id())
+
     def _publish_status(self, tone: HudTone, state_label: str) -> None:
+        self._last_status_state = (tone, state_label)
         pill_text = f"● JOKER {state_label}{self._active_sim_tag()}"
-        wire = hud_overlay.format_status_wire(tone, pill_text)
-        if wire == self._last_status_wire:
+        visual_wire = hud_overlay.format_status_wire(tone, pill_text)
+        now = time.monotonic()
+        stale = (now - self._last_status_write_at) >= HUD_STATUS_HEARTBEAT_S
+        if visual_wire == self._last_status_wire and not stale:
             return
-        self._sync_overlay_visibility()
-        self.hud_overlay.set_status(tone, pill_text)
+        if visual_wire != self._last_status_wire:
+            self._sync_overlay_visibility()
+            self.hud_overlay.set_status(tone, pill_text)
         folders = self._hud_folders()
+        wire = hud_overlay.format_status_wire(tone, pill_text, timestamp_s=int(time.time()))
         if not folders or hud_overlay.write_hud_files(folders, status_wire=wire):
-            self._last_status_wire = wire
+            self._last_status_wire = visual_wire
+            self._last_status_write_at = now
 
     def _publish_hud(self, tone: HudTone, title: str, body: str, ttl: int | None = None) -> None:
         dwell = self.store.settings().hud_banner_ttl_s if ttl is None else ttl
@@ -620,13 +836,37 @@ class ChatWindow:
         wire = hud_overlay.build_hud_banner_wire(self._next_hud_id(), dwell, tone, title, body)
         hud_overlay.write_hud_files(folders, banner_wire=wire)
 
-    def _barge_in(self) -> None:
-        self.speech.interrupt(clear_queue=True)
+    def _cancel_active_jobs(self) -> int:
+        cancels = getattr(self, "_job_cancels", None)
+        cancelled = getattr(self, "_cancelled_jobs", None)
+        count = 0
+        for future, _, _ in self.jobs:
+            if cancelled is not None and future in cancelled:
+                continue
+            if cancels is not None and future in cancels:
+                cancels[future].set()
+            if cancelled is not None:
+                cancelled.add(future)
+            count += 1
+        queued = getattr(self, "_queued_voice", None)
+        if queued is not None:
+            queued.clear()
+        self.progress_message = ""
+        return count
+
+    def _barge_in(self, *, cancel_jobs: bool = True) -> None:
+        speech = getattr(self, "speech", None)
+        if speech is not None:
+            speech.interrupt(clear_queue=True)
+        sapi_worker.stop_audio()
         self._tts_was_speaking = False
         self._tts_echo_until = 0.0
+        self._last_spoken_text = ""
+        if cancel_jobs:
+            self._cancel_active_jobs()
 
     def _stop_speaking(self) -> None:
-        self._barge_in()
+        self._barge_in(cancel_jobs=True)
         self.status.set("Speech stopped.")
         self._publish_status("ok", "READY")
 
@@ -646,6 +886,7 @@ class ChatWindow:
         if settings.voice_tts_mic_click:
             sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
         self.voice_label.set("Listening…")
+        world_state.get_world_engine().pin_gaze_snapshot(ttl_s=8.0)
         self.status.set("Listening… release PTT to transcribe.")
         self._publish_status("listening", "LISTENING")
         self._publish_hud("listening", "JOKER · MIC LIVE", "Listening... release PTT.", ttl=30)
@@ -676,6 +917,7 @@ class ChatWindow:
     def _sync_toggle_labels(self, settings: ChatSettings) -> None:
         self.tts_label.set("TTS: On" if settings.voice_tts_enabled else "TTS: Off")
         self.confirm_label.set("Guard: Repeat" if settings.confirm_destructive else "Guard: Eager")
+        self.teaching_label.set("Mode: Teaching" if settings.teaching_mode else "Mode: Action")
 
     def _set_tts_enabled(self, enabled: bool, status_msg: str) -> None:
         updated = self.store.settings().model_copy(update={"voice_tts_enabled": enabled})
@@ -701,6 +943,17 @@ class ChatWindow:
             else "Guard mode: single-call eager (no repeat required)."
         )
 
+    def _toggle_teaching_mode(self) -> None:
+        teaching = not self.store.settings().teaching_mode
+        updated = self.store.settings().model_copy(update={"teaching_mode": teaching})
+        self.store.save_settings(updated)
+        self._sync_toggle_labels(updated)
+        self.status.set(
+            "Mode: Teaching (box 1 switch at a time and wait for you)."
+            if teaching
+            else "Mode: Action (execute procedures and commands immediately)."
+        )
+
     def _deliver_transcript(self, text: str) -> None:
         if not text:
             self.status.set("No speech detected.")
@@ -719,27 +972,35 @@ class ChatWindow:
             self._publish_status("ok", "READY")
             return
         settings = self.store.settings()
-        busy = any(chat == self.active for _, chat, _ in self.jobs) or len(self.jobs) >= 2
+        queued_cmd = _extract_explicit_queue_cmd(text)
+        cancelled = getattr(self, "_cancelled_jobs", ())
+        active_jobs = [j for j in self.jobs if j[0] not in cancelled]
+        busy = any(chat == self.active for _, chat, _ in active_jobs) or len(active_jobs) >= 2
         if settings.voice_auto_send:
-            if busy:
+            if queued_cmd is not None and busy:
                 dropped = ""
                 if len(self._queued_voice) >= 2:
                     _, dropped = self._queued_voice.popleft()
-                self._queued_voice.append((self.active, text))
+                self._queued_voice.append((self.active, queued_cmd))
                 if dropped:
-                    msg = f"Voice queue full — dropped '{dropped}', queued: {text}"
+                    msg = f"Voice queue full — dropped '{dropped}', queued: {queued_cmd}"
                     self.status.set(msg)
                     self._publish_hud("warn", "JOKER · QUEUED", msg, ttl=settings.hud_banner_ttl_s)
                 else:
-                    self.status.set(f"Queued voice command ({len(self._queued_voice)}): {text}")
+                    self.status.set(
+                        f"Queued voice command ({len(self._queued_voice)}): {queued_cmd}"
+                    )
                     self._publish_hud(
-                        "thinking", "JOKER · QUEUED", text, ttl=settings.hud_banner_ttl_s
+                        "thinking", "JOKER · QUEUED", queued_cmd, ttl=settings.hud_banner_ttl_s
                     )
                 self._publish_status("thinking", "THINKING")
                 return
+            cmd = queued_cmd if queued_cmd is not None else text
+            if busy:
+                self._barge_in(cancel_jobs=True)
             try:
-                self._publish_hud("thinking", "YOU", text, ttl=settings.hud_banner_ttl_s)
-                self._submit(self.active, text)
+                self._publish_hud("thinking", "YOU", cmd, ttl=settings.hud_banner_ttl_s)
+                self._submit(self.active, cmd)
             except (ValueError, OSError, sqlite3.Error) as exc:
                 self.status.set(str(exc))
             return
@@ -763,6 +1024,7 @@ class ChatWindow:
             else:
                 self._deliver_transcript(text)
         self._poll_wake()
+        self._poll_smart_lock_buttons()
         action = self.voice.poll_ptt(self.store.settings().voice_ptt_key)
         if action == "start":
             self._voice_start()
@@ -770,9 +1032,96 @@ class ChatWindow:
             self._voice_stop()
         if self.wake_paused and self.voice.state == "idle" and self.voice_job is None:
             self.wake_paused = False
+            with contextlib.suppress(Exception):
+                self.voice.close()
             self._sync_wake(announce=False)
         if not self.stop.is_set():
             self.root.after(80, self._poll_voice)
+
+    def _can_run_smart_lock(self, settings: ChatSettings) -> bool:
+        if (
+            not settings.commands_enabled
+            or "dcs" not in settings.enabled_sims
+            or not settings.dcs_dir.strip()
+        ):
+            return False
+        snap = world_state.get_world_engine().latest()
+        if snap is not None:
+            return (
+                snap.sim == "dcs"
+                and bool(snap.session)
+                and snap.assessment.phase != "offline"
+                and not snap.context.paused
+                and not snap.context.multiplayer
+            )
+        st = dcs_runtime.fresh_bridge_status(Path(settings.dcs_dir), 5.0)
+        if not st or not st.get("aircraft") or not st.get("session"):
+            return False
+        if st.get("paused", "").lower() in ("true", "1"):
+            return False
+        return st.get("multiplayer", "").lower() not in ("true", "1")
+
+    def _run_smart_lock(
+        self, settings: ChatSettings, action: Literal["acquire", "drop"]
+    ) -> tuple[str, str]:
+        world_state.get_world_engine().clear_pinned_gaze()
+        try:
+            if action == "acquire":
+                text = auto_radar.execute_radar_targeting(
+                    settings, action="acquire", intent="gaze", stop=self.stop
+                )
+            else:
+                text = auto_radar.execute_radar_targeting(settings, action="drop", stop=self.stop)
+        except InterruptedError:
+            return action, ""
+        except Exception as exc:  # UI boundary: HOTAS button press must never break Tk loop.
+            return action, f"Radar command failed: {exc}"
+        return action, text
+
+    def _poll_smart_lock_buttons(self) -> None:
+        settings = self.store.settings()
+        job: Future[tuple[str, str]] | None = getattr(self, "_smart_lock_job", None)
+        if job is not None and job.done():
+            self._smart_lock_job = None
+            reply = ""
+            with contextlib.suppress(Exception):
+                _, reply = job.result()
+            if reply:
+                tone: HudTone = (
+                    "ok"
+                    if reply.startswith(("Shoot cue!", "Locked ", "Lock dropped", "Tracking "))
+                    else "warn"
+                )
+                self._publish_hud(
+                    tone, "JOKER · RADAR", reply, ttl=min(settings.hud_banner_ttl_s, 12)
+                )
+                self.status.set(reply)
+                if settings.voice_tts_enabled:
+                    self._speak(reply)
+        lock_tracker: PttEdgeTracker | None = getattr(self, "_lock_btn_tracker", None)
+        unlock_tracker: PttEdgeTracker | None = getattr(self, "_unlock_btn_tracker", None)
+        if lock_tracker is None or unlock_tracker is None:
+            return
+        lock_bind = settings.smart_lock_button.strip()
+        unlock_bind = settings.smart_unlock_button.strip()
+        lock_edge = lock_tracker.poll(lock_bind) if lock_bind else None
+        unlock_edge = unlock_tracker.poll(unlock_bind) if unlock_bind else None
+        if getattr(self, "_smart_lock_job", None) is not None or self.stop.is_set():
+            return
+        action: Literal["acquire", "drop"] | None = (
+            "acquire" if lock_edge == "start" else ("drop" if unlock_edge == "start" else None)
+        )
+        if action is None or not self._can_run_smart_lock(settings):
+            return
+        self._barge_in(cancel_jobs=False)
+        hud_msg = (
+            "Acquiring gazed bandit + best missile..."
+            if action == "acquire"
+            else "Dropping radar lock..."
+        )
+        self._publish_hud("thinking", "JOKER · RADAR", hud_msg, ttl=5)
+        self.status.set(hud_msg)
+        self._smart_lock_job = self.assist_pool.submit(self._run_smart_lock, settings, action)
 
     def _drop_wake(self) -> None:
         try:
@@ -783,6 +1132,11 @@ class ChatWindow:
             if self.wake_job is not None:
                 self.wake_job.cancel()
             self.wake_job = None
+            barge_job = getattr(self, "_barge_job", None)
+            if barge_job is not None:
+                barge_job.cancel()
+            self._barge_job = None
+            self._barge_cut_pending = False
             self.follow_up_since = 0.0
             self.follow_up_until = 0.0
 
@@ -804,6 +1158,84 @@ class ChatWindow:
         if announce:
             self.status.set(WAKE_READY_STATUS)
 
+    def _peek_barge_text(self, pcm16: bytes, model: VoiceModel) -> str:
+        tr = self.wake.transcriber
+        fast_fn = getattr(type(tr), "transcribe_fast", None)
+        raw = fast_fn(tr, pcm16, model) if callable(fast_fn) else tr.transcribe(pcm16, model)
+        return clean_transcript(str(raw))
+
+    def _transcribe_barge_phrase(
+        self,
+        pcm16: bytes,
+        model: VoiceModel,
+        follow_up: bool,
+    ) -> tuple[str, str | None]:
+        heard, command = self.wake.transcribe(pcm16, model, follow_up)
+        if command is None and heard:
+            command = _extract_barge_wake(heard)
+        return heard, command
+
+    def _barge_peek_audio(self, *, speaking: bool = True) -> bytes:
+        seg = getattr(self.wake, "segmenter", None)
+        buf = getattr(seg, "buffer", b"") if seg is not None else b""
+        if len(buf) >= MIN_RECORD_BYTES:
+            return bytes(buf[-BARGE_PEEK_TAIL_BYTES:])
+        if not speaking:
+            return b""
+        recent_fn = getattr(getattr(self.wake, "capture", None), "recent_pcm", None)
+        if callable(recent_fn):
+            recent = recent_fn()
+            if (
+                isinstance(recent, (bytes, bytearray))
+                and len(recent) >= MIN_RECORD_BYTES
+                and compute_rms_pcm16(bytes(recent)) >= SILENCE_RMS_THRESHOLD
+            ):
+                return bytes(recent[-BARGE_PEEK_TAIL_BYTES:])
+        return b""
+
+    def _poll_barge_peek(self, now: float, speaking: bool) -> None:
+        barge_job = getattr(self, "_barge_job", None)
+        if barge_job is not None and barge_job.done():
+            started_at = getattr(self, "_barge_job_started_at", 0.0)
+            self._barge_job = None
+            self._barge_job_started_at = 0.0
+            heard = ""
+            with contextlib.suppress(Exception):
+                heard = barge_job.result()
+            stale_peek = (not speaking) and started_at < getattr(self, "_last_submit_at", 0.0)
+            if (not stale_peek) and _is_barge_interrupt(
+                heard, getattr(self, "_last_spoken_text", "")
+            ):
+                self._barge_in(cancel_jobs=True)
+                self._clear_barge_buffer()
+                self._barge_cut_pending = True
+                self._barge_cut_at = now
+                self._tts_mute_until = now + FOLLOW_UP_SECONDS
+                settings = self.store.settings()
+                if settings.voice_tts_mic_click:
+                    sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
+                self.follow_up_since = now
+                self.follow_up_until = now + FOLLOW_UP_SECONDS
+                self.status.set("Joker interrupted — listening.")
+                self._publish_status("listening", "LISTENING")
+                return
+        cancelled = getattr(self, "_cancelled_jobs", ())
+        has_jobs = any(j[0] not in cancelled for j in getattr(self, "jobs", ()))
+        if (not speaking and not has_jobs) or getattr(self, "_barge_job", None) is not None:
+            return
+        if (not speaking) and (now - getattr(self, "_last_submit_at", 0.0)) < 0.45:
+            return
+        if (now - getattr(self, "_last_barge_peek_at", 0.0)) < BARGE_PEEK_INTERVAL_S:
+            return
+        tail = self._barge_peek_audio(speaking=speaking)
+        if not tail:
+            return
+        self._last_barge_peek_at = now
+        self._barge_job_started_at = now
+        self._barge_job = self.pool.submit(
+            self._peek_barge_text, tail, self.store.settings().voice_model
+        )
+
     def _poll_wake(self) -> None:
         if self.wake_job is not None and self.wake_job.done():
             job = self.wake_job
@@ -818,6 +1250,7 @@ class ChatWindow:
         if self.follow_up_until and now >= self.follow_up_until and not self.wake_pending:
             self.follow_up_since = 0.0
             self.follow_up_until = 0.0
+            self._tts_mute_until = 0.0
             self.status.set(WAKE_READY_STATUS)
         speaking = self.tts_job is not None and not self.tts_job.done()
         if speaking:
@@ -830,45 +1263,71 @@ class ChatWindow:
             if spoken:
                 self._tts_echo_until = now + TTS_ECHO_COOLDOWN_S
         utterances = self.wake.poll()
-        if speaking or now < self._tts_echo_until:
-            # Flush partial mic speech buffered during TTS playback or echo cooldown.
-            self.wake.segmenter = UtteranceSegmenter()
-        else:
-            for utt in utterances:
-                self.wake_pending.append((utt, now))
+        self._poll_barge_peek(now, speaking)
+        in_tts = speaking or now < self._tts_echo_until
+        for utt in utterances:
+            self.wake_pending.append((utt, now, not in_tts))
         if self.wake_job is not None or not self.wake_pending:
             return
-        pcm, captured_at = self.wake_pending.popleft()
-        follow_up = self.follow_up_since <= captured_at < self.follow_up_until
+        pcm, captured_at, allow_follow_up = self.wake_pending.popleft()
+        follow_up = allow_follow_up and (self.follow_up_since <= captured_at < self.follow_up_until)
+        allow_mid_wake = (not allow_follow_up) or getattr(self, "_barge_cut_pending", False)
+        self._barge_cut_pending = False
+        wake_fn = self._transcribe_barge_phrase if allow_mid_wake else self.wake.transcribe
         self.wake_job = self.pool.submit(
-            self.wake.transcribe,
+            wake_fn,
             pcm,
             self.store.settings().voice_model,
             follow_up,
         )
 
     def _wake_result(self, heard: str, command: str | None) -> None:
+        now = time.monotonic()
         if command is None:
+            if heard and _is_barge_interrupt(heard, getattr(self, "_last_spoken_text", "")):
+                self._stop_speaking()
+                self.follow_up_since = now
+                self.follow_up_until = now + FOLLOW_UP_SECONDS
+                self._tts_mute_until = now + FOLLOW_UP_SECONDS
+                self._publish_status("listening", "LISTENING")
+                return
             if heard:
                 self.status.set(f"Heard (no wake word): {heard}")
             return
-        self._barge_in()
+        if command:
+            mid = _extract_barge_wake(command)
+            if mid is not None:
+                command = mid
+        explicit_queue = bool(command) and _extract_explicit_queue_cmd(command) is not None
+        recent_cut = (now - getattr(self, "_barge_cut_at", 0.0)) < 2.5
+        self._barge_in(cancel_jobs=not explicit_queue)
+        self._clear_barge_buffer()
         settings = self.store.settings()
-        if settings.voice_tts_mic_click:
+        if settings.voice_tts_mic_click and not recent_cut:
             sapi_worker.play_mic_click("in", device_name=settings.voice_tts_output_device)
         if not command:
-            now = time.monotonic()
             self.follow_up_since = now
             self.follow_up_until = now + FOLLOW_UP_SECONDS
+            self._tts_mute_until = now + FOLLOW_UP_SECONDS
             self.status.set("Joker is listening: say your command.")
             self._publish_status("listening", "LISTENING")
             return
         self.follow_up_since = 0.0
         self.follow_up_until = 0.0
+        self._tts_mute_until = 0.0
         self._deliver_transcript(command)
 
     def _speak(self, text: str, *, priority: SpeechPriority = "routine") -> None:
+        if getattr(self.speech, "muted", False):
+            return
+        if getattr(getattr(self, "voice", None), "state", "idle") == "listening":
+            return
+        if time.monotonic() < getattr(self, "_tts_mute_until", 0.0):
+            return
+        self.speech.interrupt(clear_queue=True)
+        self._clear_barge_buffer()
         if self.speech.enqueue(text, priority=priority) > 0:
+            self._last_spoken_text = text.lower()
             self._tts_was_speaking = True
             self._publish_status("ok", "SPEAKING")
             self.tts_job = self.tts_pool.submit(self.speech.speak_next)
@@ -883,16 +1342,23 @@ class ChatWindow:
                 snap, label = job.result()
                 self.aircraft_status.set(label)
                 if snap is not None and snap.session:
-                    if (
-                        self._last_sim_session
-                        and snap.session != self._last_sim_session
-                        and not self.jobs
-                        and self.store.messages(self.active)
-                    ):
-                        self.active = self.store.new_chat()
-                        self.native_chat = None
-                        self._refresh()
-                        self._render()
+                    prev_sim = getattr(self, "_last_sim_id", "")
+                    sim_changed = bool(prev_sim and snap.sim != prev_sim)
+                    session_changed = bool(
+                        self._last_sim_session and snap.session != self._last_sim_session
+                    )
+                    if sim_changed or session_changed:
+                        self.hud_overlay.clear_banner()
+                        hud_overlay.clear_hud_files(
+                            self._hud_folders(all_sims=True), self._next_hud_id()
+                        )
+                        self._last_status_wire = ""
+                        if not self.jobs and self.store.messages(self.active):
+                            self.active = self.store.new_chat()
+                            self.native_chat = None
+                            self._refresh()
+                            self._render()
+                    self._last_sim_id = snap.sim
                     self._last_sim_session = snap.session
                 coach_note = world_state.get_coach_controller().pop_notification()
                 if coach_note:
@@ -904,6 +1370,7 @@ class ChatWindow:
                     )
                     if settings.voice_tts_enabled:
                         self._speak(coach_note)
+                self._refresh_voice_hotwords(snap)
                 self._sync_overlay_visibility()
         now = time.monotonic()
         if now < self._next_world_sample_at or self.stop.is_set():
@@ -942,11 +1409,9 @@ class ChatWindow:
         hud_title = _reply_hud_title(text)
         pres = reply_presentation_flow(native_id or self._next_hud_id(), dwell, hud_title, text)
         if native_id or not wrote_native_hud:
-            _write_hud_wire(self.mailbox, pres.hud_wire)
-            if "nuclear_option" in settings.enabled_sims:
-                hud_overlay.write_hud_files(
-                    (hud_overlay.nuclear_option_hud_dir(),), banner_wire=pres.hud_wire
-                )
+            folders = self._hud_folders()
+            if folders:
+                hud_overlay.write_hud_files(folders, banner_wire=pres.hud_wire)
             self._sync_overlay_visibility()
             self.hud_overlay.show_banner(infer_hud_tone(text), hud_title, text, dwell)
             return bool(native_id) or wrote_native_hud
@@ -965,6 +1430,15 @@ class ChatWindow:
                     self.status.set(f"Pending · {self.progress_message}")
                 continue
             self.progress_message = ""
+            cancels = getattr(self, "_job_cancels", None)
+            if cancels is not None:
+                cancels.pop(future, None)
+            cancelled = getattr(self, "_cancelled_jobs", None)
+            if cancelled is not None and future in cancelled:
+                cancelled.discard(future)
+                self._job_mailboxes.pop(future, None)
+                self.jobs.remove(job)
+                continue
             try:
                 text = future.result()
             except Exception as exc:  # UI boundary: display worker failure, keep event loop alive.
@@ -1002,11 +1476,17 @@ class ChatWindow:
         self._poll_auto_cms()
         self._poll_flight_engineer()
         self._poll_completion()
+        last_hb = getattr(self, "_last_status_write_at", None)
+        if last_hb is not None and (time.monotonic() - last_hb) >= HUD_STATUS_HEARTBEAT_S:
+            tone, label = self._last_status_state
+            self._publish_status(tone, label)
         if not self.stop.is_set():
             self.root.after(POLL_INTERVAL_MS, self._poll)
 
     def _drain_queued_voice_and_status(self, settings: ChatSettings) -> None:
-        while not self.jobs and self._queued_voice:
+        cancelled = getattr(self, "_cancelled_jobs", ())
+        active_jobs = [j for j in self.jobs if j[0] not in cancelled]
+        while not active_jobs and self._queued_voice:
             target_chat, next_cmd = self._queued_voice.popleft()
             if target_chat not in self.chat_ids:
                 self.status.set(f"Dropped queued voice command for deleted chat: {next_cmd}")
@@ -1015,7 +1495,7 @@ class ChatWindow:
                 self._publish_hud("thinking", "YOU", next_cmd, ttl=settings.hud_banner_ttl_s)
                 self._submit(target_chat, next_cmd)
             break
-        if not self.jobs and self.voice.state == "idle" and self.voice_job is None:
+        if not active_jobs and self.voice.state == "idle" and self.voice_job is None:
             speaking = self.tts_job is not None and not self.tts_job.done()
             if not speaking and not self.follow_up_until:
                 self._publish_status(
@@ -1023,13 +1503,202 @@ class ChatWindow:
                     "READY" if settings.voice_tts_enabled else "MUTED",
                 )
 
+    def _on_voice_rms(self, rms: float) -> None:
+        self._voice_rms = max(0.0, min(1.0, float(rms)))
+        self._voice_rms_at = _MONOTONIC()
+
+    def _refresh_voice_hotwords(self, snap: WorldSnapshot | None) -> None:
+        set_hw = getattr(self.voice.transcriber, "set_hotwords", None)
+        if snap is None or not callable(set_hw):
+            return
+        gaze_names = (snap.gazed_switch.hint,) if snap.gazed_switch is not None else ()
+        stores = (snap.context.stores,) if snap.context.stores else ()
+        airfields: list[str] = []
+        callsigns: list[str] = []
+        if snap.context.carrier_deck:
+            airfields.append(snap.context.carrier_deck)
+        if "Stations:" in snap.radios_summary:
+            tail = snap.radios_summary.split("Stations:", 1)[1]
+            for chunk in tail.split(";"):
+                st_nm = chunk.strip().split("(", 1)[0].strip()
+                if st_nm:
+                    callsigns.append(st_nm)
+        words = build_live_hotwords(
+            snap.aircraft,
+            airfields=tuple(airfields),
+            callsigns=tuple(callsigns),
+            stores=stores,
+            gaze_names=gaze_names,
+        )
+        set_hw(words)
+
+    def _step_helmet_runtime(self, now: float | None = None) -> None:
+        ts = _MONOTONIC() if now is None else now
+        settings = self.store.settings()
+        snap = world_state.get_world_engine().latest()
+        with self._helmet_lock:
+            if settings.srs_telemetry_enabled:
+                self.srs_listener.start()
+                srs_snap = self.srs_listener.poll()
+                if srs_snap is not None:
+                    world_state.get_world_engine().set_srs_snapshot(srs_snap)
+            else:
+                self.srs_listener.stop()
+            pose = self.camera_udp.poll_latest() or (snap.camera_pose if snap is not None else None)
+            if snap is not None and snap.sim == "dcs":
+                want_seat = self._helmet_seat
+                if pose is not None and len(self._helmet_seat_eyes) > 1:
+                    eye_local = world_to_cockpit_local(pose)[0]
+                    want_seat = cockpit_geometry.detect_active_seat(
+                        eye_local, self._helmet_seat_eyes
+                    )
+                if snap.aircraft != self._helmet_aircraft or want_seat != self._helmet_seat:
+                    self._helmet_aircraft = snap.aircraft
+                    self._helmet_seat = want_seat
+                    self._helmet_seat_eyes = {}
+                    with contextlib.suppress(DcsctlError, OSError):
+                        install = Path(dcs_runtime.find_install().path)
+                        saved = Path(settings.dcs_dir) if settings.dcs_dir.strip() else None
+                        if snap.aircraft.upper().startswith("F-14"):
+                            self._helmet_seat_eyes = {
+                                "pilot": (7.1149, 1.3985, 0.0),
+                                "rio": (5.5962, 1.605, 0.0),
+                            }
+                        self._helmet_geom = cockpit_geometry.load_cockpit_geometry(
+                            install, snap.aircraft, seat=want_seat, saved_games_dir=saved
+                        )
+                        self.head_aim.set_geometry(self._helmet_geom)
+            ha = self.head_aim.step(pose) if pose is not None else None
+            geom = self._helmet_geom
+        world_state.get_world_engine().set_gazed_switch(ha.passive_gaze if ha is not None else None)
+        if ha is not None and geom is not None:
+            in_cockpit = ha.inside_cockpit
+        elif pose is not None and geom is not None:
+            in_cockpit = is_inside_cockpit(pose, geom.cockpit_eye_xyz)
+        elif pose is not None:
+            in_cockpit = is_inside_cockpit(pose, (0.0, 0.0, 0.0), max_dist_m=10.0)
+        else:
+            in_cockpit = False
+        self._apply_helmet_halo(settings, snap, pose, in_cockpit, ts)
+
+    def _apply_helmet_halo(
+        self,
+        settings: ChatSettings,
+        snap: WorldSnapshot | None,
+        pose: object,
+        in_cockpit: bool,
+        ts: float,
+    ) -> None:
+        sim_fg = self.helmet_overlay.is_sim_foreground()
+        voice_active = (
+            self.voice.state == "listening"
+            or (self.follow_up_until > 0.0 and ts < self.follow_up_until)
+            or (ts - self._voice_rms_at < 0.35 and self._voice_rms >= 0.04)
+        )
+        caution_warn = bool(
+            snap is not None
+            and any(
+                k in a
+                for a in snap.cockpit_alerts
+                for k in (
+                    "CAUTION",
+                    "WARN",
+                    "FIRE",
+                    "FUEL LOW",
+                    "JAMMED",
+                    "RWR SAM",
+                    "RWR AI",
+                    "RWR LOCK",
+                    "RWR LAUNCH",
+                    "RWR THREAT",
+                )
+            )
+        )
+        in_sim = bool(
+            snap is not None and snap.assessment.phase != "offline" and not snap.context.paused
+        )
+        raw_vis = compute_halo_visual(
+            HelmetUiInputs(
+                sim_foreground=sim_fg,
+                in_simulation=in_sim,
+                in_cockpit=in_cockpit,
+                menu_open=bool(getattr(pose, "menu_open", False)),
+                missile_launch=bool(
+                    snap is not None and (snap.threat.missile_launch or snap.threat.ir_threat)
+                ),
+                radar_lock=bool(snap is not None and snap.threat.radar_lock),
+                hostile_in_gaze=bool(snap is not None and snap.hostile_in_gaze),
+                caution_warn=caution_warn,
+                voice_active=voice_active,
+                voice_rms=self._voice_rms,
+                now_s=ts,
+                enabled=settings.helmet_halo_enabled,
+            )
+        )
+        prev_ts: float | None = getattr(self, "_halo_last_ts", None)
+        dt_s = 0.0 if prev_ts is None else max(0.0, ts - prev_ts)
+        self._halo_last_ts = ts
+        prev_tr: HaloTransitionState = getattr(self, "_halo_transition", HaloTransitionState())
+        vis, self._halo_transition = step_halo_transition(prev_tr, raw_vis, dt_s, duration_s=0.5)
+        scaled_op = max(0.0, min(1.0, vis.opacity * settings.helmet_halo_opacity))
+        self.helmet_overlay.set_enabled(settings.helmet_halo_enabled)
+        self.helmet_overlay.apply_visual(
+            vis.model_copy(update={"opacity": scaled_op}),
+            target_rect=self.helmet_overlay.last_rect,
+        )
+        self.helmet_overlay.pump_messages()
+
+    def _run_helmet_loop(self) -> None:
+        with contextlib.suppress(OSError):
+            self.camera_udp.start()
+        try:
+            while not self.stop.is_set():
+                with contextlib.suppress(Exception):
+                    self._step_helmet_runtime()
+                self.stop.wait(HELMET_POLL_INTERVAL_S)
+        finally:
+            with contextlib.suppress(Exception):
+                self.helmet_overlay.close()
+
+    def _run_auto_cms_loop(self) -> None:
+        while not self.stop.is_set():
+            with contextlib.suppress(Exception):
+                settings = self.store.settings()
+                if settings.commands_enabled and (
+                    self.mailbox is not None or any(sim != "dcs" for sim in settings.enabled_sims)
+                ):
+                    decision = self.auto_cms.step(settings, self.stop)
+                    if decision is not None:
+                        self._cms_alerts.append(decision)
+                if settings.commands_enabled and self.mailbox is not None:
+                    winchester = check_winchester_weapon_switch(settings, self.stop)
+                    if winchester:
+                        self._winchester_alerts.append(winchester)
+            self.stop.wait(AUTO_CMS_POLL_INTERVAL_S)
+
     def _poll_auto_cms(self) -> None:
+        alerts = getattr(self, "_cms_alerts", None)
+        if alerts:
+            while alerts:
+                self._handle_cms_decision(alerts.popleft())
+        w_alerts = getattr(self, "_winchester_alerts", None)
+        if w_alerts:
+            while w_alerts:
+                _emit_assist_alert(
+                    self,
+                    "JOKER · WEAPONS",
+                    w_alerts.popleft(),
+                    ttl=self.store.settings().hud_banner_ttl_s,
+                )
+        cms_thread = getattr(self, "_cms_thread", None)
+        if cms_thread is not None and cms_thread.is_alive():
+            return
         _poll_assist_job(
             self,
             "cms_job",
             self._handle_cms_decision,
             lambda s: (
-                s.auto_countermeasures
+                s.commands_enabled
                 and (self.mailbox is not None or any(sim != "dcs" for sim in s.enabled_sims))
             ),
             self.auto_cms.step,
@@ -1254,6 +1923,12 @@ class ChatWindow:
             settings.voice_model,
             VOICE_MODELS,
         )
+        voice_stt_backend = add_combo(
+            voice_frame,
+            "Offline STT backend (Sherpa CPU / Faster-Whisper)",
+            settings.voice_stt_backend,
+            STT_BACKENDS,
+        )
         row1 = ttk.Frame(voice_frame)
         row1.pack(fill="x")
         col1a, col1b = ttk.Frame(row1), ttk.Frame(row1)
@@ -1300,8 +1975,52 @@ class ChatWindow:
             "Always-on-top HUD status pill & banner overlay (DCS / BMS / Nuclear Option)",
             settings.hud_overlay_enabled,
         )
+        helmet_halo_enabled = add_check(
+            voice_frame,
+            "Helmet optical gaze halo ring (in-game 3D cockpit only)",
+            settings.helmet_halo_enabled,
+        )
+        ttk.Label(voice_frame, text="Helmet halo opacity scale (0.0 - 1.5)").pack(anchor="w")
+        helmet_halo_opacity = ttk.Scale(
+            voice_frame,
+            from_=0.0,
+            to=1.5,
+            orient="horizontal",
+        )
+        helmet_halo_opacity.set(settings.helmet_halo_opacity)
+        helmet_halo_opacity.pack(fill="x", pady=(0, 4))
+        helmet_head_aim_enabled = add_check(
+            voice_frame,
+            "Helmet 2D TrackIR magnetic cursor snapping (experimental)",
+            settings.helmet_head_aim_enabled,
+        )
+        srs_telemetry_enabled = add_check(
+            voice_frame,
+            "Read-only SRS radio/IFF telemetry (UDP 7082)",
+            settings.srs_telemetry_enabled,
+        )
         assists_frame = ttk.LabelFrame(form, text="Co-pilot assists & optional simulators")
         assists_frame.pack(fill="x", pady=4)
+        row_t6 = ttk.Frame(assists_frame)
+        row_t6.pack(fill="x")
+        col_t6a, col_t6b = ttk.Frame(row_t6), ttk.Frame(row_t6)
+        col_t6a.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        col_t6b.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        hotas_choices = ("", "Joy0:Btn30", "Joy0:Btn29", *JOY_PTT_PRESETS, *PTT_KEYS)
+        smart_lock_button = add_combo(
+            col_t6a,
+            "Smart Lock + Missile HOTAS (blank=off)",
+            settings.smart_lock_button,
+            hotas_choices,
+            state="normal",
+        )
+        smart_unlock_button = add_combo(
+            col_t6b,
+            "Drop Radar Lock HOTAS (blank=off)",
+            settings.smart_unlock_button,
+            hotas_choices,
+            state="normal",
+        )
         auto_countermeasures = add_check(
             assists_frame,
             "Auto countermeasures (chaff/flare on RWR & missile launch, single-player)",
@@ -1311,6 +2030,11 @@ class ChatWindow:
             assists_frame,
             "Flight Engineer assist (warbird cooling, high-AoA & bingo callouts; DCS/BMS)",
             settings.auto_engine_management,
+        )
+        teaching_mode = add_check(
+            assists_frame,
+            "Teaching mode (box 1 switch at a time and wait for you; off = execute immediately)",
+            settings.teaching_mode,
         )
         detected_sims = sim_registry.detect_installed_sims(
             self.mailbox.folder.parent.parent if self.mailbox else None
@@ -1361,11 +2085,13 @@ class ChatWindow:
                 )
                 return
             try:
-                raw_ptt = str(voice_ptt_key.get()).strip()
-                if raw_ptt not in PTT_KEYS and parse_joy_ptt(raw_ptt) is None:
-                    raise ValueError(
-                        f"Unsupported PTT binding '{raw_ptt}'. Use a preset key or Joy0..15:Btn1..32."
-                    )
+                raw_ptt = _validate_hotas_binding("PTT", str(voice_ptt_key.get()))
+                raw_lock_btn = _validate_hotas_binding(
+                    "Smart Lock", str(smart_lock_button.get()), allow_blank=True
+                )
+                raw_unlock_btn = _validate_hotas_binding(
+                    "Drop Lock", str(smart_unlock_button.get()), allow_blank=True
+                )
                 prev = self.store.settings()
                 enabled_sims: list[str] = ["dcs"]
                 if sim_bms.get():
@@ -1383,7 +2109,10 @@ class ChatWindow:
                         "debug_execution": debug_execution.get(),
                         "voice_auto_send": voice_auto_send.get(),
                         "voice_ptt_key": raw_ptt,
+                        "smart_lock_button": raw_lock_btn,
+                        "smart_unlock_button": raw_unlock_btn,
                         "voice_model": voice_model.get(),
+                        "voice_stt_backend": voice_stt_backend.get(),
                         "voice_tts_enabled": voice_tts_enabled.get(),
                         "voice_tts_voice": voice_tts_voice.get(),
                         "voice_tts_radio_filter": voice_tts_radio_filter.get(),
@@ -1394,9 +2123,18 @@ class ChatWindow:
                         "voice_tts_mic_click": voice_tts_mic_click.get(),
                         "hud_banner_ttl_s": int(hud_banner_ttl.get()),
                         "hud_overlay_enabled": hud_overlay_enabled.get(),
+                        "helmet_halo_enabled": helmet_halo_enabled.get(),
+                        "helmet_halo_opacity": (
+                            round(float(raw_op), 2)
+                            if isinstance((raw_op := helmet_halo_opacity.get()), (int, float))
+                            else prev.helmet_halo_opacity
+                        ),
+                        "helmet_head_aim_enabled": helmet_head_aim_enabled.get(),
+                        "srs_telemetry_enabled": srs_telemetry_enabled.get(),
                         "world_ring_window_s": float(world_ring_window.get()),
                         "auto_countermeasures": auto_countermeasures.get(),
                         "auto_engine_management": auto_engine_management.get(),
+                        "teaching_mode": teaching_mode.get(),
                         "confirm_destructive": {v: k for k, v in CONFIRM_MODE_LABELS.items()}.get(
                             confirm_mode.get(), True
                         ),
@@ -1440,6 +2178,20 @@ class ChatWindow:
                 if updated.voice_tts_enabled:
                     self.tts_pool.submit(self.speech.warm)
             self._sync_overlay_visibility()
+            if updated.helmet_head_aim_enabled != prev.helmet_head_aim_enabled:
+                with self._helmet_lock:
+                    self.head_aim.close()
+                    self.head_aim = HeadAimCursorController(
+                        make_win32_platform(clock=_MONOTONIC),
+                        geometry=self._helmet_geom,
+                        config=HeadAimConfig(enabled_on_start=updated.helmet_head_aim_enabled),
+                    )
+            if updated.voice_stt_backend != prev.voice_stt_backend:
+                self.voice.transcriber = create_transcriber(updated.voice_stt_backend)
+                self.wake.transcriber = self.voice.transcriber
+                warm_stt = getattr(self.voice.transcriber, "warm", None)
+                if callable(warm_stt):
+                    self.pool.submit(warm_stt, updated.voice_model)
             world_state.get_world_engine().set_window_s(updated.world_ring_window_s)
             self.speech.set_muted(not updated.voice_tts_enabled)
             self._sync_toggle_labels(updated)
@@ -1458,8 +2210,21 @@ class ChatWindow:
     def _close(self) -> None:
         self.stop.set()
         self._barge_in()
-        hud_overlay.clear_hud_files(self._hud_folders(), self._next_hud_id())
+        hud_overlay.clear_hud_files(self._hud_folders(all_sims=True), self._next_hud_id())
         self.hud_overlay.destroy()
+        helmet_thread = getattr(self, "_helmet_thread", None)
+        if helmet_thread is not None and helmet_thread.is_alive():
+            helmet_thread.join(timeout=1.5)
+        else:
+            with contextlib.suppress(Exception):
+                self.helmet_overlay.close()
+        with self._helmet_lock:
+            with contextlib.suppress(Exception):
+                self.head_aim.close()
+            with contextlib.suppress(Exception):
+                self.camera_udp.close()
+            with contextlib.suppress(Exception):
+                self.srs_listener.stop()
         with contextlib.suppress(Exception):
             self.voice.close()
         self._drop_wake()

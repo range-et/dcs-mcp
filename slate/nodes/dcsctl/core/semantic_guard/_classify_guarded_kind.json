@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/core/semantic_guard/_classify_guarded_kind",
     "state": "passed",
-    "timestamp": 1798430579480,
-    "sourceHash": "sha256:511c20a8fad5e69efb464963df650c6ffd19d586589ed668858a00e23085e033",
+    "timestamp": 1798593864558,
+    "sourceHash": "sha256:e73eb9d19aa2cea46362a23c1e99656a8e8e176516376912f44ce428bb2d78c4",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -30,5 +30,5 @@
     "dcsctl/core/semantic_guard/is_destructive_request"
   ],
   "codeFile": "_classify_guarded_kind.py",
-  "codeHash": "sha256:511c20a8fad5e69efb464963df650c6ffd19d586589ed668858a00e23085e033"
+  "codeHash": "sha256:e73eb9d19aa2cea46362a23c1e99656a8e8e176516376912f44ce428bb2d78c4"
 }

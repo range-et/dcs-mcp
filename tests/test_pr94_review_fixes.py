@@ -32,7 +32,6 @@ from dcsctl.adapters import (
     sim_assistant,
     sim_registry,
     slash_commands,
-    solver_runner,
     tactical,
     trace_store,
     tts,
@@ -40,6 +39,7 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import checklist_runner, combat_profiles, solver_runner
 from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_threat_state
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.clickable import ClickableSwitch, find_clickable_switch
@@ -135,25 +135,42 @@ def test_routing_gate_shortcuts_vector_carrier_and_flight_phase(tmp_path: Path) 
             ctrl_id = step.command_query.removeprefix("sim:nuclear_option:")
             assert plug._find_binding(ctrl_id) is not None
 
-    # "pop the board" must NOT become "pop the boat"
+    # Zero-regex policy: clean_transcript does not apply homophone rewrites
     assert clean_transcript("pop the board") == "pop the board"
-    assert clean_transcript("return to the board") == "return to the boat"
+    assert clean_transcript("return to the board") == "return to the board"
 
-    # H2: arbitrary airfields, spaced waypoints, and carrier target preservation
-    assert match_local_shortcut("vector to Kutaisi") == ("vector", "kutaisi")
-    assert match_local_shortcut("vector to WP 2") == ("vector", "wp2")
-    assert match_local_shortcut("vector to carrier") == ("vector", "carrier")
-    assert match_local_shortcut("vector") == ("", "")
+    # Zero-regex routing: speech always goes directly to cloud LLM when configured.
+    assert match_local_shortcut("vector to Kutaisi") == ("", "")
+    assert match_local_shortcut("vector to WP 2") == ("", "")
+    assert match_local_shortcut("vector to carrier") == ("", "")
 
-    # H1: question/negated checklist routing guards
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
-    assert decide_route("can we skip this step?", True, True, rctx).target == "cloud"
-    assert decide_route("should I cancel the checklist?", True, True, rctx).target == "cloud"
-    assert decide_route("don't cancel the checklist", True, True, rctx).target == "cloud"
-    assert decide_route("stop the checklist", True, True, rctx).local_mode == "checklist"
-    d_how = decide_route("how do I cold start?", True, True, rctx)
-    assert d_how.local_mode == "checklist"
-    assert d_how.shortcut_hint == "start|cold_start|coach"
+    for phrase in (
+        "can we skip this step?",
+        "should I cancel the checklist?",
+        "don't cancel the checklist",
+        "stop the checklist",
+        "how do I cold start?",
+    ):
+        dec = decide_route(phrase, True, True, rctx)
+        assert dec.target == "cloud"
+        assert dec.reason == "cloud_direct"
+
+    # Real DCS SHIP/AIRDROME category resolution: carrier named 'STN' resolves for 'boat'/'carrier'.
+    snap_cat = TacticalSnapshot(
+        session="s-cat",
+        model_time_s=10.0,
+        own_coalition=2,
+        airbases=(
+            TacticalAirbase(name="STN", coalition=2, x=20000.0, y=0.0, z=0.0, category="SHIP"),
+            TacticalAirbase(
+                name="Batumi", coalition=2, x=5000.0, y=0.0, z=0.0, category="AIRDROME"
+            ),
+        ),
+    )
+    assert _pick_vector_target(snap_cat, "boat", 0.0, 0.0)[0] == "STN"  # type: ignore[index]
+    assert _pick_vector_target(snap_cat, "stennis", 0.0, 0.0)[0] == "STN"  # type: ignore[index]
+    assert _pick_vector_target(snap_cat, "airbase", 0.0, 0.0)[0] == "Batumi"  # type: ignore[index]
 
     # Sukhumi routes to airbase; 'carrier' prefers carrier over closer land airbase
     snap = TacticalSnapshot(
@@ -274,27 +291,6 @@ def test_ops_tool_guards_and_semantic_step_picker(
                 {"aircraft": "MiG-29A", "distance_nm": bad_dist},
                 threading.Event(),
             )
-    for act, ut in (
-        ("do_it", "do not do it"),
-        ("next", "should we go to the next step?"),
-        ("skip", "can we skip this step?"),
-        ("cancel", "should I cancel the checklist?"),
-        ("cancel", "don't cancel the checklist"),
-    ):
-        with pytest.raises(ValueError, match="question or negated"):
-            sim_assistant._ops_tool(
-                store, s_dir, "coach_procedure", {"action": act}, threading.Event(), "c", ut
-            )
-    with pytest.raises(ValueError, match="question or negated"):
-        sim_assistant._ops_tool(
-            store,
-            s_dir,
-            "highlight_switch",
-            {"query": "Master Arm"},
-            threading.Event(),
-            "c",
-            "don't highlight master arm",
-        )
     monkeypatch.setattr(flight_engineer, "handle_checklist_tool", lambda *_a: "Cancelled.")
     out_cancel, _ = sim_assistant._ops_tool(
         store,
@@ -332,7 +328,7 @@ def test_ops_tool_guards_and_semantic_step_picker(
     )
     monkeypatch.setattr(dcs_tools, "commands", lambda _p, _ac: [fake_down])
     monkeypatch.setattr(dcs_tools, "rank_commands", lambda pool, _q: list(pool))
-    assert flight_engineer._pick_dcs_step_tool(tmp_path, "FA-18C_hornet", "Landing Gear Up") == (
+    assert combat_profiles._pick_dcs_step_tool(tmp_path, "FA-18C_hornet", "Landing Gear Up") == (
         None,
         False,
     )
@@ -500,7 +496,7 @@ def test_sapi_close_radar_grid_and_checklist_cancel(
     stopped = threading.Event()
     stopped.set()
     with pytest.raises(InterruptedError, match="Command cancelled"):
-        flight_engineer.execute_checklist_auto(settings, coach, stopped)
+        checklist_runner.execute_checklist_auto(settings, coach, stopped)
 
     # M1: solver_runner forwards target_index & elev_pulses to handle_checklist_tool
     assert solver_runner._read_dcs_lock_state(tmp_path, "F-16C_50", "s1") is False
@@ -539,7 +535,7 @@ def test_sapi_close_radar_grid_and_checklist_cancel(
         seen_args.append(dict(args))
         return "Executed"
 
-    monkeypatch.setattr(flight_engineer, "handle_checklist_tool", _record_checklist)
+    monkeypatch.setattr(checklist_runner, "handle_checklist_tool", _record_checklist)
     seq_post = iter([{"LS_LOCK": 0}, {"LS_LOCK": 1}])
     monkeypatch.setattr(
         world_state.get_world_engine(), "read_dcs_bios_values", lambda *_a: next(seq_post)
@@ -719,7 +715,7 @@ def test_round3_coach_safety_and_cas_cleanup(
     monkeypatch.setattr(highlight, "auto_box_control", _rec_box)
     world_state.reset_coach_controller()
     ro_settings = ChatSettings(dcs_dir="", cockpit_commands=False, enabled_sims=("dcs", "bms"))
-    out = flight_engineer.handle_checklist_tool(
+    out = checklist_runner.handle_checklist_tool(
         ro_settings,
         {
             "action": "start",
@@ -731,12 +727,12 @@ def test_round3_coach_safety_and_cas_cleanup(
     )
     assert "Step 1/" in out
     assert hl_calls == []
-    assert flight_engineer.handle_checklist_tool(
+    assert checklist_runner.handle_checklist_tool(
         ro_settings, {"action": "cancel"}, threading.Event()
     )
     assert hl_calls == []
     with pytest.raises(ValueError, match="DCS Saved Games folder"):
-        flight_engineer.handle_checklist_tool(
+        checklist_runner.handle_checklist_tool(
             ChatSettings(dcs_dir="", cockpit_commands=True, enabled_sims=("dcs",)),
             {
                 "action": "start",
@@ -874,8 +870,8 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     sw._speaking_direct = False
     sw.cancel()
 
-    # MEDIUM #5 & #6: airport->home, nearest tanker/friendly->cloud, dont/not/belay blocked
-    assert match_local_shortcut("where is the nearest airport?") == ("vector", "home")
+    # MEDIUM #5 & #6: zero-regex speech routing; dont/not/belay blocked by semantic guard
+    assert match_local_shortcut("where is the nearest airport?") == ("", "")
     assert match_local_shortcut("where is the nearest tanker?") == ("", "")
     assert match_local_shortcut("where is the closest friendly?") == ("", "")
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
@@ -888,17 +884,6 @@ def test_round3_routing_tree_tactical_step_tool_and_sapi_cancel(
     store = ChatStore(tmp_path)
     s_dir = ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True)
     store.save_settings(s_dir)
-    for phrase in ("dont cancel the checklist", "better not cancel the checklist"):
-        with pytest.raises(ValueError, match="question or negated"):
-            sim_assistant._ops_tool(
-                store,
-                s_dir,
-                "coach_procedure",
-                {"action": "cancel"},
-                threading.Event(),
-                "c",
-                phrase,
-            )
 
     # MEDIUM #7: browse_command_tree falls back to live BMS when aircraft matches & DCS is offline
     monkeypatch.setattr(
@@ -1027,7 +1012,7 @@ def test_round4_waypoints_salute_highlight_slash_and_low_guards(
         ),
     )
     with pytest.raises(ValueError, match="RPM >= 90%"):
-        flight_engineer.execute_checklist_auto(
+        checklist_runner.execute_checklist_auto(
             ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
             salute_only,
             threading.Event(),
@@ -1080,16 +1065,6 @@ def test_round4_detected_module_curly_apostrophe_and_nan_alt(
     )
     rctx = RouteContext(aircraft="FA-18C_hornet", candidates=("- d1: Master Arm",))
     assert decide_route("don\u2019t cancel coach", True, True, rctx).target == "cloud"
-    with pytest.raises(ValueError, match="question or negated"):
-        sim_assistant._ops_tool(
-            store,
-            s_bms,
-            "coach_procedure",
-            {"action": "cancel"},
-            threading.Event(),
-            "c",
-            "don\u2019t cancel coach",
-        )
     monkeypatch.setattr(
         dcs_runtime,
         "fresh_bridge_status",
@@ -1101,7 +1076,7 @@ def test_round4_detected_module_curly_apostrophe_and_nan_alt(
         "_load_fresh_tactical_snapshot",
         lambda _p, _st: (wp_snap, 0.0, 0.0, 0.0),
     )
-    plan = flight_engineer._read_dcs_radar_plan(tmp_path, 0)
+    plan = combat_profiles._read_dcs_radar_plan(tmp_path, 0)
     assert plan is not None
     assert plan["count"] == 0
 
@@ -1168,7 +1143,7 @@ def test_round5_polite_negation_ir_threats_mcp_salute_and_waypoints(
     assert hornet_launch is not None
     salute_only = hornet_launch.model_copy(update={"current_index": len(hornet_launch.steps) - 1})
     with pytest.raises(ValueError, match="RPM >= 90%"):
-        flight_engineer.execute_checklist_auto(
+        checklist_runner.execute_checklist_auto(
             ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
             salute_only,
             threading.Event(),
@@ -1180,8 +1155,8 @@ def test_round5_polite_negation_ir_threats_mcp_salute_and_waypoints(
         "active_optional_sim",
         lambda _sims: (None, FlightContext(sim="nuclear_option", gear_down=True), ThreatState()),
     )
-    monkeypatch.setattr(flight_engineer, "_execute_checklist_step", lambda *_a, **_k: "Done")
-    out_no = flight_engineer.execute_checklist_auto(
+    monkeypatch.setattr(checklist_runner, "_execute_checklist_step", lambda *_a, **_k: "Done")
+    out_no = checklist_runner.execute_checklist_auto(
         ChatSettings(dcs_dir="", cockpit_commands=True, enabled_sims=("nuclear_option",)),
         no_sess,
         threading.Event(),
@@ -1190,7 +1165,7 @@ def test_round5_polite_negation_ir_threats_mcp_salute_and_waypoints(
     assert "Executed checklist" in out_no
     monkeypatch.setattr(sim_registry, "active_optional_sim", lambda _sims: None)
     assert (
-        flight_engineer._resolve_checklist_context(
+        checklist_runner._resolve_checklist_context(
             ChatSettings(dcs_dir="", enabled_sims=("nuclear_option",)),
             no_sess,
             "nuclear_option",
@@ -1247,7 +1222,7 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     ):
         assert match_local_shortcut(phrase) == ("", "")
         assert decide_route(phrase, True, True, rctx).local_mode != "checklist"
-    assert match_local_shortcut("lock him up") == ("checklist", "start|aa_lock|auto")
+    assert match_local_shortcut("lock him up") == ("", "")
 
     # HIGH #2: _resolve_checklist_context & _skip_satisfied_steps prefer live fresh status
     stale_snap = world_state.WorldSnapshot(
@@ -1263,7 +1238,7 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     assert hornet_launch is not None
     salute_only = hornet_launch.model_copy(update={"current_index": len(hornet_launch.steps) - 1})
     with pytest.raises(ValueError, match="RPM >= 90%"):
-        flight_engineer.execute_checklist_auto(
+        checklist_runner.execute_checklist_auto(
             ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
             salute_only,
             threading.Event(),
@@ -1271,7 +1246,7 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     # Matching WorldEngine fallback is used only when fresh_bridge_status is unavailable
     monkeypatch.setattr(dcs_runtime, "fresh_bridge_status", lambda *_a: None)
     assert (
-        flight_engineer._resolve_checklist_context(
+        checklist_runner._resolve_checklist_context(
             ChatSettings(dcs_dir=str(tmp_path)), hornet_launch, "dcs", tmp_path
         )
         == stale_snap.context
@@ -1284,7 +1259,7 @@ def test_round6_unlock_hijack_live_context_dcs_ir_tokens_neg_vector_and_bms_arm(
     empty_sess = build_coach_session("FA-18C_hornet", "aa_lock", "", mode="coach")
     assert empty_sess is not None
     assert (
-        flight_engineer._resolve_checklist_context(
+        checklist_runner._resolve_checklist_context(
             ChatSettings(dcs_dir=str(tmp_path)), empty_sess, "dcs", tmp_path
         )
         is None
@@ -1446,7 +1421,7 @@ def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
     monkeypatch.setattr(highlight, "auto_box_control", lambda *_a, **_k: "")
     hornet_to = build_coach_session("FA-18C_hornet", "takeoff", "s1", mode="auto")
     assert hornet_to is not None
-    to_out = flight_engineer.execute_checklist_auto(
+    to_out = checklist_runner.execute_checklist_auto(
         ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True), hornet_to, threading.Event()
     )
     assert sent_steps == [("FLAP_SW", 1)]
@@ -1460,12 +1435,12 @@ def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
         lambda *_a: {"aircraft": "F-14A-135-GR", "session": "s1"},
     )
     cfg = ChatSettings(dcs_dir=str(tmp_path), enabled_sims=("dcs", "nuclear_option"))
-    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "F-14"}, pin_live=True) == (
+    assert combat_profiles._resolve_active_target(cfg, {"aircraft": "F-14"}, pin_live=True) == (
         "dcs",
         "F-14A-135-GR",
         "s1",
     )
-    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "F-16"}, pin_live=False) == (
+    assert combat_profiles._resolve_active_target(cfg, {"aircraft": "F-16"}, pin_live=False) == (
         "dcs",
         "F-16C_50",
         "s1",
@@ -1481,13 +1456,13 @@ def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
             ThreatState(),
         ),
     )
-    assert flight_engineer._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=True) == (
+    assert combat_profiles._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=True) == (
         "nuclear_option",
         "FS-12 Revoker",
         "no-1",
     )
     assert (
-        flight_engineer._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=False)[0]
+        combat_profiles._resolve_active_target(cfg, {"aircraft": "Revoker"}, pin_live=False)[0]
         == "nuclear_option"
     )
 
@@ -1524,7 +1499,7 @@ def test_round7_takeoff_ground_pin_live_f14_peek_and_sim_session(
     bms_old = build_coach_session("F-16C_50", "landing", "bms-1", mode="auto", sim="bms")
     assert bms_old is not None
     assert (
-        flight_engineer._resolve_checklist_context(
+        checklist_runner._resolve_checklist_context(
             ChatSettings(dcs_dir="", enabled_sims=("bms",)), bms_old, "bms", None
         )
         is None
@@ -1551,15 +1526,18 @@ def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
         lambda *_a: {"aircraft": "F-14A-135-GR", "session": "s1"},
     )
     cfg = ChatSettings(
-        dcs_dir=str(tmp_path), cockpit_commands=True, enabled_sims=("dcs", "nuclear_option")
+        dcs_dir=str(tmp_path),
+        cockpit_commands=True,
+        teaching_mode=True,
+        enabled_sims=("dcs", "nuclear_option"),
     )
-    flight_engineer.handle_checklist_tool(
+    checklist_runner.handle_checklist_tool(
         cfg, {"action": "start", "procedure": "aa_lock", "aircraft": "F-14"}, threading.Event()
     )
     active_f14 = ctrl.active()
     assert active_f14 is not None
     assert active_f14.aircraft == "F-14A-135-GR"
-    listed = flight_engineer.handle_checklist_tool(
+    listed = checklist_runner.handle_checklist_tool(
         cfg, {"action": "list", "aircraft": "F-16"}, threading.Event()
     )
     assert "F-16C_50" in listed
@@ -1574,7 +1552,7 @@ def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
             ThreatState(),
         ),
     )
-    flight_engineer.handle_checklist_tool(
+    checklist_runner.handle_checklist_tool(
         cfg, {"action": "start", "procedure": "aa_lock", "aircraft": "Revoker"}, threading.Event()
     )
     active_no = ctrl.active()
@@ -1642,7 +1620,7 @@ def test_round8_coach_pin_possessive_unlock_ground_threat_and_bios_acft_guard(
     hornet_to = build_coach_session("FA-18C_hornet", "takeoff", "s1", mode="auto")
     assert hornet_to is not None
     assert (
-        flight_engineer._precheck_step(
+        checklist_runner._precheck_step(
             hornet_to, hornet_to.steps[2], {"FLAP_SW": 2}, FlightContext(airborne=False)
         )
         == "Flaps AUTO (after liftoff)"
@@ -1732,7 +1710,7 @@ def test_round9_f14_bms_routing_cancel_ground_threats_p51_and_do_it_guard(
         "fresh_bridge_status",
         lambda *_a: {"aircraft": "FA-18C_hornet", "session": "dcs-9"},
     )
-    out = flight_engineer.handle_checklist_tool(
+    out = checklist_runner.handle_checklist_tool(
         ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=True),
         {"action": "do_it"},
         threading.Event(),
@@ -1807,7 +1785,7 @@ def test_round10_dual_airborne_clickable_safety_a4e_f16_jfs_and_do_it_hl(
         "fresh_bridge_status",
         lambda *_a: {"aircraft": "FA-18C_hornet", "session": "s-new"},
     )
-    out = flight_engineer.handle_checklist_tool(
+    out = checklist_runner.handle_checklist_tool(
         ChatSettings(dcs_dir=str(tmp_path), cockpit_commands=False),
         {"action": "do_it"},
         threading.Event(),

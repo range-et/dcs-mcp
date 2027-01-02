@@ -4,8 +4,31 @@
   "classOwner": "dcsctl/adapters/voice/VoiceController",
   "intent": "Release PTT state and stop any active microphone stream on shutdown.",
   "contract": "Deterministic typed method close on VoiceController.",
+  "check": [
+    "def test_voice_controller_close():",
+    "    closed = []",
+    "    class _Cap:",
+    "        def start(self): pass",
+    "        def stop(self): return b''",
+    "        def close(self): closed.append(True)",
+    "    vc = VoiceController(capture=_Cap())",
+    "    vc.close()",
+    "    assert closed == [True]"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/VoiceController/close",
+    "state": "passed",
+    "timestamp": 1798596065212,
+    "sourceHash": "sha256:ddb101e84a5400bb06426f015b5a3ca244a9cad3e5b9d6bb1a8a4ddcd2f75c1a",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 5,
   "codeFile": "close.py",
-  "codeHash": "sha256:6b104ac0561fada9de077b013fd934b0cb38f585683ac4ba34c259ad385432c6"
+  "codeHash": "sha256:ddb101e84a5400bb06426f015b5a3ca244a9cad3e5b9d6bb1a8a4ddcd2f75c1a"
 }

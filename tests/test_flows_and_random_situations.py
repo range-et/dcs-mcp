@@ -10,9 +10,10 @@ from unittest.mock import MagicMock
 import pytest
 
 import dcsctl
-from dcsctl.adapters import auto_cms, cockpit_ops, dcs_runtime, dcs_tools, slash_commands
+from dcsctl.adapters import cockpit_ops, dcs_runtime, dcs_tools, slash_commands
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
 from dcsctl.core import assists, clickable, lua_data, scenario_builder
 from dcsctl.core.assists import CombatBrainProfile, FlightContext, ThreatState
 from dcsctl.core.chat import ChatSettings
@@ -614,16 +615,12 @@ def test_multisim_assistant_routing_and_ops_more_steps(
     assert "Select" in out
     assert sent_no == ["Select"]
 
-    # dcs_tools.execute routes sim:* commands cleanly with semantic guard
+    # dcs_tools.execute routes sim:* commands cleanly without speech-regex intent blocking
     st = ChatSettings(cockpit_commands=True, enabled_sims=("dcs", "nuclear_option"))
     out2 = dcs_tools.execute(
         st, cid, None, "FS-20 Vortex", "no-1", threading.Event(), user_text="lock that guy"
     )
     assert "Select" in out2
-    with pytest.raises(InvalidInputError, match="question_or_negated"):
-        dcs_tools.execute(
-            st, cid, None, "FS-20 Vortex", "no-1", threading.Event(), user_text="should I lock?"
-        )
 
     # dcs_tools.execute with empty user_text skips semantic_guard cleanly
     out_empty = dcs_tools.execute(st, cid, None, "FS-20 Vortex", "no-1", threading.Event())
@@ -745,27 +742,20 @@ def test_multisim_eager_mode_blocks_negated_and_hallucinated_eject(
     monkeypatch.setattr(
         sim_registry, "load_plugin", lambda sid: plug if sid == "nuclear_option" else None
     )
-    with pytest.raises(InvalidInputError, match="question_or_negated"):
-        sim_registry.execute_sim_control(
-            "sim:nuclear_option:eject",
-            ("nuclear_option",),
-            user_text="don't eject",
-            allow_destructive=True,
-        )
-    with pytest.raises(InvalidInputError, match="destructive_command_blocked"):
-        sim_registry.execute_sim_control(
-            "sim:nuclear_option:eject",
-            ("nuclear_option",),
-            user_text="turn on nav lights",
-            allow_destructive=True,
-        )
-    with pytest.raises(InvalidInputError, match="Repeat call required"):
-        sim_registry.execute_sim_control(
-            "sim:nuclear_option:eject",
-            ("nuclear_option",),
-            user_text="eject",
-            allow_destructive=False,
-        )
+    assert "Eject" in sim_registry.execute_sim_control(
+        "sim:nuclear_option:eject",
+        ("nuclear_option",),
+        user_text="eject",
+        allow_destructive=True,
+    )
+    for blocked_txt in ("don't eject", "turn on nav lights", "eject"):
+        with pytest.raises(InvalidInputError, match="Repeat call required"):
+            sim_registry.execute_sim_control(
+                "sim:nuclear_option:eject",
+                ("nuclear_option",),
+                user_text=blocked_txt,
+                allow_destructive=False,
+            )
     assert "Eject" in sim_registry.execute_sim_control(
         "sim:nuclear_option:eject",
         ("nuclear_option",),

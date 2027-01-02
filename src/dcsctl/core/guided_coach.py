@@ -117,6 +117,7 @@ COACH_PROCEDURES: dict[str, dict[str, _ProcSpec]] = {
             (
                 {"title": "Master Mode A/A", "instruction": "Press the A/A Master Mode button (left of HUD).", "control_query": "Master Mode Button - A/A", "command_query": "Master Mode Button - A/A", "bios_field": "MASTER_MODE_AA_LT", "bios_target": "1", "keybind": "1"},
                 {"title": "Master Arm ARM", "instruction": "Flip Master Arm UP to ARM (left eyebrow panel).", "control_query": "Master Arm Switch", "command_query": "Master Arm Switch - ARM", "bios_field": "MASTER_ARM_SW", "bios_target": "1"},
+                {"title": "Select AMRAAM", "instruction": "Select AIM-120 AMRAAM on Weapon Select.", "command_query": "Select AMRAAM", "optional": "1"},
                 {"title": "HMD Brightness ON", "instruction": "Rotate HMD OFF/BRT clockwise for helmet symbology.", "control_query": "HMD OFF/BRT Knob", "command_query": "HMD OFF/BRT Knob", "command_value": "45000", "bios_field": "HMD_OFF_BRT", "bios_target": ">0", "optional": "1"},
                 {"title": "Slew Radar Antenna Elevation", "instruction": "Slew radar antenna elevation toward bandit altitude band.", "command_query": "Radar Elevation Control", "command_value": "auto_elev", "optional": "1"},
                 {"title": "Right DDI SOI & AACQ Lock", "instruction": "Bump Sensor Control Switch Right to make RDR ATTK SOI and trigger AACQ lock.", "command_query": "Sensor Control Switch - Right", "repeat_count": "2", "bios_field": "LS_LOCK", "bios_target": "1", "keybind": "Sensor Control Switch - Right"},
@@ -791,8 +792,8 @@ def advance_coach_session(coach: CoachSession) -> CoachSession:
 
 
 # slate: nodes/dcsctl/core/guided_coach/format_coach_prompt
-# intent: Format the active step of a CoachSession into a crisp 1-sentence HUD/TTS RIO instruction including click-to-proceed or auto-override ('do it') hint.
-# contract: STRICT JPL-60 <= 16 lines, ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! CoachSession and CoachStep are ALREADY in scope — NEVER import them! Format EVERY if-return across 2 lines (NO E701!). Signature: def format_coach_prompt(coach: CoachSession, boxed_element: str = '') -> str:. If coach.completed or coach.current_index >= len(coach.steps): return f'Checklist complete: {coach.title}.'. step = coach.steps[coach.current_index]; total = len(coach.steps); num = coach.current_index + 1; tag = f' [3D boxed: {boxed_element}]' if boxed_element else (f' [keybind: {step.keybind}]' if step.keybind else ''); tail = ' Click it to continue, or say do it / skip.' if (step.bios_field or step.flight_check) else ' Say next or do it.'; return f'Step {num}/{total} ({step.title}){tag}: {step.instruction}{tail}'. Unit Check ONLY (ZERO imports): def test_fcp(): s = CoachSession(procedure_id='aa', title='AA', aircraft='FA-18C_hornet', completed=True); assert format_coach_prompt(s) == 'Checklist complete: AA.'
+# intent: Format the active step of a CoachSession into a crisp 1-sentence HUD/TTS RIO instruction for Teaching Mode.
+# contract: STRICT JPL-60 <= 16 lines, ZERO blank lines, ZERO import statements in BOTH Implementation and Unit Check! CoachSession and CoachStep are ALREADY in scope — NEVER import them! Format EVERY if-return across 2 lines (NO E701!). Signature: def format_coach_prompt(coach: CoachSession, boxed_element: str = '') -> str:. If coach.completed or coach.current_index >= len(coach.steps): return f'Checklist complete: {coach.title}.'. step = coach.steps[coach.current_index]; total = len(coach.steps); num = coach.current_index + 1; tag = f' [3D boxed: {boxed_element}]' if boxed_element else (f' [keybind: {step.keybind}]' if step.keybind else ''); tail = ' Click it to continue, or say next / skip.' if (step.bios_field or step.flight_check) else ' Say next or skip.'; return f'Step {num}/{total} ({step.title}){tag}: {step.instruction}{tail}'. Unit Check ONLY (ZERO imports): def test_fcp(): s = CoachSession(procedure_id='aa', title='AA', aircraft='FA-18C_hornet', completed=True); assert format_coach_prompt(s) == 'Checklist complete: AA.'
 def format_coach_prompt(coach: CoachSession, boxed_element: str = "") -> str:
     if coach.completed or coach.current_index >= len(coach.steps):
         return f'Checklist complete: {coach.title}.'
@@ -802,9 +803,9 @@ def format_coach_prompt(coach: CoachSession, boxed_element: str = "") -> str:
     tag = f' [3D boxed: {boxed_element}]' if boxed_element else (
         f' [keybind: {step.keybind}]' if step.keybind else ''
     )
-    tail = ' Click it to continue, or say do it / skip.' if (
+    tail = ' Click it to continue, or say next / skip.' if (
         step.bios_field or step.flight_check
-    ) else ' Say next or do it.'
+    ) else ' Say next or skip.'
     return f'Step {num}/{total} ({step.title}){tag}: {step.instruction}{tail}'
 
 

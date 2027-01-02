@@ -1,0 +1,14 @@
+{
+  "slate": 3,
+  "name": "CameraPose",
+  "kind": "class",
+  "intent": "Immutable DCS world camera position, orientation basis, ownship pose, and viewport metadata.",
+  "contract": "Immutable StrictModel for CameraPose.",
+  "locked": false,
+  "order": 1,
+  "uses": [
+    "dcsctl/core/models/StrictModel"
+  ],
+  "codeFile": "CameraPose.py",
+  "codeHash": "sha256:ee09548b72d24d6dc99b311ea3e25783d42eecbd3a7e3a95c77c478435233b0e"
+}

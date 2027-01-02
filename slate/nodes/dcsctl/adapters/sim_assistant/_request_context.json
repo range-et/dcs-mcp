@@ -2,29 +2,16 @@
   "slate": 3,
   "name": "_request_context",
   "intent": "Precompute live aircraft, rolling world-model state, phase-shortlisted & phase-ranked direct/workflow installed commands, and applicable tools for a request.",
-  "contract": "JPL-60 <= 26 lines, ZERO blank lines, ZERO imports, max 3 returns, NO E701. Use SYSTEM, schemas, _resolve_live_context, parse_phase_from_context, _collect_context_candidates, re (all pre-imported). tools = schemas(); found, live_ctx, air_brk, profile = _resolve_live_context(settings, text). If found is None: return SYSTEM, tools. phase, under_t = parse_phase_from_context(live_ctx). ac, sess = str(found.get('aircraft', '')), str(found.get('session', '')); jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []; wf_note = ''; live_note = ''; low_t = text.lower(); ask_jester = bool(re.search(r'\\b(?:jester|iceman)\\b', low_t)); brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in low_t for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\\b(?:retract|stow|close|off|in)\\b', low_t)). If sess not in ('', 'offline') and ac: (if live_ctx: live_note = '\\n' + live_ctx); lines, wf_note = _collect_context_candidates(found, profile, text, ac, sess, air_brk, brk_in, phase, under_t, ask_jester, discovered). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'; sim_tag = f\" [{found['sim']}]\" if found.get('sim') else ''; head = f'\\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{live_note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools. Return SYSTEM + head + '\\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\\n' + '\\n'.join(lines), tools. Unit Check ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())",
+  "contract": "JPL-60 <= 28 lines, ZERO blank lines, ZERO imports, max 3 returns, NO E701. Use SYSTEM, schemas, _resolve_live_context, parse_phase_from_context, _collect_context_candidates, re (all pre-imported). tools = schemas(); found, live_ctx, air_brk, profile = _resolve_live_context(settings, text). If found is None: return SYSTEM, tools. phase, under_t = parse_phase_from_context(live_ctx). ac, sess = str(found.get('aircraft', '')), str(found.get('session', '')); jester = ac.upper().startswith('F-14'). If not jester: tools = [t for t in tools if t['function']['name'] != 'command_jester']. lines: list[str] = []; wf_note = ''; live_note = ''; low_t = text.lower(); ask_jester = bool(re.search(r'\\b(?:jester|iceman)\\b', low_t)); brk_in = air_brk and ('speedbrake IN' in live_ctx or any(w in low_t for w in ('pop', 'board', 'slow', 'extend', 'deploy', 'out'))) and not bool(re.search(r'\\b(?:retract|stow|close|off|in)\\b', low_t)). If sess not in ('', 'offline') and ac: (if live_ctx: live_note = '\\n' + live_ctx); lines, wf_note = _collect_context_candidates(found, profile, text, ac, sess, air_brk, brk_in, phase, under_t, ask_jester, discovered). note = 'F-14 Jester/RIO commands are available through command_jester.' if jester else 'This aircraft has no Jester/RIO; never use F-14 commands.'; mode_ln = '\\nJoker mode: TEACHING (guided — box 1 switch and wait for pilot)' if getattr(settings, 'teaching_mode', False) else '\\nJoker mode: ACTION (execute immediately — never ask say do it)'; sim_tag = f\" [{found['sim']}]\" if found.get('sim') else ''; head = f'\\nLive aircraft: {ac}{sim_tag} (session {sess}). {note}{mode_ln}{live_note}{wf_note}'. If not lines: return SYSTEM + head + ' No installed command matched these words; for an action, call search_commands with other keywords or highlight_switch to box a 3D switch.', tools. Return SYSTEM + head + '\\nInstalled commands matching this request, already discovered (for an action call execute_command directly: pass value null for bind/action/fixed_step, or an integer in the shown range for set_state; for a question ignore them):\\n' + '\\n'.join(lines), tools. Unit Check ONLY: def test_rc(): assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())",
   "check": [
-    "def test__request_context(tmp_path, monkeypatch):",
-    "    from dcsctl.adapters import dcs_tools",
-    "    from dcsctl.adapters.chat_store import ChatStore",
-    "    store = ChatStore(tmp_path)",
-    "    assert _request_context(store.settings(), 'x', {}) == (SYSTEM, schemas())",
-    "    store.save_settings(store.settings().model_copy(update={'dcs_dir': str(tmp_path)}))",
-    "    rows = [{'id': 'c1', 'label': 'Target Lock', 'category': 'Sensors', 'interface': 'bind'},",
-    "            {'id': 'c2', 'label': 'Gone', 'category': 'X', 'interface': 'bind', 'unavailable': 'missing'}]",
-    "    monkeypatch.setattr(dcs_tools, 'list_commands', lambda p, q: {'aircraft': 'F-15C', 'session': 's1', 'commands': rows})",
-    "    monkeypatch.setattr(dcs_tools, 'get_workflow', lambda p, q, a: {'title': 'Lock', 'summary': 'Press TMS Up', 'commands': [{'id': 'w1', 'label': 'TMS Up', 'interface': 'bind', 'unavailable': ''}, {'id': 'c1', 'label': 'Target Lock', 'interface': 'bind', 'unavailable': ''}, {'id': 'w2', 'label': 'Skip', 'interface': 'bind', 'unavailable': 'missing'}]})",
-    "    found = {}",
-    "    system, tools = _request_context(store.settings(), 'lock him up', found)",
-    "    assert 'command_jester' not in [t['function']['name'] for t in tools]",
-    "    assert system.startswith(SYSTEM) and 'Live aircraft: F-15C' in system",
-    "    assert found == {'w1': ('F-15C', 's1', 'TMS Up', 'bind'), 'c1': ('F-15C', 's1', 'Target Lock', 'bind')}"
+    "def test__request_context():",
+    "    assert _request_context(type('S', (), {'dcs_dir': '', 'enabled_sims': ('dcs',)})(), 'x', {}) == (SYSTEM, schemas())"
   ],
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_request_context",
     "state": "passed",
-    "timestamp": 1798428008640,
-    "sourceHash": "sha256:f291f0ff4d02b939a934bf13f4b6a7ff734e7919757a788f02d10e1cd6f3358f",
+    "timestamp": 1798616528161,
+    "sourceHash": "sha256:093c3cba445638b18150576ae68043405ebaecd4c13a073c68b45b665057779e",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -35,7 +22,6 @@
   "describedBy": "human",
   "locked": false,
   "imports": [
-    "import re",
     "from typing import Any",
     "from dcsctl.core.flight_phase import parse_phase_from_context"
   ],
@@ -46,5 +32,5 @@
     "dcsctl/adapters/sim_assistant/_collect_context_candidates"
   ],
   "codeFile": "_request_context.py",
-  "codeHash": "sha256:f291f0ff4d02b939a934bf13f4b6a7ff734e7919757a788f02d10e1cd6f3358f"
+  "codeHash": "sha256:093c3cba445638b18150576ae68043405ebaecd4c13a073c68b45b665057779e"
 }

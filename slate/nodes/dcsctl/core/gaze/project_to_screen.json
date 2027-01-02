@@ -1,0 +1,36 @@
+{
+  "slate": 3,
+  "name": "project_to_screen",
+  "intent": "Project a 3D cockpit-local point onto 2D monitor pixel coordinates via pinhole perspective projection.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=28 lines, <=4 returns, ZERO imports (math is already imported). Signature: def project_to_screen(local_point: tuple[float, float, float], local_eye: tuple[float, float, float], local_fwd: tuple[float, float, float], local_up: tuple[float, float, float], local_right: tuple[float, float, float], hfov_deg: float, width: int, height: int) -> tuple[float, float] | None:. If width <= 0 or height <= 0 or hfov_deg <= 0.0 or hfov_deg >= 180.0: return None. dx = local_point[0] - local_eye[0]; dy = local_point[1] - local_eye[1]; dz = local_point[2] - local_eye[2]. depth = dx * local_fwd[0] + dy * local_fwd[1] + dz * local_fwd[2]. If depth <= 0.01: return None. right = dx * local_right[0] + dy * local_right[1] + dz * local_right[2]. up = dx * local_up[0] + dy * local_up[1] + dz * local_up[2]. half_w = width * 0.5; half_h = height * 0.5. focal_px = half_w / math.tan(math.radians(hfov_deg * 0.5)). sx = half_w + (right / depth) * focal_px. sy = half_h - (up / depth) * focal_px. If sx < 0.0 or sx > float(width) or sy < 0.0 or sy > float(height): return None. Return (sx, sy).",
+  "check": [
+    "def test_project_to_screen():",
+    "    c = project_to_screen((2.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 90.0, 1920, 1080)",
+    "    assert c is not None and abs(c[0] - 960.0) < 1e-6 and abs(c[1] - 540.0) < 1e-6",
+    "    r = project_to_screen((1.0, 0.0, 0.5), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 90.0, 1000, 1000)",
+    "    assert r is not None and abs(r[0] - 750.0) < 1e-6 and abs(r[1] - 500.0) < 1e-6",
+    "    assert project_to_screen((-1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 90.0, 1920, 1080) is None",
+    "    assert project_to_screen((1.0, 0.0, 5.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 90.0, 1920, 1080) is None",
+    "    assert project_to_screen((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.0, 1920, 1080) is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/project_to_screen",
+    "state": "passed",
+    "timestamp": 1798594352483,
+    "sourceHash": "sha256:7536221ee2c612df39736cf7aaae7326dad0928bc9f8c57f6e3c93224bb39cc7",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 10,
+  "imports": [
+    "import math"
+  ],
+  "codeFile": "project_to_screen.py",
+  "codeHash": "sha256:7536221ee2c612df39736cf7aaae7326dad0928bc9f8c57f6e3c93224bb39cc7"
+}

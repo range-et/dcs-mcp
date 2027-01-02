@@ -14,12 +14,20 @@ from dcsctl.core.models import StrictModel
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pure voice push-to-talk key definitions, settings helpers, and transcript cleanup."""
 
-VoiceModel = Literal["tiny.en", "base.en", "small.en"]
+VoiceModel = Literal["tiny.en", "base.en", "small.en", "sherpa-parakeet", "sherpa-zipformer"]
+SttBackend = Literal["auto", "sherpa", "faster_whisper"]
 VoiceState = Literal["idle", "listening", "transcribing"]
 VoiceMode = Literal["ptt", "wake"]
 GateEvent = Literal["none", "start", "end", "drop"]
 
-VOICE_MODELS: tuple[VoiceModel, ...] = ("tiny.en", "base.en", "small.en")
+VOICE_MODELS: tuple[VoiceModel, ...] = (
+    "tiny.en",
+    "base.en",
+    "small.en",
+    "sherpa-parakeet",
+    "sherpa-zipformer",
+)
+STT_BACKENDS: tuple[SttBackend, ...] = ("auto", "sherpa", "faster_whisper")
 SAMPLE_RATE_HZ = 16_000
 CHANNELS = 1
 SAMPLE_WIDTH_BYTES = 2
@@ -40,7 +48,7 @@ GATE_MAX_FRAMES = 333
 PREROLL_FRAMES = 10
 FOLLOW_UP_SECONDS = 6.0
 WAKE_RE = re.compile(
-    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:joker|jokers|jocker|choker|joke her)(?![\w'\u2019])[\s,.:;!?-]*",
+    r"^\s*(?:(?:hey|ok|okay)[\s,]+)?joker(?![\w'\u2019])[\s,.:;!?-]*",
     re.IGNORECASE,
 )
 
@@ -90,36 +98,55 @@ _SILENCE_TOKENS = frozenset(
     }
 )
 
-_VOICE_FIXES: tuple[tuple[str, str], ...] = (
-    (r"\bbrake\s+lock\b", "break lock"),
-    (r"\blockup\b", "lock up"),
-    (r"\bbandages?\b", "bandits"),
-    (r"\bthe\s+mix\b", "the MiGs"),
-    (r"\bvector\s+me(?:ter|et)\b", "vector me to"),
-    (r"\b(?:wear|vera),?\s+(?:the\s+|are\s+the\s+)?bandits?\b", "where are the bandits"),
-    (r"\bair\s+breaks?\b", "airbrake"),
-    (r"\bspeed\s+breaks?\b", "speedbrake"),
-    (r"\bwheel\s+breaks?\b", "wheel brakes"),
-    (r"\bills(?=\s+(?:button|mode|frequency|channel|approach|on|off|switch)\b)", "ILS"),
-    (r"\bfox[\s-]*(?:one|1)\b", "fox 1"),
-    (r"\bfox[\s-]*(?:two|to|too|2)\b", "fox 2"),
-    (r"\bfox[\s-]*(?:three|3)\b", "fox 3"),
-    (r"\blantern\b", "lantirn"),
-    (r"\bunsto\b", "unstow"),
-    (r"\bat\s*flier\b|\batflier\b", "atflir"),
-    (r"\bshk\s*val\s*on\b|\bskval\s*on\b|\bshk\s*valon\b", "shkval on"),
-    (r"\bshk\s*val\b|\bskval\b", "shkval"),
-    (r"\bshot\s*less\b", "shuttle"),
-    (r"\bsecond\s+make\b", "second MiG"),
-    (r"(?<!\bpop )(?<!\bextend )(?<!\bretract )(?<!\bdeploy )(?<!\bopen )(?<!\bclose )(?<!\bstow )\bthe\s+board\b", "the boat"),
-    (r"\bwindow\s+i\s+turn\b", "when do I turn"),
-    (r"\btri\s+emergency\s+gear\b", "try emergency gear"),
-    (r"\b(?:tanis|stannis)\b", "Stennis"),
-    (r"\bnight\s*fishing\b", "night vision"),
-    (r"\byear\s+point\b", "steerpoint"),
-    (r"\bauto\s+arc\b", "auto alert"),
-    (r"\bfireball\b", "furball"),
-    (r"\bgun\s*fallen\b", "gun funnel"),
+# Core aviation brevity and cockpit hotwords for acoustic BPE biasing (zero intent regexes).
+CORE_AVIATION_HOTWORDS: tuple[str, ...] = (
+    "Joker",
+    "Auto CMS",
+    "Countermeasures",
+    "Chaff",
+    "Flare",
+    "Master Arm",
+    "BVR",
+    "ACM",
+    "TWS",
+    "STT",
+    "Fox One",
+    "Fox Two",
+    "Fox Three",
+    "Sparrow",
+    "Sidewinder",
+    "AMRAAM",
+    "Rifle",
+    "Magnum",
+    "Winchester",
+    "RTB",
+    "Speedbrake",
+    "Airbrake",
+    "Pop the Boards",
+    "Tailhook",
+    "Landing Gear",
+    "Flaps",
+    "TACAN",
+    "ILS",
+    "AWACS",
+    "Jester",
+    "HMCS",
+    "Lock",
+    "Bandit",
+    "Switch Target",
+    "Drop Lock",
+    "Break Lock",
+    "Fuel State",
+    "Hornet Ball",
+    "Clara",
+    "Marshal",
+    "Inbound",
+    "Carrier",
+    "Salute",
+    "Bogey Dope",
+    "Declare",
+    "Picture",
+    "Vector",
 )
 
 
@@ -169,14 +196,14 @@ def compute_rms_pcm16(pcm16: bytes) -> float:
 
 
 # slate: nodes/dcsctl/core/voice/clean_transcript
-# intent: Normalize speech-to-text output, apply aviation ASR homophone fixes from _VOICE_FIXES, and filter silence tokens.
-# contract: Keep <14 lines, ZERO blank lines, ZERO imports. Format EVERY if-return across 2 lines (NO E701!). Use _SILENCE_TOKENS, _VOICE_FIXES, and re (all in scope). Signature: def clean_transcript(text: str) -> str:. collapsed = re.sub(r'\s+', ' ', text).strip(). If not collapsed or collapsed.lower() in _SILENCE_TOKENS: return ''. For pat, rep in _VOICE_FIXES: collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE). Return collapsed[:8000].
+# intent: Normalize speech-to-text whitespace, filter silence tokens and non-semantic punctuation, with zero homophone replacement tables.
+# contract: Keep <10 lines, ZERO imports. Collapse whitespace with re.sub(r'\s+', ' ', text).strip(). Return '' when empty, in _SILENCE_TOKENS (case-insensitive), or only trivial punctuation (' \t\r\n.,!?;:-~'). Otherwise return collapsed[:8000]. ZERO English word/homophone replacement tables.
 def clean_transcript(text: str) -> str:
-    collapsed = re.sub(r'\s+', ' ', text).strip()
+    collapsed = re.sub(r"\s+", " ", text).strip()
     if not collapsed or collapsed.lower() in _SILENCE_TOKENS:
-        return ''
-    for pat, rep in _VOICE_FIXES:
-        collapsed = re.sub(pat, rep, collapsed, flags=re.IGNORECASE)
+        return ""
+    if not collapsed.strip(" \t\r\n.,!?;:-~"):
+        return ""
     return collapsed[:8000]
 
 
@@ -268,3 +295,49 @@ class UtteranceSegmenter:
         else:
             self.preroll.append(frame)
         return None
+
+
+# slate: nodes/dcsctl/core/voice/build_live_hotwords
+# intent: Build a clean, deduplicated, bounded tuple of domain and live-mission aviation/cockpit hotwords for Sherpa-ONNX acoustic BPE biasing with zero regex intent routing.
+# contract: Pure deterministic function, <= 28 lines, ZERO imports. If max_words <= 0 return (). Seed candidates in priority order: ('Joker', aircraft), gaze_names, callsigns, airfields, stores, then CORE_AVIATION_HOTWORDS (already in scope from _prelude). Clean each candidate by replacing '_' with ' ', collapsing whitespace via ' '.join(s.split()), stripping '.,!?;:|', skipping items with len < 2, capping length to 48 chars. Deduplicate case-insensitively preserving first-seen casing and stop at max_words. Return tuple(out).
+def build_live_hotwords(aircraft: str, airfields: tuple[str, ...] = (), callsigns: tuple[str, ...] = (), stores: tuple[str, ...] = (), gaze_names: tuple[str, ...] = (), max_words: int = 40) -> tuple[str, ...]:  # noqa: PLR0913, PLR0917
+    if max_words <= 0:
+        return ()
+    seen: set[str] = set()
+    out: list[str] = []
+    candidates = [
+        "Joker",
+        aircraft,
+        *gaze_names,
+        *callsigns,
+        *airfields,
+        *stores,
+        *CORE_AVIATION_HOTWORDS,
+    ]
+    for raw in candidates:
+        cleaned = " ".join(raw.replace("_", " ").split()).strip(".,!?;:|")
+        if len(cleaned) < 2:
+            continue
+        cleaned = cleaned[:48]
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(cleaned)
+            if len(out) >= max_words:
+                break
+    return tuple(out)
+
+
+# slate: nodes/dcsctl/core/voice/is_steady_noise_filler
+# intent: Reject short steady-noise ASR hallucinations whose 20-slice RMS profile lacks speech dynamic range (max < min_peak_ratio * p25).
+# contract: Pure deterministic function, <= 16 lines, ZERO imports. words = transcript.strip().split(). If not words or len(words) > 3 or len(rms_slices) < 4: return False. ordered = sorted(max(0.0, float(v)) for v in rms_slices). p25 = ordered[len(ordered) // 4]. peak = ordered[-1]. If p25 <= 0.0015: return peak < 0.004. Return peak < min_peak_ratio * p25.
+def is_steady_noise_filler(transcript: str, rms_slices: tuple[float, ...], min_peak_ratio: float = 3.0) -> bool:
+    words = transcript.strip().split()
+    if not words or len(words) > 3 or len(rms_slices) < 4:
+        return False
+    ordered = sorted(max(0.0, float(v)) for v in rms_slices)
+    p25 = ordered[len(ordered) // 4]
+    peak = ordered[-1]
+    if p25 <= 0.0015:
+        return peak < 0.004
+    return peak < min_peak_ratio * p25

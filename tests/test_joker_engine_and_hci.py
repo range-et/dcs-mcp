@@ -732,11 +732,10 @@ def test_sim_assistant_salute_omitted_value_label_fallback_and_phase_filter(
         sim_assistant._skip_candidate(
             "brakes",
             "F-16C_50",
-            "Brake Channel Switch",
+            "Parking Brake Switch",
             "bind",
             False,
-            air_brk=True,
-            phase="offline",
+            phase="cruise_nav",
         )
         is True
     )
@@ -1215,11 +1214,11 @@ def test_chat_ui_barge_in_world_poll_and_nuclear_option_fanout(
     assert len(submitted) == 1
     win._poll_world(store.settings())
 
-    # Rapid queued voice command drains automatically after in-flight job finishes
+    # Explicit 'queued ...' voice command drains automatically after in-flight job finishes
     reply_fut: Future[str] = Future()
     reply_fut.set_result("Master arm on.")
     win.jobs = [(reply_fut, win.active, None)]
-    win._deliver_transcript("lock him up")
+    win._deliver_transcript("queued lock him up")
     assert list(win._queued_voice) == [(win.active, "lock him up")]
     win.tts_job = Future()
     win._poll()
@@ -1255,12 +1254,15 @@ def test_chat_ui_settings_new_voice_hud_and_ring_controls(
             "sapi_female",
             "F8",
             "base.en",
+            "auto",
             "vhf",
             "1.1",
             "1.5",
             "",
             "30",
             "15",
+            "Joy0:Btn30",
+            "Joy0:Btn29",
         ]
     )
     monkeypatch.setattr(
@@ -1394,8 +1396,8 @@ def test_live_hornet_flight_fixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     from dcsctl.core.clickable import ClickableSwitch, find_clickable_switch  # noqa: PLC0415
     from dcsctl.core.voice import clean_transcript  # noqa: PLC0415
 
-    # 1) STT homophones: bandage -> bandits, lockup -> lock up
-    assert clean_transcript("lockup the bandage please.") == "lock up the bandits please."
+    # 1) Zero-regex policy: clean_transcript preserves raw text without homophone rewrites
+    assert clean_transcript("lockup the bandage please.") == "lockup the bandage please."
 
     # 2) Hornet Fox 1/2/3 ranks Gun Trigger above A-G Weapon Release; lock ranks AACQ SCS-Right
     hornet_wpn = [
@@ -1464,8 +1466,8 @@ def test_live_combat_concurrency_and_warnings(tmp_path: Path) -> None:
     from dcsctl.core.dcsbios import ExportMemory  # noqa: PLC0415
     from dcsctl.core.voice import clean_transcript  # noqa: PLC0415
 
-    # 1) New live-combat fixes: wear the bandit, try again can you, SCS Depress demotion + HACQ
-    assert clean_transcript("wear the bandit.") == "where are the bandits."
+    # 1) Zero-regex policy: clean_transcript preserves raw text without homophone rewrites
+    assert clean_transcript("wear the bandit.") == "wear the bandit."
     assert is_question_or_negated_action("try again, can you lock him up?") == ""
     hornet_scs = [
         types.SimpleNamespace(
@@ -1582,10 +1584,10 @@ def test_batch4_mission_brief_and_sam_split(tmp_path: Path) -> None:
     )
     assert tac_txt.startswith("Mission brief: Defend CVN-74 from inbound MiGs. | ")
 
-    # 3) Whisper homophones
-    assert clean_transcript("vector meter the mix") == "vector me to the MiGs"
-    assert clean_transcript("vector meet the mix") == "vector me to the MiGs"
-    assert clean_transcript("vera, the bandits") == "where are the bandits"
+    # 3) Zero-regex policy: no Whisper homophone rewrite tables in clean_transcript
+    assert clean_transcript("vector meter the mix") == "vector meter the mix"
+    assert clean_transcript("vector meet the mix") == "vector meet the mix"
+    assert clean_transcript("vera, the bandits") == "vera, the bandits"
 
 
 def test_batch4_auto_box_control(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

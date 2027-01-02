@@ -1,0 +1,38 @@
+{
+  "slate": 3,
+  "name": "is_available",
+  "classOwner": "dcsctl/adapters/voice/SherpaOnnxTranscriber",
+  "intent": "Return True only when sherpa_onnx is importable and model ONNX files exist on disk.",
+  "contract": "<= 6 lines, ZERO imports (importlib.util in scope). Return importlib.util.find_spec('sherpa_onnx') is not None and self._resolve_model_files(model) is not None.",
+  "context": [
+    "dcsctl/adapters/voice/SherpaOnnxTranscriber/_resolve_model_files"
+  ],
+  "check": [
+    "def test_is_available(monkeypatch):",
+    "    tr = SherpaOnnxTranscriber()",
+    "    monkeypatch.setattr(importlib.util, 'find_spec', lambda _n: None)",
+    "    assert tr.is_available() is False",
+    "    monkeypatch.setattr(importlib.util, 'find_spec', lambda _n: object())",
+    "    monkeypatch.setattr(tr, '_resolve_model_files', lambda _m: ('t', 'e', 'd', 'j'))",
+    "    assert tr.is_available() is True"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/SherpaOnnxTranscriber/is_available",
+    "state": "passed",
+    "timestamp": 1798594564187,
+    "sourceHash": "sha256:618db2a96463210c9ebee9fe6ef74d2166e65199392fb1ecccb38abe1fef9dde",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "imports": [
+    "import importlib.util"
+  ],
+  "codeFile": "is_available.py",
+  "codeHash": "sha256:618db2a96463210c9ebee9fe6ef74d2166e65199392fb1ecccb38abe1fef9dde"
+}

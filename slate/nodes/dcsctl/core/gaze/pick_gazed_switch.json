@@ -1,0 +1,48 @@
+{
+  "slate": 3,
+  "name": "pick_gazed_switch",
+  "intent": "Select the gazed cockpit switch using Schmitt-trigger angular hysteresis and Sightline-style gesture lock.",
+  "contract": "Multi-line PEP-8 ONLY (NO E701, NO semicolons), <=38 lines, <=5 returns, ZERO imports. Use SwitchGazeTarget and ray_angle_deg (in scope). Signature: def pick_gazed_switch(local_eye: tuple[float, float, float], local_dir: tuple[float, float, float], switches: tuple[SwitchGazeTarget, ...], current_connector: str = '', gesture_locked: bool = False, acquire_deg: float = 3.0, release_deg: float = 4.5, switch_margin_deg: float = 0.8, gesture_break_deg: float = 12.0) -> SwitchGazeTarget | None:. If not switches: return None. Score each sw with ang = ray_angle_deg(local_eye, local_dir, (sw.cx, sw.cy, sw.cz)); track best_sw/best_ang (lowest angle) and cur_sw/cur_ang (where sw.connector == current_connector if current_connector is non-empty). If cur_sw is not None and gesture_locked: if cur_ang <= gesture_break_deg: return cur_sw.model_copy(update={'look_deg': cur_ang}). If cur_sw is not None and not gesture_locked and cur_ang <= release_deg: if best_ang < acquire_deg and (cur_ang - best_ang) >= switch_margin_deg: return best_sw.model_copy(update={'look_deg': best_ang}); return cur_sw.model_copy(update={'look_deg': cur_ang}). If best_ang <= acquire_deg: return best_sw.model_copy(update={'look_deg': best_ang}). Return None.",
+  "check": [
+    "def test_pick_gazed_switch():",
+    "    import math",
+    "    a = SwitchGazeTarget(connector='SW_A', device_id=1, command_id=3001, hint='Master Arm', cx=1.0, cy=0.0, cz=0.0)",
+    "    b = SwitchGazeTarget(connector='SW_B', device_id=1, command_id=3002, hint='Gear', cx=math.cos(math.radians(4.0)), cy=0.0, cz=math.sin(math.radians(4.0)))",
+    "    assert pick_gazed_switch((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), ()) is None",
+    "    hit = pick_gazed_switch((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (a, b))",
+    "    assert hit is not None and hit.connector == 'SW_A' and hit.look_deg < 0.01",
+    "    d_hold = (math.cos(math.radians(3.8)), 0.0, -math.sin(math.radians(3.8)))",
+    "    held = pick_gazed_switch((0.0, 0.0, 0.0), d_hold, (a, b), current_connector='SW_A')",
+    "    assert held is not None and held.connector == 'SW_A' and abs(held.look_deg - 3.8) < 0.05",
+    "    assert pick_gazed_switch((0.0, 0.0, 0.0), d_hold, (a, b)) is None",
+    "    d_chal = (math.cos(math.radians(2.8)), 0.0, math.sin(math.radians(2.8)))",
+    "    sw = pick_gazed_switch((0.0, 0.0, 0.0), d_chal, (a, b), current_connector='SW_A')",
+    "    assert sw is not None and sw.connector == 'SW_B'",
+    "    d_gest = (math.cos(math.radians(10.0)), 0.0, math.sin(math.radians(10.0)))",
+    "    gl = pick_gazed_switch((0.0, 0.0, 0.0), d_gest, (a, b), current_connector='SW_A', gesture_locked=True)",
+    "    assert gl is not None and gl.connector == 'SW_A'",
+    "    d_brk = (math.cos(math.radians(15.0)), 0.0, math.sin(math.radians(15.0)))",
+    "    assert pick_gazed_switch((0.0, 0.0, 0.0), d_brk, (a, b), current_connector='SW_A', gesture_locked=True) is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/core/gaze/pick_gazed_switch",
+    "state": "passed",
+    "timestamp": 1798594351831,
+    "sourceHash": "sha256:16a1fea17e41f329510f0f393febe255eda5b64ee2969c158c59f24568de0ea2",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 9,
+  "uses": [
+    "dcsctl/core/gaze/SwitchGazeTarget",
+    "dcsctl/core/gaze/ray_angle_deg"
+  ],
+  "codeFile": "pick_gazed_switch.py",
+  "codeHash": "sha256:16a1fea17e41f329510f0f393febe255eda5b64ee2969c158c59f24568de0ea2"
+}

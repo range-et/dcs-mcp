@@ -28,7 +28,6 @@ from typing import Any
 
 import dcsctl
 from dcsctl.adapters import (  # noqa: TID251
-    auto_cms,
     chat_backend,
     credentials,
     dcs_runtime,
@@ -37,6 +36,7 @@ from dcsctl.adapters import (  # noqa: TID251
     sim_registry,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home  # noqa: TID251
+from dcsctl.assists import auto_cms
 from dcsctl.core.assists import ThreatState
 from dcsctl.core.scenario_builder import generate_random_situation, write_scenario_miz
 

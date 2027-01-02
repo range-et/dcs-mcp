@@ -13,6 +13,7 @@ def _lua_mission_envelope(
         '["version"] = 22,\n["theatre"] = "Caucasus",\n'
         f'["start_time"] = {start_t},\n'
         '["date"] = { ["Year"] = 2024, ["Month"] = 6, ["Day"] = 21 },\n'
+        '["forcedOptions"] = {},\n'
         '["requiredModules"] = {},\n'
         f"{w_lua}\n"
         '["coalition"] = {\n'

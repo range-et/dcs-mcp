@@ -15,6 +15,8 @@ def format_world_context(
         if trend.pitch_deg is not None:
             p_d = f' ({trend.pitch_delta_deg:+.0f})' if trend.pitch_delta_deg is not None else ''
             parts.append(f'pitch {trend.pitch_deg:.0f} deg{p_d}')
+        if trend.bandit_range_delta_nm is not None:
+            parts.append(f'bandit {trend.bandit_range_delta_nm:+.1f} NM')
         if parts:
             lines.append(f'Trend ({trend.window_s:.0f}s): ' + ', '.join(parts) + '.')
     if trend.envelope_warning:

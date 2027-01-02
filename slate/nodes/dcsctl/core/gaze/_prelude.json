@@ -1,0 +1,13 @@
+{
+  "slate": 3,
+  "name": "_prelude",
+  "kind": "prelude",
+  "intent": "Literal type aliases for world gaze targets and cockpit switch gaze targets.",
+  "contract": "Deterministic typed prelude for dcsctl/core/gaze.",
+  "locked": false,
+  "imports": [
+    "from typing import Literal"
+  ],
+  "codeFile": "_prelude.py",
+  "codeHash": "sha256:9b02416870976024f2ec4b2f7db75fb8f3e7cc286e3742eca2b203b5867811f5"
+}

@@ -1,0 +1,22 @@
+class RadarTargetSpec(StrictModel):
+    name: str = ""
+    unit_type: str = ""
+    obj_id: str = ""
+    range_nm: float = 0.0
+    bearing_deg: int = 0
+    rel_deg: int = 0
+    clock: int = 12
+    alt_ft: int = 0
+    alt_delta_ft: int = 0
+    elev_deg: float = 0.0
+    aspect: str = ""
+    speed_kt: int = 0
+    closing_kt: int = 0
+    threat_score: float = 0.0
+    in_az_cone: bool = True
+    in_el_cone: bool = True
+    in_gimbal: bool = True
+    in_radar_range: bool = True
+    from_gaze: bool = False
+    look_deg: float | None = None
+    gaze_score: float = 0.0

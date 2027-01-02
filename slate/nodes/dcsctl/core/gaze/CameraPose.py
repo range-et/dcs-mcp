@@ -1,0 +1,23 @@
+class CameraPose(StrictModel):
+    px: float = 0.0
+    py: float = 0.0
+    pz: float = 0.0
+    xx: float = 1.0
+    xy: float = 0.0
+    xz: float = 0.0
+    yx: float = 0.0
+    yy: float = 1.0
+    yz: float = 0.0
+    zx: float = 0.0
+    zy: float = 0.0
+    zz: float = 1.0
+    self_x: float = 0.0
+    self_y: float = 0.0
+    self_z: float = 0.0
+    heading_rad: float = 0.0
+    pitch_rad: float = 0.0
+    bank_rad: float = 0.0
+    timestamp_s: float = 0.0
+    phase: str = "simulation"
+    menu_open: bool = False
+    fov_deg: float | None = None

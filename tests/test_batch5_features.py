@@ -17,7 +17,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from dcsctl.adapters import (
-    auto_cms,
     bios_mirror,
     chat_ui,
     dcs_runtime,
@@ -31,6 +30,7 @@ from dcsctl.adapters import (
     world_state,
 )
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms
 from dcsctl.core.assists import FlightContext, ThreatState, parse_dcs_flight_state
 from dcsctl.core.bios_catalog import BiosCatalog, BiosControl, BiosOutput
 from dcsctl.core.command_tree import (
@@ -362,7 +362,7 @@ def test_guided_coach_core_models_and_checks() -> None:
     sess = build_coach_session("FA-18C_hornet", "radar lock", "s1")
     assert sess is not None
     assert sess.procedure_id == "aa_lock"
-    assert len(sess.steps) == 5
+    assert len(sess.steps) == 6
     assert build_coach_session("F-14BU", "catapult", "s1") is not None
     assert build_coach_session("UnknownJet", "aa_lock") is None
     assert build_coach_session("FA-18C_hornet", "unknown_xyz") is None
@@ -383,7 +383,7 @@ def test_guided_coach_core_models_and_checks() -> None:
     mini = CoachSession(
         procedure_id="p", title="Mini", aircraft="F-16C_50", steps=(plain_step, kb_step)
     )
-    assert "Say next or do it." in format_coach_prompt(mini)
+    assert "Say next or skip." in format_coach_prompt(mini)
     mini2 = advance_coach_session(mini)
     assert "[keybind: TMS Up]" in format_coach_prompt(mini2)
     mini3 = advance_coach_session(mini2)
@@ -418,23 +418,24 @@ def test_guided_coach_controller_and_tool(tmp_path: Path, monkeypatch: pytest.Mo
     assert ctrl.poll_progress(tmp_path, FlightContext(session="s1")) == ""
 
     start_msg = ctrl.start(tmp_path, "FA-18C_hornet", "aa_lock", "s1")
-    assert "Step 1/5" in start_msg
+    assert "Step 1/6" in start_msg
     assert "PNT_1" in start_msg
     assert ctrl.active() is not None
-    assert "Step 1/5" in ctrl.status()
+    assert "Step 1/6" in ctrl.status()
     assert ctrl.poll_progress(tmp_path, FlightContext(session="s1")) == ""
 
     bios_state["MASTER_MODE_AA_LT"] = 1
     note = ctrl.poll_progress(tmp_path, FlightContext(session="s1"))
     assert "Confirmed Master Mode A/A" in note
-    assert "Step 2/5" in note
+    assert "Step 2/6" in note
     assert "PNT_2" in note
     assert ctrl.pop_notification() == note
     assert ctrl.pop_notification() == ""
 
-    assert "Step 3/5" in ctrl.advance(tmp_path)
-    assert "Step 4/5" in ctrl.advance(tmp_path)
-    assert "Step 5/5" in ctrl.advance(tmp_path)
+    assert "Step 3/6" in ctrl.advance(tmp_path)
+    assert "Step 4/6" in ctrl.advance(tmp_path)
+    assert "Step 5/6" in ctrl.advance(tmp_path)
+    assert "Step 6/6" in ctrl.advance(tmp_path)
     assert "Checklist complete" in ctrl.advance(tmp_path)
     assert ctrl.active() is None
 
@@ -515,13 +516,18 @@ def test_get_vector_adapter_and_sim_assistant_tools(
         store,
         store.settings(),
         "coach_procedure",
-        {"action": "start", "procedure": "aa_lock", "aircraft": "FA-18C_hornet"},
+        {
+            "action": "start",
+            "procedure": "aa_lock",
+            "coach_mode": "coach",
+            "aircraft": "FA-18C_hornet",
+        },
         threading.Event(),
         "c1",
         "can you coach me through radar lock?",
     )
     assert msg is not None
-    assert "Step 1/5" in msg
+    assert "Step 1/6" in msg
     assert extra == {}
     msg2, extra2 = sim_assistant._ops_tool(
         store,
@@ -602,19 +608,19 @@ def test_batch5_ranking_flight_phase_flaps_and_asr() -> None:
     assert parse_dcs_flight_state({"flight.mechanical.flaps.value": "0.20"}).flaps_down is True
 
     assert (
-        clean_transcript("shotless on the board near tanis") == "shuttle on the boat near Stennis"
+        clean_transcript("shotless on the board near tanis") == "shotless on the board near tanis"
     )
     assert (
         clean_transcript("second make in fireball with gunfallen")
-        == "second MiG in furball with gun funnel"
+        == "second make in fireball with gunfallen"
     )
     assert (
         clean_transcript("window I turn to year point with nightfishing")
-        == "when do I turn to steerpoint with night vision"
+        == "window I turn to year point with nightfishing"
     )
     assert (
         clean_transcript("tri emergency gear auto arc label's gone")
-        == "try emergency gear auto alert label's gone"
+        == "tri emergency gear auto arc label's gone"
     )
 
 

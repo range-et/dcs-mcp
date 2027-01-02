@@ -1,0 +1,22 @@
+class RadarEngagementPlan(StrictModel):
+    intent: RadarIntent = "nearest"
+    radar_name: str = ""
+    has_solution: bool = False
+    no_solution_reason: str = ""
+    target: RadarTargetSpec | None = None
+    cone_targets: tuple[RadarTargetSpec, ...] = ()
+    desired_mode: str = "RWS"
+    desired_acm_submode: str = ""
+    desired_range_nm: int = 40
+    desired_az_deg: int = 80
+    desired_bars: int = 2
+    desired_prf: str = ""
+    desired_az_zone: str = ""
+    desired_weapon_class: str = "fox3"
+    elev_delta_deg: float | None = None
+    elev_relative_unknown: bool = False
+    range_delta_steps: int = 0
+    already_on_target: bool = False
+    need_turn: str = ""
+    steps_needed: tuple[str, ...] = ()
+    summary: str = ""

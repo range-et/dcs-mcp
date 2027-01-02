@@ -24,6 +24,7 @@ from dcsctl.adapters.catalog_tools import Tool  # noqa: TID251
 from dcsctl.adapters.chat_store import ChatStore, default_home  # noqa: TID251
 from dcsctl.core.chat import ChatSettings
 from dcsctl.core.env_config import load_dotenv
+from dcsctl.core.flight_engineer import plan_power_mode
 
 _BOOL_SCHEMA = '{"type":"integer","minimum":0,"maximum":1}'
 _RAD_SCHEMA = '{"type":"integer","minimum":0,"maximum":3}'
@@ -314,7 +315,7 @@ def _run_mode(mode_name: str, local_interp: str, key: str, tmp_root: Path) -> di
         )
 
     def fake_power(_settings: ChatSettings, mode: str, _stop: threading.Event) -> str:
-        plan = flight_engineer.plan_power_mode(state["ac"], mode)
+        plan = plan_power_mode(state["ac"], mode)
         executed.append(f"power:{plan.mode}")
         return plan.summary
 

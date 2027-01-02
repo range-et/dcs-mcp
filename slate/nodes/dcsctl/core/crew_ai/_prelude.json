@@ -11,5 +11,5 @@
     "from dcsctl.core.aircraft_modules import F14"
   ],
   "codeFile": "_prelude.py",
-  "codeHash": "sha256:d2a0da2047c6dbf63058b38c5f8754529d718c3f71d301d1f0c5b12048fd7462"
+  "codeHash": "sha256:6761376487902fb9e64aa406ad406de9d54dcd2a92ca04b4028f5827fa7bdb1b"
 }

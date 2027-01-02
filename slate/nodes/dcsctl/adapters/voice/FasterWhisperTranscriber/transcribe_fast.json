@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "transcribe_fast",
+  "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
+  "intent": "Fast greedy beam_size=1 temperature=0.0 transcription for sub-200ms mid-speech barge-in wake-word and interrupt peeking.",
+  "contract": "<= 22 lines, NO docstring, ZERO blank lines, ZERO imports. Return '' if usable==0. Pass beam_size=1, temperature=0.0, language='en', without_timestamps=True, vad_filter=True, vad_parameters=WHISPER_VAD_PARAMETERS, condition_on_previous_text=False, initial_prompt='Joker. Hey Joker. Stop. Shut up. Quiet. Cancel.'.",
+  "check": [
+    "def test_transcribe_fast():",
+    "    t = FasterWhisperTranscriber()",
+    "    assert callable(t.transcribe_fast)"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/transcribe_fast",
+    "state": "passed",
+    "timestamp": 1798708706546,
+    "sourceHash": "sha256:cd843c4cc733d68a8470f616a18ca341b6e25319cfdb5565ff20724ff11c5887",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "order": 3,
+  "imports": [
+    "import importlib"
+  ],
+  "uses": [
+    "dcsctl/adapters/voice/_prelude"
+  ],
+  "codeFile": "transcribe_fast.py",
+  "codeHash": "sha256:cd843c4cc733d68a8470f616a18ca341b6e25319cfdb5565ff20724ff11c5887"
+}

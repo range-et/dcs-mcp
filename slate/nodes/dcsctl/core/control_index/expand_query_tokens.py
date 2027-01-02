@@ -8,10 +8,7 @@ def expand_query_tokens(query: str) -> tuple[set[str], set[str]]:
     q_norm = re.sub(r'\bfox[\s-]*([123])\b', r'fox\1', q_norm)
     primary = {t for t in re.findall(r'[a-z0-9]+', q_norm) if t not in QUERY_STOP_WORDS}
     seed = set(primary) | {t[:-1] for t in primary if len(t) > 3 and t.endswith('s')}
-    if 'lock' in seed and (seed & {'brake', 'drop', 'release'}):
-        primary.discard('brake')
-        primary.add('break')
-        seed.discard('brake')
+    if 'lock' in seed and (seed & {'drop', 'release'}):
         seed.add('break')
     expanded = set(seed)
     for group in QUERY_SYNONYM_GROUPS:

@@ -1,8 +1,8 @@
 {
   "slate": 3,
   "name": "_run_turn_calls",
-  "intent": "Execute one turn's validated tool calls sequentially, updating messages, observed_live, executed chain, and returning an early final reply when ready.",
-  "contract": "Keep <24 lines, ZERO blank lines, ZERO imports. Standard multi-line PEP-8 ONLY (NO semicolons, NO single-line if:). Signature: def _run_turn_calls(store: ChatStore, settings: Any, calls: list[dict[str, Any]], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, text: str, observed_live: bool, chat: str, executed: list[str], messages: list[dict[str, Any]], on_progress: Callable[[str], None] | None) -> tuple[str | None, bool, bool]:. For item in calls: tname = item['function'].get('name', 'tool'); (if on_progress: on_progress(f'Running {tname}…')); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed)); (if _is_live_observation(tname, res): observed_live = True); (if 'executed' in res: executed.append(str(res['executed']))); (if len(executed) >= MAX_CHAIN_ACTIONS: return ' -> '.join(executed), local, observed_live); (if done is not None: return (' -> '.join([*executed, done]) if executed else done), local, observed_live); messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return None, local, observed_live. In Unit Check, write ONLY: def test_rtc(tmp_path): s = ChatStore(tmp_path); assert _run_turn_calls(s, s.settings(), [], 'k', False, {}, threading.Event(), 'hi', False, 'c', [], [], None) == (None, False, False)",
+  "intent": "Execute one turn's validated tool calls sequentially, recording each tool call's name, parsed arguments, result, and final reply into step_calls when provided, updating messages, observed_live, executed chain, and returning an early final reply when ready.",
+  "contract": "Keep <=32 lines, ZERO blank lines, ZERO imports. Multi-line PEP-8 ONLY (NO semicolons, NO E701). Signature: def _run_turn_calls(store: ChatStore, settings: Any, calls: list[dict[str, Any]], key: str, local: bool, discovered: dict[str, tuple[str, str, str, str]], stop: threading.Event, text: str, observed_live: bool, chat: str, executed: list[str], messages: list[dict[str, Any]], on_progress: Callable[[str], None] | None, step_calls: list[dict[str, Any]] | None = None) -> tuple[str | None, bool, bool]:. For item in calls: fn = item['function']; tname = fn.get('name', 'tool'); (if on_progress: on_progress(f'Running {tname}…')); done, local, res = _step_tool(store, settings, item, key, local, discovered, stop, text, observed_live, chat, bool(executed)); (if step_calls is not None: raw_a = fn.get('arguments', ''); try: parsed_a = json.loads(raw_a) if isinstance(raw_a, str) else raw_a except (TypeError, ValueError): parsed_a = raw_a; step_calls.append({'id': str(item.get('id', '')), 'name': tname, 'arguments': parsed_a, 'result': res, 'final_reply': done})); (if _is_live_observation(tname, res): observed_live = True); (if 'executed' in res: executed.append(str(res['executed']))); (if len(executed) >= MAX_CHAIN_ACTIONS: return ' -> '.join(executed), local, observed_live); (if done is not None: return (' -> '.join([*executed, done]) if executed else done), local, observed_live); messages.append({'role': 'tool', 'tool_call_id': item['id'], 'content': json.dumps(res)}). Return None, local, observed_live. Unit Check ONLY: def test_rtc(tmp_path): s = ChatStore(tmp_path); assert _run_turn_calls(s, s.settings(), [], 'k', False, {}, threading.Event(), 'hi', False, 'c', [], [], None) == (None, False, False)",
   "check": [
     "def test__run_turn_calls(tmp_path):",
     "    s = ChatStore(tmp_path)",
@@ -11,8 +11,8 @@
   "verification": {
     "nodeId": "dcsctl/adapters/sim_assistant/_run_turn_calls",
     "state": "passed",
-    "timestamp": 1798279232611,
-    "sourceHash": "sha256:97dca8263852f92907be5003573f46a8326e460c08f922a24c2ffa73480e8d0c",
+    "timestamp": 1798527155080,
+    "sourceHash": "sha256:bfa867dd75df859eb63fcf29a8af1e6e305e15f39c30e7e7a892f256653aa72c",
     "pydanticValid": true,
     "testsPassed": 1,
     "testsTotal": 1,
@@ -30,9 +30,10 @@
     "from dcsctl.adapters.chat_store import ChatStore"
   ],
   "uses": [
+    "dcsctl/adapters/sim_assistant/_prelude",
     "dcsctl/adapters/sim_assistant/_step_tool",
     "dcsctl/adapters/sim_assistant/_is_live_observation"
   ],
   "codeFile": "_run_turn_calls.py",
-  "codeHash": "sha256:97dca8263852f92907be5003573f46a8326e460c08f922a24c2ffa73480e8d0c"
+  "codeHash": "sha256:bfa867dd75df859eb63fcf29a8af1e6e305e15f39c30e7e7a892f256653aa72c"
 }

@@ -1,0 +1,35 @@
+{
+  "slate": 3,
+  "name": "close",
+  "classOwner": "dcsctl/adapters/voice/AlwaysOpenRingCapture",
+  "intent": "Stop and close the persistent sounddevice.InputStream cleanly and clear ring and recording buffers.",
+  "contract": "<= 14 lines, ZERO imports. stream = self._stream; self._stream = None. If stream is not None: try: stream.stop() finally: stream.close(). Under self._lock: self._capturing = False; self._preroll.clear(); self._recording.clear(); self._recorded_samples = 0.",
+  "check": [
+    "def test_close():",
+    "    events = []",
+    "    class S:",
+    "        def stop(self): events.append('stop')",
+    "        def close(self): events.append('close')",
+    "    cap = AlwaysOpenRingCapture()",
+    "    cap._stream = S()",
+    "    cap.close()",
+    "    cap.close()",
+    "    assert events == ['stop', 'close'] and cap._stream is None"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/AlwaysOpenRingCapture/close",
+    "state": "passed",
+    "timestamp": 1798594561456,
+    "sourceHash": "sha256:ece4f84fdb9bf78d91073909662b476b2ffbfd3a3f908c4c371370a30510df05",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
+  "describedBy": "human",
+  "locked": false,
+  "codeFile": "close.py",
+  "codeHash": "sha256:ece4f84fdb9bf78d91073909662b476b2ffbfd3a3f908c4c371370a30510df05"
+}

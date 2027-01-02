@@ -14,7 +14,6 @@ from dcsctl.adapters import (
     cockpit_ops,
     credentials,
     dcs_tools,
-    flight_engineer,
     mission_tools,
     sim_registry,
     slash_commands,
@@ -22,6 +21,7 @@ from dcsctl.adapters import (
     trace_store,
 )
 from dcsctl.adapters.chat_store import ChatStore, default_home
+from dcsctl.assists import checklist_runner, flight_engineer
 from dcsctl.core.assists import SimId
 from dcsctl.core.env_config import load_dotenv
 from dcsctl.core.errors import InvalidInputError
@@ -250,9 +250,25 @@ def _check_mcp_repeat_guard(  # noqa: PLR0913, PLR0917 - explicit MCP repeat-gua
 
 def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None:
     @server.tool()
-    def send_radio_menu(steps: str) -> str:
-        """Send a bounded DCS radio comms menu sequence or preset (e.g. 'atc,1,1' or 'open,f10,f2')."""
-        return cockpit_ops.send_radio(store.settings(), steps, threading.Event())
+    def send_radio_menu(
+        steps: str,
+        station: str = "",
+        frequency_mhz: float | None = None,
+        radio: str = "",
+    ) -> str:
+        """Send a DCS radio comms menu sequence or preset, auto-tuning COMM1/COMM2 when Realistic Comms requires it (e.g. steps='atc,1,1', station='carrier')."""
+        return (
+            cockpit_ops.send_radio(
+                store.settings(),
+                steps,
+                threading.Event(),
+                station=station,
+                frequency_mhz=frequency_mhz,
+                radio=radio,
+            )
+            if (station or radio or frequency_mhz is not None)
+            else cockpit_ops.send_radio(store.settings(), steps, threading.Event())
+        )
 
     @server.tool()
     def trigger_view(name: str) -> str:
@@ -399,7 +415,7 @@ def _register_ops_tools(server: FastMCP, store: ChatStore, profile: Any) -> None
         aircraft: str = "",
     ) -> str:
         """Run or control unified executable cockpit checklists in 'coach' or 'auto' mode."""
-        return flight_engineer.handle_checklist_tool(
+        return checklist_runner.handle_checklist_tool(
             store.settings(),
             {
                 "action": action,

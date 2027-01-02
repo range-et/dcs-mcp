@@ -4,3 +4,4 @@ class TacticalAirbase(StrictModel):
     x: float
     y: float
     z: float
+    category: str = ""

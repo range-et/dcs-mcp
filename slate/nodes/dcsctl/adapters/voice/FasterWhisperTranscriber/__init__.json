@@ -4,12 +4,30 @@
   "classOwner": "dcsctl/adapters/voice/FasterWhisperTranscriber",
   "intent": "Initialize model cache lock and empty cached WhisperModel slot.",
   "contract": "Deterministic typed method __init__ on FasterWhisperTranscriber.",
+  "check": [
+    "def test_fw_init():",
+    "    tr = FasterWhisperTranscriber(cpu_threads=2)",
+    "    assert tr._cpu_threads == 2 and tr._hotwords == ()"
+  ],
+  "verification": {
+    "nodeId": "dcsctl/adapters/voice/FasterWhisperTranscriber/__init__",
+    "state": "passed",
+    "timestamp": 1798707460342,
+    "sourceHash": "sha256:a9b7dc9818183a4319c541ea5f713e16d84482ad8ee5aa8fd5361ae587ad7f74",
+    "pydanticValid": true,
+    "testsPassed": 1,
+    "testsTotal": 1,
+    "diagnostics": [
+      "Pytest passed; mutmut mutation testing skipped (mutmut not found in environment)."
+    ]
+  },
   "locked": false,
   "order": 0,
   "imports": [
+    "import os",
     "import threading",
     "from typing import Any"
   ],
   "codeFile": "__init__.py",
-  "codeHash": "sha256:9f18b7ea1f7464d138cd745eedceb17f88987ee164595d53fb62a4dae4baa940"
+  "codeHash": "sha256:a9b7dc9818183a4319c541ea5f713e16d84482ad8ee5aa8fd5361ae587ad7f74"
 }

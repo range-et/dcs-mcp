@@ -16,7 +16,7 @@ from dcsctl.core.trackir import TrackIRHotkey, find_trackir_conflicts, parse_tra
 import threading
 from dcsctl.adapters.actions import set_gear
 from dcsctl.core.chat import ChatSettings
-from dcsctl.core.semantic_guard import check_command_semantics, evaluate_repeat_guard, throttle_percent_to_axis
+from dcsctl.core.semantic_guard import evaluate_repeat_guard, throttle_percent_to_axis
 from dcsctl.core.tactical import compute_vector, format_gci_picture
 from dcsctl.core.workflows import find_workflow_spec, list_workflow_specs
 from dcsctl.core import lua_data
@@ -497,17 +497,12 @@ def execute(
     tool = matches[0]
     if not tool.value_schema:
         value = None
-    if user_text.strip():
-        err = check_command_semantics(user_text, tool.label, tool.interface, value, aircraft)
-        if err == 'repeat_call_required':
-            if not eager:
-                raise InvalidInputError(evaluate_repeat_guard(user_text, tool.label, value)[1])
-        elif err:
-            raise InvalidInputError(err)
-    elif not eager:
-        g_st, g_msg = evaluate_repeat_guard('', tool.label, value)
-        if g_st == 'repeat_required':
-            raise InvalidInputError(g_msg)
+    if not eager:
+        ctrl_st, ctrl_cue = evaluate_repeat_guard('', tool.label, value)
+        if ctrl_st == 'repeat_required':
+            u_st, u_cue = evaluate_repeat_guard(user_text, tool.label, value) if user_text.strip() else ('repeat_required', ctrl_cue)
+            if u_st != 'satisfied':
+                raise InvalidInputError(u_cue if u_st == 'repeat_required' else ctrl_cue)
     if isinstance(value, str) and value.strip().endswith('%') and tool.source == 'axis' and 'throttle' in tool.label.lower():
         value = throttle_percent_to_axis(float(value.strip()[:-1]))
     gear = gear_state(tool)

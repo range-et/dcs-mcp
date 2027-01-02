@@ -16,10 +16,8 @@ import pytest
 
 from dcsctl import flight_engineer_flow, grid_matrix_flow
 from dcsctl.adapters import (
-    auto_cms,
     chat_ui,
     dcs_tools,
-    flight_engineer,
     launcher,
     mcp_server,
     sim_assistant,
@@ -29,6 +27,7 @@ from dcsctl.adapters import (
 )
 from dcsctl.adapters.catalog_tools import Tool
 from dcsctl.adapters.chat_store import ChatStore
+from dcsctl.assists import auto_cms, flight_engineer
 from dcsctl.core.aircraft_modules import SUPPORTED, capabilities_for_aircraft
 from dcsctl.core.assists import FlightContext, format_flight_context, parse_dcs_flight_state
 from dcsctl.core.chat import ChatSettings
@@ -512,16 +511,6 @@ def test_flight_engineer_slash_assistant_and_mcp_wiring(
     assert pwr_res == ("radiators open", {})
     with pytest.raises(ValueError, match="requires a mode string"):
         sim_assistant._ops_tool(store, store.settings(), "set_power_mode", {"mode": ""}, stop)
-    with pytest.raises(ValueError, match="question"):
-        sim_assistant._ops_tool(
-            store,
-            store.settings(),
-            "set_power_mode",
-            {"mode": "combat"},
-            stop,
-            "c1",
-            "how do I get more power?",
-        )
 
     # Slash _finish enforces repeat-call guard when confirm_destructive=True (1x refused, 3x runs).
     eject_tool = Tool("native", "d83", "bind", "Eject (3 times)", "Emergency")

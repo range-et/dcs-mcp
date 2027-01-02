@@ -392,6 +392,28 @@ def test_local_model_escalates_to_configured_cloud(
         return {"content": "Cloud answered."}
 
     monkeypatch.setattr(agent, "_complete", complete)
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    pwr_dec = RouteDecision(
+        target="local",
+        local_mode="power",
+        reason="forced_local_power",
+        power_mode="combat",
+        allowed_tools=("set_power_mode", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=pwr_dec,
+            local_system="Power local prompt",
+            local_tools=filter_tools_for_route(pwr_dec, ts),
+        ),
+    )
     result = agent.reply(store, store.new_chat(), "combat power", key, threading.Event())
     if key:
         assert result == "Cloud answered."
@@ -565,15 +587,14 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
     monkeypatch.setattr(agent, "_complete", lambda *_a: parallel_exec)
     assert "No command sent" in agent.reply(store, chat, "gear", "key", threading.Event())
 
-    # Semantic guard blocks wrong-mode dispatch ('flaps copmbat' -> 'Flaps Up').
-    bad_flaps = iter(
+    # Zero-regex runtime trusts LLM-selected normal controls and guards destructive controls.
+    good_flaps = iter(
         [
             invocation("search_commands", {"query": "flaps"}),
             invocation("execute_command", {"command_id": "flaps_up", "value": None}),
-            {"content": "Combat flaps are not available on this aircraft."},
         ]
     )
-    monkeypatch.setattr(agent, "_complete", lambda *_a: next(bad_flaps))
+    monkeypatch.setattr(agent, "_complete", lambda *_a: next(good_flaps))
     monkeypatch.setattr(
         dcs_tools,
         "list_commands",
@@ -587,8 +608,8 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
     )
     execute_mock = MagicMock(return_value="sent")
     monkeypatch.setattr(dcs_tools, "execute", execute_mock)
-    assert "Combat flaps" in agent.reply(store, chat, "flaps copmbat", "key", threading.Event())
-    execute_mock.assert_not_called()
+    assert agent.reply(store, chat, "flaps up", "key", threading.Event()) == "sent"
+    execute_mock.assert_called_once()
 
     # Local LFM runs step 1 (more_steps=True) then escalates to Cloud without clearing history.
     store.save_settings(
@@ -618,7 +639,36 @@ def test_http_errors_parallel_read_tools_progress_and_semantic_guard(
         ]
     )
     monkeypatch.setattr(agent, "_complete", lambda *_a: next(chain_esc))
+    from dcsctl.core.routing_gate import (  # noqa: PLC0415
+        RouteDecision,
+        RouteTurnFlowResult,
+        filter_tools_for_route,
+    )
+
+    cmd_dec = RouteDecision(
+        target="local",
+        local_mode="command",
+        reason="forced_local_cmd",
+        allowed_tools=("execute_command", "escalate"),
+    )
+    monkeypatch.setattr(
+        agent,
+        "route_turn_flow",
+        lambda _u, _le, _cc, _sys, ts: RouteTurnFlowResult(
+            decision=cmd_dec,
+            local_system="Cmd local prompt",
+            local_tools=filter_tools_for_route(cmd_dec, ts),
+        ),
+    )
     assert (
         agent.reply(store, chat, "master arm on", "key", threading.Event())
         == "Master arm set and checked."
     )
+
+
+def test_ops_tool_rejects_stale_settings(tmp_path: Path) -> None:
+    store = ChatStore(tmp_path)
+    initial = store.settings()
+    store.save_settings(initial.model_copy(update={"cockpit_commands": True}))
+    with pytest.raises(ValueError, match="Settings changed"):
+        agent._ops_tool(store, initial, "set_auto_cms", {"enabled": False}, threading.Event())

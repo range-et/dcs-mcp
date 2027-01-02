@@ -1,0 +1,15 @@
+{
+  "slate": 3,
+  "name": "WorldGazeCandidate",
+  "kind": "class",
+  "intent": "Immutable world object or airfield candidate near the pilot's 3D line of sight.",
+  "contract": "Immutable StrictModel for WorldGazeCandidate.",
+  "locked": false,
+  "order": 2,
+  "uses": [
+    "dcsctl/core/models/StrictModel",
+    "dcsctl/core/gaze/_prelude"
+  ],
+  "codeFile": "WorldGazeCandidate.py",
+  "codeHash": "sha256:03108ffa3ce773abb6d160da3268924e23087c0d57a14ee9416e0aa578429d32"
+}

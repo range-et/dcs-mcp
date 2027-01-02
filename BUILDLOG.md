@@ -6,6 +6,25 @@ Chronological engineering log of Joker 2 (`dcsctl`) milestones, architecture shi
 
 ---
 
+## 2026-12-30 — Co-Pilot Assists Package Reorg (`dcsctl.assists`), Plain README Rewrite, and `v0.0.1-rc.1` RC
+
+- **Scope:** Reorganized co-pilot assist runtime modules out of `src/dcsctl/adapters/` into a dedicated `src/dcsctl/assists/` package (keeping top-level `plugins/` strictly for external non-Python game-side extensions like `plugins/nuclear-option-telemetry/`), replaced the test-heavy `README.md` with a plain product/usage guide and centered card image, and cut Release Candidate `v0.0.1-rc.1` (version `0.0.1`) for in-game playtesting.
+- **What shipped:**
+  - **New `src/dcsctl/assists/` package (registered in `slate/slate.json` library list):**
+    - `combat_profiles.py` — shared `WeaponSlot`, `AircraftCombatProfile`, per-aircraft radar/weapon profile tables, and DCS step-tool lookup helpers.
+    - `auto_cms.py` — moved from `src/dcsctl/adapters/auto_cms.py`.
+    - `auto_radar.py` — extracted Chuck's Guide state-aware targeting & closed-loop radar acquisition from `adapters/flight_engineer.py`.
+    - `flight_engineer.py` — focused on power presets (`execute_power_mode`) and background engine/energy assist (`FlightEngineerController`).
+    - `winchester.py` — extracted auto weapon switching when a missile type runs dry.
+    - `checklist_runner.py` — extracted unified guided/auto checklist execution from `adapters/flight_engineer.py`.
+    - `solver_runner.py` — moved from `src/dcsctl/adapters/solver_runner.py`.
+    - Slimmed `src/dcsctl/adapters/flight_engineer.py` from 2,629 lines to a dynamic forwarding facade for the two Slate-compiled callers (`sim_assistant`, `slash_commands`), updated `chat_ui.py`, `mcp_server.py`, `scripts/`, `tests/`, `pyproject.toml`, and `docs/multi-sim-architecture.md`.
+  - **New `README.md`:** Centered `joker2-card.png`, plain non-glamorous explanation of what Joker 2 is, how it works (DCS hook + DCS-BIOS + Python assists + optional sims), how to install and use it, and updated repo layout.
+- **Verification (headless only — in-game playtest deferred to owner):**
+  - Slate 4-Pillar CI (`scripts/build.py slate --check`), Ruff lint + format, strict Mypy, tokens check, GitHub Pages + 3-way `version.json` parity check, full headless `pytest` suite (`1,647/1,647`), and isolated wheel build + smoke install (`dist/dcsctl-0.0.1-py3-none-any.whl`). Live DCS playtest pending owner check.
+
+---
+
 ## 2026-12-27 — Monad/Slate-Style Prod Self-Update Check, Published `version.json` & Pre-Greptile Adversarial Audit (PR #75)
 
 - **Scope:** Merged PR #74 (`2c2f9c8`) and added a read-only, Monad/Slate-style self-update / version check for Joker 2 (`0.0.1`) published via GitHub Pages (`https://range-et.github.io/joker_2/version.json`), surfaced automatically on `prod` startup (`joker2 up` / `joker2 --profile prod up`) and via standalone `joker2 version-check` & `scripts/build.py version-check`; ran an adversarial pre-Greptile audit and hardened all 14 findings before review.

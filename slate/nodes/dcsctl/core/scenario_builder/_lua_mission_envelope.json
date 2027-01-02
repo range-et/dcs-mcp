@@ -10,5 +10,5 @@
     "dcsctl/core/scenario_builder/_lua_weather"
   ],
   "codeFile": "_lua_mission_envelope.py",
-  "codeHash": "sha256:63b282693e7aa93231b0c9b84082e434f6e3dd18c02540c3909d2bc21e59e427"
+  "codeHash": "sha256:beb363cad714fe2802089387c7b04c841b01191070d2518c7de32679f4759354"
 }
